@@ -10,11 +10,13 @@ the editor's own store (tools/viewer/asset_store.py) and the one checked reader 
                                                 folder's), copied into the workspace as a new model, read through the
                                                 checked reader first; --preview writes nothing; a bundle (.zip) is
                                                 asset_bundle_commands.py's, with --keep-both or --replace
-    mapmaker asset set <id> [--collision ...] [--cell ...] [--density ...] [--charts ...] [--detail ...]
+    mapmaker asset set <id> [--collision ...] [--cell ...] [--solids <file.json> [--solids-for <name>]]
+                    [--density ...] [--charts ...] [--detail ...]
                     [--glow <slot>=<n>] [--backs <slot>=on|off] [--base <slot>=<base>] [--reset-slot <slot>]
                     [--breaks nothing|wreck=<id>|off] [--hit-points <n>] [--effect <preset>|none]
                     [--blast <preset>|none] [--burns-first on|off] [--wreck-offset ...] [--preview]
-                                                change what a model is built as: its collision and cell, its light
+                                                change what a model is built as: its collision and cell (or boxes
+                                                of its own: asset_solids.py), its light
                                                 density and chart method, its detail level, a slot's glow strength, a
                                                 double-sided slot's backs, a slot's base where more than one serves it,
                                                 a slot back to the file's own, how it breaks in battle
@@ -37,6 +39,7 @@ paths.use('viewer', 'bake')
 import asset_model  # noqa: E402
 import asset_store  # noqa: E402
 import asset_break_commands  # noqa: E402
+import asset_solids  # noqa: E402
 import model_file  # noqa: E402
 from projects import ProjectError  # noqa: E402
 
@@ -139,6 +142,7 @@ def run_show(args):
                       '%d slot(s)' % (args.id, record['name'], record['revision'], facts['tiles'][0], facts['tiles'][1],
                                       facts['storeys'], facts['levels'], record['size'], facts['triangles'], facts['slots']))
     import model_tiles
+    _report_solids(result, record)
     tiles = report_collision(result, record, geo)
     if tiles is not None:
         result.summary += '; on a tile corner %s' % model_tiles.words(tiles)
@@ -148,6 +152,19 @@ def run_show(args):
     if weight:
         result.summary += '. ' + weight
     return result
+
+
+def _report_solids(result, record):
+    """Its own boxes (kept whatever its mode) as --solids takes them, in data.solids and a note."""
+    solids = asset_solids.as_input(record['collision'].get('boxes'), record['pivot'])
+    if not solids:
+        return
+    result.data['solids'] = solids
+    built = record['collision']['mode'] == 'own'
+    result.note('solids', 'its %d box(es) of its own%s (from its pivot at size 1, as --solids takes them): %s' % (
+        len(solids), '' if built else ', kept but not built while its collision is %s' % record['collision']['mode'],
+        '; '.join('%d: x %g to %g, y %g to %g, z %g to %g%s' % ((k + 1,) + tuple(b['box']) + (
+            ', turned %g degrees' % b['turn'] if b.get('turn') else '',)) for k, b in enumerate(solids))))
 
 
 def _forecast(record, files, digest, cache, result, game=None):
@@ -267,7 +284,40 @@ def run_import(args):
     result.summary = 'Imported %s as model %s (revision %d, %d triangles); the workspace keeps its own copy.' % (
         source.name, answer['id'], answer['revision'], facts['triangles'])
     result.next = 'mapmaker asset show %s' % answer['id']
+    if args.collision is not None or args.cell is not None or args.solids is not None:
+        _import_collision(args, store, answer['id'], result)
     return result
+
+
+def _import_collision(args, store, aid, result):
+    """An import's --collision, --cell and --solids: the model just imported set so, as asset set does (its second
+    revision), and its collision and tile forecast said."""
+    _, _, cache = _asset(args)
+    try:
+        record = store.load('model', aid)
+        new, said = changed_record(record, _SetOptions(args, aid), store)
+        if not said:
+            return
+        answer = store.save('model', aid, new, expected=record['revision'])
+        record, files, digest = store.capture('model', aid)
+        geo, _ = asset_model.cached(cache, digest, record, files['model.glb'])
+    except ProjectError as error:
+        raise stopped(error)
+    result.revision = answer['revision']
+    result.data.update(revision=answer['revision'], digest=answer['digest'], changes=said)
+    report_collision(result, record, geo, warn=True)
+    result.summary += ' Then set: %s (revision %d).' % ('; '.join(said), answer['revision'])
+
+
+class _SetOptions:
+    """An import's arguments as asset set's changed_record reads them: its collision options, nothing else."""
+
+    def __init__(self, args, aid):
+        self.collision, self.cell, self.solids, self.solids_for, self.id = (
+            args.collision, args.cell, args.solids, args.solids_for, aid)
+
+    def __getattr__(self, name):
+        return None
 
 
 def run_check(args):
@@ -350,9 +400,10 @@ def report_collision(result, record, geo, warn=False):
     say = result.warn if warn else result.note
     for n in facts['notes']:
         code = n['code']
-        (say if code in ('collision-closed', 'collision-given-none') else result.note)(code, n['words'])
+        (say if code in ('collision-closed', 'collision-given-none', 'collision-own-closed') else result.note)(code, n['words'])
     kind = {'boxes': 'filled boxes of %s units' % facts.get('cell'), 'given': 'the file\'s own solids',
-            'hulls': 'a convex hull round each part', 'none': 'none'}[facts['mode']]
+            'hulls': 'a convex hull round each part', 'own': '%d box(es) of its own' % facts.get('given', 0),
+            'none': 'none'}[facts['mode']]
     result.note('collision', 'its collision is %s: %d piece(s) (%d box(es), %d hull(s)), %d leak(s), %d closed '
                 'space(s)' % (kind, facts['pieces'], facts['boxes'], facts['hulls'], len(facts['leaks']),
                               len(facts['closed'])))
@@ -429,7 +480,8 @@ def changed_record(record, args, store=None):
     new = copy.deepcopy(record)
     said = []
     asset_break_commands.changed(new, args, said, store)
-    if args.collision is not None or args.cell is not None:
+    # (--solids sets the boxes and the mode together: asset_solids.change)
+    if (args.collision is not None or args.cell is not None) and getattr(args, 'solids', None) is None:
         mode = args.collision or new['collision']['mode']
         coll = dict(mode=mode)
         cell = args.cell if args.cell is not None else new['collision'].get('cell')
@@ -438,9 +490,16 @@ def changed_record(record, args, store=None):
         elif args.cell is not None:
             raise Stop(USAGE, '--cell is the filled boxes\' cell: give it with --collision boxes, or to a model whose '
                        'collision is boxes', code='cell')
+        # (its own boxes are kept whatever the mode, as the asset view keeps them: asset_solids.py)
+        if new['collision'].get('boxes'):
+            coll['boxes'] = new['collision']['boxes']
+        if mode == 'own' and not coll.get('boxes'):
+            raise Stop(USAGE, 'the model keeps no boxes of its own: give them with --solids <file.json>, or add them in '
+                       'the asset view\'s Collision view (My boxes)', code='solids-none')
         if coll != new['collision']:
-            said.append('collision %s -> %s' % (_words(new['collision']), _words(coll)))
+            said.append('collision %s -> %s' % (asset_solids.words(new['collision']), asset_solids.words(coll)))
             new['collision'] = coll
+    asset_solids.change(new, args, said)
     if args.density is not None or args.charts is not None:
         light = dict(new['light'])
         if args.density is not None:
@@ -621,7 +680,8 @@ def add_commands(commands):
         'levels) at its size and pivot, its slots (each one\'s kind as its file reads it and as it is built, its base, '
         'its backs and the bases that serve it: data.materials), collision and light, each import limit beside what it comes to, its '
         'revision, its content digest and each file\'s SHA-256, and what the reader noted of its file. Its collision '
-        '(data.collision: its mode, pieces, leaks and closed spaces) and a forecast of the tiles one placement fills and '
+        '(data.collision: its mode, pieces, leaks and closed spaces; its own boxes in data.solids, as --solids takes them) '
+        'and a forecast of the tiles one placement fills and '
         'gives cover to (data.tiles), and what one placement adds to a map (data.forecast). Its geometry is read from the '
         'cache, or made and kept there. A material made from pictures (--type material): each picture as read and as '
         'built, its normal map\'s green and what chose it, the uses it is built for and on what base, what it adds to a '
@@ -641,7 +701,9 @@ def add_commands(commands):
         'asset\'s source/. Refused, with what to do and nothing written, when the file is not one the reader takes: '
         'skins or shape keys, compression, more than 250,000 triangles (each instance counted), 16 materials, 4,096 '
         'pixels a picture\'s side or 256 MiB. --preview says what would be imported and writes nothing. The original '
-        'files are never referred to again. '
+        'files are never referred to again. --collision, --cell and --solids set its collision after the import, as '
+        'mapmaker asset set does (its second revision); a file whose collision is a kit\'s list of boxes a model is read '
+        'with --solids <file.json> (and --solids-for <name> where its key is not the model\'s name). '
         'A bundle (.zip: models and a prefab exported by the editor or by mapmaker asset export or prefab export '
         '--with-assets) is checked whole first (its manifest, every file\'s size and SHA-256, each model through the '
         'reader and the store\'s checks; a path outside it, a file cut short or larger than it may be refuses it whole), '
@@ -675,6 +737,10 @@ def add_commands(commands):
     p.add_argument('--tag', action='append', metavar='<tag>', help='a tag (again for each)')
     p.add_argument('--licence', help='the licence it came with')
     p.add_argument('--credits', help='who made it, as they want to be credited')
+    p.add_argument('--collision', choices=asset_store.COLLISION_MODES, help='its collision\'s mode, set after the import '
+                   '(its second revision), as asset set sets it')
+    p.add_argument('--cell', type=int, choices=asset_store.COLLISION_CELLS, help='the filled boxes\' cell, in units')
+    asset_solids.add_arguments(p)
     p.add_argument('--editor', nargs='?', const=MAIN, metavar='<url>', help='offer the workspace\'s model <id> to the '
                    'user\'s asset library through their editor, on this computer (alone: %s)' % MAIN)
     p.add_argument('--as', dest='as_id', metavar='<id>', help='with --editor: the id it takes in the user\'s library '
@@ -689,7 +755,10 @@ def add_commands(commands):
                       description=(
         'Change what a model of the workspace is built as, in a new revision of its asset (the store\'s checks, as an '
         'editor\'s save): its collision (given: the file\'s UCX_/UBX_ helpers; boxes: filled boxes of --cell 12, 24 or 48 '
-        'units; hulls: a convex hull a part; none), its light density (lightmap texels a unit, 0.001 to 4) and the way '
+        'units; hulls: a convex hull a part; own: boxes of its own, given with --solids <file.json> (a list of {"box": '
+        '[min X, max X, min Y, max Y, min Z, max Z], "turn": <degrees>} in game units from its pivot at size 1, or an '
+        'object keyed by models\' names, --solids-for picking one), kept on the mesh when its size or pivot changes, a '
+        'turned one built as its hull, a space they fill that the drawing leaves open warned of; none), its light density (lightmap texels a unit, 0.001 to 4) and the way '
         'its light charts are laid (auto, or second, first or split to ask for one), its detail level where its file '
         'names levels (a number, or all), a slot\'s glow strength (--glow <slot>=<strength>, the game\'s EmsValue, 0 to '
         '16), a double-sided slot\'s backs (--backs <slot>=on: its faces drawn again from behind, in light charts of '
@@ -715,6 +784,7 @@ def add_commands(commands):
     material_commands.add_set_options(p)
     p.add_argument('--collision', choices=asset_store.COLLISION_MODES, help='its collision\'s mode')
     p.add_argument('--cell', type=int, choices=asset_store.COLLISION_CELLS, help='the filled boxes\' cell, in units')
+    asset_solids.add_arguments(p)
     p.add_argument('--density', type=float, metavar='<texels a unit>', help='its light density (0.001 to 4)')
     p.add_argument('--charts', choices=asset_store.LIGHT_CHARTS, help='how its light charts are laid (auto: in order)')
     p.add_argument('--detail', metavar='<level>|all', help='the detail level built, or all')
@@ -732,8 +802,8 @@ def add_commands(commands):
         'the checked reader with the import\'s limits (each limit beside what it comes to), its slots against its file, '
         'and its geometry in the cache, made again where it is missing or damaged and compared with what the files make '
         'now; each slot\'s kind as read and as built, its base and its notes, a cut-out, glass or backs built otherwise '
-        'than its file draws them warned of. Its collision is made by its mode (filled boxes, the file\'s helpers, a hull per part or none): a passage '
-        'the boxes close, a file that gives no usable helper and a cover gap are warned of, a leak noted; and the tiles one '
+        'than its file draws them warned of. Its collision is made by its mode (filled boxes, the file\'s helpers, a hull per '
+        'part, boxes of its own or none): a passage the boxes close or its own boxes fill, a file that gives no usable helper and a cover gap are warned of, a leak noted; and the tiles one '
         'placement at its pivot on a tile corner fills, gives cover to or leaves without cover are forecast by the Build\'s '
         'tile rule (data.tiles). A material (--type material): its files, each picture read whole by the one reader and '
         'each texture made with its mips.'))
