@@ -2320,6 +2320,14 @@ placement out with that code.
   and scale on the map's grid), by `mapmaker asset show` and `asset check` (one placement at its pivot on a tile
   corner: `data.collision`, `data.tiles`) and by `mapmaker check project`'s `models` part; the page may call it through
   a route of its own.
+- **Own boxes in the Build** (stage C1): mode `own` is a mode as the others are: its solids are in the variant's mesh
+  (the content digest holds the boxes, so two placements of one asset and signed scale share one mesh and its body
+  setup, and a change of the boxes alone makes a build stale, `asset_pins.build_changes`), baked under the placement's
+  signed scale by `placed` (a turned box's hull under a mirror and an uneven scale too), given to the cut that holds
+  its middle, forecast by `model_tiles` and weighed with the mesh (its body setup's bytes). The compiler's
+  `generated-model` note says "the n boxes of its own", and a space they fill that the drawing leaves open is its
+  note `model-collision-own-closed`. A wreck of mode `own` keeps its boxes on it under the breaking model's offset
+  (`model_wrecks.placed`: `model_collision.moved_boxes`, sized, turned and moved with the wreck).
 
 ### 26.4 A model's slots in the game (asset library stage L1c)
 

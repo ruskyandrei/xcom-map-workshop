@@ -174,7 +174,8 @@ class ModelEdits:
                         short(donor['actor']), 'it breaks in battle at %s' % breaking if breaking else "it doesn't break",
                         collision_words(coll)), **where)
         for n in coll.get('notes') or []:
-            if n['code'] in ('collision-leak', 'collision-closed', 'collision-none', 'collision-given-none'):
+            if n['code'] in ('collision-leak', 'collision-closed', 'collision-none', 'collision-given-none',
+                             'collision-own-closed'):
                 self.c.note('model-' + n['code'], '%s: %s' % (short(out), n['words']), **where)
         for slot_row in (geo.get('materials') or []) if aid not in self.uses else []:     # (once an asset)
             for n in slot_row['notes']:
@@ -317,6 +318,8 @@ def collision_words(made):
         return '%d filled box%s of %g units' % (n, '' if n == 1 else 'es', made.get('cell', 24))
     if mode == 'given':
         return 'the %d solid%s its file gives' % (n, '' if n == 1 else 's')
+    if mode == 'own':
+        return 'the %d box%s of its own' % (n, '' if n == 1 else 'es')
     return 'a convex hull round each of its %d part%s' % (n, '' if n == 1 else 's')
 
 

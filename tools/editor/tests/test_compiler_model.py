@@ -105,6 +105,24 @@ class Models(unittest.TestCase):
         spec, report = self.compile([placed('Crate_copy1', flags={'cover': False})])
         self.assertNotIn('cover-gap', fx.warned(report))
 
+    def test_boxes_of_its_own_are_its_collision_its_cover_gap_and_what_they_close(self):
+        # (stage C1: the crate's own boxes, in its own frame: one as large as the crate keeps its side 32 into its tile,
+        # one 96 across puts it on the tile line, one 50 past its +X side fills open space, its side 82 into its tile)
+        record = self.store.load('model', 'crate')
+        for revision, box, gap, closed in ((2, dict(centre=[64, -128, 32], size=[128, 256, 64]), True, False),
+                                           (3, dict(centre=[48, -128, 32], size=[96, 256, 64]), False, False),
+                                           (4, dict(centre=[89, -128, 32], size=[178, 256, 64]), False, True)):
+            with self.subTest(box=box):
+                self.store.save('model', 'crate', dict(record, collision=dict(mode='own', boxes=[box])),
+                                expected=revision - 1)
+                record = self.store.load('model', 'crate')
+                spec, report = self.compile([placed('Crate_copy1', revision=revision)])
+                self.assertEqual(fx.left_out(report), [])
+                self.assertIn('the 1 box of its own', next(n['message'] for n in report['notes'] if n['code'] == 'generated-model'))
+                self.assertEqual(report['models'][0]['collision'], 'own')
+                self.assertEqual('cover-gap' in fx.warned(report), gap)
+                self.assertEqual('model-collision-own-closed' in fx.noted(report), closed)
+
     def test_what_a_slots_conversion_changes_is_noted_once_an_asset(self):
         g = sf.Glb()
         pos, nrm, uv, idx = sf.box_arrays((1.0, 1.0, 1.0))
