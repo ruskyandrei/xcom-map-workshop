@@ -25,7 +25,8 @@ An agent sets what the panel's Trims line and Fragments choice set, in the recor
 Checked by the `mapmaking` suite: a fresh workspace's change list setting face A's trims to none, face B's to another
 look's side, a material on face B's trims and Smaller fragments, `inspect` naming them, clearing them, and refusing a
 preset that is none and a trims value the rule does not read with nothing written
-([test_project_edits.py](../../tools/mapmaking/tests/test_project_edits.py) `WallBody`); `d.wall`'s record form, a
+([test_project_edits.py](../../tools/mapmaking/tests/test_project_edits.py) `WallBody`, and `EachOperation`'s case of
+the `trims` operation, valid and refused on a face C); `d.wall`'s record form, a
 prefab taking it and its refusals ([test_map_doc.py](../../tools/mapmaking/tests/test_map_doc.py)); `needs` asking for
 the maps of a face's other look and of its trims' look
 ([test_project_needs.py](../../tools/mapmaking/tests/test_project_needs.py)); the skill's samples held to the real

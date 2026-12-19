@@ -915,6 +915,9 @@ class EachOperation(Editing):
         # (a game material named on a made piece's zone: a wall has no top)
         ('material', dict(op='material', target='added:' + WALL, zone='A', material='Brick.Materials.Brick_Brown'),
          dict(op='material', target='added:' + WALL, zone='top', material='Brick.Materials.Brick_Brown'), 'bad-material'),
+        # (a face's trims apart from what it shows, stage M3b: a wall has faces A and B only)
+        ('trims', dict(op='trims', target='added:' + WALL, face='A', trims='none'),
+         dict(op='trims', target='added:' + WALL, face='C', trims='none'), 'bad-trims'),
         ('opening', dict(op='opening', target='added:' + WALL, index=0, by=[96, 0]),
          dict(op='opening', target='added:' + WALL, index=3, by=[96, 0]), 'no-opening'),
         ('building', dict(op='building', name='Kiosk', floors=[[[0, 3000, -32, 192, 3192, 160]]]),
