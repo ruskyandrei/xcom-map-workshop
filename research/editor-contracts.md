@@ -909,14 +909,15 @@ level's actor list, and rewrites the copies' `source` to the staged actor with `
 lane clones it as it clones one of the map's own (`lane_actor` takes a staged source only outside the list). The
 manifest says `foreignEffects`, and each donor row its `effects`.
 
-## 9. A material's program (game-likeness plan, track A; program version 1)
+## 9. A material's program (game-likeness plan, track A; program version 2)
 
 What a material's compiled shaders draw, sliced out of the game's SM3 bytecode by
 [shader_slice.py](../tools/viewer/shader_slice.py) (`slice_material`) and run on numbers by
 [shader_eval.py](../tools/viewer/shader_eval.py). The page carries out the same operations in its shader. A JSON
 object:
 
-- `version` (1), `shaders` (the shader types and IDs it was sliced from: `base`, `light`, `lightmap`), `ends`
+- `version` (2; 1 before export 64, whose `normal` could be the camera's reflection: F-632), `shaders` (the shader
+  types and IDs it was sliced from: `base`, `light`, `lightmap`), `ends`
   (`diffuse`: the form of the colour's mark, `mad` or `mul`), `unlit` (true when the base pass has no colour end:
   the material's whole colour is its glow), `distortion` (true when the game also draws it in its distortion pass,
   which bends what is behind it: the editor doesn't draw such a see-through material).
@@ -944,7 +945,11 @@ object:
   swizzle), "n": 1? (negated), "a": 1? (absolute)}`. The operations are SM3's (`shader_slice.SUPPORTED`), one for one.
 - `outputs`: {"diffuse", "specular", "power", "normal" (tangent space), "glow", "mask" (a cut-out: a pixel is cut
   where any component is below zero), "opacity"}: each `{"r", "m"}` (a register and the components it gives) or
-  `{"value": [...]}` when it folds to constants. A glow of zero is left out.
+  `{"value": [...]}` when it folds to constants. A glow of zero is left out. The normal is the register the lightmap
+  pass dots with its basis for the diffuse weights, never one worked out from the camera vector (the lightmap
+  highlight's reflection, which the pass may dot with the same basis first); where only that is dotted the normal is
+  refused (a flat one, folded) and the page keeps the mesh's own. It reads the camera vector only through a texture's
+  coordinates (a bump offset), so it never turns with the camera.
 - `refused`: {output: why} for each output the slice could not give (a short code, then what it found).
 
 **A particle's program** (export 48, stage E1; effects_draw.py's `program` and `programs`): the same form, sliced from

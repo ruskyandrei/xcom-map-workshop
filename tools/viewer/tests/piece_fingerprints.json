@@ -1,14 +1,14 @@
 {
- "pieceVersion": 15,
+ "pieceVersion": 16,
  "maps": {
   "a3ae5a73457c3c3f": {
-   "XComLevelActor_25": "f3e6613a3d561c62",
-   "StaticMeshActor_0": "6d0e6ce8a70c2ddf",
-   "XComDestructibleActor_340": "1c1f45a0d479d31b",
-   "XComFracLevelActor_5": "3e0185fc8dae1f15",
-   "XComInteractiveLevelActor_6": "9ff420f2d66b5ebe",
-   "XComDestructibleActor_63": "c11d8ad76d1eb139",
-   "KAsset_0": "8afb2ee3108d1f91"
+   "XComLevelActor_25": "abecd6d5a315d82a",
+   "StaticMeshActor_0": "ea6ffac32c4f947c",
+   "XComDestructibleActor_340": "81795a30117cd25d",
+   "XComFracLevelActor_5": "56a589d2776cf272",
+   "XComInteractiveLevelActor_6": "a1a97b9d6b125da0",
+   "XComDestructibleActor_63": "6ad397b174dba0c9",
+   "KAsset_0": "306a7302752f3267"
   }
  }
 }

@@ -5,7 +5,7 @@
    "name": "pulse",
    "material": "FX_Gameplay_DLC_090.M_LightFunction_RedSlow",
    "program": {
-    "version": 1,
+    "version": 2,
     "shaders": {
      "light": "FLightFunctionPixelShader",
      "lightId": "f3545a6a4e26d625b1f01e9268fd8fab"
