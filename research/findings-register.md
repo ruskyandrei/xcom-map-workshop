@@ -1132,7 +1132,8 @@ soldiers' `m_bInCover`, `m_iCurrentCoverValue` and `CurrentCoverPointFlags`, rea
   (-1873, -1105) stand 37 to 46 above the street.
 - **Followed in [EXP-192](experiments/EXP-192-a-models-baked-light-in-the-game.md)** (F-579): (-1489, -241) is a
   pavement tile (the 16 is the kerb) and reads its stored high cover on -X; (-1489, -337) and (-1393, -337), under
-  the gun barrel's box, take no move and no teleport, while the Build stores them free (KB-115).
+  the gun barrel's box, take no move and no teleport; the Build stored them with no floor too (F-696: the earlier
+  "free" was a trial summary's misreading).
 
 ### F-489 · A walk goes round a model of filled boxes
 **Verified** (18 December 2026, [EXP-191](experiments/EXP-191-model-collision-and-glow-in-the-game.md),
@@ -1375,6 +1376,7 @@ readings in the map built with the two placements and built without them, after 
   1,053.26, its object total's true resource size 297.75M against 293.18M; `stat memory` prints nothing in this game.
 
 ### F-579 · Under a placed model's low gun barrel the game closes tiles that the Build stores free
+**Explained** by F-696: the Build stored both tiles with no floor, as the game read them; "free" was a misreading.
 **Seen** (19 December 2026, [EXP-192](experiments/EXP-192-a-models-baked-light-in-the-game.md); the placement turned a
 quarter and mirrored at 1.5 times, whose gun barrel runs over the street; the stored tiles are those of EXP-191's
 build of the same placement).
@@ -1456,6 +1458,23 @@ tile tools' readers; F-580's question).
   so it follows.
 - A quick build's placement keeps its donor's shadow map, whose texture (1,024 by 1,024, in the map's lighting cache)
   86 of the map's pieces share: only its 193-byte `ShadowMap2D` is counted, the shared texture being the map's.
+
+### F-696 · The tiles under EXP-192's low gun barrel were built closed; KB-115 was a misreading
+**Read** (19 December 2026, stage L1d; EXP-192's played package B and EXP-191's baked and quick builds read back with
+`tactical_grid`, against the install's map).
+- (-1489, -337) and (-1393, -337), tiles (13, 16, 0) and (14, 16, 0), are standing tiles in the install's URB_Bar
+  (the second with low cover on -Y); every build of the turned placement stores them with **no floor** (flags
+  0x4208a3 and 0x420829, no floor row) and the level over each fully occupied by the barrel. The game's no path and
+  no teleport there are those stored tiles read as they are.
+- The "free" of F-579 and KB-115 came from the trial's own summary script, which called a tile free when it was
+  neither filled nor partly filled and had no cover, never reading its floor bit.
+- The emulation's rule (research/native/cover-build.md section 2, item 7; `tile_build.standing_room`): a floor goes
+  when its tile is fully occupied or the tile over it is. The forecast (`model_tiles`, on the map's grid corner)
+  agrees with the build on 87 of the placement's 89 tiles, these two among them; the two apart are filled by the
+  map's own pieces, which a forecast leaves out. A box held off a tile at 20 to 150 units that covers all of it or the
+  40 units nearest one side fills it and takes its floor; 20 units leave it standing (EXP-192's other build, where
+  the game walked across): `test_model_collision.py`'s overhang test holds these.
+- Nothing changes in the Build; KB-115 is taken out.
 
 ### F-481 · Placed models play: their materials group loads, they draw, light, block, give cover and survive a load
 **Verified** (18 December 2026, [EXP-190](experiments/EXP-190-placed-models-in-the-game.md): F-480's baked URB_Bar

@@ -9,18 +9,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
-### KB-115 · Tiles under a placed model's low overhang are built open, and the game closes them
-
-- **What happens.** Where a placed model's part hangs over a tile lower than a soldier stands (a gun barrel 46 to
-  106 above the street, covering 40 of a tile's 96 units), the Build stores the tile free; in the game no soldier can
-  be moved or put there.
-- **Since.** 18 December 2026 (the asset library's stage L1c, filled-box collision), on the asset library branch
-  only.
-- **Workaround.** Treat a tile under a model's part that hangs below head height as closed: put no spawn point,
-  hold area or route through it.
-- **Cause.** The Build's tile emulation keeps standing room under the box where the game's own rebuild finds none.
-- **Finding.** [F-579](research/findings-register.md).
-
 ### KB-106 · A build queue saved by an older editor stops at its first build after the upgrade
 
 - **What happens.** After updating to an editor with the user's assets, a queue that was running stops before its

@@ -327,6 +327,27 @@ class Forecast(unittest.TestCase):
         self.assertTrue(all(not r['filled'] and not r.get('cover') for r in below))
         self.assertEqual(f['counts']['gaps'], 0)
 
+    def test_a_low_overhang_closes_the_tile_under_it_as_the_game_did(self):
+        """KB-115 was a misreading (F-696): a box hanging over a tile, held up off it, at several heights and covering
+        all of the tile, 40 of its 96 units or 20. The tile under it loses its floor where the box fills it (the
+        standing-room step: a full tile, or a full one over it, keeps no floor), as EXP-192's barrel at 46 to 106 over 40
+        units did in the build and in the game (no path, no teleport); the 20 units of its other build's barrel at 73 to
+        113 leave a standing tile with no cover, which the game walked across."""
+        def under(z0, z1, x1):
+            box = ([-4.0, 8.0, float(z0)], [float(x1), 88.0, float(z1)])
+            f = model_tiles.forecast([box], (0, 0, 0), (0, 0, 0), (0, 0), 0.0, self.ROLES)
+            rows = [r for r in f['tiles'] if abs(r['at'][0] - 48) < 1 and abs(r['at'][1] - 48) < 1 and r['tile'][2] == 0]
+            return 'untouched' if not rows else 'closed' if not rows[0]['floor'] else 'open'
+        seen = {(z0, z1, x1): under(z0, z1, x1) for z0, z1 in ((0, 40), (20, 60), (46, 106), (73, 113), (90, 150),
+                                                                (150, 210)) for x1 in (100, 40, 20)}
+        self.assertEqual(seen[(46, 106, 40)], 'closed')
+        self.assertEqual(seen[(73, 113, 20)], 'open')
+        for z0, z1 in ((20, 60), (46, 106), (73, 113), (90, 150)):
+            self.assertEqual((seen[(z0, z1, 100)], seen[(z0, z1, 40)], seen[(z0, z1, 20)]), ('closed', 'closed', 'open'),
+                             (z0, z1))
+        self.assertEqual(seen[(150, 210, 100)], 'untouched')
+        self.assertEqual(seen[(0, 40, 100)], 'open')
+
     def test_scenery_gives_no_cover_and_none_is_forecast_for_no_solids(self):
         f = model_tiles.forecast(placed_boxes(box_tris((0, 0, 0), (192, 192, 64))), (0, 0, 0), (0, 0, 0), (0, 0), 0.0,
                                  dict(self.ROLES, cover=False))
