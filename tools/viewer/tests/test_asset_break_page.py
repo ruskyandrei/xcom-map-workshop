@@ -125,6 +125,13 @@ class Choices(unittest.TestCase):
             switched = asset_break_page.choices(self.store, 'crate')
         self.assertTrue(next(r for r in switched['effects'] if r['name'] == 'metal')['offered'])
         self.assertEqual(asset_break_page.presets()['blasts'], got['blasts'])
+        # (what EXP-198 played is offered, each by its label and words: dust is shown as Rubble)
+        self.assertEqual([(r['name'], r['label']) for r in got['effects'] if r['offered']],
+                         [('dust', 'Rubble'), ('metal', 'Metal'), ('fire', 'Fire')])
+        self.assertEqual([r['name'] for r in got['blasts'] if r['offered']], ['car', 'large'])
+        dust = next(r for r in got['effects'] if r['name'] == 'dust')
+        self.assertEqual(dust['words'], break_presets.words('effect', 'dust'))
+        self.assertIn('chunks of rubble', dust['words'])
 
     def test_a_material_is_never_a_wreck(self):
         # (a library that also holds materials made from pictures, stage L4a: the choices list its models only, and a

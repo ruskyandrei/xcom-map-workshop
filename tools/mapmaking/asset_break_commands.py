@@ -10,9 +10,9 @@ checks and words (tools/viewer/asset_breaks.py, tools/bake/break_presets.py).
         --breaks off         it stays whole (the record's `breaks` taken out)
         --hit-points <n>     its hit points, 1 to 2,147,483,647 (default 90 when it starts to break); a placement's
                              durability goes over them
-        --effect, --blast    a preset by name (break_presets: dust, metal, sparks, splinters, glass, fire; small, car,
-                             large), none to take it out; one no game run has shown yet is kept in the record and built
-                             without it, said
+        --effect, --blast    a preset by name or label (break_presets; offered: dust shown as Rubble, metal, fire; car,
+                             large; the others, sparks, splinters, glass and small, are kept in the record and built
+                             without it, said), none to take it out
         --burns-first        a blast's burning turn before it explodes (on or off; the car's burns by default)
         --wreck-offset       the wreck's place against the model, pivot on pivot (again for each part; none: no offset)
         --baked-shadow       kept (the default, as the game's props: its baked shadow stays on the ground after it
@@ -34,19 +34,30 @@ OPTIONS = ('breaks', 'hit_points', 'effect', 'blast', 'burns_first', 'wreck_offs
 def add_arguments(p):
     """The options of `asset set` that write how the model breaks."""
     p.add_argument('--breaks', metavar='nothing|wreck=<id>|off', help='how it breaks in battle: leaving nothing, leaving '
-                   'the workspace\'s model <id> as its wreck, or off (it stays whole)')
+                   'the workspace\'s model <id> as its wreck (built with no baked light of its own: lit by the scene, '
+                   'as the game\'s alien cover is), or off (it stays whole)')
     p.add_argument('--hit-points', type=int, metavar='<n>', help='its hit points when it breaks, 1 to 2147483647 (default '
                    '%d); a placement\'s durability goes over them' % asset_breaks.DEFAULT_HIT_POINTS)
-    p.add_argument('--effect', metavar='<preset>|none', help='what it shows and sounds as it breaks: %s, or none' % ', '.join(
-        break_presets.names('effect')))
+    p.add_argument('--effect', metavar='<preset>|none', help='what it shows and sounds as it breaks: %s, or none'
+                   % preset_words('effect'))
     p.add_argument('--blast', metavar='<preset>|none', help='its explosion: %s, or none (hurts units and breaks what is in '
-                   'reach)' % ', '.join(break_presets.names('blast')))
+                   'reach)' % preset_words('blast'))
     p.add_argument('--burns-first', choices=('on', 'off'), help='a blast\'s burning turn before it explodes')
     p.add_argument('--wreck-offset', action='append', metavar='move=<x>,<y>,<z>|turn=<deg>|size=<s>|none',
                    help='the wreck\'s place against the model, pivot on pivot, in game units (again for each part); none '
                    'takes it out')
     p.add_argument('--baked-shadow', metavar='kept|none', help='kept: its baked shadow stays on the ground '
                    'after it breaks, as the game\'s props\' (the default); none: it casts no baked shadow, before or after')
+
+
+def preset_words(kind):
+    """The presets of `kind` for the help: those offered by name (with the label each is shown by where it differs),
+    then the others, kept in a record and built without them until a game run has shown them."""
+    rows = break_presets.listing(kind)
+    shown = ['%s (%s)' % (r['name'], r['label']) if r['label'].lower() != r['name'] else r['name']
+             for r in rows if r['offered']]
+    others = [r['name'] for r in rows if not r['offered']]
+    return ', '.join(shown) + ('; not offered yet: %s' % ', '.join(others) if others else '')
 
 
 def given(args):
@@ -117,11 +128,12 @@ def changed(record, args, said, store):
                 continue
             if value == 'none':
                 b.pop(kind, None)
-            elif not break_presets.known(kind, value):
+            elif break_presets.name_of(kind, value) is None:
                 raise Stop(USAGE, 'no %s preset %r: they are %s' % (kind, value, ', '.join(break_presets.names(kind))),
                            code='break-preset')
             else:
-                b[kind] = value
+                # (a label names its preset: rubble is dust, the name the record keeps)
+                b[kind] = break_presets.name_of(kind, value)
         if 'blast' not in b:
             b.pop('burnsFirst', None)
         if args.burns_first is not None:
@@ -155,10 +167,13 @@ def changed(record, args, said, store):
 
 
 def show(result, store, cache, record, geo):
-    """What `asset show` says of how the model breaks: its record's `breaks`, the editor's words, and the tiles its
-    wreck leaves (model_tiles.of_wreck); the summary's words, or None for one that stays whole."""
+    """What `asset show` says of how the model breaks: its record's `breaks`, the editor's words, the presets it can
+    name (`data.breakPresets`: each one's name, label, whether it is offered, its words) and the tiles its wreck leaves
+    (model_tiles.of_wreck); the summary's words, or None for one that stays whole."""
     b = record.get('breaks') if isinstance(record.get('breaks'), dict) else None
     result.data['breaks'] = b
+    # (the presets an asset can name, each with the label it is shown by and whether this editor offers it)
+    result.data['breakPresets'] = dict(effects=break_presets.listing('effect'), blasts=break_presets.listing('blast'))
     names = {}
     wid = asset_breaks.wreck_of(record)
     if wid:
@@ -204,9 +219,10 @@ def wreck_tiles(store, cache, record, geo, wid):
     return dict(wreck=wid, counts=f['counts'], words='its wreck ' + model_tiles.words(f))
 
 
-def check(result, store, record):
+def check(result, store, record, geo=None):
     """What `asset check` says of how the model breaks: a wreck the workspace lacks or that breaks (warnings: the model
-    builds leaving nothing), each preset no game run has shown yet (a note: built without it), a blast's reach."""
+    builds leaving nothing), each preset no game run has shown yet (a note: built without it), a blast's reach (with
+    the model's geometry `geo`, on the model at its own size: how far beyond its sides, F-729)."""
     b = record.get('breaks') if isinstance(record.get('breaks'), dict) else None
     if b is None:
         return
@@ -227,11 +243,17 @@ def check(result, store, record):
             result.note('break-preset-waits', 'its %s preset %s is %s: it is built without it until then' % (
                 kind, name, break_presets.STATUS_WORDS.get(break_presets.status(kind, name)[0], 'not offered yet')))
     if b.get('blast') and break_presets.known('blast', b['blast']):
-        far, damage = break_presets.reach(b['blast'])
-        result.warn('model-blast', 'it explodes as it breaks: %d damage within %d units (%.1f tiles), hurting soldiers and '
-                    'aliens and breaking what stands in reach. Keep it away from where the squad starts and from '
-                    'objectives (mapmaker check says where one stands too near)' % (damage, far, far / 96.0),
-                    blast=b['blast'], reach=far)
+        f = None
+        if geo is not None:
+            import model_breaks
+            collision = record.get('collision') or {}
+            f = model_breaks.footprint(geo, (1.0, 1.0, 1.0), collision.get('mode', 'none'), collision.get('cell'))
+        far, damage = break_presets.reach(b['blast'], f)
+        result.warn('model-blast', 'it explodes as it breaks (%s), hurting soldiers and aliens and breaking what stands in '
+                    'reach. Keep it away from where the squad starts and from objectives (mapmaker check says where one '
+                    'stands too near)' % break_presets.words('blast', b['blast'], f),
+                    blast=b['blast'], reach=far, damage=damage,
+                    **({'beyond': list(break_presets.beyond(b['blast'], f))} if f else {}))
 
 
 __all__ = ['OPTIONS', 'add_arguments', 'changed', 'check', 'given', 'show', 'wreck_tiles']

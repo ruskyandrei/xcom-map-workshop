@@ -19,8 +19,8 @@ waves, under its own package, for tools/bake/native_sounds.py to point the map's
 (tools/bake/wall_faces.py), each copy with such a face given that map's file (`faceFiles`), where the Build reads the
 donor's paint; and the material a made shape's skin names through a look of another map (wall_faces.skin_donors);
 and the effects and sounds a placed model plays when it breaks (the edit's `breakAssets`: [{path, donor: {package,
-[sha256]}}], tools/bake/model_breaks.py), each a ParticleSystem or SoundCue brought with what it needs, unless this map
-has it.
+[sha256]}}], tools/bake/model_breaks.py), each a ParticleSystem, SoundCue or XComDestructibleActorImpactDefinition
+brought with what it needs, unless this map has it.
 
 `roots` are actors of the donor's level. Each comes in as a **staged actor**: the actor and everything under it, and
 the baked textures they read, as new exports under this map's level with names of their own, not in the Level's actor
@@ -521,9 +521,15 @@ def donor_paths(cooked, wanted, effects):
     return paths
 
 
+# the classes a breaking model's preset plays (break_presets: an effect's particle system and the impact definition its
+# action names, a sound's cue)
+BREAK_ASSET_CLASSES = ('ParticleSystem', 'SoundCue', 'XComDestructibleActorImpactDefinition')
+
+
 def _bring_break_assets(dest, wanted, cooked, schema, imported):
-    """The effects and sounds breaking models play (stage_edit's `breakAssets`), each brought as an asset from its
-    donor unless the map holds it by path: [dict(path, map, objectsBrought, bytes, names) or dict(path, map, already)]."""
+    """The effects, sounds and impact definitions breaking models play (stage_edit's `breakAssets`), each brought as an
+    asset from its donor unless the map holds it by path: [dict(path, map, objectsBrought, bytes, names) or dict(path,
+    map, already)]."""
     out, donors = [], {}
     for a in wanted:
         path = donor_file(cooked, a['donor']['package'], imported)
@@ -531,8 +537,9 @@ def _bring_break_assets(dest, wanted, cooked, schema, imported):
             raise DonorError('donor-changed', 'the map %s is not the file %s was taken from' % (path.name, a['path']))
         donor = donors.get(path) or donors.setdefault(path, Donor(path, donor_schema(path, cooked, schema)))
         index = donor.p.by_name.get(a['path'])
-        if index is None or index < 0 or donor.p.cls(index) not in ('ParticleSystem', 'SoundCue'):
-            raise DonorError('donor-changed', '%s holds no particle system or sound cue %s' % (path.name, a['path']))
+        if index is None or index < 0 or donor.p.cls(index) not in BREAK_ASSET_CLASSES:
+            raise DonorError('donor-changed', '%s holds no particle system, sound cue or impact definition %s'
+                             % (path.name, a['path']))
         if dest.assets.get(donor.key(index)) is not None:
             out.append(dict(path=a['path'], map=path.stem, objectsBrought=0, already=True))
             continue

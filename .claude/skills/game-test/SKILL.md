@@ -176,6 +176,8 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
   the yaw again after them. `console ShowHUD` does not hide the interface in a `shot` (F-646). A `ViewLocation` camera closer than about 900 to its target
   (`SetOverheadCameraParameters <fov> <distance> <pitch>`) draws the walls near it cut: for a close look keep the
   distance and narrow the fov instead.
+- A `ViewLocation` on a game building's wall line, or inside it, cuts that building's walls away (and its roof), at
+  any fov: to picture its wall whole, look at a point a few tiles outside the building and narrow the fov (EXP-200).
 
 ### Playing
 
@@ -278,7 +280,8 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
   `key E` move between them, and the run's save is the `QUICKSAVE` dated now; change tabs until the shot shows it
   (F-485). After the load, `key 0x91` on lab3 (above), then read the units again; a `shot` sent before it is typed
   as keys and lost, so a load's first seconds can't be pictured. If console lines after it still go in as keys (an
-  ability's view opens, the camera stays), the console is off: `key ESCAPE`, `key 0x91` again (F-818). The run's saves and the profile are put back when
+  ability's view opens, the camera stays), the console is off: `key ESCAPE`, `key 0x91` again (F-818); sent while the console works, that `key ESCAPE` opens
+  the pause menu, and one more closes it (EXP-200). The run's saves and the profile are put back when
   the session ends, so no save outlives it.
 - If `send` stops with a `charmap` error, a log line held a character the console's code page lacks: run the tool
   with `PYTHONIOENCODING=utf-8`.

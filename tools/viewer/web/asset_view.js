@@ -581,6 +581,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     const changes = changesOf(state.base, state.edit);
     if (!asNew && !Object.keys(changes).length) { flashHint('Nothing to save: the model is as saved'); return true; }
     saving = true;
+    bake.saving();
     const aid = state.aid, name = state.edit.name;
     try {
       const saved = await saveModel(aid, over ?? state.record.revision, changes, asNew ? { name: asNew } : null);
@@ -907,6 +908,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   }
 
   /** Each frame, before the view is drawn: the map stays aside, the handles follow the camera. */
+  let modelShadowKey = null;
   function tick() {
     if (!kept) return;          // (a model's document, or a material's in the same frame)
     hideMap();
@@ -916,6 +918,12 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     tilesView.tick();
     breaking.tick();
     if (!pivotGizmo.dragging && !sizeDrag) pivotGizmo.place();
+    // (what casts the sun's shadow on the stage, as drawn: the model or its wreck (the Wreck view), their poses (a size,
+    // a move of the pivot, the wreck's offset) and the turn; a change asks the stage light for that shadow again, F-870)
+    const casters = [turnGroup.rotation.y, ...turnGroup.children.map(c => c.visible && c.matrix.elements.map(v => v.toFixed(3)).join())];
+    turnGroup.traverseVisible(o => { if (o.isMesh && o.castShadow) casters.push(o.uuid); });
+    const shadowKey = casters.join('|');
+    if (shadowKey !== modelShadowKey) { modelShadowKey = shadowKey; stageLight.askShadows(); }
   }
   /** A model reimported (the Import window): read again where it is the one open, the view keeping its place. */
   function reimported(aid) { if (state?.aid === aid) void reopen(aid); }

@@ -106,21 +106,92 @@ class BreakingModels(unittest.TestCase):
         self.assertTrue(all(a['donor']['package'] for a in native['breakAssets']))
 
     def test_presets_not_yet_shown_in_the_game_are_left_out_with_a_note(self):
-        self.breaks(hitPoints=10, effect='dust', blast='large')
+        self.breaks(hitPoints=10, effect='sparks', blast='small')
         spec, report = self.compile([placed('Crate_copy1')])
         first = self.requests(spec)['Crate_copy1']
         self.assertNotIn('effect', first)
         self.assertNotIn('blast', first)
         self.assertEqual(sorted(w['message'].split(' preset ')[1].split(' ')[0] for w in report['notes']
-                                if w['code'] == 'break-preset-waits'), ['dust', 'large'])
+                                if w['code'] == 'break-preset-waits'), ['small', 'sparks'])
         self.assertNotIn('breakAssets', compiler.native_split(spec)[1])
         try:
             break_presets.TRYING.add(('*',))
             spec, report = self.compile([placed('Crate_copy1')])
             first = self.requests(spec)['Crate_copy1']
-            self.assertEqual((first['effect'], first['blast']), ('dust', 'large'))
+            self.assertEqual((first['effect'], first['blast']), ('sparks', 'small'))
         finally:
             break_presets.TRYING.discard(('*',))
+
+    def test_a_small_blast_is_counted_from_the_whole_models_sides_and_every_blast_says_its_reach_beyond_them(self):
+        # (F-729: the small blast at the middle of the model's collision box, half a tile past its farthest side; the
+        # request carries the box for the Build; a car's blasts stay its own, its warning saying how far past its sides)
+        self.breaks(hitPoints=10, blast='small')
+        try:
+            break_presets.TRYING.add(('blast', 'small'))
+            spec, report = self.compile([placed('Crate_copy1', scale=[2, 1, 1])])
+        finally:
+            break_presets.TRYING.discard(('blast', 'small'))
+        first = self.requests(spec)['Crate_copy1']
+        self.assertIs(model_breaks.check(first), first)
+        record = self.pins.model('crate')['record']
+        f = model_breaks.footprint(self.pins.geometry('crate'), (2.0, 1.0, 1.0), record['collision']['mode'],
+                                   record['collision'].get('cell'))
+        self.assertEqual(first['footprint'], f)
+        half = max(f[1] - f[0], f[3] - f[2]) / 2
+        [(radius, damage, offset)] = break_presets.placed_blasts('small', f)
+        self.assertAlmostEqual(radius, 48 + half, places=1)
+        warning = next(w for w in report['warnings'] if w['code'] == 'model-blast')
+        self.assertAlmostEqual(warning['reach'], radius, places=1)
+        self.assertEqual(warning['beyond'][0], 48.0)
+        self.assertIn('units beyond its sides', warning['message'])
+        events = model_breaks.events(first, f)['destroyed']
+        self.assertEqual([(e['radius'], e['offset']) for e in events if e['kind'] == 'blast'], [(radius, list(offset))])
+        # (a car's blast: no footprint in its request, its warning the reach past its sides)
+        self.breaks(hitPoints=10, blast='car')
+        spec, report = self.compile([placed('Crate_copy1')])
+        first = self.requests(spec)['Crate_copy1']
+        self.assertNotIn('footprint', first)
+        warning = next(w for w in report['warnings'] if w['code'] == 'model-blast')
+        f = model_breaks.footprint(self.pins.geometry('crate'), (1.0, 1.0, 1.0), record['collision']['mode'],
+                                   record['collision'].get('cell'))
+        # (its blasts 120 either side of the pivot: their reach from the crate's own middle, and past its sides)
+        self.assertEqual(warning['reach'], round(break_presets.reach('car', f)[0], 1))
+        self.assertEqual(warning['beyond'], list(break_presets.beyond('car', f)))
+        self.assertIn('units beyond its sides', warning['message'])
+
+    def test_a_trial_builds_an_offered_effect_as_its_rebuilt_make_up_and_says_so_in_the_request(self):
+        # (stage B1b: dust with the whole height and its reference's impact definition, only where a trial asks)
+        self.breaks(hitPoints=10, effect='dust')
+        spec, _ = self.compile([placed('Crate_copy1')])
+        self.assertNotIn('rebuilt', self.requests(spec)['Crate_copy1'])
+        self.assertNotIn(break_presets.IMPACT_MED, [a['path'] for a in compiler.native_split(spec)[1]['breakAssets']])
+        try:
+            break_presets.TRYING.add(('rebuilt', 'dust'))
+            spec, _ = self.compile([placed('Crate_copy1')])
+        finally:
+            break_presets.TRYING.discard(('rebuilt', 'dust'))
+        first = self.requests(spec)['Crate_copy1']
+        self.assertIs(first['rebuilt'], True)
+        self.assertIn(break_presets.IMPACT_MED, [a['path'] for a in compiler.native_split(spec)[1]['breakAssets']])
+        masonry = model_breaks.events(first, None)['destroyed'][0]
+        self.assertEqual((masonry['impact'], masonry['heights']), (break_presets.IMPACT_MED, 'whole'))
+
+    def test_the_presets_exp198_played_are_built(self):
+        # (fire, metal and dust, shown as Rubble, and the large blast: offered since EXP-198, F-724 to F-726)
+        for effect, blast in (('dust', 'large'), ('metal', None), ('fire', None)):
+            with self.subTest(effect=effect):
+                record = self.store.load('model', 'crate')
+                record['breaks'] = dict(hitPoints=10, effect=effect, **({'blast': blast} if blast else {}))
+                self.store.save('model', 'crate', record, expected=record['revision'])
+                spec, report = self.compile([placed('Crate_copy1')])
+                first = self.requests(spec)['Crate_copy1']
+                self.assertEqual((first.get('effect'), first.get('blast')), (effect, blast))
+                self.assertNotIn('break-preset-waits', fx.noted(report))
+                self.assertEqual(first['light'], 'none')
+                paths = [a['path'] for a in compiler.native_split(spec)[1]['breakAssets']]
+                self.assertEqual(paths, break_presets.assets_of(effect, blast, None))
+        note = next(w for w in report['notes'] if w['code'] == 'generated-model')
+        self.assertIn('plays fire effect', note['message'])
 
     def test_a_model_of_no_baked_shadow_asks_it_of_every_cut(self):
         # (stage B2: bakedShadow none, every cut's component casting none into the bake; said in its note)

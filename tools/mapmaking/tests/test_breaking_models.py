@@ -51,6 +51,27 @@ class Commands(fx.Computer):
         code, answer = self.asset('check', 'crate')
         self.assertEqual(code, 0, answer)
         self.assertIn('model-blast', [f['code'] for f in answer['findings']])
+        # (its reach on the model at its own size: how far past its sides, F-729)
+        blast = next(f for f in answer['findings'] if f['code'] == 'model-blast')
+        self.assertIn('units beyond its sides', blast['message'])
+        self.assertEqual(len(blast['beyond']), 2)
+        # (a label names its preset: Rubble is dust, the name the record keeps; show lists the presets, which are
+        # offered (EXP-194, EXP-198) and each one's label, and says the record's in its label's words)
+        code, answer = self.asset('set', 'crate', '--effect', 'Rubble')
+        self.assertEqual(code, 0, answer)
+        self.assertEqual(self.store.load('model', 'crate')['breaks']['effect'], 'dust')
+        code, answer = self.asset('show', 'crate')
+        presets = answer['data']['breakPresets']
+        self.assertEqual([r['name'] for r in presets['effects'] if r['offered']], ['dust', 'metal', 'fire'])
+        self.assertEqual([r['name'] for r in presets['blasts'] if r['offered']], ['car', 'large'])
+        self.assertEqual(next(r['label'] for r in presets['effects'] if r['name'] == 'dust'), 'Rubble')
+        notes = ' '.join(f['message'] for f in answer['findings'] if f['code'] == 'breaks')
+        self.assertIn('Rubble: chunks of rubble', notes)
+        self.assertNotIn('break-preset-waits', [f['code'] for f in self.asset('check', 'crate')[1]['findings']])
+        import asset_break_commands
+        self.assertEqual(asset_break_commands.preset_words('effect'),
+                         'dust (Rubble), metal, fire; not offered yet: splinters, glass, sparks')
+        self.assertEqual(asset_break_commands.preset_words('blast'), 'car, large; not offered yet: small')
         # (a wreck may not break: refused by the store with the remedy; a model may not be its own wreck)
         code, answer = self.asset('set', 'crate-wreck', '--breaks', 'nothing')
         self.assertNotEqual(code, 0, answer)
@@ -148,6 +169,40 @@ class Placements(unittest.TestCase):
         model_break_checks.check(result, project_checks.Pieces(document, None, None, d.tags, assets=assets), document,
                                  None, [0, 0, 0])
         self.assertEqual(sorted(f['code'] for f in result.findings), ['durability-model-whole', 'model-wreck-missing'])
+
+    def test_a_small_blast_is_near_within_half_a_tile_past_the_models_farthest_side(self):
+        # (F-729: a blast counted from the model's sides, from the middle of its placed box; a trial switches it on)
+        import break_presets
+        import command_results
+        import model_break_checks
+        import project_checks
+        r = self.assets.store.load('model', 'crate')
+        r['breaks'] = dict(hitPoints=60, blast='small')
+        self.assets.store.save('model', 'crate', r, expected=r['revision'])
+        assets = type(self.assets)(self.assets.root, self.assets.cache)
+        d = Doc(base(), self.scene, sf.kept_sources(), assets=assets)
+        d.model('crate', 0, 0, 0, tag='crate')
+        document = d.document()
+        pieces = project_checks.Pieces(document, None, None, d.tags, assets=assets)
+        box = next(p for p in pieces.items if p['kind'] == 'model')['box']
+        [(radius, _, middle)] = break_presets.placed_blasts('small', box)
+        half = max(box[1] - box[0], box[3] - box[2]) / 2
+        self.assertAlmostEqual(radius, 48 + half, places=1)
+
+        def check(x):
+            document['landingZones'] = [dict(id='z1', kind='start', location=[x, middle[1], 0])]
+            result = command_results.Result('check project', 'yard')
+            try:
+                break_presets.TRYING.add(('blast', 'small'))
+                model_break_checks.check(result, pieces, document, None, [0, 0, 0])
+            finally:
+                break_presets.TRYING.discard(('blast', 'small'))
+            return [f for f in result.findings if f['code'] == 'model-blast-near']
+        inside = check(middle[0] + radius - 10)
+        self.assertEqual(len(inside), 1)
+        self.assertIn('Small: 3 damage within %d units of its middle' % radius, inside[0]['message'])
+        self.assertIn('48 beyond its farthest side', inside[0]['message'])
+        self.assertEqual(check(middle[0] + radius + 10), [])
 
 
 class ChangeLists(unittest.TestCase):

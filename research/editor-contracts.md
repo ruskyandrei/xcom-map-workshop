@@ -1867,7 +1867,9 @@ placement's durability does nothing (warned of, never refused).
   `turn` degrees within 360, `size` 0.01 to 100, pivot on pivot, each optional; identity is written as none.
 - **`effect`** and **`blast`** a preset by name only (lower-case words, at most 40 characters): the table is the
   Build's ([break_presets.py](../tools/bake/break_presets.py)), its `VERSION` in every build's identity. A name it does
-  not know, or one no game run has shown (its `OFFERED`), is kept and built without it, said. **`burnsFirst`** a
+  not know, or one no game run has shown (its `OFFERED`), is kept and built without it, said. A preset is shown by its
+  label (`label`: `dust` is shown as Rubble, the record keeping `dust`); the map maker takes a label for its name
+  (`--effect rubble`) and `asset show` lists the presets (`data.breakPresets`). **`burnsFirst`** a
   boolean, only with a blast: whether it burns a turn before it explodes (the car's does by default).
 - **`bakedShadow`** (stage B2) `none`: it casts no baked shadow, before or after it breaks (the Build's component
   saves `bCastStaticShadow` off, section 26.7, F-850); absent or `kept`: it casts one, which stays on the ground after
@@ -2440,17 +2442,21 @@ binds a part's light to the page's drawing of it is the identity of its **light 
 A placed model whose asset breaks (section 24a) is built as a game prop that breaks: the compiler makes its request
 from the record ([model_breaking.py](../tools/editor/model_breaking.py)), the Build writes it
 ([model_breaks.py](../tools/bake/model_breaks.py)). A model whose asset stays whole is built the same bytes as before.
-The findings are F-610 to F-617 and F-710 to F-717.
+The findings are F-610 to F-617, F-710 to F-717 and F-729 to F-735.
 
 - **The placement's `durability`** (project schema 24, prefab schema 12, grown in place): `indestructible` or 1 to
   2,147,483,647, held to one case file on every side ([model_durability_cases.json](../tools/viewer/tests/model_durability_cases.json):
   the prefabs' check, the projects' and the page's `validDurabilityOf`). Whether its asset breaks is the compiler's
   and the checks' to say: on a model that stays whole it is ignored with a warning (`durability-model-whole`).
 - **What the compiler asks.** The first cut's request `breaks`: `{version: 2, health, invincible?, wreck?: {asset,
-  digest, offset?: {move, turn, size}, slots?}, light?, presets, effect?, blast?, burnsFirst?}`; every further cut's
-  the same without wreck, effect and blast (it hides). The health is the placement's durability, else the asset's hit
-  points. A preset no game run has shown is left out with a note (`break-preset-waits`), one unknown likewise
-  (`break-preset-unknown`); a blast is warned of with its reach (`model-blast`). The wreck comes from the build's
+  digest, offset?: {move, turn, size}, slots?}, light?, presets, effect?, rebuilt?, blast?, footprint?, burnsFirst?}`;
+  every further cut's the same without wreck, effect and blast (it hides). The health is the placement's durability,
+  else the asset's hit points. A preset no game run has shown is left out with a note (`break-preset-waits`), one
+  unknown likewise (`break-preset-unknown`); a blast is warned of with its reach (`model-blast`: its `reach` from the
+  model's middle and `beyond`, the least and the most it reaches past the sides of the whole model's collision box at
+  its scale, `model_breaks.footprint`). A blast counted from the model's sides (the small one, F-729) carries that box
+  as `footprint`, from which the Build places it; an offered effect a trial builds in its later make-up says `rebuilt`
+  (`XMW_TRY_BREAKS` `rebuilt/<name>`), so the Build makes the same (break_presets.make_up). The wreck comes from the build's
   capture: a wreck missing from it, that breaks, whose collision can't be made or that is more than one mesh at the
   placement's scale builds as leaving nothing, warned (`model-wreck-missing`). The wreck's tiles after the break are
   noted (`model-wreck-tiles`: model_tiles.of_wreck, its top a floor, F-715). The report's model row carries `breaks`
@@ -2460,13 +2466,21 @@ The findings are F-610 to F-617 and F-710 to F-717.
   prop's); a model of several cuts in no such group gets a break group of its own, numbered after the user's
   (`model-cuts-break`), so its actors break as one.
 - **What it plays.** The native edit's `breakAssets` (`[{path, donor: {package}}]`, break_presets.DONORS: a map of
-  the game's holding each) lists every effect and sound the breaking models play; the Build keeps those the base map
-  lacks and the staging brings each as an asset ([transplant.py](../tools/bake/transplant.py) `stage_edit`; its
-  report's `breakAssets` rows name what each brought, `names`).
+  the game's holding each) lists every effect, sound and impact definition the breaking models play; the Build keeps
+  those the base map lacks and the staging brings each as an asset ([transplant.py](../tools/bake/transplant.py)
+  `stage_edit`, its classes `BREAK_ASSET_CLASSES`; its report's `breakAssets` rows name what each brought, `names`).
+  The blank base new maps are made on holds no impact definition, so it gets the one a preset names (F-733).
 - **The presets.** Each effect writes its reference prop's whole parameter set (break_presets' tables, held row for
-  row to the game's props of URB_Bar by a test); the fire is the car's lasting fire, on the destroyed event, the actor
-  saving `TimeBeforeDeath` -1 so it stays in its destroyed state (F-712, F-713). `OFFERED` says which a game run has
-  shown: the car's blast; the others wait for EXP-198 (`XMW_TRY_BREAKS` builds them for a trial).
+  row to the game's props of URB_Bar by a test, with the impact definition each action names); the fire is the car's
+  lasting fire, on the destroyed event, the actor saving `TimeBeforeDeath` -1 so it stays in its destroyed state
+  (F-712, F-713). `OFFERED` says which a game run has shown: the car's blast (EXP-194); the large blast, fire, metal
+  and dust, shown as Rubble (EXP-198, F-724 to F-726). The small blast, sparks, splinters and glass wait for EXP-201
+  (`XMW_TRY_BREAKS` builds them for a trial). The small blast is one blast at the middle of the request's `footprint`,
+  at its foot, of radius 48 plus the footprint's larger half (`edge`, break_presets.placed_blasts; F-729); the others
+  are their own offsets from the pivot. Splinters, glass and sparks are made as their reference props' (Size_Z the
+  whole height, `heights`; the impact definition, `impacts`: F-732, F-733); dust and metal stay as EXP-198 played
+  them, with that make-up under `rebuilt` for a trial. A load replays a broken model's started actions as it replays
+  the game's cars' (F-735, KB-136).
 - **What the Build writes.** The copy retyped to `XComDestructibleActor` with no archetype, its component's archetype
   `Default__XComDestructibleActor.StaticMeshComponent0`; what its old archetypes saved (but their subobjects, its place
   and tag) written on the actor and the component, and `bPathColliding` and `bCanClimbOnto` written where the class
@@ -2474,19 +2488,23 @@ The findings are F-610 to F-617 and F-710 to F-717.
   then each event's action in order), `DamagedEvents`, a `Toughness` of its own under it (`Health`, `bInvincible`),
   `bDestroysSurroundingArea` false and, for a lasting preset, `TimeBeforeDeath`. An event saves `Turns` where it waits,
   then `Action`. An effect's action owns its `EffectCue` and an `EmitterInstanceParameterSet` of the preset's rows
-  (colours, scalars, vectors; `Size_X/Y/Z` the model's half extents); a swap's action owns its `StaticMeshCue` and
+  (colours, scalars, vectors; `Size_X/Y/Z` the model's half extents, `Size_Z` its whole height where the make-up says
+  `heights` 'whole'), saves its `PositionAdjustment` where it has one and names the map's
+  `XComDestructibleActorImpactDefinition` in `WeaponImpactDefinitions` where its make-up gives one; a blast's
+  `RadialDamage` saves `DamageRadius`, `DamageAmount` and `Offset`; a swap's action owns its `StaticMeshCue` and
   saves `MaterialOverrideMode` `OVERRIDE_Keep` (and `bDisableCollision` for a wreck of collision `none`). The wreck is
   a mesh `XComMapEdGeo.Model_<id>_<12 hex>_W<n>`, made as the wreck's asset's at the placement's signed scale (moved
   first by the model's offset, [model_wrecks.py](../tools/bake/model_wrecks.py): a variant of its own), its sections'
   slots after the model's `n`, so the component's `Materials` are the model's and then the wreck's; it must be one
-  mesh. The component's destroyed mesh-swap record names the wreck's mesh, unlit (`light` 'none', the default: the
-  game bakes no light into a swap, F-711) or one texel of the nearest lit piece and its shadow map ('even', a trial's).
+  mesh. The component's destroyed mesh-swap record names the wreck's mesh, unlit (`light` 'none', the default of
+  every request, absent too: the Build bakes no light into a swap, F-711, and by day one texel of light reads as none,
+  F-723) or one texel of the nearest lit piece and its shadow map ('even', a trial's).
   A gone model's baked shadow stays, as every game prop's does (F-710), unless the request's `shadow` is 'none': then
   the component saves `bCastStaticShadow` false, which `shadows.is_caster` reads, so the relight leaves it out of the
   scenes before and after the edit (no edit box of it, no piece relit for it), and lights it itself (F-850).
 - **The record.** The model's row of `generatedWalls` gains `breaks`: `{version, actorClass, health, invincible,
   toughness, look ('gone' or 'wreck'), destroyed and damaged (the actions' exports), kept, presets {version, effect,
-  blast, burns, lasting}, plays [paths], shadow? ('none'), wreck?: {name, asset, export, box, collides, slots, offset, solids,
+  blast, burns, lasting, rebuilt?, footprint?}, plays [paths], shadow? ('none'), wreck?: {name, asset, export, box, collides, slots, offset, solids,
   triangles, vertices, placedBy?}, record?: {light, lightmap, shadowMaps, shadowMap?, piece?}}`.
 - **Weight** (section 27b, weight version 4): the wreck is a mesh of its asset's row (`wreckOf`), its pictures and
   instances as any model's; a lit wreck's shadow map is light; what the staging brought is the kind `effect`, with
@@ -3027,6 +3045,9 @@ digest); a write is behind the server's same-origin check and answered with `Cac
   - The test hooks are `viewer.assetView.info()` (`stage`, `bakePreview`, `source`, `lightmap`, `camera`, `builtTiles`,
     `counts`, `notes`), `forPicture(on)`, `gameCamera({turn, zoom})`, `setLightmap(on)`, `setCompare(on)`,
     `stageLight.set(...)`, `stageLight.setMode(...)`, `stageLight.ringPoint(axis)` and `stageLight.gizmoPoint()`.
+  - `info().stage.shadows` (F-870): `asked` from a change of the stage's sun, its frame or the model under it until a
+    frame has drawn the sun's shadow map again, then `drawn` (`none` where the sun casts no shadow). A frame read for
+    its light waits for it; the Source look draws the file without it, so it stays `asked` there.
 
 ## 27g. A material made from the user's pictures (material record 1; 19 December 2026, asset library stage L4a)
 
@@ -3177,7 +3198,10 @@ own about which model may be a wreck or what a save refuses: it asks the server.
     - `effects` and `blasts` are the presets as rows: `{name, label, words, offered, plays, disk, bytes}`; an effect's `systems` and `lasting`; a blast's `blasts [{radius, damage, offset}]`, `reach`, `damage`,
       `radius`, `burns`, `burnPlays`, `burnDisk`, `burnBytes`, `system` and `burnSystem`. `offered` is
       break_presets.offered: a preset switched to played in its `OFFERED` table is offered here with nothing else
-      changed (the shared cases `tests/break_cases.json` `presets` hold the page's lists to it).
+      changed (the shared cases `tests/break_cases.json` `presets` hold the page's lists to it). A row's `label` is
+      break_presets.label (dust's Rubble, stage B1b). The small blast's `blasts` row is its blast on a model one tile
+      across: it is counted from the model's sides (break_presets.placed_blasts, F-729), so before it is offered its
+      row needs the model's box (or `edge`) and the ring its place and radius on the model.
     - `bring` is `{path: {disk, bytes}}` of every effect and sound a preset plays (BRING_DISK, BRING_BYTES), so the
       page counts each once.
   - **`POST /assets/models/<id>/breaks.json {breaks, tiles?, turn?}`** checks a draft's `breaks` (null: it stays

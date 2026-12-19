@@ -21,14 +21,16 @@ Statuses:
   trial of models that break from their records, by day). Gone, wrecks moved, turned, sized and mirrored, groups and
   cuts break as recorded, the wreck's tiles are its forecast with its top a floor (a whole model's too), the fire lasts
   across turns and a load, the car and large blasts are what they say; 'none' stays the wreck's light. Left: the sparks'
-  look, the wood and glass waves, the small blast's reach, a burnt-first model relighting after a load (KB-136), a
-  second mesh's collision (F-625).
-- F-625, F-714, F-715 (19 December, [EXP-194](experiments/EXP-194-models-that-break-in-the-game.md), stage B0's trial
+  look, the wood and glass waves, the small blast's reach, a second mesh's collision (F-625). Stage B1b read them
+  offline (F-729 to F-735): the small blast now counted from the model's sides, the sparks, the dust and the two sounds
+  explained by when they were looked and listened for, the not-offered effects made as their reference props' (the
+  whole height, the impact definitions), and the relight after a load the game's own (KB-136); EXP-201 plays them.
+- F-625, F-714, F-717 (19 December, [EXP-194](experiments/EXP-194-models-that-break-in-the-game.md), stage B0's trial
   of models that break; stage B1 built it from the record). A model retyped to break loads, takes damage as a game
   prop, leaves nothing or its wreck (mirrored, placed right, lit dark and flat), keeps all across a save, breaks with
   its group, and a car's blast on it is a car's. A gone model's shadow is the game's own (F-710); the fire is the car's
   and lasts (F-713). EXP-198 played the debris effects with the game's whole parameter sets and the wreck's
-  top as a floor (F-720 to F-727).
+  top as a floor (F-720 to F-727): F-710, F-713, F-715 and F-716 seen in the game, F-714 left for the sparks.
 - F-641, F-645 (19 December, stage L3b; [EXP-197](experiments/EXP-197-the-asset-views-light-against-the-game.md)
   played its trial, F-631). The game lights a model's sun-facing sides as the Bake preview does (F-640), a cut model
   as one, with sharp shadows (F-643). The page's live light drawing those sides dark (F-630, KB-123) was a page bug
@@ -45,11 +47,15 @@ Statuses:
 - F-783, F-786 (19 December, [EXP-195](experiments/EXP-195-game-materials-on-zones-by-day.md), stage M2's second
   half played by day through the project format). Every named zone drew, lit and broke as its twin, the building
   cut-down and a prefab's pieces included; a break's inside faces draw black whatever is named on them (F-781: the
-  relight's, fixed offline in stage M3a, F-831). Left: a raised floor's named top round its hole (every floor top in a
-  closed made room drew black from above: the game's own rule for a room with no light inside, F-832), whether the
+  relight's, fixed in stage M3a, F-831, and lit in EXP-200, F-837). Left: a raised floor's named top round its hole
+  (every floor top in a closed made room drew black from above: the game's own rule for a room with no light inside,
+  F-832; lit with a light inside in EXP-200, F-840, its top round a hole still not seen, F-842), whether the
   named room wall broke less than its twin's under blasts that were not the same, the quick build, plain Enemy Within.
-- F-831, F-834 (19 December, stage M3a, offline). A made piece's inside faces take the light the game's bake gives a
-  breaking piece's (F-830); the trial for EXP-200 is built on the same day map (F-834). Left: that game run.
+- F-839, F-842 (19 December, [EXP-200](experiments/EXP-200-breaks-and-rooms-lit-by-day.md), stage M3a played by
+  day). A made wall's break is lit as the game's walls' are (F-837, F-838, F-831 played); made rooms with a light
+  inside draw their floors' tops and room-side materials lit (F-840, F-841). Left: a material named on a wall's inside
+  draws stretched in the look's mapping, grass as an olive smear (F-839, KB-153); a raised floor's named top round a
+  hole (one blast took the whole floor, F-842); the roofs whole, the quick build, plain Enemy Within.
 - F-603 (19 December, [EXP-193](experiments/EXP-193-game-materials-by-name-on-made-pieces.md), stage M2's
   trial of game materials by name on made pieces). Every named material drew and lit as its twin, the default material
   where F-594 refuses, and the hazard of a donor's destroyed material left (F-599). Left: whether a made floor lying on
@@ -1101,6 +1107,8 @@ URB_TruckStop_M2bTrial built by the editor's Build, day-lit, each case beside a 
 - **What follows:** the inside faces stay off the offer (the editor's present rule); KB-146 for the look.
 - **The cause read** (19 December, stage M3a, offline): the relight left them out as buried and traced the sun to them
   through the wall, where the game's bake lights them through it (F-830); fixed (F-831), KB-146 out.
+- **Played, EXP-200** (19 December): the same walls' sunlit sills and jambs draw lit and textured, as the game's garage
+  wall's cut faces (F-837, F-838); a material named on them draws, stretched in the look's mapping (F-839, KB-153).
 
 ### F-782 · A named face and a named crown keep their look round a hole, at a second blast and on a prefab
 **Verified** (19 December 2026, [EXP-195](experiments/EXP-195-game-materials-on-zones-by-day.md): T1, T1F (the
@@ -1121,6 +1129,9 @@ URB_TruckStop_M2bTrial built by the editor's Build, day-lit, each case beside a 
 - **The cause read** (19 December, stage M3a, offline): the rooms' upper storeys were closed with no light inside, and
   the game's bake leaves such a room dark too: its buildings are lit by lights placed in them (F-832). KB-145 out; a
   made room takes a light inside, as the game's do.
+- **Played, EXP-200** (19 December): with a light in each storey both floors' tops draw lit from above, R1's dirt and
+  R0's tiles, and the drain pipe's sheet is seen on R1's room side (F-840, F-841). The top round a hole is still not
+  seen: one blast took the whole floor (F-842).
 
 ### F-784 · A raised made floor breaks from below and above as its twin, and a roof breaks keeping its named top
 **Verified** (19 December 2026, [EXP-195](experiments/EXP-195-game-materials-on-zones-by-day.md): R1 against R0,
@@ -1202,9 +1213,12 @@ place and with its own actor left out).
   shows its inside faces as the game's walls show theirs: lit where a light or the sun falls on them, dark elsewhere.
   A material named on them is drawn in that light, so the wall's `inside` zone is offered (stage M3a); a floor's or
   roof's stays off: the game's have no inside faces of their own.
+- **In the game, EXP-200** (19 December): the garage wall's cut top in the sun lit (luma 35 to 46), the store wall's
+  jambs in shade near-black (21); the made walls' alike (F-838).
 
 ### F-831 · A made wall's inside faces were baked black: left out as buried, and traced to the sun through the wall
-**Fixed** (19 December 2026, stage M3a; KB-146 taken out). Not played: EXP-200's trial (F-834) is built for it.
+**Fixed** (19 December 2026, stage M3a; KB-146 taken out). Played in
+[EXP-200](experiments/EXP-200-breaks-and-rooms-lit-by-day.md): the breaks lit as the game's walls' (F-837, F-838).
 - **Cause, read back from EXP-195's baked map.** The twin wall's and T1's inside faces (slot 5, 750 texels, 94 to 95%
   buried): lightmap texels 0 in 61 to 72%, the rest the dilation's spill of neighbouring charts; their shadow map of
   the sun lit in 0%, half of them turned to it. A piece the relight lights from nothing (`--fresh-copy`, every made
@@ -1247,6 +1261,8 @@ their roofs, floors and lights; KB-145 taken out).
 - **What follows:** nothing to change in the bake: a made room needs a light inside, as the game's buildings have
   (the map-making skill says so). Keeping the roof's shadow out of the bake would leave a real ceiling under another
   storey lit by the sun through it.
+- **In the game, EXP-200** (19 December): the trial's rooms with a light in each storey draw their floors' tops lit
+  from above, between the store's floor and the garage deck (F-840).
 
 ### F-833 · A build whose sun turned traced the game's own walls' inside faces through their walls
 **Fixed** (19 December 2026, stage M3a, with F-831). Not built or played.
@@ -1254,13 +1270,14 @@ their roofs, floors and lights; KB-145 taken out).
   the level lists to `fresh_shadow_map`, the map's own walls among them: their inside faces were traced with their walls
   in the way, so a break would show them out of the new sun where the game's bake had them in its light (F-830). The
   same rule now traces them through their own piece.
+- EXP-200 (19 December) played a build whose sun was not turned: this rule was not exercised there.
 
 ### F-834 · EXP-200's trial, built offline: the inside faces lit by the sun, the rooms' floors by their lights
-**Built** (19 December 2026, stage M3a; not played). EXP-195's walls and rooms again on URB_TruckStop_EWI by day, built
-quick and baked by the editor's own Build from a schema 24 project: the CROWN wall's twin, T1 (grey brick faces, grass
-named on its inside: the zone offered now), T1F (the faces alone); the two rooms with a point light in each storey
-(brightness 0.35, radius 512); the store's north wall, the garage's east wall, the store's floor and the garage's deck
-read for reference.
+**Built** (19 December 2026, stage M3a; played in EXP-200, below). EXP-195's walls and rooms again on
+URB_TruckStop_EWI by day, built quick and baked by the editor's own Build from a schema 24 project: the CROWN wall's
+twin, T1 (grey brick faces, grass named on its inside: the zone offered now), T1F (the faces alone); the two rooms
+with a point light in each storey (brightness 0.35, radius 512); the store's north wall, the garage's east wall, the
+store's floor and the garage's deck read for reference.
 - **Read back from the baked map:** the three walls' inside faces turned to the sun are lit in the sun's shadow map in
   96.3 to 96.5% of their sub-samples (0% in EXP-195's map); their lightmap is dark by day (median 0) but where a lamp
   of the map reaches (T1F: 46% of texels lit), as the game's walls' (the garage's east wall: its inside faces lit by
@@ -1271,6 +1288,9 @@ read for reference.
   inside faces too (T1 0.91, the twin 2.51): its holes draw their inside faces as bright as its faces.
 - **What follows:** EXP-200 plays it: the holes' sunlit sills and jambs on all three walls against the garage wall's,
   T1's grass on them, the rooms' floors from above against the store's.
+- **Played, [EXP-200](experiments/EXP-200-breaks-and-rooms-lit-by-day.md)** (19 December): as read back, the sunlit
+  inside faces lit and the rooms' floors lit (F-836 to F-843); the grass stretched (F-839). The notes' garage wall tile
+  lies in its doorway (F-838). The quick build was not played.
 
 ### F-835 · The editor's Game look draws a made face named with the cemetery grass black in live light
 **Fixed by F-632** (checked in stage L4b; seen 19 December 2026, stage M3a, a scratch project on a test server,
@@ -1287,6 +1307,89 @@ KB-152.
   122): a dark olive lit by the sun, not black. From the shaded side both drew black alike (that map's live light
   there), and on URB_Bar by night the grass drew as dark as the look's own panel beside it. F-632's program normal
   was the cause; KB-152 is out.
+- **The game, EXP-200:** the same grass on T1's inside faces draws as an olive-brown smear of streaks, not green, in
+  the look's own mapping (F-839); the editor's black in live light stays an editor matter.
+
+### F-836 · EXP-200's trial loads clean and its walls' faces draw as EXP-195's
+**Verified** (19 December 2026, [EXP-200](experiments/EXP-200-breaks-and-rooms-lit-by-day.md): the baked
+URB_TruckStop_M3aTrial, F-834's build).
+- The log names no trial material: no `bUsedWithStaticLighting`, `DefaultMaterial`, shader-map or `Incorrect
+  destruction materials` line, at the start or after a reload.
+- The three walls from the south with EXP-195's camera: the same picture; a box of T1's sunlit brick reads luma 124.6
+  in both runs. The fix touched the inside faces only, as F-831 read back.
+
+### F-837 · A made wall's break by day: the inside faces turned to the sun are lit and textured, the others dark
+**Verified** (19 December 2026, [EXP-200](experiments/EXP-200-breaks-and-rooms-lit-by-day.md): T1-twin, T1 and T1F,
+one `ExplodeIt 192 1 35` each, EXP-195's close cameras from the south and the north). F-831 played.
+- The holes are EXP-195's. Their sills (facing up) and the jambs facing east draw a brown streaked face, lit, on all
+  three walls; the jambs facing west stay dark, flat.
+- Luma in the same pixel boxes of both runs' pictures: sunlit sills 36 to 56 (EXP-195: 22 to 27), an east-facing jamb
+  45 to 48 (22), a west-facing jamb 22 (28 to 33).
+- **What follows:** the break draws as the game's (F-838); F-781's black is gone.
+
+### F-838 · The game's own walls' breaks by day are lit and dark as a made wall's now are
+**Measured** (19 December 2026, [EXP-200](experiments/EXP-200-breaks-and-rooms-lit-by-day.md): TS_WallGarageNorth
+and TS_WallStoreEast, one `ExplodeIt 192 1 35` each, pictured from outside).
+- The notes' tile for the garage wall, (24, 11), lies in the garage's open doorway: one frac actor took 17 and nothing
+  broke. A blast at (24, 13), on the doorway's north piece, blew its upper half off: its cut top, facing up in the sun,
+  draws a lit brown wood-grain face (RGB 53, 40, 26), luma 35 to 46; its end jamb toward the doorway 27.
+- The store's north wall broke to the ground with rubble; its cut jambs in shade draw near-black, 21, with scorch
+  decals round them.
+- Against F-837: our sunlit sills 36 to 56 in the same hue (55, 41, 25), our turned-away jamb 22. The cameras differed
+  in pitch (the garage's -50, ours -30): like faces are compared, not one view.
+- **What follows:** a made wall's break matches the game's walls' by day (F-830's rule, in the game).
+
+### F-839 · A material named on a wall's inside draws stretched in the look's mapping: grass reads as an olive smear
+**Seen** (19 December 2026, [EXP-200](experiments/EXP-200-breaks-and-rooms-lit-by-day.md): T1's slot 5
+`Grass_GreenYellow` against T1F's look's own, the sills from above with a 10 degree lens).
+- T1's sills: an olive-brown face with smooth smeared streaks running along them, RGB (62, 47, 28); T1F's: a darker
+  brown wood grain with dark flecks, (48, 36, 23). The named material reaches the faces (EXP-195 showed nothing), but
+  no grass is seen: one way of the texture is squeezed over the face's width and the other spread along its length.
+- From the south at 22 degrees T1's inside faces can hardly be told from T1F's and the twin's (70, 53, 30 against 55,
+  41, 25).
+- **What follows:** the zone is harmless as built (it reads as a broken inside), but a user naming a patterned material
+  would not recognise it: the inside faces need a mapping of their own (world-scaled, as the faces') before the zone
+  shows a named material. KB-153.
+
+### F-840 · A made room with a light inside draws its floor's top and its inside walls lit from above
+**Verified** (19 December 2026, [EXP-200](experiments/EXP-200-breaks-and-rooms-lit-by-day.md): R1 and R0, a point
+light in each storey, the cursor on storey 1, the camera from above). F-832 and F-834 played.
+- R0's floor top its dark grey square tiles, R1's its mottled dirt, evenly lit, neither black nor washed white; the
+  inside wall faces lit pale. Median luma R0 56, R1 48 (EXP-195's same floors 18 and 17, flat black).
+- The game's references from above: the store's floor (white checker tiles under its ceiling lights) 153, the garage
+  deck 29 and 38. Ours sit between them, nearer the deck.
+- The ground storeys, through the cutaway: lit, nothing black.
+- **What follows:** a made room takes a light inside, as the game's buildings do; F-783's black is answered.
+
+### F-841 · A material named on the room side of a made wall is seen, lit by the room's light
+**Verified** (19 December 2026, [EXP-200](experiments/EXP-200-breaks-and-rooms-lit-by-day.md): R1's south wall, its
+ground storey's room side `DrainPipeA`, from the north with the cursor on the ground storey).
+- Both sides of the doorway show the drain pipe's sheet, brown panels with pipe fittings and round plates, lit; R0's the
+  look's pale wallpaper. EXP-195 never saw it (flat black).
+
+### F-842 · One blast on a made room's raised floor from above took the whole floor, the roof and the upper walls
+**Unclear** (19 December 2026, [EXP-200](experiments/EXP-200-breaks-and-rooms-lit-by-day.md): `ExplodeIt 192 1 35` on
+storey 1 at the middle of R1 and of R0, 4 by 3 tiles).
+- Each blast left no floor in its room (the ground storey shows through everywhere, `aim --floor 1` falls to the
+  ground), and the roof and most of the upper walls went with it. So the named top round a hole was not seen, and no
+  blast from below could follow.
+- The upper walls' broken tops (the research outpost look's own inside faces) draw a lit brown wood-grain face.
+- **What follows:** a floor's named top round a hole needs a larger room or a smaller blast.
+
+### F-843 · Lit breaks and lit rooms survive a save and a reload
+**Verified** (19 December 2026, [EXP-200](experiments/EXP-200-breaks-and-rooms-lit-by-day.md): a quicksave after the
+breaks, Load Game from the pause menu).
+- The same views before and after: the walls' picture differs by a mean of 0.02 per pixel, the rooms' by 0.75; every
+  hole and its lit inside faces as before; the log names no material after the load.
+
+### F-844 · Hidden runs: a look-at on a building's wall cuts it away; the post-load cure's Escape opens the pause menu
+**Seen** (19 December 2026, [EXP-200](experiments/EXP-200-breaks-and-rooms-lit-by-day.md); game-test skill).
+- A `ViewLocation` on a game building's wall line, or inside it, drew that building with its walls and roof cut away, at
+  a lens of 15 to 70 degrees; a look-at a few tiles outside the building with a narrow lens showed its wall whole.
+- After a load the console worked at once; the `key ESCAPE` of F-818's cure, sent anyway, opened Long War's pause menu,
+  and one more `key ESCAPE` closed it.
+- On URB_TruckStop_EWI `SetCameraYaw` 25 looked along -x, at the garage's east wall from outside (295 along +y and 115
+  along -y, as in EXP-195).
 
 ### F-463 · A material's world repeat belongs to its uses, not to it alone
 **Measured** (18 December 2026, offline: the material index over the whole install, audit A2;
@@ -7276,6 +7379,35 @@ KB-123).
 - While a soldier stood beside the model, F-484's `ZELC` line named its mesh and his pawn about 100 times a second
   (44,818 lines in the run).
 
+### F-870 · The asset view drew the sun's shadow from where the stage's sun had been, for up to a second
+**Fixed**, offline (19 December 2026; the browser sweep; `asset_stage_light.js`, `asset_view.js`).
+- **What was seen.** The `asset-light` browser check failed now and then: a face of the plain box that the stage's sun
+  strikes read 0 in the Game look while the others were lit, and the next run passed with nothing changed.
+- **The cause.** The page draws the sun's shadow map only when asked (an edit of the map asks; the draw loop asks once
+  a second besides). Nothing in the asset view asked: a turn of the stage's sun (its gizmo, the test hooks, `mapmaker
+  shots asset`), its mode, another model opened, or the model sized, moved on its pivot or turned kept the old shadow
+  map until the loop's next beat, so a frame drawn meanwhile lit the model by the old sun's shadow. Read in a probe:
+  the sun turned from heading 319 to 139 (40 degrees up) and the frame read after six frames, the box's `+x` and `-y`
+  faces read 0 in five runs of five; with the shadow map asked for, 201.1 and 192.0 every time.
+- **The fix.** The stage light asks for the sun's shadow when its sun or the sun's frame changes (each frame's pose
+  compared with the last), when it is set or a model opens, and the asset view when what casts the shadow changes:
+  the model or its wreck (the Wreck view, stage B2), their poses and the turn. The sun's own shadow mark is the
+  signal: three clears it once it has drawn that light's shadow, and `viewer.assetView.info().stage.shadows` says
+  `asked` until then, `drawn` after, `none` where the sun casts none.
+  The `asset-light` check and `mapmaker shots asset` wait for it before a frame is read.
+
+### F-871 · A save just after an edit asked the server for a kept Bake preview of the revision it replaced
+**Fixed**, offline (19 December 2026; the browser sweep; `asset_bake.js`, `asset_view.js`).
+- **What was seen.** The `breaking` browser run (stage B2) failed on the merged branch, its own tip included, three
+  runs of three: the page's console had `Failed to load resource: ... 409 (Conflict)`.
+- **The cause.** An edit in the asset view looks for a kept Bake preview of the new inputs a quarter of a second
+  later (`asset_bake.js` `changed`, since stage L3b). The check moves the wreck's offset and saves at once (Ctrl+S):
+  the look went out while the save was being answered and the model read again, still naming revision 1, and the
+  server answered `POST /assets/bakes` 409 `asset-changed` ("saved again since the page read it"). The page caught it
+  and nothing showed, but the console said so.
+- **The fix.** A save puts off any look that is waiting and lets go of one in flight (`bake.saving()`); the model
+  read again after the save looks for its own (`loaded`). The same check passes, with no answer of 400 or above.
+
 ## Models that break (the asset library plan, stage B0)
 
 Read offline on 18 December 2026 over the 152 maps a project can be made on (41,262 props), with
@@ -7575,8 +7707,8 @@ F-18 and F-259 for the game's cars).
 - The trial maps' pods stood among the cases, not at the edges; aliens scamper onto models.
 
 ### F-710 · The game's own breaking props leave their baked shadow when they go
-**Accepted** (19 December 2026, offline: [the audit](evidence/asset-library-b1-breaking-props-2026-12-19.md); KB-120
-closed as the game's own behaviour).
+**Accepted**, seen in the game (19 December 2026, offline: [the audit](evidence/asset-library-b1-breaking-props-2026-12-19.md); KB-120
+closed as the game's own behaviour; [EXP-198](experiments/EXP-198-models-that-break-from-their-records.md)).
 - Of the 22,175 props hidden when destroyed, 21,935 are static shadow casters of the bake (CastShadow on,
   bCastStaticShadow at its default, LOD 0 lit by the bake); 167 have CastShadow off, 7 bCastStaticShadow off, 66 no
   bake on LOD 0. Of the 18,822 that swap to a wreck, 18,794 cast. No prop saves bCastHiddenShadow; the 1,001 light
@@ -7584,37 +7716,47 @@ closed as the game's own behaviour).
 - So the game writes a prop's shadow into the ground's lightmap and leaves it when the prop goes, as F-621's model did.
   A breaking model is a static shadow caster in the relight and in its flags, as the game's props are: nothing to
   change.
+- **EXP-198**: a1-gone and the two concrete blocks left their baked shadows on the asphalt when they went, as said.
 
 ### F-711 · The game bakes its wrecks' light where they stand; the editor's wreck stays unbaked
-**Accepted** for now (19 December 2026, offline: [the audit](evidence/asset-library-b1-breaking-props-2026-12-19.md)).
+**Accepted** for now (19 December 2026, offline: [the audit](evidence/asset-library-b1-breaking-props-2026-12-19.md);
+by day in [EXP-198](experiments/EXP-198-models-that-break-from-their-records.md), F-723).
 - 18,491 of 18,821 swap records carry a texture lightmap (16,689 in the whole LOD's own texture, with the whole's light
   GUIDs), 11,506 shadow maps; 330 none (the UFO maps' alien cover). bRemoveLightmap is never saved.
 - A bake of the wreck needs the relight to put the wreck in the model's place for a pass of its own, which stage B1
   leaves: the Build writes the wreck's record with no lightmap (`model_breaks.WRECK_LIGHT` 'none', F-622's look) or, for
   a trial, one texel (`XMW_TRY_BREAKS=light/even`). No record names the light, so a later Build bakes it without a
   change to any asset or project: the request's `light` gains 'baked', the relight fills the swap record.
+- **EXP-198**: by day 'none' and 'even' draw the wreck the same (mean L 33.8 to 34.5, the ground 62 to 68): 'none' is
+  the default wherever one is taken (stage B1b).
 
 ### F-712 · A load plays a broken prop's actions again, and a destroyed prop in its last state stops none of them
-**Verified** in its cause (19 December 2026, offline: the decompiled `XComDestructibleActor`, [the audit](evidence/asset-library-b1-breaking-props-2026-12-19.md);
-F-626's loop, KB-121).
+**Verified** in its cause and in the game (19 December 2026, offline: the decompiled `XComDestructibleActor`, [the audit](evidence/asset-library-b1-breaking-props-2026-12-19.md);
+F-626's loop, KB-121; [EXP-198](experiments/EXP-198-models-that-break-from-their-records.md), KB-136).
 - `ApplyCheckpointRecord` sets every action the save holds as activated and calls its `Load`; a destroyed prop goes
   on to `Dead` `TimeBeforeDeath` seconds (10) after the break, and `Dead` ignores its tick and has no end that cleans
   up. So a looping sound on a destroyed event plays again at a load and never stops, as the proof's fire did.
 - The game keeps its looping sounds off destroyed events: 665 of 666 loops are a vehicle's `FireCarTruckCue` on a
   damaged event (beside `P_Fire_DamagedVehicle` 593 times, `P_Fire_Fill` 72); the one other is a fire hydrant's
   fountain. No game fire is on a destroyed event.
+- **EXP-198**: the replay happens on the damaged event too. A model that burned first, then blew, burned again on its
+  wreck after a load, its damaged fire and loop restarted (KB-136, F-727); its blast's damage ran again (F-716).
 
 ### F-713 · The game's lasting destroyed effects keep their prop destroyed for good: TimeBeforeDeath -1
-**Fixed** (19 December 2026, offline; EXP-198 plays it).
+**Verified** (19 December 2026, offline; in the game, [EXP-198](experiments/EXP-198-models-that-break-from-their-records.md),
+F-725).
 - Six props save TimeBeforeDeath -1 (two gas station signs, a pizza sign, three air-conditioning units), each with a
   lasting sparks effect on its destroyed event: the prop never goes on to `Dead`, so its effect goes on, before and
   after a load alike.
 - The fire preset is reworked so (`tools/bake/break_presets.py`): the car's own fire (`P_Fire_DamagedVehicle`, which
   showed in EXP-194) and its crackle on the destroyed event, the model's actor saving TimeBeforeDeath -1, so it burns on
   for the rest of the mission and a load plays it as it was. It is not offered until EXP-198 shows it.
+- **EXP-198**: the fire preset burned on the wreck across a turn (its loop 262 s in) and a quicksave's load, the same
+  single fire, as meant. It is offered (stage B1b).
 
 ### F-714 · The proof's debris presets wrote a third of the game's parameter sets
-**Fixed** (19 December 2026, offline; EXP-198 pictures them).
+**Fixed** for dust, metal, splinters and glass, which show their pieces; **Open** for sparks (19 December 2026,
+offline; [EXP-198](experiments/EXP-198-models-that-break-from-their-records.md), F-724).
 - The game's sets save 20 to 27 parameters in one order: each colour's Color with a Vector beside it, a Brightness for
   each colour, the sizes (Size_X/Y/Z, Chunk_Size, Dust_Size, Panel_Size and others) and, for sparks, Frequency 4 and
   Spark_Size 1. The proof wrote 8 to 11, with no Brightness or size, and none for `P_Sparks_Burst`. A parameter left out
@@ -7625,9 +7767,13 @@ F-626's loop, KB-121).
   sets), its sizes the model's half extents; a test holds them to URB_Bar's.
 - The spark sound brought from AlienBase01 reads back the same as its donor's (five waves, radius 5,000, 2.75 s): why
   EXP-194 never listed it is not known offline.
+- **EXP-198**: dust, metal, splinters and glass now show their pieces in the blast's frame, which EXP-194 saw none of:
+  dust three or four chunks and no dust cloud, metal a few chunks. Sparks still show none. EXP-198 also heard the
+  spark's sound (`ElectricalSparks05` at 2.77 s).
 
 ### F-715 · After a break the game makes a floor of the wreck's top; the wreck's forecast now does too
-**Fixed** (19 December 2026, offline against EXP-194's readings; KB-122).
+**Verified** (19 December 2026, offline against EXP-194's readings; KB-122; in the game,
+[EXP-198](experiments/EXP-198-models-that-break-from-their-records.md), F-721, F-722).
 - The breaking actor saves bPathColliding false and bCanClimbOnto true (kept from its plain donor), yet EXP-194's
   soldiers stood on the wreck's low body 42 above the street and the quicksave holds those tiles floor and occupied:
   the game's rebuild at the break gives the wreck's top a floor (F-623).
@@ -7637,20 +7783,31 @@ F-626's loop, KB-121).
   +Y high and read none, is left for EXP-198 (KB-135).
 - Seen in EXP-194 before any break: an alien stood on a whole model's top ledge (z 111). Whether the game makes a
   floor of a whole breaking model's top too is for EXP-198.
+- **EXP-198**: every wreck tile read was as forecast (a1-wreck, a2-offset, a3-standable), soldiers standing on the
+  wrecks at z 97 to 115 (F-721). The open question: a whole breaking model's top is a floor too: a soldier landed on a
+  model's base ledge at z 131 and two Sectoids stood on another's top at z 106 (F-722). The mirrored wreck's tile is
+  KB-135's.
 
 ### F-716 · A load replays a broken model's blast as it does a blown car's: nothing more is needed
-**Accepted** (19 December 2026, offline: F-628 beside F-18 and F-259).
+**Accepted**, seen in the game (19 December 2026, offline: F-628 beside F-18 and F-259;
+[EXP-198](experiments/EXP-198-models-that-break-from-their-records.md)).
 - The model's blasts are `RadialDamage` actions on its destroyed event, as a car's are; a load plays them again
   through the same `ApplyCheckpointRecord` (F-712) before the battle is set up, for the model and for the map's own
   blown cars alike. EXP-194's soldier in reach took nothing; a prop or a wall in reach at the save takes the damage
   again, as beside a blown car. No class of ours holds it back: the comparison shows no harm a car does not do.
+- **EXP-198**: b3-small-burns' blast replayed at the load ("121", `Accessed None 'm_kBattle'`) before the battle was
+  set up; nobody was in reach and nobody was hurt.
 
 ### F-717 · The game's debris actions add an impact definition; the presets play the template alone
-**Open** (19 December 2026, offline; EXP-198 shows whether the template alone reads).
+**Open** (19 December 2026, offline; [EXP-198](experiments/EXP-198-models-that-break-from-their-records.md) answered
+half of it).
 - The masonry, metal, wood and machine debris actions of the reference props save `WeaponImpactDefinitions`
   (`FX_Destruction_Data_Types.Impacts_Destructibles.Med` or `.Large`): the script spawns a second effect picked by
   the damage's type beside the template. The glass and sparks actions save none. The presets play the template with its
   set; the definitions would have to be brought from the props' packages.
+- **EXP-198**: the templates alone draw a few pieces in the blast's first frame; whether the impact definitions would
+  add the dust and the sparks is not told by it.
+
 ## Models that break, played from their records (EXP-198)
 
 Stage B1's trial: models that break as their asset's record says, built by the Build from a scratch library and two
@@ -7752,6 +7909,114 @@ alien at z 111 the first sign).
   Duration` and `getall SoundNodeAttenuation RadiusMax`.
 - A blown car at a turn's change killed the last alien beside it and ended the mission: keep a pod far from every car
   and blast, and do what needs turns early.
+
+## What EXP-198 left, read from the install (stage B1b)
+
+Stage B1b read the install offline (the cooked maps, the decompiled script) for what EXP-198 left open: the small
+blast's reach, the sparks, the dust cloud and two sounds, and a burnt-first model's fire after a load (KB-136). The
+trial EXP-201 is built to play what this changed.
+
+### F-729 · The game sizes each blast to its prop: about half a tile to a tile past its sides
+**Fixed** offline (19 December 2026, stage B1b; EXP-201 plays it). F-726's small blast.
+- 203 blasting props of 12 town maps, each prop's mesh bounds against its `RadialDamage` actions (their radius and
+  local offset): the generator (99 by 97, one blast of 96 and 3 damage at its foot's middle) reaches 46 to 47 past each
+  side; the gas pump (166 by 96, one of 140) 56 to 92; the golf cart (191 by 93, one of 145) 44 to 102; sedans (394 by
+  157, two of 165 at 120 either side of the middle) 86 to 89; the pickup, the vans and the SUVs 63 to 107. Only a few
+  long vehicles leave an end uncovered, and the scooter's 96 reaches 11 past its long side.
+- So 96 is a one-tile prop's radius, and on a model of any other size it says nothing of its reach: EXP-198's model,
+  316 by 404, kept its 96 inside its own footprint.
+- **Built**: the small blast is counted from the model's sides, as the one-blast props are sized: one blast at the
+  middle of the whole model's collision box (its drawn box where it has no collision) at the placement's scale, at its
+  foot, of radius 48 plus the box's larger half (`break_presets.placed_blasts`; `edge` 48, the generator's margin). A
+  one-tile model gets the generator's 96 back (97.6); EXP-198's model 250. The compiler puts the box in the Build's
+  request (`footprint`); every blast's warning says how far it reaches past the model's sides (`beyond`), and
+  `mapmaker check`'s `model-blast-near` takes the small one from the model's middle. Still not offered.
+
+### F-730 · The sparks were unseen because they are born after the blast's frame and gone in about a second
+**Open**: explained offline, to be seen (19 December 2026, stage B1b; EXP-201). F-724's sparks.
+- The sparks preset's two actions match URB_Bar's shop television's field for field (each system, its whole set, no
+  position or scale); the television's `P_Sparks_Burst` action names no impact definition either.
+- `P_Sparks_Burst`: a flash emitter runs a quarter of a second, 1 to 20 a second times `Frequency` (4) in the box
+  `Size_X/Y/Z`, each flash living 0.12 s; each flash's event spawns 5 to 15 sparks living 0.1 to 1.0 s and a glow
+  of 0.15 to 0.2 s. Nothing of it exists in the blast's own frame, and all of it is gone by about 1.25 s.
+  `Machine_Human`'s chunks are near black (0x12, 0x14, 0x17).
+- EXP-198's pictures were the blast's own frame and one 5.5 s later: neither could show a spark. Nothing in the build
+  is wrong by this reading; EXP-201 pictures the case between 0.2 and 1 s of game time (the game slowed before the
+  blast).
+
+### F-731 · The splinters' and the glass' sounds were not caught because most of their waves end before 2.7 s
+**Open**: explained offline, to be heard (19 December 2026, stage B1b; EXP-201). F-724's two sounds.
+- Both cues are in the built map as exports with their nodes and waves (nothing to bring): `DebrisWoodMediumCue` 9
+  waves of 1.54 to 3.86 s (2 longer than 2.7 s), `GlassBreakBuildingWindowCue` 14 waves of 1.06 to 3.52 s (4 longer
+  than 2.7 s); the cue picks one at random. The rubble cue's waves run 2.62 to 5.43 s (7 of 8 longer than 2.7 s), the
+  metal's 3.20 to 4.51 s (all), the spark's 0.95 to 2.75 s.
+- Wood, glass and rubble take the class's default attenuation (EXP-198 read 4,000, logarithmic); metal and the spark
+  5,000 with a low-pass from 1,500; the fire 2,000.
+- EXP-198 listed the waves 2.7 s after the break: the rubble and metal were still playing, the wood and glass mostly
+  done. EXP-201 lists them in the blast's own send, about 1.9 s after it, and asks the game's audio components which
+  cue each played.
+
+### F-732 · The game's debris sets size Size_Z to about the prop's whole height; the presets gave half
+**Fixed** for splinters, glass and sparks; dust and metal **built for a trial** (19 December 2026, stage B1b; EXP-201).
+- 963 debris actions of URB_Bar, URB_CommercialStreet, URB_ConvienienceStore and URB_OfficePaper, each set's sizes
+  against its prop's mesh bounds: Size_X and Size_Y a median 0.96 of the half extents, Size_Z a median 1.75 of the half
+  height (metal 1.97, masonry 2.50, wood 1.42, glass 1.30 to 2.39, machine 1.72). The shop television: 70, 15, 94
+  against half extents 69.8, 7.9 and 47.1.
+- The templates' spawn boxes (`LocationPrimitiveBox`, `Negative_Z` off) reach up from the bounds' bottom middle,
+  where `PlayEffectCue.SpawnEffects` puts the effect: with half the height, the pieces fill the lower half.
+- **Built**: splinters, glass and sparks write Size_Z as the model's whole height (`heights` 'whole'); dust and metal,
+  which EXP-198 played as they were, keep half and get the whole height in their trial make-up (`rebuilt`).
+
+### F-733 · Impact definitions: an explosion's burning sparks and small fires beside the debris
+**Fixed** for splinters and sparks; dust and metal **built for a trial** (19 December 2026, stage B1b; EXP-201). F-717.
+- `PlayEffectCue.SpawnEffects` spawns the template with its set at the bounds' bottom middle, and where the action
+  names `WeaponImpactDefinitions` a second effect at the same place with the same set: the definition's cue for the
+  last damage's type. `Impacts_Destructibles.Med`, `.Large` and `.Med_NoFloor` give an explosion's (and a flame's)
+  `Fire_Md`, `Fire` and `Fire_Md_NoFloor` (burning sparks for 1 to 2 s, small fires after 0.28 s for 3 to 7 s), a
+  bullet's nothing, a laser's and a plasma's their own.
+- The reference props name them: the parking block `Med`, the kitchen counter `Large`, the diner table `Med`, the
+  television's machine debris `Med_NoFloor`; the window's glass and the television's sparks none. A test holds the
+  presets' make-up to URB_Bar's.
+- Eleven town maps hold all three; the blank base new maps are made on holds none, and TempleShip lacks
+  `Med_NoFloor`. Bringing one from URB_Bar adds 128 to 135 KB (77 to 81 KB to the file).
+- **Built**: an effect's action names its reference's definition (splinters `Med`, sparks' machine debris
+  `Med_NoFloor`; dust `Med` and metal `Large` in their trial make-up), and the Build brings it where the map lacks it
+  (the native edit's `breakAssets`, `transplant.BREAK_ASSET_CLASSES`).
+
+### F-734 · The dust cloud: the masonry template's dust is a few puffs gone in about a second
+**Open**: explained offline, to be seen (19 December 2026, stage B1b; EXP-201). F-724's dust.
+- `FX_Destructible_Templates.Masonry`'s dust emitter spawns 100 a second times `Spawn` (0.5 in the parking block's
+  set) for 0.2 s: about ten puffs living 0.5 to 1 s; its chunks live 0.5 to 1 s; its extra dust waits on
+  `Extra_Dust`, which the set leaves unsaved. All of it is gone by about 1.2 s.
+- So the blast's frame showed a few chunks and the picture 5.5 s later nothing; a cloud, if any, lived between them.
+  Dust stays offered as Rubble on EXP-198's evidence; its trial make-up (F-732, F-733) is pictured in EXP-201 between
+  0.2 and 1 s of game time.
+
+### F-735 · A load replays every destructible's activated actions, the game's own cars' too
+**Accepted** as the game's own (19 December 2026, offline: the decompiled `XComDestructibleActor`; EXP-201 loads a map
+car to see it). KB-136, F-727; F-716's blast.
+- `CreateCheckpointRecord` saves each damaged and destroyed action's `bActivated`, whatever the prop's state;
+  `ApplyCheckpointRecord` sets every one saved active and calls its `Load`, then goes to the saved state
+  (`_Destroyed` or `Dead`). In play the fire stops when the prop leaves `_Damaged` (its `EndState` cleans up the damaged
+  events), but a load never enters `_Damaged`, so nothing stops it; `Dead` has no cleanup either. EXP-198's model
+  shows the cleanup leaves `bActivated` set: only an action saved activated is loaded, and its fire came back.
+- The game's cars are the same class with the same recipe: a damaged event of `P_Fire_DamagedVehicle`, the looping
+  `FireCarTruckCue` and a damage over time; a destroyed event of the swap, the explosion, its sound and the radial
+  damages. Nothing of theirs stops the damaged effects either, so a car that burned and blew relights its fire after
+  a load as the model does, and its blast's damage runs again (F-716).
+- **So** ours is the game's way; nothing in the model's make-up can differ without leaving the car's recipe. KB-136 is
+  the game's own behaviour, left as it is.
+
+### F-736 · The asset view's Bake preview can look with the record a save has just replaced
+**Fixed** (19 December 2026: the same defect as F-871, found by the browser sweep and fixed there; a save puts off the look).
+- With an effect offered, the run picks one, moves and sizes the wreck, then saves. The editor log of both runs: the
+  save (`PUT /assets/models/<id>.json`, revision 2) and, 0.1 s later, `POST /assets/bakes` answered 409 ("The model
+  was saved again since the page read it"), then the same request answered 200 a moment after.
+- `asset_bake.js` sends its look (`startBake` with `look: true`) 250 ms after the last change, with the record it
+  holds then; a save landing in that time makes it stale. The page catches the refusal and draws, and looks again
+  once it has read the model back; the browser's console keeps the failed request, which the run counts as an error.
+- Before stage B1b no effect was offered and the run picked none. Why the save now falls inside that time was not
+  traced further, nor was the run made on the branch without stage B1b's change.
 
 ### F-850 · A breaking model can cast no baked shadow: its component saves bCastStaticShadow off
 **Fixed** (19 December 2026, offline; stage B2; not seen in the game).

@@ -57,8 +57,15 @@ def check_disappearing_prop(page, find, pl, fields, glass):
     finally:
         page.set_viewport_size(original)
     before = page.evaluate('viewer.editState()')
+    shown = page.evaluate('viewer.playArea.visible')
     page.keyboard.press('b')
     assert page.evaluate('viewer.editState()') == before
+    # (B where nothing breaks is the play area's key: it switched that alone, and is pressed again to put it back, so
+    # the checks after this one find the play area as it was)
+    if page.evaluate('viewer.playArea.children.length'):
+        assert page.evaluate('viewer.playArea.visible') is not shown
+        page.keyboard.press('b')
+    assert page.evaluate('viewer.playArea.visible') is shown and page.evaluate('viewer.editState()') == before
     # Switching back to a fracturing piece restores its original controls and tips.
     page.evaluate(fields, page.evaluate(find, glass))
     assert page.locator('#pieceBlastSize').is_visible() and page.locator('#pieceBreak').is_enabled()

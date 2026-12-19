@@ -170,11 +170,14 @@ nothing or another model of the workspace as its wreck where it stood, with an e
 - `mapmaker asset set <id> --breaks nothing --hit-points 60` makes it break leaving nothing (its tiles freed);
   `--breaks wreck=<wreck id>` leaves that model where it stood (`--wreck-offset move=<x>,<y>,<z>`, `turn=<degrees>`,
   `size=<s>`, again for each, place it against the model, pivot on pivot); `--breaks off` makes it stay whole again.
-- `--effect <preset>` (dust, metal, sparks, splinters, glass, fire) and `--blast <preset>` (small, car, large) name
-  what it shows and sounds as it breaks and its explosion, as the game's own props play them; `none` takes one out.
-  `--burns-first on|off` says whether a blast burns a turn before it explodes. A preset no game run has shown yet is
-  kept in the record and built without it: the compile says so (`break-preset-waits`), and `mapmaker asset show <id>`
-  says each preset's state.
+- `--effect <preset>` and `--blast <preset>` name what it shows and sounds as it breaks and its explosion, as the
+  game's own props play them; `none` takes one out. Offered: the effects `dust` (shown as Rubble: chunks of rubble
+  and the sound of falling stone; `mapmaker asset set <id> --effect rubble` names it too), `metal` and `fire`, and the
+  blasts `car` and `large`. `--burns-first on|off` says whether a blast burns a turn before it explodes. A preset no
+  game run has shown yet (`sparks`, `splinters`, `glass`, the `small` blast) is kept in the record and built without
+  it: the compile says so (`break-preset-waits`), and `mapmaker asset show <id>` says each preset's state
+  (`data.breakPresets`: name, label, offered, words).
+- A wreck is built with no baked light of its own: the scene lights it, flat and dark, as the game's alien cover is.
 - `--baked-shadow none` makes a breaking model cast no baked shadow, before it breaks or after: as the game's own
   props do, a model that is gone leaves its baked shadow on the ground (`--baked-shadow kept`, the default), which is
   plain to see under a large one that leaves nothing. It is still lit itself. `mapmaker asset show <id>` says which
@@ -184,7 +187,9 @@ nothing or another model of the workspace as its wreck where it stood, with an e
 - `mapmaker asset show <id>` says how it breaks, its hit points, its presets, a blast's reach in tiles, and the tiles
   its wreck leaves (`data.wreckTiles`): a low wreck is a floor units stand on, its edges cover for the tiles beside it.
 - A blast hurts soldiers and aliens and breaks what stands in reach: keep a model with one away from where the squad
-  starts and from objectives (`mapmaker check project <key>` warns, `model-blast-near`).
+  starts and from objectives (`mapmaker check project <key>` warns, `model-blast-near`). `mapmaker asset check <id>`
+  and the compile's `model-blast` say how far it reaches past the model's sides (`beyond`): the car's and the large
+  blast's own places and radii, so a large model reaches less past its sides than a small one.
 - Its wreck goes with it in a bundle (`mapmaker asset export <id>`); an offer to the user's library carries one model,
   so offer the wreck too (`mapmaker asset import <wreck id> --editor --proposal`): the offer's preview names it.
 
