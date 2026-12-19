@@ -173,7 +173,8 @@ class Store(unittest.TestCase):
         self.assertEqual(asset_page.model(self.store, self.cache, 'crate')['digest'], rec['digest'])
         # the roles a placement takes before the asset's own flags (the asset view's Flags): piece_flags.MADE_SHELL's
         import piece_flags
-        self.assertEqual(rec['roleDefaults'], {k: piece_flags.MADE_SHELL[k] for k in ('structure', 'scenery')})
+        self.assertEqual(rec['roleDefaults'], dict({k: piece_flags.MADE_SHELL[k] for k in ('structure', 'scenery')},
+                                                   wreck=piece_flags.MODEL_WRECK))
 
     def test_a_slot_takes_the_controls_record_and_its_program_names_the_slots_textures(self):
         base = dict(record=dict(name='ArcadeMachine.Materials.ArcadeMachine', diffuse='lib-1-RGB', normal='lib-2',

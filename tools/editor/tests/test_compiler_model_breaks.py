@@ -324,6 +324,28 @@ class BreakingModels(unittest.TestCase):
         _, native = compiler.native_split(spec)
         self.assertEqual([a['path'] for a in native['breakAssets']], break_presets.assets_of('sparks', 'car', None))
 
+    def test_a_model_that_breaks_into_a_wreck_is_a_floor_as_its_wreck_built_broken_is(self):
+        # (F-776, KB-140: the actor keeps its flags when its mesh is swapped, so its wreck's top is a floor after the
+        # break only where the whole model's Floor is on: on by default for one that breaks into a wreck, as for the
+        # same wreck built broken; the asset's own flags over both)
+        self.breaks(hitPoints=60, wreck=dict(asset='crate-wreck', revision=1))
+        spec, report = self.compile([placed('Crate_copy1'), placed('Crate_copy2', state='destroyed')])
+        self.assertTrue(report['ok'], report['errors'])
+        got = self.models(spec)
+        self.assertEqual([got[k]['build']['roles']['floor'] for k in ('Crate_copy1', 'Crate_copy2')], [True, True])
+        self.assertIn('wreck', got['Crate_copy1']['build']['breaks'])
+        # (one that leaves nothing keeps a structure's: no floor)
+        self.breaks(hitPoints=60)
+        spec, report = self.compile([placed('Crate_copy1')])
+        self.assertFalse(self.models(spec)['Crate_copy1']['build']['roles']['floor'])
+        # (Floor turned off on the asset: neither the whole nor its wreck, swapped or built broken)
+        record = self.store.load('model', 'crate')
+        record.update(breaks=dict(hitPoints=60, wreck=dict(asset='crate-wreck', revision=1)), flags=dict(floor=False))
+        self.store.save('model', 'crate', record, expected=record['revision'])
+        spec, report = self.compile([placed('Crate_copy1'), placed('Crate_copy2', state='destroyed')])
+        got = self.models(spec)
+        self.assertEqual([got[k]['build']['roles']['floor'] for k in ('Crate_copy1', 'Crate_copy2')], [False, False])
+
     def test_a_placement_built_broken_of_a_model_that_leaves_nothing_is_built_as_nothing(self):
         self.breaks(hitPoints=60)
         spec, report = self.compile([placed('Crate_copy1', state='destroyed'), placed('Crate_copy2')])

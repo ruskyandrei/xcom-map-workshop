@@ -110,16 +110,23 @@ export function pivotLine(record, edit) {
   return `At ${across}, ${ground}`;
 }
 
-/** The roles a placement takes from the asset (piece_flags.model_roles): a structure's, or scenery's where its
- *  collision mode is none, the asset's own flags over them. `defaults` {structure, scenery} the server's. */
+/** The roles a placement takes before the asset's own flags (piece_flags.model_roles): a structure's, or scenery's
+ *  where its collision mode is none, with `defaults.wreck` over a structure's where it breaks into a wreck (F-776).
+ *  `defaults` {structure, scenery, wreck} the server's. */
+function baseRoles(defaults, edit) {
+  if (edit.collision.mode === 'none') return { ...defaults?.scenery };
+  const wreck = edit.breaks?.wreck && typeof edit.breaks.wreck === 'object';
+  return { ...defaults?.structure, ...(wreck ? defaults?.wreck : {}) };
+}
+/** The roles a placement takes from the asset (piece_flags.model_roles): baseRoles, the asset's own flags over them. */
 export function rolesOf(defaults, edit) {
-  const out = { ...(edit.collision.mode === 'none' ? defaults?.scenery : defaults?.structure) };
+  const out = baseRoles(defaults, edit);
   for (const [k, v] of Object.entries(edit.flags ?? {})) if (k in out) out[k] = Boolean(v);
   return out;
 }
 /** The flags after a role is set: the asset's own where it differs from the default, none where it does not. */
 export function flagsWith(defaults, edit, role, on) {
-  const base = edit.collision.mode === 'none' ? defaults?.scenery : defaults?.structure;
+  const base = baseRoles(defaults, edit);
   const flags = { ...(edit.flags ?? {}) };
   if (Boolean(base?.[role]) === on) delete flags[role]; else flags[role] = on;
   return Object.keys(flags).length ? flags : null;

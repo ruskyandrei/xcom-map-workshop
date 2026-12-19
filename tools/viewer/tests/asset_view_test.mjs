@@ -56,6 +56,15 @@ assert.deepEqual(rolesOf(defaults, edit), defaults.structure);
 assert.deepEqual(rolesOf(defaults, { ...edit, collision: { mode: 'none' } }), defaults.scenery);
 assert.deepEqual(flagsWith(defaults, edit, 'cover', false), { cover: false });
 assert.equal(flagsWith(defaults, { ...edit, flags: { cover: false } }, 'cover', true), null);
+// (one that breaks into a wreck is a floor by default, F-776: its wreck's top is one only so; leaving nothing, not)
+const wrecked = { ...edit, breaks: { hitPoints: 5, wreck: { asset: 'crate-wreck', revision: 1 } } };
+const withWreck = { ...defaults, wreck: { floor: true } };
+assert.equal(rolesOf(withWreck, wrecked).floor, true);
+assert.equal(rolesOf(withWreck, { ...wrecked, breaks: { hitPoints: 5 } }).floor, false);
+assert.equal(rolesOf(withWreck, { ...wrecked, collision: { mode: 'none' } }).floor, false);
+assert.equal(flagsWith(withWreck, wrecked, 'floor', true), null);
+assert.deepEqual(flagsWith(withWreck, wrecked, 'floor', false), { floor: false });
+assert.equal(rolesOf(withWreck, { ...wrecked, flags: { floor: false } }).floor, false);
 assert.equal(rolesLine(defaults.structure), 'blocks walking and sight · gives cover · no floor');
 assert.equal(collisionLine('none', []), 'None: units walk through it, and it gives no cover');
 assert.equal(collisionLine('hulls', [[], []]), '2 solids: a hull round each of its parts');

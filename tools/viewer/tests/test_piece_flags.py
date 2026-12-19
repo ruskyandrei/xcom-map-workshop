@@ -60,7 +60,14 @@ def made_cases():
             # asset library plan, 6.6)
             for model in (dict(collision=dict(mode='hulls')), dict(collision=dict(mode='none')),
                           dict(collision=dict(mode='hulls'), flags=dict(floor=True, cover=False)),
-                          dict(collision=dict(mode='boxes'), flags=dict(walking=False, sight=False, mouse=False))):
+                          dict(collision=dict(mode='boxes'), flags=dict(walking=False, sight=False, mouse=False)),
+                          # (one that breaks into a wreck is a floor, F-776; leaving nothing, or colliding with
+                          # nothing, it is not; its asset's flags over it)
+                          dict(collision=dict(mode='hulls'), breaks=dict(hitPoints=5, wreck=dict(asset='w', revision=1))),
+                          dict(collision=dict(mode='hulls'), breaks=dict(hitPoints=5)),
+                          dict(collision=dict(mode='none'), breaks=dict(hitPoints=5, wreck=dict(asset='w', revision=1))),
+                          dict(collision=dict(mode='boxes'), breaks=dict(hitPoints=5, wreck=dict(asset='w', revision=1)),
+                               flags=dict(floor=False))):
                 out.append([cls, record, 'model', list(pf.made(cls, record, 'model', model)), model])
     return out
 
@@ -430,6 +437,20 @@ class MadePieces(unittest.TestCase):
         c = pf.contract()
         self.assertEqual((c['madeGround'], c['classDefaults']), (pf.MADE_GROUND, pf.CLASS_DEFAULTS))
         self.assertEqual(c['madeShell'], pf.MADE_SHELL)
+        self.assertEqual(c['modelWreck'], pf.MODEL_WRECK)
+
+    def test_a_model_that_breaks_into_a_wreck_is_a_floor(self):
+        # (F-776, KB-140: the actor keeps its flags when its mesh is swapped, so a swapped wreck's top is a floor only
+        # where the whole model's actor saves bPathColliding, as the game's props that leave a wreck to stand on do)
+        wreck = dict(hitPoints=5, wreck=dict(asset='crate-wreck', revision=1))
+        structure = pf.MADE_SHELL['structure']
+        self.assertEqual(pf.model_roles(dict(collision=dict(mode='hulls'), breaks=wreck)), dict(structure, floor=True))
+        # (leaving nothing, staying whole, colliding with nothing: as before)
+        self.assertEqual(pf.model_roles(dict(collision=dict(mode='hulls'), breaks=dict(hitPoints=5))), structure)
+        self.assertEqual(pf.model_roles(dict(collision=dict(mode='hulls'))), structure)
+        self.assertEqual(pf.model_roles(dict(collision=dict(mode='none'), breaks=wreck)), pf.MADE_SHELL['scenery'])
+        # (the asset's own flags over it)
+        self.assertFalse(pf.model_roles(dict(collision=dict(mode='hulls'), breaks=wreck, flags=dict(floor=False)))['floor'])
 
     def test_a_see_through_skin_turns_its_records_flags_off(self):
         # (made shells plan, 6.4: glass is seen through; a field seen and walked through, as the game's energy fields)

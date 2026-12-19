@@ -22,7 +22,8 @@ Statuses:
   stage B3's trial by day). The small blast's ring is the game's reach (F-770); a placement built broken is its wreck
   alone, not destructible, lit by its own bake, with its forecast floors and cover through a load, and one whose model
   leaves nothing leaves its place open (F-771 to F-774); a pair's wreck swaps in where its file put it, with the same
-  cover (F-775). Left: on the swapped wreck the cursor finds no floor and one slab tile took no move (F-776, KB-140);
+  cover (F-775). The swapped wreck's floor (F-776, KB-140) is fixed offline in stage D1: a model that breaks into a
+  wreck saves `bPathColliding` on, as the game's own props that leave one to stand on (F-892); its game run waits. Left:
   the weight box's count (F-769, KB-138); the small blast's burst and sound at this size; a built-broken wreck under an
   offset; plain Enemy Within.
 - F-813, F-815 (19 December, [EXP-199](experiments/EXP-199-materials-made-from-pictures-by-day.md), stage
@@ -8073,7 +8074,11 @@ F-725).
 
 ### F-715 · After a break the game makes a floor of the wreck's top; the wreck's forecast now does too
 **Verified** (19 December 2026, offline against EXP-194's readings; KB-122; in the game,
-[EXP-198](experiments/EXP-198-models-that-break-from-their-records.md), F-721, F-722).
+[EXP-198](experiments/EXP-198-models-that-break-from-their-records.md), F-721, F-722). **Read again by F-776** (stage
+D1, offline): while the breaking actor saves `bPathColliding` off the tile build gives the wreck's top no floor; a low
+wreck's tiles keep the ground's floor under it, which a save marks floor and occupied as well, and a unit sent there
+stands on the wreck by its collision. The forecast's floor on the wreck is right since stage D1, when a model that
+breaks into a wreck saves `bPathColliding` on.
 - The breaking actor saves bPathColliding false and bCanClimbOnto true (kept from its plain donor), yet EXP-194's
   soldiers stood on the wreck's low body 42 above the street and the quicksave holds those tiles floor and occupied:
   the game's rebuild at the break gives the wreck's top a floor (F-623).
@@ -8148,6 +8153,9 @@ alien at z 111 the first sign).
   next run two Sectoids of a pod stood on another whole model's top at z 106. The breaking actor saves
   bCanClimbOnto true, kept from its donor.
 - **So** units can stand on a breaking model before the break as after it; a break drops them to the wreck's top.
+- **Read again by F-776** (stage D1): those models saved `bPathColliding` off, so the tile build gave their tops no
+  floor; the landing and the pod's spawn set those units there. Since stage D1 a model that breaks into a wreck saves it
+  on, and its whole top is a floor by the tile build.
 
 ### F-723 · By day a wreck lit by one texel reads as an unlit one: 'none' stays the default
 **Accepted** (19 December 2026, [EXP-198](experiments/EXP-198-models-that-break-from-their-records.md)).
@@ -8567,17 +8575,33 @@ F-768.
   b1's, but for F-776's bits.
 
 ### F-776 · On a wreck swapped in by a break the cursor finds no floor, and one slab tile took no move
-**Open** (19 December 2026, [EXP-202](experiments/EXP-202-small-blast-ring-a-pair-and-placements-built-broken.md);
-KB-140). F-775, F-773.
+**Fixed** (19 December 2026, offline, stage D1; seen in
+[EXP-202](experiments/EXP-202-small-blast-ring-a-pair-and-placements-built-broken.md); KB-140 out). F-775, F-773,
+F-715, F-892.
 - `aim` over p1's wreck read the ground's 64 on every tile, the stump's included, from 22 tiles off and again from 4;
   the same soldier read b1's 80 and 115.
 - A soldier ordered onto (-433, 815) by `goto` "moved 7 tiles" and ended on (-433, 911), on the ground beside the
   wreck; b1's like tile (143, 815) took a soldier at z 83. p1's (-433, 719) had taken one at z 83.
 - In the save three of p1's slab tiles carry low bits b1's do not: (-433, 815) 0x4 (one of the four direction bits),
   (-337, 719) 0x10, the stump's tile 0x14; the other flags are b1's.
-- **Not known**: whether the break's tile rebuild or the cursor's own floor search makes the difference, and whether
-  every tile of a swapped wreck is affected or only some. A move onto each slab tile, and a wreck of EXP-198's walked
-  the same way, would show it.
+- **Cause** (traced offline in stage D1): the two actors' flags. The breaking actor saved `bPathColliding` off, the
+  whole model's Floor (a structure's roles: no floor), which it keeps when its mesh is swapped; the same wreck built
+  broken is a plain model made with its Floor on. The tile build's floor line passes an actor without
+  `bPathColliding` by (cover-build.md), so after the break each slab tile kept the ground's floor under the slab
+  (occupied, not fully: a save marks it floor and occupied as it would a floor on top), the cursor's floor height read
+  the ground there, and the cover sweep, starting 52 over that floor, met the stump's top (51.2) where from the slab's
+  top it passes over. The Build's own tile emulation (`model_tiles.forecast`) on the trial's wreck with the Floor off
+  gives exactly the save's extra bits: 0x4 on (-433, 815), 0x10 on (-337, 719), 0x14 on the stump's tile, none on
+  (-433, 719), and every other flag as with the Floor on. The meshes are alike (the swap's `_W1` has the built-broken
+  mesh's collision, simple-collision flags and body setup, its sections numbered after the model's slots); the
+  components differ only in their archetype.
+- **Fix**: a model whose record breaks into a wreck takes a floor over a structure's roles (`piece_flags.MODEL_WRECK`,
+  in `model_roles`, its page twins in piece_flags.js and asset_view_rules.js), so its actor saves `bPathColliding` on
+  from the start, as the game's own props that leave a wreck to stand on do (F-892), and as the built-broken wreck is
+  made; its whole model's top is a floor too. Its asset's or placement's Floor off makes neither a floor, swapped or
+  built broken (`model_tiles.wreck_roles` no longer forces it). The forecast stays as it was for the wreck.
+- **To see in the game**: stage D1's trial (`private/breaking/d1-trial-notes.md`): the cursor's height over each tile
+  of a swapped wreck and a move onto each, beside the same wreck built broken.
 
 ### F-777 · Hidden runs: the cursor's height over a swapped wreck, and a shot in the blast's own line
 **Seen** (19 December 2026, [EXP-202](experiments/EXP-202-small-blast-ring-a-pair-and-placements-built-broken.md)).
@@ -8594,6 +8618,21 @@ F-773.
   against b1's stump, before any check; another pod scampered against s1's sides.
 - The pods stood among the cases, not at the east edge the trial notes say they were moved to (as in EXP-194, EXP-198
   and EXP-201).
+
+## The defects pass before the closing check (stage D1)
+
+Stage D1 of the asset library plan: the defects the stages and game runs left, traced and fixed offline.
+
+### F-892 · The game's own props that leave a wreck to stand on save bPathColliding, so the whole prop is a floor too
+**Verified** (19 December 2026, offline: read from the install's maps). F-776, F-610.
+- Of the 705 `XComDestructibleActor`s of URB_CommercialAlley, URB_Bar and CsmallScout_Farm whose destroyed events
+  swap their mesh, 184 save `bPathColliding` true (122, 8 and 54) and 521 take the class default (off). Of the 184, 40
+  keep `bCanStepUpOn` (a floor): the alley's planters `StatueBaseAPlanter_2x1` (70.9 high, `bCanClimbOnto` true)
+  swapping to `StatueBaseAPlanterDestroyed_2x1` (35.1), its air conditioners `ACUnit_B` (160.6) to `ACUnit_B_Destro`
+  (56.2), its parking meters to a 12.6-high stump; the other 144 save `bCanStepUpOn` false, which closes their tiles
+  (shelves 128 to 157 high to wrecks 11 to 15 high: F-363's rule).
+- The flag is the actor's, set before the break: the prop's own top is a floor too where the tile build reaches it (a
+  tall one's is out of reach but for a flier). No action of the game's changes an actor's flags at a break.
 
 ## Fire
 

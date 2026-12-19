@@ -114,6 +114,12 @@ MADE_SHELL = dict(retyped={'StaticMeshActor': 'XComLevelActor'},
                   scenery=dict(walking=False, cover=False, sight=False, floor=False, mouse=True),
                   ground=dict(walking=True, cover=True, sight=True, floor=True, mouse=True),
                   seeThrough=dict(glass=dict(sight=False), field=dict(walking=False, cover=False, sight=False, mouse=False)))
+# What a placed model that breaks into a wreck takes over a structure's roles (F-776): a floor. Its actor keeps its
+# flags when its mesh is swapped, so a wreck's top is a floor after the break only where the whole model's actor saves
+# bPathColliding, as the game's own props that leave a wreck to stand on save it (F-892: a planter and air conditioners
+# among them), and as the same wreck built broken is made. The whole model's top is then a floor too, as theirs is.
+# web/piece_flags.js modelRoles and asset_view_rules.js rolesOf read it.
+MODEL_WRECK = dict(floor=True)
 
 
 def shell_collides(shell):
@@ -152,13 +158,22 @@ def model_collides(model):
     return not (isinstance(collision, dict) and collision.get('mode') == 'none')
 
 
+def model_leaves_wreck(model):
+    """Whether a model's record breaks into a wreck (its `breaks` names one: asset_breaks.wreck_of's test)."""
+    b = model.get('breaks') if isinstance(model, dict) else None
+    return isinstance(b, dict) and isinstance(b.get('wreck'), dict)
+
+
 def model_roles(model):
     """A placed model's role flags as the Build writes them (the asset library plan, 6.6): a structure's (MADE_SHELL:
     it blocks walking and sight, gives cover, takes mouse hits and is no floor), scenery's where its collision mode is
-    'none', and its asset's own `flags` over them; the placement's flags go over these, as any copy's do. `model` is the
-    asset's record (asset_store's: its collision and flags), or None: a structure's."""
+    'none', with a floor where it collides and breaks into a wreck (MODEL_WRECK, F-776), and its asset's own `flags`
+    over them; the placement's flags go over these, as any copy's do. `model` is the asset's record (asset_store's:
+    its collision, flags and breaks), or None: a structure's."""
     model = model if isinstance(model, dict) else {}
     out = dict(MADE_SHELL['structure'] if model_collides(model) else MADE_SHELL['scenery'])
+    if model_collides(model) and model_leaves_wreck(model):
+        out.update(MODEL_WRECK)
     out.update({k: bool(v) for k, v in (model.get('flags') or {}).items() if k in out})
     return out
 
@@ -837,6 +852,7 @@ def contract():
                 roleInputs={k: list(v) for k, v in ROLE_INPUTS.items()}, props=list(PROPS),
                 kindWords={'StaticMeshActor': 'static mesh actor', 'KAsset': 'physics prop (KAsset)'},
                 level=LEVEL, stopsFrom=STOPS_FROM, classDefaults=CLASS_DEFAULTS, madeGround=MADE_GROUND, madeShell=MADE_SHELL,
+                modelWreck=MODEL_WRECK,
                 sceneryLow=SCENERY_LOW, sceneryClasses=list(SCENERY_CLASSES))
 
 

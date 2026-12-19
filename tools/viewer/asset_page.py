@@ -512,7 +512,8 @@ def model(store, cache, aid, control=None):
 
 def _role_defaults():
     import piece_flags
-    return {k: dict(piece_flags.MADE_SHELL[k]) for k in ('structure', 'scenery')}
+    # (and what one that breaks into a wreck takes over a structure's: asset_view_rules.js rolesOf)
+    return dict({k: dict(piece_flags.MADE_SHELL[k]) for k in ('structure', 'scenery')}, wreck=dict(piece_flags.MODEL_WRECK))
 
 
 def _lenient(store, aid, error):
