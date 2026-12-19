@@ -25,7 +25,10 @@ streams, the meshes' vertex and index buffers and collision, each slot's instanc
                                      same there (its asset's content and its scale), a quick build's as a baked one's
                                      (said: `light.quick`, a baked Build's being larger), the rest left out and counted;
                                      a breaking model's wreck a row of the wreck's asset (its meshes at the scales of
-                                     the placements that leave it, its pictures and instances once, `wreckOf`), and the
+                                     the placements that leave it, under the model's offset, written again for the swap
+                                     with its sections after the model's, its pictures and instances once, `wreckOf`); a
+                                     placement built broken a placement of its asset's wreck under that offset, its light
+                                     the last Build's where the same, its whole model not counted for it (KB-138); and the
                                      effects and sounds its presets play (those offered: break_presets) `effect` exports
                                      of the first asset by id that plays each, once a document, unless the map is read
                                      on the install and holds it (break_presets.BRING_BYTES and BRING_DISK)
@@ -111,24 +114,27 @@ def _keep(path, value):
         pass        # (a cache that can't be written costs only the next forecast's time)
 
 
-def _mesh_exports(record, data, digest, cache, scale, counts=None):
+def _mesh_exports(record, data, digest, cache, scale, counts=None, offset=None):
     """weigh's export rows (bytes and disk) of the asset's mesh variant at `scale` with its collision, and how many
     meshes it is made as; kept in the cache under the asset's digest (which holds the record's collision cell, light
-    charts and detail) and the variant. `counts`: a dict given the mesh's counts (`counted['mesh']`) as well."""
+    charts and detail) and the variant. `counts`: a dict given the mesh's counts (`counted['mesh']`) as well.
+    `offset`: a wreck's, moved, turned and sized by its whole model's offset (model_wrecks), a variant of its own."""
     import asset_model
     import cover_blocks
     import frac_walls
     import gen_mesh
     import made_model
     import model_weight
+    import model_wrecks
     density, mode = float(record['light']['density']), record['collision']['mode']
-    key = made_model.variant_key(digest, list(scale), mode, density)
+    key = made_model.variant_key(model_wrecks.offset_digest(digest, offset), list(scale), mode, density)
     path, kept = _kept(cache, digest, 'weight-%s-%s.json' % (_code(), made_model.key_digest(key)[:16]))
     if isinstance(kept, dict) and isinstance(kept.get('exports'), list) and isinstance(kept.get('counts'), dict):
         if counts is not None:
             counts.update(kept['counts'])
         return kept['exports'], kept['meshes']
     geo, _ = asset_model.cached(cache, digest, record, data)
+    geo = model_wrecks.placed(geo, offset, record)
     g, blobs, rows = _Names(), {}, []
     charts = record['light'].get('charts', 'auto')
     lay = made_model.layout(geo, list(scale), density, key, charts)
@@ -338,15 +344,16 @@ def forecast(record, files, digest, cache=None, scale=(1.0, 1.0, 1.0), instance=
 # ---------------------------------------------------------------- the boxes
 
 def placements(document):
-    """[(placement id, asset id, scale)] of the models a project (`added`) or a prefab (`pieces`) places, each a
-    request asset_refs.model_problem takes."""
+    """[(placement id, asset id, scale, built broken)] of the models a project (`added`) or a prefab (`pieces`) places,
+    each a request asset_refs.model_problem takes; `built broken` true for one whose `state` is 'destroyed' (stage
+    B3), which the Build makes as its asset's wreck alone (KB-138)."""
     import asset_refs
     out = []
     for rec in list((document or {}).get('added') or []) + list((document or {}).get('pieces') or []):
         g = rec.get('generated') if isinstance(rec, dict) else None
         if not isinstance(g, dict) or g.get('kind') != 'model' or asset_refs.model_problem(g) or rec.get('deleted'):
             continue
-        out.append((rec.get('id'), g['model']['asset'], _scale(g.get('scale'))))
+        out.append((rec.get('id'), g['model']['asset'], _scale(g.get('scale')), rec.get('state') == 'destroyed'))
     return out
 
 
@@ -386,13 +393,19 @@ def _row(aid, exports, kind='model', **fields):
                 bytes=b, **fields)
 
 
-def _last_light(last, pid, aid, digest, scale):
+def _last_light(last, pid, aid, digest, scale, offset=None):
     """The light exports of placement `pid` in the last Build (`last`: its manifest) where it is the same there (its
-    asset's content and its scale), else None."""
+    asset's content and its scale, and built broken under the same offset), else None."""
+    import model_wrecks
     if not isinstance(last, dict) or not pid:
         return None
     same = [r for r in last.get('models') or [] if r.get('placement') == pid and r.get('asset') == aid]
-    if not same or any(r.get('digest') != digest or _scale(r.get('scale')) != scale for r in same):
+
+    def offset_of(r):
+        b = r.get('builtBroken')
+        return model_wrecks.canonical(b['offset']) if isinstance(b, dict) and b.get('offset') else None
+    want = model_wrecks.canonical(offset) if offset else None
+    if not same or any(r.get('digest') != digest or _scale(r.get('scale')) != scale or offset_of(r) != want for r in same):
         return None
     for a in (last.get('assetWeight') or {}).get('assets') or []:
         if a.get('id') == aid:
@@ -403,13 +416,26 @@ def _last_light(last, pid, aid, digest, scale):
 def forecast_box(store, cache, document, last=None, instance=None):
     """The box of `document` as it is (the module's notes); `instance` the control's data, as forecast's."""
     from projects import ProjectError
-    by_asset = {}
-    for pid, aid, scale in placements(document):
-        by_asset.setdefault(aid, []).append((pid, scale))
+    import model_wrecks
+    by_asset, broken = {}, []
+    for pid, aid, scale, built_broken in placements(document):
+        if built_broken:
+            broken.append((pid, aid, scale))
+        else:
+            by_asset.setdefault(aid, []).append((pid, scale, None))
     wrecks, plays = _breaking(store, by_asset)
     for wid, scales in wrecks.items():
         by_asset.setdefault(wid, [])
-    rows, missing, known, left = [], [], 0, 0
+    # (a placement built broken is a placement of its asset's wreck under the asset's offset, lit as one: its whole
+    # model is not built for it and plays nothing, KB-138; nothing where the asset leaves nothing)
+    early_missing = []
+    for pid, aid, scale in broken:
+        got = _broken_wreck(store, aid)
+        if got is None:
+            early_missing.append(aid)
+        elif got:
+            by_asset.setdefault(got[0], []).append((pid, scale, got[1]))
+    rows, missing, known, left = [], list(early_missing), 0, 0
     map_name = ((document or {}).get('source') or {}).get('map')
     brought = set()
     # (a quick build's placements carry light too, the flat light each takes: counted as the last build made it)
@@ -423,11 +449,15 @@ def forecast_box(store, cache, document, last=None, instance=None):
             missing.append(aid)
             continue
         exports, names, meshes = [], set(), 0
-        sizes = sorted({scale for _, scale in placed} | set(wrecks.get(aid, {}).get('scales', ())))
-        for scale in sizes:
-            made, n = _mesh_exports(record, files['model.glb'], digest, cache, scale)
+        # (each variant once: its scale and offset; a wreck swapped in by a break is its variant written again with its
+        # sections after its whole model's slots, model_breaks.wreck_mesh's `_W<n>`)
+        variants = {(scale, model_wrecks.canonical(off) if off else None): (off, None) for _, scale, off in placed}
+        for scale, off, first in wrecks.get(aid, {}).get('swaps', ()):
+            variants.setdefault((scale, model_wrecks.canonical(off) if off else None, first), (off, first))
+        for (scale, *_), (off, first) in sorted(variants.items(), key=lambda kv: json.dumps(kv[0], default=str)):
+            made, n = _mesh_exports(record, files['model.glb'], digest, cache, scale, offset=off)
             meshes += n
-            exports += made
+            exports += [dict(e, name=_swapped(e['name'], first)) for e in made] if first is not None else made
         exports += _texture_exports(record, files['model.glb'], digest, cache)
         exports += _instance_exports(record, digest, instance, files['model.glb'], cache)
         # (a base's master a slot's recipe instance needs, brought into a map that is not URB_Bar: counted once a
@@ -437,8 +467,8 @@ def forecast_box(store, cache, document, last=None, instance=None):
                 if plan['route'] == 'recipe' and plan['base'] not in brought:
                     brought.add(plan['base'])
                     exports += [dict(e, name=e['name']) for e in instance.master_exports(plan['base'], aid)]
-        for pid, scale in placed:
-            light = _last_light(last, pid, aid, digest, scale)
+        for pid, scale, off in placed:
+            light = _last_light(last, pid, aid, digest, scale, off)
             if light is None:
                 left += 1
                 continue
@@ -450,7 +480,7 @@ def forecast_box(store, cache, document, last=None, instance=None):
             if e['name'] not in names:
                 names.add(e['name'])
                 unique.append(e)
-        rows.append(_row(aid, unique, name=record.get('name'), placements=len(placed), sizes=len(sizes), meshes=meshes,
+        rows.append(_row(aid, unique, name=record.get('name'), placements=len(placed), sizes=len(variants), meshes=meshes,
                          density=float(record['light']['density']),
                          **({'wreckOf': wrecks[aid]['of']} if aid in wrecks else {})))
     # (the materials made from pictures its zones and its models' and their wrecks' slots name, each once:
@@ -461,11 +491,43 @@ def forecast_box(store, cache, document, last=None, instance=None):
                 missing=missing + gone)
 
 
+def _swapped(name, first):
+    """A swap's mesh export's name: its variant's with `_W<first>` (model_breaks.wreck_mesh), its body setup's after it."""
+    tail = '.BodySetup'
+    return (name[:-len(tail)] + '_W%d' % first + tail) if name.endswith(tail) else name + '_W%d' % first
+
+
+def _broken_wreck(store, aid):
+    """(wreck id, offset) a placement built broken of the model `aid` is built as (model_breaking.built_broken's rule),
+    () where it builds nothing (its asset leaves nothing, or its wreck breaks itself or can't be read: the compile says
+    why), or None where the model can't be read (the box's `missing`)."""
+    import asset_breaks
+    import model_wrecks
+    try:
+        record = store.load('model', aid) if store is not None else None
+    except Exception:       # noqa: BLE001  (a model that can't be read is the box's `missing`)
+        record = None
+    if record is None:
+        return None
+    wid = asset_breaks.wreck_of(record) if isinstance(record.get('breaks'), dict) else None
+    if not wid:
+        return ()
+    try:
+        wrecord = store.load('model', wid)
+    except Exception:       # noqa: BLE001
+        return ()
+    if isinstance(wrecord.get('breaks'), dict):
+        return ()
+    return wid, model_wrecks.offset_of(record['breaks'])
+
+
 def _breaking(store, by_asset):
-    """({wreck id: {scales, of [model ids]}}, {asset id: [paths it is first by id to play]}) of the document's breaking
-    models (their records' `breaks`: asset_breaks.py), the presets those the compiler offers."""
+    """({wreck id: {scales, swaps {(scale, offset, its whole's slots)}, of [model ids]}}, {asset id: [paths it is first
+    by id to play]}) of the document's breaking models (their records' `breaks`: asset_breaks.py), the presets those the
+    compiler offers."""
     import asset_breaks
     import break_presets
+    import model_wrecks
     wrecks, first = {}, {}
     if store is None:
         return wrecks, {}
@@ -479,8 +541,11 @@ def _breaking(store, by_asset):
             continue
         wid = asset_breaks.wreck_of(record)
         if wid:
-            w = wrecks.setdefault(wid, dict(scales=set(), of=[]))
-            w['scales'] |= {scale for _, scale in placed}
+            w = wrecks.setdefault(wid, dict(scales=set(), swaps=[], of=[]))
+            w['scales'] |= {scale for _, scale, _ in placed}
+            off = model_wrecks.offset_of(b)
+            for scale in sorted({scale for _, scale, _ in placed}):
+                w['swaps'].append((scale, off, len(record.get('slots') or [])))
             w['of'].append(aid)
         effect = b.get('effect') if break_presets.known('effect', b.get('effect')) and break_presets.offered(
             'effect', b.get('effect')) else None

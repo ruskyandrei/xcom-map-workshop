@@ -23,9 +23,9 @@ Statuses:
   alone, not destructible, lit by its own bake, with its forecast floors and cover through a load, and one whose model
   leaves nothing leaves its place open (F-771 to F-774); a pair's wreck swaps in where its file put it, with the same
   cover (F-775). The swapped wreck's floor (F-776, KB-140) is fixed offline in stage D1: a model that breaks into a
-  wreck saves `bPathColliding` on, as the game's own props that leave one to stand on (F-892); its game run waits. Left:
-  the weight box's count (F-769, KB-138); the small blast's burst and sound at this size; a built-broken wreck under an
-  offset; plain Enemy Within.
+  wreck saves `bPathColliding` on, as the game's own props that leave one to stand on (F-892); its game run waits. The
+  weight box's count (F-769, KB-138) is fixed offline. Left: the small blast's burst and sound at this size; a
+  built-broken wreck under an offset; plain Enemy Within.
 - F-813, F-815 (19 December, [EXP-199](experiments/EXP-199-materials-made-from-pictures-by-day.md), stage
   L4a's kit of five materials made from pictures, by day). Every use drew, lit, broke, saved and gave cover as its
   twin (F-810, F-814, F-816); the colours are the pictures' under the map's warm light (F-812); the dune sand's
@@ -8506,12 +8506,17 @@ game, [EXP-202](experiments/EXP-202-small-blast-ring-a-pair-and-placements-built
   (F-775). The cursor finds no floor on it and one slab tile took no move (F-776, KB-140).
 
 ### F-769 · The weight box counts a placement built broken as its whole model with its wreck
-**Open** (19 December 2026, stage B3; KB-138). F-767.
+**Fixed** (19 December 2026, stage D1, offline: KB-138 out; first seen in stage B3). F-767.
 - The weight box's forecast (asset_weight.forecast_box) reads every placement by the asset it names and its wreck by
   the breaking model's reference: a placement built broken is counted as the whole model's mesh, its light and its
   wreck's swapped mesh, where the Build writes the wreck's offset variant alone with a lightmap of its own.
-- **Fix candidate**: count a placement built broken as a placement of its wreck at its scale under the offset
-  (model_wrecks.offset_digest's variant), and the whole model not at all unless another placement builds it.
+- **Fix** (stage D1): `asset_weight.placements` reads each placement's state; one built broken is counted as a
+  placement of its asset's wreck at its scale under the asset's offset (`model_wrecks.offset_digest`'s variant, the
+  geometry `model_wrecks.placed`), its light the last Build's where it was built broken there under the same offset,
+  and the whole model not at all unless another placement builds it; nothing where the asset leaves nothing. A
+  breaking whole model's wreck is now counted as the swap the Build writes (its variant under the offset, named
+  `_W<n>`), a mesh apart from the wreck's own: on the D1 trial's map (a crate whole, the same crate built broken) the
+  forecast and the Build's measure have the same meshes by count, within a tenth by bytes.
 
 ## Stage B3 played (EXP-202)
 

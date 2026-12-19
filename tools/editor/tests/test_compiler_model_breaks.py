@@ -489,6 +489,20 @@ class CompiledThenBuilt(unittest.TestCase):
             self.assertTrue(mesh.startswith('Model_crate_wreck_'), mesh)
             self.assertNotEqual(mesh, rec['Crate_copy2']['breaks']['wreck']['name'])
             self.assertEqual(broken['mesh'], 'XComMapEdGeo.' + mesh)
+            # (the weight, KB-138: forecast as the Build writes it, the one built broken a placement of the wreck under
+            # the offset, the whole model's row its whole placement's; mesh for mesh as measured)
+            import asset_weight
+            import model_weight
+            measured = {a['id']: a for a in model_weight.measure(out / 'Compiled.upk', m)['assets']}
+            box = asset_weight.forecast_box(case.store, case.root / 'cache', fx.document(added=[
+                placed('Crate_copy1', state='destroyed'), placed('Crate_copy2')]))
+            rows = {r['id']: r for r in box['assets']}
+            for aid in ('crate', 'crate-wreck'):
+                meshes = sum(1 for e in measured[aid]['exports'] if e['kind'] == 'mesh' and not e.get('collision'))
+                self.assertEqual(rows[aid]['meshes'], meshes, aid)
+                self.assertLess(abs(rows[aid]['bytes']['mesh'] - measured[aid]['bytes']['mesh']),
+                                measured[aid]['bytes']['mesh'] / 10, aid)
+            self.assertEqual((rows['crate']['placements'], rows['crate-wreck']['placements']), (1, 1))
         finally:
             case.tearDown()
 

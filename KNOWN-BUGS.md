@@ -20,16 +20,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   writes none for a made wall, and the game makes none at run time for a wall that has none.
 - **Finding.** [F-859](research/findings-register.md), [F-851](research/findings-register.md).
 
-### KB-138 · The weight box counts a model built broken as the whole model with its wreck
-
-- **What happens.** A placed model set to start broken (Break on its Damage section, or a change list's `damage`) is
-  counted in the weight box and `mapmaker asset show`'s forecast as a placement of the whole model, with its wreck,
-  where the Build writes its wreck alone: the forecast says more than the map takes.
-- **Since.** 19 December 2026 (the asset library's stage B3), on its branch only.
-- **Workaround.** After a Build, `mapmaker check size <key>` gives what the map really holds.
-- **Cause.** The forecast reads each placement by the asset it names and never by its built-broken state.
-- **Finding.** [F-769](research/findings-register.md).
-
 ### KB-160 · The asset view's Wreck view draws no size handle, and the stage's sun rings can stay over the map
 
 - **What happens.** In the asset view's Wreck view, Size (H) says to drag the white handle, but none is drawn. And

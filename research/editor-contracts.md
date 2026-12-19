@@ -2905,7 +2905,12 @@ through [model_forecast.py](../tools/mapmaking/model_forecast.py)):
   words, which `mapmaker asset show` notes); a placement's light taken from the project's last package where that placement is
   the same there (its asset's content digest and its scale), the rest left out and counted (`light: {known, left,
   quick?}`); each slot's material instance counted where the server reads a game install (section 27d), left out
-  and said where it does not; an asset the store can't give listed in `missing`.
+  and said where it does not; an asset the store can't give listed in `missing`. A placement built broken (`state:
+  'destroyed'`) is counted as the Build makes it (KB-138): a placement of its asset's wreck, that wreck's variant under
+  the asset's `wreckOffset` at its scale, its light the last package's where it was built broken there the same (its
+  model row's `builtBroken.offset`); nothing of its whole model, nothing played, and nothing at all where the asset
+  leaves nothing. A breaking whole model's wreck is counted as its swap (`_W<n>`, under the offset), a mesh apart from
+  the wreck's own variant.
 - **One asset** (`asset_box`; `GET /assets/models/<id>/weight.json?project=<id>`): `{id, name, disk, memory, bytes,
   disks (on disk by kind, as `bytes` is memory by kind), meshes, textures, density, light: {disk, memory} | null, limit}`, `light` a placement's in the project's last
   package where it holds one of this content.

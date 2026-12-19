@@ -87,6 +87,51 @@ class Forecast(unittest.TestCase):
         self.assertEqual(set(card['disks']), set(card['bytes']))
         self.assertIsNone(asset_weight.asset_box(self.store, self.cache, 'crate')['light'])
 
+    def test_a_placement_built_broken_counts_as_its_wreck_alone(self):
+        # (KB-138: the Build makes a placement built broken as its asset's wreck alone, under the asset's offset, lit as a
+        # placement of the wreck: no mesh, light or effect of the whole model for it)
+        self.store.import_model(sf.box_model(size=(2, 0.4, 2)), name='Wreck', asset_id='crate-wreck', file_name='w.glb')
+        record = self.store.load('model', 'crate')
+        record['breaks'] = dict(hitPoints=5, wreck=dict(asset='crate-wreck', revision=1), wreckOffset=dict(move=[24, 0, 0]),
+                                blast='car')
+        self.store.save('model', 'crate', record, expected=record['revision'])
+
+        def rows(*placements, last=None):
+            box = asset_weight.forecast_box(self.store, self.cache, dict(added=list(placements)), last)
+            return {a['id']: a for a in box['assets']}, box
+        broken = dict(placed('p2', 'crate'), state='destroyed')
+        alone, box = rows(broken)
+        self.assertEqual(sorted(alone), ['crate-wreck'])
+        self.assertEqual((alone['crate-wreck']['placements'], alone['crate-wreck']['meshes']), (1, 1))
+        self.assertEqual(alone['crate-wreck']['bytes']['effect'], 0)
+        self.assertEqual(box['light'], dict(known=0, left=1))
+        # (beside a whole one: the whole model's row is its own placement's, its blast's effects with it; the wreck's
+        # its variant under the offset for the one built broken and the swap's for the whole one, each its own mesh,
+        # as the Build writes them)
+        both, _ = rows(placed('p1', 'crate'), broken)
+        self.assertEqual((both['crate']['placements'], both['crate']['meshes']), (1, 1))
+        self.assertGreater(both['crate']['bytes']['effect'], 0)
+        self.assertEqual((both['crate-wreck']['placements'], both['crate-wreck']['meshes'], both['crate-wreck']['wreckOf']),
+                         (1, 2, ['crate']))
+        self.assertEqual(both['crate-wreck']['bytes']['mesh'], 2 * alone['crate-wreck']['bytes']['mesh'])
+        # (its light the last Build's where it was built broken there the same: as a placement of the wreck)
+        _, _, digest = self.store.capture('model', 'crate-wreck')
+        last = dict(quick=False, models=[dict(placement='p2', asset='crate-wreck', digest=digest, scale=[1, 1, 1],
+                                              builtBroken=dict(model='crate', wreck='crate-wreck',
+                                                               offset=dict(move=[24.0, 0.0, 0.0], turn=0.0, size=1.0)))],
+                    assetWeight=dict(assets=[dict(id='crate-wreck', exports=[
+                        dict(kind='light', name='L2', bytes=1000, disk=500, placement='p2')])]))
+        lit, box = rows(broken, last=last)
+        self.assertEqual((box['light'], lit['crate-wreck']['bytes']['light']), (dict(known=1, left=0), 1000))
+        # (built there under another offset: its light not taken)
+        last['models'][0]['builtBroken']['offset'] = dict(move=[48.0, 0.0, 0.0], turn=0.0, size=1.0)
+        self.assertEqual(rows(broken, last=last)[1]['light'], dict(known=0, left=1))
+        # (a model that leaves nothing, built broken, builds nothing)
+        record = self.store.load('model', 'crate')
+        record['breaks'] = dict(hitPoints=5)
+        self.store.save('model', 'crate', record, expected=record['revision'])
+        self.assertEqual(rows(broken)[0], {})
+
     def test_a_slots_base_its_dxt5_textures_backs_and_brought_master_are_weighed(self):
         """Stage L1d: with every base tried (as a trial builds them), the bases model's cut-out and glowing colours are
         DXT5 (heavier than DXT1), its recipe instances their own lengths, its sheet's backs in its mesh, and a base's
