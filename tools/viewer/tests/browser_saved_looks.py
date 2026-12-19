@@ -264,6 +264,30 @@ def delete_look(page, look):
                            f".then(a => !a.looks.some(l => l.id === {look['id']!r}))", timeout=30000)
 
 
+def check_open_and_restore(page, look, name):
+    """The deleted look restored from the Deleted chip (its name and choices back), then its card's Open: the look
+    opened read only, its name said, and closed again."""
+    gone = next(d for d in page.evaluate("() => fetch('/assets/deleted.json', { cache: 'no-store' }).then(r => r.json()).then(a => a.deleted)")
+                if d['id'] == look['id'])
+    page.evaluate("() => viewer.assetWindow.setChip('deleted')")
+    page.locator(f'#openAssetCards .card[data-id="{gone["entry"]}"]').click()
+    page.locator('#openAssetActs button', has_text='Restore').click()
+    page.wait_for_function(f"([id, name]) => fetch('/assets/looks.json', {{ cache: 'no-store' }}).then(r => r.json())"
+                           f".then(a => a.looks.some(l => l.id === id && l.name === name && l.state === 'ok'))", arg=[look['id'], name], timeout=30000)
+    back = next(r for r in page.evaluate(LISTING)['looks'] if r['id'] == look['id'])
+    assert back['choices'] == look['choices'], (back['choices'], look['choices'])
+    page.evaluate("() => viewer.assetWindow.setChip('looks')")
+    page.wait_for_timeout(300)
+    card(page, look).click()
+    page.locator('#openAssetOk').click()
+    page.wait_for_function("() => viewer.lookWindow.state()?.mode === 'open'", timeout=30000)
+    shown = page.evaluate('viewer.lookWindow.state()')
+    assert shown['title'] == f'Look · {name}' and shown['pictures'] == 2 and shown['rows'], shown
+    page.locator('#lookDialogClose').click()
+    page.wait_for_function("() => !viewer.lookWindow.isOpen", timeout=10000)
+    return back
+
+
 def second_library(ctx):
     """A second test server on --second-port with a scratch library of its own and the first one's cache, or None
     (skipped, with why)."""
@@ -389,7 +413,8 @@ def check_saved_looks(ctx):
         folder = Path(ctx.args.screenshot).parent if ctx.args.screenshot else Path(__import__('tempfile').mkdtemp(prefix='looks-'))
         bundle = export_look(page, look, folder)
         delete_look(page, look)
-        close_assets(page)
+        # (restored from Deleted, then opened read only from its card: the window closes the Open window)
+        check_open_and_restore(page, look, f'Renamed look {stamp}')
         for w, g in walls.items():
             assert page.evaluate(GENERATED, w) == g, f'a wall changed with its look renamed or deleted: {w}'
         out['imported'] = check_import(ctx, bundle, look, f'Renamed look {stamp}')
