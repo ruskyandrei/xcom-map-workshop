@@ -154,6 +154,13 @@ class Inspect(Editing):
         self.assertEqual(said[('no-box', 'added:' + CRATE1)], 'no box in the world: its donor map %s is not prepared here: mapmaker '
                                                                 'prepare %s gives its box' % (sf.OTHER, sf.OTHER))
         self.assertEqual(crate['boxWhy'], 'its donor map %s is not prepared here: mapmaker prepare %s gives its box' % (sf.OTHER, sf.OTHER))
+        # its sections' materials, slot by slot (what the page's eyedropper takes from a section clicked; a key the
+        # export's table lacks named as none)
+        self.assertEqual(fence['slots'], [dict(slot=0, material='Fences.Materials.Chainlink'), dict(slot=1, material='Fences.Materials.Post'),
+                                          dict(slot=2, material=None)])
+        self.assertEqual(said[('slots', 'base:XComDestructibleActor_70')],
+                         "its sections' materials, slot by slot: 0 Fences.Materials.Chainlink; 1 Fences.Materials.Post; 2 (none)")
+        self.assertEqual((light['slots'], block['slots']), ([], []))
         # a record past the words' bound is cut, saying how much more --json gives
         cut = project_edits.bounded(dict(a='x' * 2000))
         self.assertTrue(cut.endswith(' ... (%d characters more: --json gives it whole)' % (2009 - project_edits.RECORD_SHOWN)), cut[-60:])
