@@ -13,7 +13,8 @@ export const FACE_ZONES = ['surface', 'band'];
 const FACE_KEYS = ['base', ...FACE_ZONES];
 export const LATER = Object.freeze({ fracWall: ['inside', 'caps', 'ends'], fracSlab: ['edges', 'inside'], ground: ['sides'] });
 export const ZONE_ORDER = ['A.surface', 'A.band', 'B.surface', 'B.band', 'trim', 'top', 'underside', 'inside', 'caps', 'ends', 'edges', 'sides'];
-const MAPPING_ROLE = { surface: 'faces', band: 'faces', top: 'top', underside: 'underside' };
+/** The mapping role a zone's own mapping is read as (uv_mapping.ROLES); a trim takes none. */
+export const MAPPING_ROLE = Object.freeze({ surface: 'faces', band: 'faces', top: 'top', underside: 'underside' });
 const MODES = ['size', 'fit', 'count'];
 const SURFACE_KEYS = ['mode', 'modeV', 'u', 'v', 'turn', 'flipU', 'flipV', 'offsetU', 'offsetV', 'world'];
 
@@ -183,8 +184,10 @@ export const zoneWords = zone => {
   return X ? `face ${X === 'A' ? 1 : 2}'s ${z}` : `the ${z}`;
 };
 
-const STATUS_WORDS = { refused: 'not offered on this kind of piece', unknown: 'not judged by the index', missing: 'no map of the install holds it',
-                       left: 'kept to its look', empty: 'its look draws no slot for it', lost: 'an earlier zone takes its slots' };
+/** What the Build does with a zone of each status of the server's lowering (zone_edits.py's rows), in words. */
+export const STATUS_WORDS = Object.freeze({ refused: 'not offered on this kind of piece', unknown: 'not judged by the index',
+                                            missing: 'no map of the install holds it', left: 'kept to its look',
+                                            empty: 'its look draws no slot for it', lost: 'an earlier zone takes its slots' });
 // (a material from pictures the Build leaves off: custom_zones.py's rows)
 const MINE_WORDS = { missing: "not in the asset library: its look's own kept", refused: "its use not offered yet: its look's own kept" };
 

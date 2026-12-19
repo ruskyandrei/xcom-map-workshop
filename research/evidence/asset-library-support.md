@@ -135,14 +135,14 @@ F-654):
 
 | Zone | Offered | After a break | Built | Played | Open, for EXP-195 |
 | --- | --- | --- | --- | --- | --- |
-| a wall face's surface (both slots, or the main one where the band is named apart) | any material `fitness(fracturing)` offers | its twin where the index has one, else none | quick and baked | EXP-193 (C1, C6, C8A, C8B) | in daylight, beside its twin |
-| a wall face's band | as the surface | as the surface | quick and baked | not apart (EXP-193 named both) | the band apart, `modeV: fit` |
-| a wall's trim (the crown) | as the surface | as the surface | quick and baked | no | a cream crown on a stone brick (the prefab) |
-| a wall's inside faces | **not offered** (left to the look, warned) | | a trial-only switch | flat and dark on every wall (F-601) | what slot 5 draws given grass, in daylight |
-| a floor's or roof's top (with its edges) | `fitness(fracturing)` | twin, else none | quick and baked | lying on the ground, unbroken (F-603, F-604) | a raised floor broken from below and above; a roof |
+| a wall face's surface (both slots, or the main one where the band is named apart) | any material `fitness(fracturing)` offers | its twin where the index has one, else none | quick and baked | EXP-193 (C1, C6, C8A, C8B); EXP-195 by day, kept round holes (F-780, F-782) | |
+| a wall face's band | as the surface | as the surface | quick and baked | not apart (EXP-193 and EXP-195 named both) | the band apart, `modeV: fit` |
+| a wall's trim (the crown) | as the surface | as the surface | quick and baked | EXP-195: a cream crown on the prefab's wall, kept at a break (F-780, F-782) | |
+| a wall's inside faces | **not offered** (left to the look, warned) | | a trial-only switch | flat black on every wall by day too, grass named included (F-781, KB-146) | none: the slot shows nothing |
+| a floor's or roof's top (with its edges) | `fitness(fracturing)` | twin, else none | quick and baked | lying on the ground, unbroken (F-603, F-604); EXP-195: a raised floor breaks from below and above as its twin, its top black from above in a made room, its twin's too (F-783, F-784, KB-145); a roof's brown brick drawn and kept round its hole (F-780, F-784) | a raised floor's named top round its hole, in a lit room |
 | a floor's or roof's underside | `fitness(fracturing)` | twin, else none | quick and baked | no | |
-| a ground shape's top (with its sides) | `fitness(ground)` | (a plain piece: no list) | quick and baked | EXP-193 C4 | a prefab's step |
-| a wall of a building (a ground and a prop material) | as the surface | as the surface | quick and baked | the cut-down not played (F-602 was free-standing walls) | the cut-down beside a twin room |
+| a ground shape's top (with its sides) | `fitness(ground)` | (a plain piece: no list) | quick and baked | EXP-193 C4; EXP-195 the prefab's block (F-780) | |
+| a wall of a building (a ground and a prop material) | as the surface | as the surface | quick and baked | EXP-195: grass outside cuts down as its twin room's, full cover (F-785, F-787); the prop's sheet on the room side not seen (dark, F-783) | the room side in a lit room |
 
 Plain Enemy Within: none of this is Long War's own. The fitness rule reads the install's own index; EW's maps hold the
 same materials EXP-193 and the trial name, but its holders and its index are its own and were not built here.

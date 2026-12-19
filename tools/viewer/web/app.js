@@ -58,6 +58,7 @@ import { createLibraryTemplates } from './library_templates.js';
 import { createClipboard } from './clipboard.js';
 import { createMadeLooksWiring } from './made_looks_wiring.js';
 import { createZoneWiring } from './made_zone_wiring.js';
+import { createZoneRows } from './zone_rows_wiring.js';
 import { createMadeDrawing } from './made_drawing.js';
 import { createMadeHandles } from './made_handles.js';
 import { createMadeMapping } from './made_mapping_wiring.js';
@@ -703,10 +704,12 @@ const { drawPlayArea, endGridDrag, gridHandleAt, gridHandles, gridHit, moveGridD
 
 // The render chain and Build light register here, after the grid and before Clear map takes grabView.
 // Effects and the sun controls are constructed later.
-const { drawFrame, gameLook, grabView, loadBaked, postHooks, refreshBaked, startBaked, showBuildLight, updateFog,
+// (the asset view's stage light, once it is made: its own atmosphere, none, in place of the map's: asset_stage_light.js)
+let assetAtmosphere = () => undefined;
+const { drawFrame, gameLook, grabView, hasExtension, loadBaked, postHooks, refreshBaked, startBaked, showBuildLight, updateFog,
         updateSunShadows, viewAtmosphere, warmLook } = createGameLook({
   $, assetUrl, camera, content, controls, editState, hemisphere, modelLight, reachedPieces, relitPieces, renderer, restoreOriginals,
-  sun, world, likenessLayer: () => likenessLayer, viewSun: () => viewSun() });
+  sun, world, likenessLayer: () => likenessLayer, viewSun: () => viewSun(), atmosphereFor: () => assetAtmosphere() });
 
 // Clear map, the missions, the ground grid and the map picture (clear_map.js): the landing zones as the project
 // has them and the landing's pieces, the ground's height, the Clear map window and the clear, the Missions
@@ -886,7 +889,7 @@ const { lightButton, rememberNormalSwitches, setNormalView, syncLights, viewByKe
   setEffectsShown, setExaltShown, setLightsShown, setSpawnsShown, setVolumesShown, setZonesShown, spawnLayer, spawnPanel, spawnsShown,
   zonesPickedHere, setDiagonalShown: on => setDiagonalShown(on), patchesServed: () => patchesServed(),
   setPatchesShown: on => setPatchesShown(on), setTacticalShown: on => tactical.toggle(on), setCollisionShown: on => assetView.setCollision(on),
-  setTilesShown: on => assetView.setTiles(on) });
+  setTilesShown: on => assetView.setTiles(on), setLightmapShown: on => assetView.setLightmap(on) });
 // The Diagonal cover view (diagonal_wiring.js): the marks drawn, picked, switched, turned, moved with its gizmo and
 // deleted, the Add panel's Diagonal cover entry and its placing, its panel; after
 // the views, whose switches it calls.
@@ -943,14 +946,17 @@ const { addLarge, announceCarried, boxMatrix, carryCopy, chooseEntry, chooseLibr
 // The asset view (asset_view.js): a model of the user's open as a document over the map or prefab, which stays as it
 // is, with its selection and camera, until it is closed; after the clipboard, whose drawn copy and placing it uses.
 const assetView = createAssetView({
-  $, alongLine, banner, camera, content, controls, flashHint, gizmo, models, previewGroup, programFrame, projector, renderer, restingHint,
-  select, setLibraryScope, showPieces, viewport, world, importer: () => assetImport,
+  $, alongLine, banner, camera, content, controls, flashHint, gizmo, hasExtension, hemisphere, models, previewGroup, programFrame, projector,
+  renderer, restingHint, select, setLibraryScope, showPieces, sun, viewport, world, importer: () => assetImport,
+  // (the map's lights, sun and fog set again as its look has them: the asset view's stage light leaves them on Close)
+  relight: () => { applyLighting(); updateFog(); },
   mapName: () => (builderMode ? builder.doc?.name ?? 'the prefab' : mapLabel(activeMapId) || 'the map'),
   projectId: () => project?.doc.id ?? null,
   restoreSelection: picks => { gizmo.setSelection(picks.ids, picks.active, picks.loose); select(picks.active, false, true); },
   onSaved: id => { assetWindow.changed(id); modelsTab?.refresh(); },
   // (made further down: called through, since they are not made yet while this runs)
   lightButton: () => lightButton(), showPop: id => showPop(id) });
+assetAtmosphere = () => assetView.atmosphere();
 // The made pieces (made_handles.js and the four modules below, made in their code's order: ARCHITECTURE.md, "The
 // page"). A made piece: what it is, its look's donor, its state and its changes (each one undo step), and its
 // handles and drags; the modules below are given its functions.
@@ -969,7 +975,7 @@ const zones = createZoneWiring({ applyWall: (root, state) => applyWall(root, sta
                                  madeShape, material, materialCache, materialKey, track });
 // The made pieces' looks (made_looks_wiring.js): the look each tool draws in, the look picker's samples and choice,
 // the eyedropper, a made piece's look changed and its Look row.
-const { closeLookPicker, loadFaceTemplates, lookPickAt, lookRow, matchFace, openLookPicker, prepareSample,
+const { closeLookPicker, loadFaceTemplates, lookPickAt, lookRow, lookTargets, matchFace, openLookPicker, prepareSample,
         setMadeLook, setWallFace, startLookPick, stopLookPick, storedLook, wantFaceTemplate } = createMadeLooksWiring({
   $, applyWall, assetUrl, boundsOf, camera, changeGroups, flashHint, gizmo, gltfLoader, isMadeGround, isMadeSlab, isMadeWall, isPlain,
   madeRequest, madeRoot, madeShape, material, materialCache, materialKey, memberOf, memberRecord, movedMatrix,
@@ -977,6 +983,10 @@ const { closeLookPicker, loadFaceTemplates, lookPickAt, lookRow, matchFace, open
   // (made further down: called through, since they are not made yet while this runs)
   deleteNow: (quiet, only) => deleteNow(quiet, only),
   startWallDrawing: (look, options) => startWallDrawing(look, options), stopWallDrawing: () => stopWallDrawing() });
+// A made piece's game materials by zone, picked (zone_rows_wiring.js): the panel's zone rows, the look picker's
+// Materials side for a zone, Reset, the row picked and the eyedropper's material (I).
+const zoneRows = createZoneRows({ $, flashHint, gizmo, lookTargets, madeRoot, material, materialCache, materialKey, openLookPicker,
+                                  select, setMadeLook, setWall, setWallFace, startLookPick, track, wallState, zones });
 // The made pieces' drawing (made_drawing.js): the Build menu, and a wall, room, floor, roof or ground shape drawn.
 const { BUILD_TOOLS, endWallDraw, moveWallDraw, startBuild, startWallDraw, startWallDrawing, stopWallDrawing, wallGhost,
         wallHint } = createMadeDrawing({
@@ -990,7 +1000,8 @@ const { BUILD_TOOLS, endWallDraw, moveWallDraw, startBuild, startWallDraw, start
 const { endTextureDrag, hoverTextureHandle, moveTextureDrag, pickSurface, showFace, startTextureDrag, stepSurface,
         textureHandleNear, textureHandleScreens, texturePanel, textureSurfaceAt, updateTextureHandles } = createMadeMapping({
   $, applyWall, applyWallSoon, camera, changeWall, dropQueuedWall, editChanged, flashHint, gizmo, handleWall, pick,
-  projector, rayAt, renderer, restingHint, setWall, showPop, volumeHint, wallState, world });
+  projector, rayAt, renderer, restingHint, setWall, showPop, volumeHint, wallState, world,
+  zoneAnswer: g => zones.zoneAnswer(g), wantZones: (g, fresh) => zones.wantZones(g, fresh) });
 // The Mirror command (mirror.js, the size tool plan): what is picked reflected across the gizmo's pivot plane, one undo
 // step; the Place fold's Mirror buttons and Alt+X, Alt+Y and Alt+Z start it (Shift: a mirrored copy).
 const { mirror } = createMirror({
@@ -1017,7 +1028,7 @@ const { addWallOpening, deleteWallOpening, groundPanel, roomOfSelection, slabPan
         wallPanel } = createMadePanel({
   $, boxOf, changeWall, flashHint, gizmo, handleWall, isMadeGround, isMadeSlab, isMadeWall, isPlain, liveKeys,
   liveMembers, lookRow, madeRoot, madeWallRoot, matchFace, openLookPicker, originalOf, plainLook, selectionGroup, setMadeLook,
-  setWall, setWallFace, showFace, slabTilesOf, texturePanel, wallLookOf, wallPiecesWords, wallState,
+  setWall, setWallFace, showFace, slabTilesOf, texturePanel, wallLookOf, wallPiecesWords, wallState, zones: zoneRows,
   // (made further down: called through, since it is not made yet while this runs)
   breakRow: (kind, g, keeps) => breakRow(kind, g, keeps) });
 // Break and Repair (made_breaking.js): blasts set off on a made wall, floor or roof, or on one of the map's own
@@ -1326,7 +1337,8 @@ $('frame').onclick = () => frame();
 $('selected').onclick = () => selected && frame(allRoots.get(selected));
 $('grid').onchange = e => { grid.visible = e.target.checked; setTileKey(null); };
 let applyLighting = () => {};
-segmented($('lighting'), () => { rememberView('look', $('lighting').value); lookOptions(); applyLighting(); cutaway(); warmLook(); showBuildLight(); });
+// (the asset view's Source look is the Look's third choice while a model is open: never remembered as the look)
+segmented($('lighting'), () => { if ($('lighting').value !== 'source') rememberView('look', $('lighting').value); lookOptions(); applyLighting(); cutaway(); warmLook(); showBuildLight(); });
 $('areaLights').onchange = () => applyLighting();
 // Update every base and cutaway material, not only those currently assigned, so
 // changing the floor cut afterwards keeps the chosen wireframe state.
@@ -1570,7 +1582,7 @@ const { frame, panCamera, setSnapMode, syncTools } = createNavigation({
   showOpen, showPieces, showPop, spawnDeletable, spawnDeleted, spawnEntry, spawnMovable, startBreak, startLookPick, stepSurface, stopBreak,
   stopLookPick, stopPickBox, stopPlacing, stopSpawnPlacing, stopWallDrawing, stopZonePlacing, sun, takePickBox,
   TURNED_KINDS, turnPicks, turnZone, undoStep, viewByKey, volumePanel, wallGhost, wallHint, diagonalKey, patchKey, mirror, sizeWhy,
-  cancelSizeDrag,
+  cancelSizeDrag, zoneRows,
   // (a let startScene sets: called through)
   applyLighting: () => applyLighting() });
 window.addEventListener('beforeunload', e => { if (!leaving && unsavedDocument()) e.preventDefault(); });
@@ -1667,7 +1679,8 @@ renderer.setAnimationLoop(() => {
   tactical.tick(now);
   assetView.tick();     // (the asset view: the map kept aside, its handles following the camera)
   if (!restoringProject && needsDraw(now)) {
-    drawFrame();
+    // (the asset view draws its model its own way: its Bake preview's light, its Source look and Compare's divider)
+    if (assetView.isOpen) assetView.draw(drawFrame); else drawFrame();
     lastDraw = now; lastRender = renderer.info.render.frame;
   }
   frameDrawn(began, performance.now());      // (the editor log's frame times)

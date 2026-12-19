@@ -8,6 +8,9 @@
 //   function giving them for what is picked;
 // - freeTurn: the ring turns to any angle with Snap off and by the Snap setting's angular step with it on (the map's
 //   Skyranger: the Skyranger place plan, S3), its change then { yaw: game yaw units } in place of { turns };
+// - tilt(): with 'rotate', two rings in the frame it gives (a quaternion: its own up and its side), each turning to any
+//   angle with Snap off and by the Snap setting's angular step with it on, its change { turn: the world turn, a
+//   quaternion } (the asset view's sun: its heading and its height; asset_stage_light.js);
 // - leastSnap: the least step what it moves takes ('tile': whole tiles across and levels up, for a thing the game keeps
 //   per tile), or null to follow the Snap setting, or a function giving either for what is picked (a no-spawn volume
 //   follows the setting where a spawn point takes whole tiles); `what` names it for the Snap button's tip;
@@ -33,7 +36,7 @@ const QUARTER_TURN = Math.PI / 2;
  *  enabled, leastSnap, what, noTurn, turns, snap }. */
 export function createViewGizmo({ camera, dom, world, orbit, at, modes = ['translate'], leastSnap = null, what = '', step = null, preview,
                                   commit, revert, copy = null, noTurn = null, noCopy = null, said = null, flashHint = () => {}, size = 1,
-                                  freeTurn = false }) {
+                                  freeTurn = false, tilt = null }) {
   const modesNow = () => (typeof modes === 'function' ? modes() : modes);
   const leastNow = () => (typeof leastSnap === 'function' ? leastSnap() : leastSnap);
   const stepNow = step ?? (d => steppedMove(d, snapInForce(snapMode, leastNow())));
@@ -66,11 +69,15 @@ export function createViewGizmo({ camera, dom, world, orbit, at, modes = ['trans
     if (mode === 'rotate' && !modesNow().includes('rotate')) mode = 'translate';      // (what is picked now doesn't turn)
     controls.enabled = helper.visible = up && mode !== 'off';
     if (!point || controls.dragging || mode === 'off') return;
-    proxy.position.copy(point); proxy.quaternion.identity(); proxy.updateMatrixWorld(true);
+    proxy.position.copy(point); proxy.quaternion.identity();
+    if (tilt && mode === 'rotate') proxy.quaternion.copy(tilt());
+    proxy.updateMatrixWorld(true);
     controls.setMode(mode);
     // (a free turn steps by the Snap setting's angle, none with it off; the controls' own snap is left off for it)
-    controls.setRotationSnap(freeTurn ? null : QUARTER_TURN);
-    controls.showX = controls.showZ = mode !== 'rotate';
+    controls.setRotationSnap(freeTurn || tilt ? null : QUARTER_TURN);
+    controls.setSpace(tilt && mode === 'rotate' ? 'local' : 'world');
+    controls.showX = mode !== 'rotate' || Boolean(tilt);
+    controls.showZ = mode !== 'rotate';
   }
   /** The mode (the rail's Move, Rotate and Select; G, R and V): false, with the hint, where the thing doesn't turn. */
   function setMode(next) {
@@ -86,7 +93,12 @@ export function createViewGizmo({ camera, dom, world, orbit, at, modes = ['trans
     // (Shift on an arrow drags off a copy, where the thing copies; else it says why not and moves it)
     const copying = shift && controls.mode === 'translate', why = copying ? (typeof noCopy === 'function' ? noCopy() : copy ? null : noCopy) : null;
     if (why) flashHint(why);
-    drag = { at: proxy.position.clone(), change: null, key: '', copy: copying && Boolean(copy) && !why, cancelled: false };
+    drag = { at: proxy.position.clone(), q0: proxy.quaternion.clone(), change: null, key: '', copy: copying && Boolean(copy) && !why, cancelled: false };
+    // (a tilt's rings step by the Snap setting's angle, the controls' own snap doing it; none with it off)
+    if (tilt && controls.mode === 'rotate') {
+      const step = stepsOf(snapInForce(snapMode, leastNow())).turn * Math.PI / 180;
+      controls.setRotationSnap(step > 0 ? step : null);
+    }
   });
   controls.addEventListener('objectChange', () => {
     const d = drag;
@@ -95,6 +107,10 @@ export function createViewGizmo({ camera, dom, world, orbit, at, modes = ['trans
       const p = proxy.position, moved = stepNow([p.x - d.at.x, p.z - d.at.z, p.y - d.at.y]);     // (game axes: x, y, up)
       p.set(d.at.x + moved[0], d.at.y + moved[2], d.at.z + moved[1]);
       d.change = moved.some(v => v) ? { move: moved } : null;
+    } else if (tilt) {
+      // the world turn since the drag began: the proxy's now after its start's inverse
+      const turn = proxy.quaternion.clone().multiply(d.q0.clone().invert());
+      d.change = 2 * Math.acos(Math.min(1, Math.abs(turn.w))) > 1e-6 ? { turn } : null;
     } else if (freeTurn) {
       // any angle, or the angular step in force (degrees); the game's yaw turns the other way (the view's basis is x, up, y)
       const step = stepsOf(snapInForce(snapMode, leastNow())).turn * Math.PI / 180;
@@ -111,7 +127,7 @@ export function createViewGizmo({ camera, dom, world, orbit, at, modes = ['trans
       const turns = ((-q % 4) + 4) % 4;
       d.change = turns ? { turns } : null;
     }
-    const key = JSON.stringify(d.change);
+    const key = d.change?.turn ? d.change.turn.toArray().map(v => v.toFixed(6)).join() : JSON.stringify(d.change);
     if (key !== d.key) { d.key = key; preview(d.change, d.copy); }
   });
   controls.addEventListener('mouseUp', () => {

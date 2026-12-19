@@ -17,6 +17,16 @@ import { builderMode, data, selected } from './editor_state.js';
 import { isModel, modelMeshKey, scaleOf, scaleText } from './made_models.js';
 import { builtPlacement, changeOf, layoutFits, layoutKey, lightWords, modelLightState, readLayout } from './model_light_rules.js';
 
+/** A light layout's file (its record's url: model_light.py's, or a Bake preview's) read and checked against its
+ *  record: readLayout's { cuts, uvs, none, triangles }; throws where it can't be read or is not the length it says. */
+export async function layoutFile(record) {
+  const response = await fetch(record.url);
+  if (!response.ok) throw new Error(`its file: ${response.status}`);
+  const file = readLayout(await response.arrayBuffer(), record);
+  if (!file) throw new Error('its file is not the length its record says');
+  return file;
+}
+
 export function createModelLight({ models, refresh, reselect }) {
   const layouts = new Map();      // layoutKey -> { state: 'loading' | 'ready' | 'failed' | 'changed', record, file, error }
   let states = new Map();         // piece id -> its state (modelLightState's, with `bind` where it is baked)
@@ -30,11 +40,7 @@ export function createModelLight({ models, refresh, reselect }) {
       call('GET', `/assets/models/${encodeURIComponent(aid)}/light.json?scale=${scaleText(scale)}`).then(async record => {
         // (the asset changed in the library since the page read it: the layout is of other geometry than is drawn)
         if (record.digest !== digest) { Object.assign(entry, { state: 'changed', record }); return; }
-        const response = await fetch(record.url);
-        if (!response.ok) throw new Error(`its file: ${response.status}`);
-        const file = readLayout(await response.arrayBuffer(), record);
-        if (!file) throw new Error('its file is not the length its record says');
-        Object.assign(entry, { state: 'ready', record, file });
+        Object.assign(entry, { state: 'ready', record, file: await layoutFile(record) });
       }).catch(error => {
         // (kept as failed for the page's life: asking again after each plan would ask without end)
         Object.assign(entry, { state: 'failed', error: error.message });

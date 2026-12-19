@@ -38,6 +38,9 @@ def scene_data(spawn_kit=False):
     data['meshes']['16'] = dict(name='Cars.Meshes.SedanGlass', bounds=[0, 0, 90, 60, 45, 30, 80])
     for k, i in ((70, 2), (71, 3), (72, 4)):
         data['objects'].append(sf.placed('XComDestructibleActor_%d' % k, '13', 'XComDestructibleActor', (tile_x(i), FENCE_Y, z)))
+    # (the first fence's sections' materials, by the export's keys: inspect --target names them slot by slot)
+    data.setdefault('materials', {}).update({'m-fence': dict(name='Fences.Materials.Chainlink'), 'm-post': dict(name='Fences.Materials.Post')})
+    data['objects'][-3]['materials'] = ['m-fence', 'm-post', 'm-gone']
     data['objects'].append(sf.placed('XComDestructibleActor_80', '14', 'XComDestructibleActor', (tile_x(12), ORIGIN[1] + 96 * 25 + 48, z)))
     car = (tile_x(8), ORIGIN[1] + 96 * 14 + 48, z)
     data['objects'].append(sf.placed('XComDestructibleActor_90', '15', 'XComDestructibleActor', car, yaw=16384, partner=P + 'XComFracLevelActor_91'))

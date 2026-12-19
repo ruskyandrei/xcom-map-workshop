@@ -123,7 +123,7 @@ export function createPointerWiring({
     if (zonePlacing) { if (e.button === 0) placeZone(e.clientX, e.clientY); return; }
     if (spawnPlacing) { if (e.button === 0) placeSpawn(e.clientX, e.clientY); return; }
     if (breaking) { if (e.button === 0) breakAt(e.clientX, e.clientY); return; }
-    if (lookPicking) { if (e.button === 0) lookPickAt(e.clientX, e.clientY); return; }
+    if (lookPicking) { if (e.button === 0) lookPickAt(e.clientX, e.clientY, e.shiftKey); return; }
     // the Landing zones view: only zones are picked; a click beside them lets the picked one go
     if (zonesOn) { if (e.button === 0) { const z = zoneHit(e.clientX, e.clientY); pickZone(z ? z.id : null); } return; }
     // the Effects view: only its markers are picked; a click beside them lets the picked one go

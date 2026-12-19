@@ -160,7 +160,7 @@ class Weight(unittest.TestCase):
 
 
 class Routes(unittest.TestCase):
-    """The routes on a real server with a scratch assets folder (research/editor-contracts.md section 27f)."""
+    """The routes on a real server with a scratch assets folder (research/editor-contracts.md section 27g)."""
 
     def setUp(self):
         import threading

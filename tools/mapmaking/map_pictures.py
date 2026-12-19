@@ -10,6 +10,7 @@ the editor's own page on the workspace's test server, so a saved project can be 
     mapmaker shots marked <key> [<shots file>]   numbered circles and a legend on places to look at
     mapmaker shots prefab <prefab>    a prefab of the workspace from its four sides and above
     mapmaker shots map <map>          a game map with no project, for study
+    mapmaker shots asset <id>         a model of the workspace in the asset view (asset_pictures.py)
 
 A project's pictures go into the run of its saved project (map_runs.run_for: the newest run when it is about the
 very file saved, else a new one), as runs/<run>/shots/<name>.png, and runs/<run>/shots.json lists them: each
@@ -1055,7 +1056,7 @@ def run_map(args):
 
 
 def add_commands(commands):
-    commands.group('shots', 'Pictures of a project, a game map or a prefab, in the editor\'s preview')
+    commands.group('shots', 'Pictures of a project, a game map, a prefab or a model, in the editor\'s preview')
     common = dict(top='The whole grid from straight above, with a tile grid; a large map in sections too',
                   sides='Each edge of the grid and what lies past it, at a battle camera\'s angle',
                   floors='Each storey with the floors above it cut away, from above and at an angle',

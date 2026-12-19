@@ -10,7 +10,7 @@ from the assets folder.
     GET /assets/materials/<id>/sample.png   its colour picture as the Build makes it, at its first mip's size (a
                                             swatch for a card)
 
-The record (research/editor-contracts.md section 27f):
+The record (research/editor-contracts.md section 27g):
 
     {version, kind: 'material', id, name, tags, revision, savedAt, digest, fields {pictures, normal, repeat, mapping,
      surface, sizes, values}, pictures {role: {file, kind, width, height, alpha}}, built {Diffuse|Normal|Spc_Ems_Mpc_Opc:

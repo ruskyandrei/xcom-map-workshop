@@ -11,13 +11,14 @@
 // marks, the button's icon and words and the views' keys (viewByKey, navigation.js) come from it. A view with a `shown`
 // test (the EXALT view: while the project serves a data recovery or a covert extraction; the Patches view: while the
 // header's mission streams a Long War patch level) has its row and its key only while that holds. While the asset view
-// is open (asset_view.js) the map's views stand aside: the list shows Normal and the model's Collision view (Shift+O)
-// and Tiles view (Shift+I: asset_tiles_view.js) alone, which show at no other time (`asset`).
+// is open (asset_view.js) the map's views stand aside: the list shows Normal and the model's Collision view (Shift+O),
+// Tiles view (Shift+I: asset_tiles_view.js) and Lightmap view (Shift+M: asset_lightmap_view.js) alone, which show at no
+// other time (`asset`).
 //
 // createViews takes what it needs of app.js as one argument object, when app.js makes it, after the selection: the
 // gizmo, the views' switches and refreshes, the Spawns view's layer and its panel (made before it: follow-up 3.24), and
 // whether a landing zone can be picked in the view that is on. It keeps no state: which view is on and the switches are editor_state.js's.
-import { areaShown, assetCollision, assetOpen, assetTiles, boxesShown, data, diagonalOn, effectsOn, lightRoots, lightsOn, lightsShown, normalEffects, normalLights,
+import { areaShown, assetCollision, assetLightmap, assetOpen, assetTiles, boxesShown, data, diagonalOn, effectsOn, lightRoots, lightsOn, lightsShown, normalEffects, normalLights,
          normalSpawns, normalZones, ownSet, patchesOn, pickBox, pickedZone, reachShown, setBoxesShownValue, setLightsShownValue,
          setNormalEffectsValue, setNormalLightsValue, setOwnPickedValue, spawnsMode, tacticalOn, spawnsOn, volumeRoots,
          volumesOn, zonesOn } from './editor_state.js';
@@ -37,12 +38,14 @@ export function restoreNormalSwitches() {
 // name of its switch among createViews' arguments (the normal view's: setNormalView).
 export const VIEWS = [
   { id: 'editNormal', name: 'Normal', icon: 'i-normal', key: 'n',
-    on: () => (assetOpen ? !assetCollision && !assetTiles : !volumesOn && !lightsOn && !zonesOn && !effectsOn && !spawnsOn && !diagonalOn && !patchesOn && !tacticalOn),
+    on: () => (assetOpen ? !assetCollision && !assetTiles && !assetLightmap : !volumesOn && !lightsOn && !zonesOn && !effectsOn && !spawnsOn && !diagonalOn && !patchesOn && !tacticalOn),
     switch: null },
   // (the asset view's: a model's collision solids over it; O, the free letter of its look)
   { id: 'editCollision', name: 'Collision', icon: 'i-collision', key: 'o', on: () => assetCollision, switch: 'setCollisionShown', asset: true },
   // (and its forecast of the tiles round a placement, drawn: I, a letter no view has)
   { id: 'editTiles', name: 'Tiles', icon: 'i-tiles', key: 'i', on: () => assetTiles, switch: 'setTilesShown', asset: true },
+  // (and the Build's lightmap layout of it at the density chosen: M, a letter no view has)
+  { id: 'editLightmap', name: 'Lightmap', icon: 'i-lightmap', key: 'm', on: () => assetLightmap, switch: 'setLightmapShown', asset: true },
   { id: 'editBuildings', name: 'Buildings', icon: 'i-building', key: 'b', on: () => volumesOn, switch: 'setVolumesShown' },
   { id: 'editLights', name: 'Lights', icon: 'i-light', key: 'l', on: () => lightsOn, switch: 'setLightsShown' },
   { id: 'editZones', name: 'Landing zones', icon: 'i-zone', key: 'z', on: () => zonesOn, switch: 'setZonesShown' },
@@ -65,11 +68,11 @@ export function viewsTitle(view, views = VIEWS) {
 }
 
 export function createViews({ $, setTacticalShown, exaltServed, gizmo, patchesServed, pickZone, refreshLightShapes, refreshLightVisibility, refreshPickBox,
-                              refreshVolumes, select, setCollisionShown, setDiagonalShown, setEffectsShown, setExaltShown, setLightsShown,
-                              setPatchesShown, setSpawnsShown, setTilesShown, setVolumesShown, setZonesShown, spawnLayer, spawnPanel, spawnsShown,
-                              zonesPickedHere }) {
-  const switches = { setTacticalShown, setCollisionShown, setDiagonalShown, setEffectsShown, setExaltShown, setLightsShown, setPatchesShown,
-                     setSpawnsShown, setTilesShown, setVolumesShown, setZonesShown };
+                              refreshVolumes, select, setCollisionShown, setDiagonalShown, setEffectsShown, setExaltShown, setLightmapShown,
+                              setLightsShown, setPatchesShown, setSpawnsShown, setTilesShown, setVolumesShown, setZonesShown, spawnLayer, spawnPanel,
+                              spawnsShown, zonesPickedHere }) {
+  const switches = { setTacticalShown, setCollisionShown, setDiagonalShown, setEffectsShown, setExaltShown, setLightmapShown, setLightsShown,
+                     setPatchesShown, setSpawnsShown, setTilesShown, setVolumesShown, setZonesShown };
   const tests = { exaltServed, patchesServed };
   const viewShown = v => (assetOpen ? Boolean(v.asset) || !v.switch : !v.asset) && (!v.shown || Boolean(tests[v.shown]()));
   // Capture all three when opting in, then only the switch the user changed. Pasting can show lights temporarily.

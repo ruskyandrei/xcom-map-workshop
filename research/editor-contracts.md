@@ -2014,7 +2014,7 @@ A face's entry in `sides` is a letter or `{look, side}` as before (what the face
 {look, side}>, surface?: zone, band?: zone}` with a surface or a band: `base` is what it shows (absent: its own side).
 So every value saved before reads unchanged, and the split wall's `{base, trims, surface}` (plan 12.2) grows by a key.
 Naming the surface alone takes the band's slot too; naming the band apart puts its own material there. A zone may
-name a material made from the user's pictures instead, `{material: {asset, revision}, mapping?}` (section 27f, stage
+name a material made from the user's pictures instead, `{material: {asset, revision}, mapping?}` (section 27g, stage
 L4a), on every zone a game material is offered on. A malformed zone makes the record malformed (the compiler leaves the piece out, the record
 kept: `zones-free`, `zone-unknown`, a path the rule of section 24's asset_refs refuses). `set_zone(generated, zone,
 entry | None)` and `zone_of` set and read one zone (clearing a face's last zone gives back its plain value).
@@ -2035,7 +2035,7 @@ fitness rule (section 25) for `fracturing` (walls, floors, roofs) or `ground` (g
 zone keeping its look's own, each a warning naming the piece, the zone, the material and the reason:
 `material-refused`, `material-unknown`, `material-missing` (`not-indexed`: no map holds it), `zone-not-offered`,
 `custom-material-missing` and `custom-material-use` (a material from pictures not captured, or its use's base not
-offered: section 27f), `zone-empty`, `zone-shares-slot`, `materials-look` (the look's slots unknown); with no index,
+offered: section 27g), `zone-empty`, `zone-shares-slot`, `materials-look` (the look's slots unknown); with no index,
 `materials-not-scanned` (what makes it: Cache everything, `mapmaker looks material --scan`). The rest are noted
 (`named-material`). A named zone lowers into the copy's `materialSlots` rows, in slot order: `{slot, material {path},
 destroyed {path} | null}` on a fracturing piece (its twin `<material>_Destroyed` where the index's entry names one
@@ -2066,8 +2066,29 @@ and `POST /materials/records.json
 numbers its mesh is made from and the records on the slots, in the map view, the prefab builder, the Add panel's
 cards and the pointer ([made_zone_wiring.js](../tools/viewer/web/made_zone_wiring.js), the answers kept in
 editor_state's `zoneAnswers` by made_free.js `zoneKey`). A material it can't draw falls back to the look's own, the
-piece's line saying so. The piece panel's one read-only line (`#wallZones`, `#slabZones`, `#groundZones`) names a
-piece's materials. Test hooks: `setZoneMaterial(id, zone, path, mapping)` and `zoneMaterialOf(id, zone)`.
+piece's row saying so. Test hooks: `setZoneMaterial(id, zone, path, mapping)` and `zoneMaterialOf(id, zone)`.
+
+**The page's rows (stage M4; 19 December 2026).** The read-only line is gone: the Wall, Floor, Ground and Room sections
+show a row a zone ([zone_rows.js](../tools/viewer/web/zone_rows.js) `ZONE_ROWS`, filled by
+[zone_rows_wiring.js](../tools/viewer/web/zone_rows_wiring.js)). A wall: its face rows (a face's Choose… opens the
+look picker with a Looks side, which sets the face's look whole and takes its surface and band out, and a Materials
+side, which sets its surface alone), a Band row under a face whose look draws a band (a face naming its surface alone
+shows its band "with the surface"), one Trims row for the wall (the record keeps one `trim` zone; its strips on both
+faces), and under the Body fold what a break shows and its fragments, as the look gives them, not settable yet (a
+zone moved from made_materials.js `LATER` into `ZONES` switches its row on). A floor or roof: "Top and edges", its
+underside under a fold; a ground shape: "Top and sides". A row's Choose… opens the picker on its Materials side (a
+band's and the trims' with no Looks side), its reset icon gives the look's own back; a choice or a reset is one undo
+step on the piece and the pieces a look change takes (made_looks_wiring.js `lookTargets`; a room's rows: its walls),
+set once the server's answer for the new zones is had. A row's warning repeats the server's row (`zone_rows.js
+warnOf`: refused, unknown, missing, empty, lost, left, and a zone sharing slots). A row clicked is picked
+(`editor_state.zoneActive`): the Texture mapping fold then shows and sets that zone's own mapping (its Original the
+mapping the Build gives its material: the answer's `slotMapping` or `surfaces`), its handles in the view the same under
+Snap, a drag drawn from the answer with the new mapping put in (`zone_rows.js previewAnswer`) until the server answers;
+the fold's new mode Along is `{mode: size, modeV: fit}`. I with a row picked starts the eyedropper: a click takes the
+material of the section hit (the part of the piece under the pointer, its slot read from the drawing), judged by
+`POST /materials/offer.json {on, paths}`; one not offered leaves the zone as it was and the hint line says why;
+Shift+click on a face's row takes the wall's whole look. Test hooks: `zoneRowsState()`, `zoneActive()`,
+`pickerSide(side)`; `lookPickerState()` gives `side`, `sides`, `title` and the Materials side's `materials`.
 
 **The map maker**: `materials={zone: path}` on `d.wall`, `d.slab`, `d.ground` (`A`, `B` for a face's surface; a value
 a path, `{game, mapping}`, a material from pictures `{asset, revision, mapping?}` or a zone; piece_sources.zoned); the
@@ -2076,6 +2097,23 @@ change list's `material` operation (`target`, `zone`, `material` a path, `{asset
 wall|floor|ground` by the fitness rule; `check project`'s `materials` part; `inspect`'s `materials` by zone;
 `needs`' rows of role `material`; the build's answer (`namedMaterials`, `material-left-off`) and the proof of a
 build stale when a material's map changed (`stale-materials`).
+
+### The picker's list of materials for a kind of piece (stage M4; 19 December 2026)
+
+`POST /materials/offer.json {on (wall | floor | ground), paths?}` ([material_offer.py](../tools/viewer/material_offer.py),
+the runner's `offer` in [material_index.py](../tools/viewer/material_index.py)) answers every game material of the
+index judged by the fitness rule (`material_fit.fitness`, the use `material_index.ON_USE[on]`) for the install the
+editor builds for: `{on, use, total, offered, refused, levelOwn, kinds [{key, words, count}], rows, stale, summary}`.
+A row is `{path, name (readable), kind, tags, tiling, repeat [u, v] | null, source, maps, bytes, twin, swatch,
+walls (sections of game walls and floors drawn in it), status (offered | refused | unknown), evidence, notes,
+imported, why?, code?}`; rows not offered come last, each with the fitness rule's reason; an `unknown` status is not
+offered (the compiler warns `material-unknown` of it). A level's own materials (`TheWorld.`) are counted in
+`levelOwn` and left out. `kind` is the material's kind by its name, colour texture, tags and package
+(`material_offer.KINDS`, in the picker's group order). The whole list is computed once an index (about 0.1 s for
+5,000 materials, about 1.5 MB of JSON) and kept while the index's file is unchanged. With `paths` (at most 64) it
+answers `{rows: {path: row}}` for those alone (a path the index lacks: refused, `not-indexed`), which the
+eyedropper asks of the material of the section clicked. 409 `materials-not-scanned` until the index exists; 400 for
+an unknown `on` or bad paths.
 
 ## 26. A placed model (project schema 23, prefab schema 11; 18 December 2026, asset library stage L1b)
 
@@ -2329,6 +2367,12 @@ binds a part's light to the page's drawing of it is the identity of its **light 
   `bakedUv` (16 bytes a vertex) and scales (28 bytes a vertex), as each lightmapped piece of the map does. The test hook
   `viewer.modelLight(id)` gives `{baked, reason, words, parts, layout}`; `postHooks().baked().build.models` how many
   placements are drawn baked.
+- **A Bake preview** (section 27f) is a baked Build of one model on the blank stage, and its light is this
+  section's: its manifest's `modelLight` names the one placement and its parts, `build_light.read` reads its
+  `pieces`, and `model_light.made` makes its layout, which must have the manifest's key and each part's layout digest.
+  The page binds it as it binds a placement (`modelBakedArrays`, `bind`), through a baked light of its own (a stage
+  instance of baked_light.js with its own atlases), so the map's baked light is never written. Its parts take mark 3
+  (their sun baked, no live sun).
 
 ### 26.7 A placed model that breaks (18 December 2026, asset library stage B0)
 
@@ -2391,7 +2435,7 @@ writes it. The findings are F-690 to F-701.
   is the control's 760 bytes exactly (F-697).
 - **The table** (`OFFERED`): (base, kind, route) and `('backs',)` with a status: `played` (offered) or `built` (built
   and checked offline, not yet drawn in the game). Since EXP-196 (stage L4a's first item) every row is played but
-  `PROP_Glass` (unclear from its shaded side, F-742) and `BLDG_Enterable` (see section 27f). A trial builds those by
+  `PROP_Glass` (unclear from its shaded side, F-742) and `BLDG_Enterable` (see section 27g). A trial builds those by
   `TRYING` or the environment variable `XMW_TRY_BASES` (`base/kind/route`, `backs`, `*`), which the Build's own tools
   read too. `state()` names the table as it stands; the geometry cache's entries, the page's files and the forecast's
   kept tables are made under it.
@@ -2793,7 +2837,105 @@ digest); a write is behind the server's same-origin check and answered with `Cac
   (`tactical_overlay.js` `forecast`) and turns the model with them (`assetView.info()` gives `tilesView`, `turn`,
   `tilesDrawn`).
 
-## 27f. A material made from the user's pictures (material record 1; 19 December 2026, asset library stage L4a)
+## 27f. The asset view's light: Bake preview, the stage's light, Source look, Game camera and the Lightmap view (19 December 2026, asset library stage L3b)
+
+- **Bake preview** ([bake_preview.py](../tools/viewer/bake_preview.py), the routes under `/assets/bakes`):
+  - **`GET /assets/bakes.json?asset=<id>`** gives `{version, running, estimate, triangles}`. `running` is a job running
+    now (its view), or null. `estimate` is `{seconds, from: last | size, last?}`: the last preview's time, or 12 s
+    plus 0.5 s for each thousand triangles.
+  - **`POST /assets/bakes {asset, revision, digest, changes, stage, turn, look?}`** answers in one of three ways:
+    - 200 `{state: ready, key, asset, kept: true, preview}` when a preview of exactly these inputs is kept;
+    - 202 when it starts a job, giving the job's view `{id, asset, key, phase, progress, stage, error, errorCode,
+      createdAt, state, seconds}`;
+    - with `look`, 200 `{state: none, key, asset}` when nothing is kept: a look never starts a job.
+
+    Its refusals:
+    - 409 `asset-changed`: the store's revision or record digest is not the one the page read.
+    - 409 `bake-busy`: another preview is running (`job`).
+    - 409 `build-slot`: a build holds the shared slot (`building`).
+    - 409 `install-unavailable`.
+    - 400 `bake-request` or `bake-stage`: a request that is not of this form.
+  - **`GET /assets/bakes/<job>.json`** gives a job's view. Its `state` is running, ready (with `preview`), failed
+    (`errorCode`, such as `bake-build`, `bake-export`, `bake-layout`, `stage-unprepared` or `stage-donor`) or
+    cancelled. An unknown job is 404 `bake-job`. **`POST /assets/bakes/<job>/cancel`** stops it.
+  - **Inputs:**
+    - `changes` holds the asset view's unsaved edits (asset_writes.EDITABLE: size, pivot, `slots` as `{name, glow}`,
+      collision, light, flags).
+    - `stage` is `{sun: {rotation [three whole units], color [three bytes], brightness 0 to 100}, light: {location,
+      color, brightness 0 to 16, radius 16 to 4096} | null}`. The blank stage has no sky light, so it has no sky.
+    - `turn` is 0 to 3 quarter turns, the Tiles view's.
+    - The key is the SHA-256 of `{version, asset, revision, base (the saved record's digest, a slot's base and backs
+      among it), draft (the draft's), files, stage, turn, tools}` as canonical JSON.
+  - **The build:** one model, and the test light where it is on, made into a project on CB2_MP_Blank by the prefab
+    test's preparation. The stage's sky domes are taken out, its ground is shown, and its sun is set from `stage.sun`
+    at 13:00 (`day`).
+    - Unlike a prefab test, it is not marked as one: the sun stays static and is baked, with no live fill.
+    - It is named `bp_<code>` (patch `bq_<code>`) and built in `<builds>/.bake-previews/<short>/`, from that folder's
+      capture of the draft (`asset_pins.capture` with its edit), on the shared slot, with origin `bake`.
+    - It publishes, supersedes and installs nothing. Its folder is deleted once its preview is kept; a failed job's
+      folder is kept until the next job starts.
+  - **The kept preview:** `<cache>/assets/<draft digest>/bake-<code>-<16 hex of the key>/`, served under
+    `/cache-assets/` (`file_path`: `preview.json`, `layout.bin` and `texture-build-<n>.dds|png` only).
+    - `preview.json` holds `{version 1, key, inputs, asset, digest, buildId, builtAt, seconds, triangles, parts, light,
+      layout, tiles, sun, diagnostics}`.
+    - `light` is `{buildId, pieces, textures, base, models: {version, placements: [the one]}}`: the model's own
+      records and atlases, the stage ground's left out.
+    - `layout` is model_light.py's record of the draft.
+    - `tiles` is `{rows, counts}`: the built grid's tiles round the model in the Tiles view's rows, filled being
+      OCCUPIED, partly OCCUPIED with PARTLY, and cover ways from the tile flags.
+    - A preview is reused only for an exact key.
+- **The page** ([asset_bake.js](../tools/viewer/web/asset_bake.js), rules in
+  [asset_bake_rules.js](../tools/viewer/web/asset_bake_rules.js)):
+  - The dock's Bake preview button gives the estimate in its tip, and Cancel stops a running job.
+  - The light chip is live, baking with its percent, baked (kept), stale, or failed. A stale chip gives its reasons in
+    its tip and one line, by the fields its request differs in (`staleReasons`).
+  - Opening a model, and each change, only looks for a kept preview (`look`, debounced 250 ms).
+  - Opening another model cancels a running job and forgets it. An answer for another model, other inputs or a
+    model read again lights nothing.
+  - The Lightmap view takes the preview's light off the parts while it is on.
+  - The Tiles view draws `tiles` in place of the forecast while a preview lights the model, and says so.
+- **The stage's light** ([asset_stage_light.js](../tools/viewer/web/asset_stage_light.js), rules in
+  [asset_stage_rules.js](../tools/viewer/web/asset_stage_rules.js)):
+  - **Stage** has a sun of `{heading, height}`, starting at 225 and 50 degrees, colour [255, 245, 215] and brightness
+    1.1, with a dim fill standing in for the floor's bounce.
+  - **As in map** takes the open map's sun, sky light, fog, grade and bloom (game_look.js `atmosphereFor` gives them,
+    or none in Stage). A Bake preview under it bakes the map's sun direction, colour and brightness on the stage.
+  - The map's local lights are off either way.
+  - The sun is turned by a gizmo of two rings (view_gizmo.js `tilt`). The test light `{on, at, color, brightness,
+    radius}` is moved by its own gizmo. Both follow the Snap rule.
+  - `sunRotation` gives whole rotation units, and the page and the server take the same cases
+    (`tests/bake_stage_cases.json`).
+  - The state is kept for the session (`workshop.assetStage`) and never written into the asset.
+- **Source look and Compare** ([source_look.js](../tools/viewer/web/source_look.js)).
+  - The model record's `source` is `{url: /assets/models/<id>/file?name=<file>&sha256=<sha>, scale (64 x size),
+    offset (the pivot's, in the page's axes)}` (asset_page.py, `PAGE_VERSION` 4).
+  - three.js's glTF loader reads the file with its own materials: cut-out, blend and double-sided as the file says.
+    It is drawn in a scene of its own under an even studio light.
+  - Compare's divider is a scissored pass left of the split.
+- **Game camera** ([game_camera.js](../tools/viewer/web/game_camera.js)) takes the game's script defaults, held with
+  `tools/shapes/sheets.py` in `tests/twin_constants.json` `gameCamera`:
+  - direction (-0.59, 0.52, -0.62), a pitch of 38.25 degrees and a yaw of 138.6 degrees;
+  - 70 degrees across;
+  - 1256 units at zoom 1, the zoom running from 0.25 to 4;
+  - eight turns of 45 degrees.
+
+  It looks at the middle of the model's foot.
+- **Lightmap view** ([asset_lightmap_view.js](../tools/viewer/web/asset_lightmap_view.js)):
+  - `GET /assets/models/<id>/light.json?scale=&density=` (model_light.py, record version 2) lays the light at a density
+    not saved yet. The record gains `counts {triangles, corners, vertices, meshes, charts}`.
+  - The view draws a checker cell a texel and a tint a mesh, and the chart edges from the layout's corners
+    (`chartEdges`).
+- **Notes** (asset_page.py `conversions`) are what the Build changes of the file: the file's notes and each slot's,
+  the glow left to Materials. The asset view adds the Build's mesh, its corners joined and its meshes cut, from
+  `counts`.
+- **For agents:**
+  - `mapmaker shots asset <id> [--map] [--light stage|map] [--turn] [--baked] [--timeout]` (asset_pictures.py) takes
+    these pictures in a headless page.
+  - The test hooks are `viewer.assetView.info()` (`stage`, `bakePreview`, `source`, `lightmap`, `camera`, `builtTiles`,
+    `counts`, `notes`), `forPicture(on)`, `gameCamera({turn, zoom})`, `setLightmap(on)`, `setCompare(on)`,
+    `stageLight.set(...)`, `stageLight.setMode(...)`, `stageLight.ringPoint(axis)` and `stageLight.gizmoPoint()`.
+
+## 27g. A material made from the user's pictures (material record 1; 19 December 2026, asset library stage L4a)
 
 **The record** (`<assets>/materials/<id>/material.json`, kind `material`, `xcom-map-workshop/material` schema 1;
 [material_assets.py](../tools/viewer/material_assets.py) is its rule, the store's one check asks it). Beside section

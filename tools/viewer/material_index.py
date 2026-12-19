@@ -655,6 +655,7 @@ class MaterialIndexRunner:
         self.lock = threading.Lock()
         self.job = None
         self._index = None          # (mtime, index)
+        self._offers = {}           # (the index's mtime, on, install kind) -> what offer answers: the picker's list, kept
 
     def install(self):
         if self.resolve_game is not None:
@@ -801,6 +802,38 @@ class MaterialIndexRunner:
             found['stale'] = None
         found['summary'] = summary(index)
         return found
+
+    def offer(self, query):
+        """What the material picker lists for a kind of made piece (POST /materials/offer.json {on, paths?}:
+        material_offer.py): every material judged by the fitness rule (made once for each index and kind, then kept),
+        or with `paths` those few alone (the eyedropper's section); with the index's staleness and summary."""
+        import material_offer
+        query = query if isinstance(query, dict) else {}
+        on = query.get('on')
+        if on not in ON_USE:
+            raise ProjectError(400, 'on is the made piece\'s kind: %s.' % ', '.join(ON_USE))
+        index = self._ready()
+        import settings
+        try:
+            install = settings.game_kind(self.install())
+        except (ProjectError, OSError, ValueError):
+            install = (index.get('install') or {}).get('kind')
+        if query.get('paths') is not None:
+            found = dict(on=on, use=ON_USE[on], rows=material_offer.judged(index, on, _paths(query['paths']), install))
+        else:
+            with self.lock:
+                key = (self._index[0] if self._index else None, on, install)
+                found = self._offers.get(key)
+            if found is None:
+                found = material_offer.offer(index, on, install)
+                with self.lock:
+                    self._offers = {k: v for k, v in self._offers.items() if k[0] == key[0]}
+                    self._offers[key] = found
+        try:
+            stale_now = stale(index, self.install(), self.imported)
+        except (ProjectError, OSError, ValueError):
+            stale_now = None
+        return dict(found, stale=stale_now, summary=summary(index))
 
     def entries(self, paths_):
         """{entries {path: entry or None}} of a few paths, resolved now (resolve)."""

@@ -13,15 +13,19 @@ each mesh it wrote (modelLight), so the page binds a part's light only where its
 
     page_order(geo)                     the page mesh's triangles in its order: their indices among the asset's
                                         triangles (asset_page.page_arrays' and glb_of's rule, vectorised)
-    layout(store, cache, aid, scale)    the record below, its file made once a variant and kept in the cache
+    layout(store, cache, aid, scale, density=None)
+                                        the record below, its file made once a variant and kept in the cache; `density`
+                                        another light density than the record's (the asset view's Lightmap view at the
+                                        density chosen and not saved yet: ?density=)
     file_path(cache, rel)               the file a /cache-assets/ address names, or None: only a layout's file
-    answer(parts, query, store, cache)  (status, body) of GET /assets/models/<id>/light.json?scale=x,y,z
+    answer(parts, query, store, cache)  (status, body) of GET /assets/models/<id>/light.json?scale=x,y,z[&density=d]
 
 The record (Cache-Control no-store; its file revalidated as the cache's other files are):
 
     {version, asset, digest, scale, key (the light key), density, charts (the method the layout took), triangles (the
      page mesh's), primitives: [{slot, triangles}] (its parts, in order), cuts: [{cut, layout, rect, triangles}],
-     url: /cache-assets/<digest>/light-<code>-<key 16 hex>.bin, none: 65535}
+     url: /cache-assets/<digest>/light-<code>-<key 16 hex>.bin, none: 65535, counts: {triangles, corners, vertices (the
+     corners joined where they match), meshes, charts} (what the Build makes of it: the asset view's Notes)}
 
 The file: the page mesh's triangles' cuts (uint16 each, `none` for a triangle the Build left out as having no area at
 this scale), then each of its corners' lightmap coordinates in the page's corner order (float32 pairs, the half floats
@@ -30,6 +34,7 @@ and .bin, made again by a changed code (`code`), deleted with the asset's other 
 """
 import hashlib
 import json
+import math
 import os
 import re
 import sys
@@ -51,7 +56,7 @@ import made_store  # noqa: E402
 import model_file  # noqa: E402
 from projects import ProjectError  # noqa: E402
 
-VERSION = 1
+VERSION = 2                 # 2: the record's counts (the Build's triangles, corners, vertices, meshes, charts)
 NONE = 65535                # a triangle in no mesh of the Build's (no area at the placement's scale)
 FLAT = 1e-12                # a triangle of no area (asset_page._corner_frames, model_mesh.FLAT)
 CORNERS = (0, 2, 1)         # the page's corner k of a triangle is the placed triangle's corner CORNERS[k]
@@ -107,9 +112,14 @@ def made(geo, scale, density, mode, charts, digest):
         if not primitives or primitives[-1]['slot'] != s:
             primitives.append(dict(slot=int(s), triangles=0))
         primitives[-1]['triangles'] += 1
+    # (counts: what the Build makes of it, the asset view's Notes: its triangles, the corners it joins into vertices
+    # where they match, its meshes and its light's charts)
+    c = lay['counts']
     record = dict(version=VERSION, digest=digest, scale=[float(v) for v in scale], key=made_model.light_key(key, charts),
                   density=float(density), charts=lay['charts']['method'], triangles=int(len(order)),
-                  primitives=primitives, cuts=cuts, none=NONE)
+                  primitives=primitives, cuts=cuts, none=NONE,
+                  counts=dict(triangles=int(c['triangles']), corners=int(c['corners']), vertices=int(c['vertices']),
+                              meshes=int(c['meshes']), charts=int(c['charts'])))
     data = which.astype('<u2').tobytes() + np.ascontiguousarray(uv, '<f4').tobytes()
     return record, data
 
@@ -138,13 +148,14 @@ def _write(path, data):
     atomic_files.write_bytes(path, data, temp='%s.%d.%d.tmp' % (path, os.getpid(), threading.get_ident()))
 
 
-def layout(store, cache, aid, scale):
-    """The light layout of the model `aid` as the store holds it now at the signed `scale` (the module's notes)."""
+def layout(store, cache, aid, scale, density=None):
+    """The light layout of the model `aid` as the store holds it now at the signed `scale` (the module's notes), at
+    its record's light density or `density`."""
     if store is None or cache is None:
         raise ProjectError(404, 'No assets folder is set.', code='missing', id=aid)
     record = store.load('model', aid)
     digest = asset_page._digest_of(record)
-    density = float(record['light']['density'])
+    density = float(record['light']['density'] if density is None else density)
     charts = record['light'].get('charts', 'auto')
     mode = record['collision']['mode']
     key = made_model.light_key(made_model.variant_key(digest, scale, mode, density), charts)
@@ -182,12 +193,28 @@ def file_path(cache, rel):
     return None
 
 
+def _density(text):
+    """The light density a query names, or None for none; ProjectError(400) outside the store's bounds."""
+    if text is None:
+        return None
+    import asset_store
+    try:
+        value = float(text)
+    except ValueError:
+        value = None
+    low, high = asset_store.LIGHT_DENSITY
+    if value is None or not math.isfinite(value) or not low <= value <= high:
+        raise ProjectError(400, 'A light density is a number from %g to %g.' % (low, high), code='density')
+    return round(value, 6) + 0.0
+
+
 def answer(parts, query, store, cache):
-    """(status, body) of GET /assets/models/<id>/light.json?scale=x,y,z (`parts` the path's parts after `assets`), or
-    None for another address."""
+    """(status, body) of GET /assets/models/<id>/light.json?scale=x,y,z[&density=d] (`parts` the path's parts after
+    `assets`), or None for another address."""
     if len(parts) != 3 or parts[0] != 'models' or parts[2] != 'light.json':
         return None
-    return 200, layout(store, cache, parts[1], _scale(','.join(query.get('scale', ['1,1,1']))))
+    return 200, layout(store, cache, parts[1], _scale(','.join(query.get('scale', ['1,1,1']))),
+                       _density((query.get('density') or [None])[0]))
 
 
 __all__ = ['NONE', 'VERSION', 'answer', 'code', 'file_path', 'layout', 'made', 'page_order']

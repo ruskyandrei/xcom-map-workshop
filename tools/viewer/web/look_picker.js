@@ -11,15 +11,23 @@
 // In face mode (`faces`: a made wall's face given a look, the wall faces from any look plan) each look is two cards,
 // one for each of its sides (faceItems), its sample seen from that side, named by its face's words (`faceWords`); a
 // side the wall is too thin for (`disabled`, giving why) can't be chosen; the choice is the entry and its side.
+//
+// Two sides (the asset library plan, 10.3; mock 6A), as the Open window has Maps and Prefabs: Looks, the above, and
+// Materials, the game's materials for a zone of a made piece (material_picker.js; `materials` in open's spec). A switch
+// in the head shows the side; the picker opens on the side last used where it has both, the find box's words carrying
+// over. A spec with no `entries` has the Materials side alone (a band's or the trims' row).
 
 import { lookKey } from './looks.js';
 import { ask, hex16, sendPng } from './api.js';
+import { createMaterialSide } from './material_picker.js';
 
 /** The pictures' size in pixels, and the version of their drawing (a better drawing replaces the old pictures). */
 export const PICTURE = { width: 512, height: 384, version: 2 };     // 2: looks drawn by their programs (export 43)
 /** The cards' picture sizes, CSS pixels. */
 export const SIZES = { small: [180, 135], medium: [280, 210], large: [400, 300] };
-const FAVOURITES = 'workshop.lookFavourites', SIZE = 'workshop.lookPictureSize';
+const FAVOURITES = 'workshop.lookFavourites', SIZE = 'workshop.lookPictureSize', SIDE = 'workshop.pickerSide';
+/** The side a picker opens on: the only one it has, else the one last used (`last`). */
+export const sideOf = (hasLooks, hasMaterials, last) => (!hasMaterials ? 'looks' : !hasLooks ? 'materials' : last === 'materials' ? 'materials' : 'looks');
 
 /** The 16 hex digits a sample's picture is kept under (the server's key form): its kind, look, sample shape, size and
  *  the drawing's version. A face B card's (face mode) is the sample's `<sample>:B`, seen from its side B; side A's is the
@@ -85,21 +93,40 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
 
   // -- the panel -------------------------------------------------------------------------------------------------
   const title = el('h2');
+  // (the sides' switch: Looks and Materials with their counts, as the Open window's)
+  const sides = el('div', { className: 'seg opensides pickersides' });
+  sides.setAttribute('role', 'group'); sides.setAttribute('aria-label', 'Looks or materials');
+  const sideButtons = {}, sideCounts = {};
+  for (const [key, words, icon, why] of [['looks', 'Looks', 'i-look', "Whole looks: a game piece's shape and its materials together"],
+                                         ['materials', 'Materials', 'i-material', "The game's materials alone, for this part of the piece"]]) {
+    const b = el('button', { type: 'button', title: why });
+    b.innerHTML = `<svg class="i"><use href="#${icon}"/></svg>`;
+    sideCounts[key] = el('small');
+    b.append(words, sideCounts[key]);
+    b.dataset.side = key;
+    b.onclick = () => showSide(key, true);
+    sideButtons[key] = b;
+    sides.append(b);
+  }
   const find = el('input', { type: 'search', placeholder: 'Find a look: its name, setting or map', spellcheck: false, autocomplete: 'off' });
   const setting = el('select', { title: 'Only the looks of one setting' });
   const favOnly = el('input', { type: 'checkbox' }), fullOnly = el('input', { type: 'checkbox' });
+  const favLabel = el('label', { className: 'check', title: 'Only the ones starred' }, favOnly, ' Favourites only');
+  const fullLabel = el('label', { className: 'check', title: 'Hide the looks the Build makes simpler than their donor' }, fullOnly, ' Full only');
   const sizePick = el('select', { title: 'The pictures\' size' },
     ...Object.keys(SIZES).map(k => el('option', { value: k, textContent: `${k[0].toUpperCase()}${k.slice(1)} pictures` })));
   sizePick.value = size;
-  const pickButton = el('button', { type: 'button', textContent: 'Pick from the view (I)', title: 'Take the look of a piece in the view: click it there' });
+  const pickButton = el('button', { type: 'button', textContent: 'Pick from the view (I)', title: 'Take the look of a piece in the view: click it there (I)' });
   const closeButton = el('button', { type: 'button', className: 'icon', title: 'Close (Esc)', innerHTML: '<svg class="i"><use href="#i-close"/></svg>' });
   closeButton.setAttribute('aria-label', 'Close');
-  const status = el('div', { className: 'lookstatus' });
+  const looksStatus = el('span');
+  const status = el('div', { className: 'lookstatus' }, looksStatus);
   const grid = el('div', { className: 'lookgrid', role: 'listbox' });
+  const materials = createMaterialSide({ grid, find, setting, favOnly, picture: PICTURE, recall, remember, hint, held,
+                                         loadKept: () => loadKept(), markKept: key => { kept?.add(key); } });
+  status.append(...materials.statusParts);
   const panel = el('div', { className: 'panel lookpanel', role: 'dialog' },
-    el('div', { className: 'lookhead' }, title, find, setting,
-       el('label', { className: 'check', title: 'Only the looks starred' }, favOnly, ' Favourites only'),
-       el('label', { className: 'check', title: 'Hide the looks the Build makes simpler than their donor' }, fullOnly, ' Full only'),
+    el('div', { className: 'lookhead' }, title, sides, find, setting, materials.controls[0], favLabel, fullLabel, materials.controls[1],
        sizePick, pickButton, closeButton),
     status, grid);
   panel.setAttribute('aria-modal', 'true');
@@ -107,10 +134,34 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
   document.body.append(box);
   box.addEventListener('pointerdown', e => { if (e.target === box) close(); });
   closeButton.onclick = () => close();
-  pickButton.onclick = () => { const s = spec; close(); s?.onPick?.(); };
+  pickButton.onclick = () => {
+    const s = spec, onPick = side === 'materials' ? s?.materials?.onPick : s?.onPick;
+    close(); onPick?.();
+  };
   for (const control of [setting, favOnly, fullOnly]) control.addEventListener('change', () => render());
   find.addEventListener('input', () => render());
-  sizePick.addEventListener('change', () => { size = sizePick.value; remember(SIZE, size); applySize(); });
+  sizePick.addEventListener('change', () => { size = sizePick.value; remember(SIZE, size); applySize(); if (side === 'materials') render(); });
+  let side = 'looks';
+  // A side shown (`chosen`: by its switch, remembered as the side last used): its controls, title and cards.
+  function showSide(next, chosen = false) {
+    if (!spec || (next === 'looks' ? !spec.items : !spec.materials)) return;
+    side = next;
+    if (chosen) remember(SIDE, next);
+    const looks = side === 'looks';
+    for (const [k, b] of Object.entries(sideButtons)) { b.classList.toggle('on', k === side); b.setAttribute('aria-pressed', k === side); }
+    sides.hidden = !(spec.items && spec.materials);
+    title.textContent = looks ? spec.title : spec.materials.title;
+    find.placeholder = looks ? 'Find a look: its name, setting or map' : 'Find a material: its name, kind, setting or map';
+    setting.title = looks ? 'Only the looks of one setting' : 'Only the materials of one setting';
+    fullLabel.hidden = !looks;
+    for (const c of materials.controls) c.hidden = looks;
+    looksStatus.hidden = !looks;
+    for (const p of materials.statusParts) p.hidden = looks;
+    pickButton.hidden = !(looks ? spec.onPick : spec.materials.onPick);
+    pickButton.title = looks ? 'Take the look of a piece in the view: click it there (I)'
+      : `Take the material of a surface in the view: click it there (I; Shift+click: its whole look)`;
+    if (looks) { if (spec.materials) materials.hide(); settings(); render(); work(); } else materials.shown();
+  }
 
   const observer = new IntersectionObserver(items => {
     for (const item of items) if (item.isIntersecting) want(item.target.card, true);
@@ -170,6 +221,11 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
 
   function render() {
     if (!spec) return;
+    if (side === 'materials') {
+      for (const c of cards) observer.unobserve(c.button);
+      materials.render();
+      return;
+    }
     const words = find.value.toLowerCase().split(/\s+/).filter(Boolean);
     const filters = { setting: setting.value, favourites: favOnly.checked, full: fullOnly.checked };
     for (const c of cards) observer.unobserve(c.button);
@@ -193,9 +249,9 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
       const pk = pictureKey(spec.kind, e, spec.sample);
       return kept?.has(pk) || failed.has(pk);
     }).length;
-    status.textContent = `${cards.length.toLocaleString()} of ${all.toLocaleString()} ${spec.faces ? 'faces of looks' : 'looks'}`
+    looksStatus.textContent = `${cards.length.toLocaleString()} of ${all.toLocaleString()} ${spec.faces ? 'faces of looks' : 'looks'}`
       + (missing ? ` · Drawing pictures: ${(all - missing).toLocaleString()} of ${all.toLocaleString()}` : '')
-      + ' · Click one to choose it; ★ keeps a favourite';
+      + ` · Click one to choose it${spec.materials ? `: ${spec.verbShort ?? 'a whole look'}` : ''}; ★ keeps a favourite`;
   }
 
   // -- the pictures ------------------------------------------------------------------------------------------------
@@ -213,7 +269,8 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
     work();
   }
   async function work() {
-    if (working || !spec || held()) return;
+    // (the Materials side draws its own: the looks' wait while it is shown)
+    if (working || !spec || held() || side === 'materials') return;
     const c = queue.shift();
     if (!c) {
       // (then the rest, while the panel is open)
@@ -237,6 +294,7 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
   }
   /** Called each frame before the view is drawn: a prepared sample is drawn, shown and kept. */
   function drawFrame() {
+    materials.drawFrame();
     const next = toPaint.shift();
     if (!next) return;
     const { c, job } = next;
@@ -277,31 +335,52 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
       if (inFind && find.value) { find.value = ''; render(); } else close();
       e.preventDefault(); e.stopPropagation(); return;
     }
-    if (e.key === 'Enter' && inFind && cards.length) { choose(cards[Math.max(0, focusIndex)].entry); e.preventDefault(); return; }
-    const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: columns(), ArrowUp: -columns() }[e.key];
-    if (step && !(inFind && (e.key === 'ArrowLeft' || e.key === 'ArrowRight'))) {
-      const i = Math.max(0, Math.min(cards.length - 1, (focusIndex < 0 ? -step : focusIndex) + step));
-      cards[i]?.button.focus();
-      e.preventDefault(); return;
+    if (side === 'materials') {
+      // (the Materials side's cards: Enter in the find box takes the first, the arrows move along them)
+      const buttons = materials.buttons(), at = buttons.indexOf(document.activeElement);
+      if (e.key === 'Enter' && inFind) { const row = materials.first(); if (row) materials.choose(row); e.preventDefault(); return; }
+      const across = buttons.length > 1 ? Math.max(1, buttons.findIndex(b => b.offsetTop !== buttons[0].offsetTop)) : 1;
+      const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: across, ArrowUp: -across }[e.key];
+      if (step && buttons.length && !(inFind && (e.key === 'ArrowLeft' || e.key === 'ArrowRight'))) {
+        buttons[Math.max(0, Math.min(buttons.length - 1, (at < 0 ? -step : at) + step))]?.focus();
+        e.preventDefault(); return;
+      }
+    } else {
+      if (e.key === 'Enter' && inFind && cards.length) { choose(cards[Math.max(0, focusIndex)].entry); e.preventDefault(); return; }
+      const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: columns(), ArrowUp: -columns() }[e.key];
+      if (step && !(inFind && (e.key === 'ArrowLeft' || e.key === 'ArrowRight'))) {
+        const i = Math.max(0, Math.min(cards.length - 1, (focusIndex < 0 ? -step : focusIndex) + step));
+        cards[i]?.button.focus();
+        e.preventDefault(); return;
+      }
     }
     if ((e.key === 'i' || e.key === 'I') && !inFind && !e.ctrlKey && !e.metaKey && !e.altKey) { pickButton.click(); e.preventDefault(); }
   });
 
+  // `next.materials` (the Materials side, material_picker.js: { title, on, list, prepare, project, current, here,
+  // zoneWords, does, noun, onChoose, onPick }); `next.entries` left out: the Materials side alone; `next.side`: the
+  // side to open on (else the last used)
   function open(next) {
-    spec = { ...next, used: next.used ?? new Set(), items: next.faces ? faceItems(next.entries) : next.entries };
-    title.textContent = spec.title;
+    const items = next.entries ? (next.faces ? faceItems(next.entries) : next.entries) : null;
+    spec = { ...next, used: next.used ?? new Set(), items, materials: next.materials ?? null };
     find.value = ''; favOnly.checked = false; fullOnly.checked = false;
     cards = []; queue.length = 0; toPaint.length = 0; seen.clear(); working = false; focusIndex = -1;
-    pickButton.hidden = !spec.onPick;
-    settings();
+    sideCounts.looks.textContent = items ? items.length.toLocaleString() : '';
+    sideCounts.materials.textContent = '';
+    if (spec.materials) {
+      materials.open({ ...spec.materials, close: () => close(),
+                       list: () => spec.materials.list().then(a => { sideCounts.materials.textContent = a.offered.toLocaleString(); return a; }) });
+    }
+    side = next.side ?? sideOf(Boolean(items), Boolean(spec.materials), recall(SIDE));
     box.hidden = false;
-    render();
-    loadKept().then(() => render());
+    showSide(side);
+    if (items) loadKept().then(() => { if (side === 'looks') render(); });
     setTimeout(() => find.focus(), 0);
   }
   function close() {
     if (!spec) return;
     for (const c of cards) observer.unobserve(c.button);
+    if (spec.materials) materials.close();
     spec = null; cards = []; queue.length = 0; toPaint.length = 0; seen.clear(); working = false;
     box.hidden = true;
     grid.replaceChildren();
@@ -315,10 +394,14 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
     /** A picture drawn elsewhere (Cache everything's) is kept by the server: shown from there, not drawn again. */
     markKept: key => { kept?.add(key); },
     /** Whether a card's sample is being read or waits to be painted (it is painted from the page's tables). */
-    busy: () => working || toPaint.length > 0,
+    busy: () => working || toPaint.length > 0 || materials.busy(),
     /** Carry on drawing the samples (after held()). */
-    resume: () => { work(); },
-    /** For the tests: what the panel shows. */
-    state: () => spec && { kind: spec.kind, sample: spec.sample, cards: cards.map(c => ({ name: c.entry.name, key: c.key, side: c.entry.side ?? null, picture: c.state, disabled: c.button.disabled })), status: status.textContent },
+    resume: () => { work(); materials.resume(); },
+    /** Show a side ('looks' or 'materials'), as its switch does. */
+    showSide: next => showSide(next, true),
+    /** For the tests: what the panel shows (the Materials side's in `materials`). */
+    state: () => spec && { kind: spec.kind, sample: spec.sample, side, sides: Boolean(spec.items && spec.materials), title: title.textContent,
+                           cards: cards.map(c => ({ name: c.entry.name, key: c.key, side: c.entry.side ?? null, picture: c.state, disabled: c.button.disabled })),
+                           status: looksStatus.textContent, materials: side === 'materials' ? materials.state() : null },
   };
 }

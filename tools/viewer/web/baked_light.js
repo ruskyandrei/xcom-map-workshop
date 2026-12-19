@@ -39,7 +39,14 @@ import { canTake, readDds } from './texture_file.js';
  *  direction values summed, as the baker's flat_light does (F-181's check). */
 export const bakedAsked = new URLSearchParams(globalThis.location?.search ?? '').get('baked');
 
-export function createBakedLight({ data, roots, assetUrl, hasExtension }) {
+export function createBakedLight({ data, roots, assetUrl, hasExtension, stage = false }) {
+  // (stage: the asset view's Bake preview, a model alone on the blank stage, its light the Build's of that stage only:
+  // its own values of the shared uniforms, which hold(draw) lends the shared ones for a frame, so the map's are never
+  // written; its sun is baked into its lightmaps, so its parts take no live sun, mark 3)
+  const shared = stage ? { bakedColour: { value: null }, bakedDirections: { value: null }, bakedOn: { value: 0 }, bakedWeight: { value: 1 },
+                           bakedSky: { value: 0 }, bakedShadowMap: { value: null }, bakedSunOn: { value: 1 },
+                           bakedShadowShape: { value: new THREE.Vector2(2, 2) }, bakedLiveFactor: { value: 1 } }
+    : bakedShared;
   let loading = null, parts = [], packed = null, shadowPacked = null, shadows = 0, darks = 0, why = null;
   // B4: the lightmapped pieces with their parts, the parts given a geometry of their own since (added pieces' live
   // ones, the Build's), how many are lit live, the factor (null: too few samples, 1 used) and its samples
@@ -241,7 +248,7 @@ export function createBakedLight({ data, roots, assetUrl, hasExtension }) {
     const cuts = placed.every(Boolean) ? placed.map(x => ({
       affine: packedAffine(x.lm, x.colour, x.place, packed),
       shadow: x.shadow ? packedAffine(x.shadow.record, x.shadow.atlas, x.shadow.place, shadowPacked) : null,
-      scale0: x.lm.scale0, scale1: x.lm.scale1, mark: x.dark ? 3 : x.shadow ? 2 : 1 })) : null;
+      scale0: x.lm.scale0, scale1: x.lm.scale1, mark: stage || x.dark ? 3 : x.shadow ? 2 : 1 })) : null;
     const made = new Map();
     let drawn = false;
     for (const part of root.userData.parts ?? []) {
@@ -296,7 +303,7 @@ export function createBakedLight({ data, roots, assetUrl, hasExtension }) {
       component, lm: { ...b.lightmap, colour: keyOf(b.lightmap.colour), directions: keyOf(b.lightmap.directions) },
       sun: fieldOf(b.sunShadow && { ...b.sunShadow, texture: keyOf(b.sunShadow.texture) }, b.sunIrrelevant), dark: Boolean(b.sunIrrelevant) }));
     const all = [...mapLit, ...buildLit];
-    if (!pieces.length) { why = 'this export has no lightmaps (export 44 or newer has them)'; return; }
+    if (!pieces.length && !(stage && buildLit.length)) { why = stage ? 'its build has no lightmap of it' : 'this export has no lightmaps (export 44 or newer has them)'; return; }
     if (!canTake('DXT1', true, hasExtension)) { why = 'this GPU can\'t read the lightmaps\' compressed atlases'; return; }
     const keys = [...new Set(all.flatMap(x => [x.lm.colour, x.lm.directions]))];
     const atlases = await readAtlases(keys, k => atlas(k).catch(error => spare(k, error)));
@@ -351,27 +358,28 @@ export function createBakedLight({ data, roots, assetUrl, hasExtension }) {
     }
     factor = liveFactor(pairs);
     samples = pairs.filter(([, live]) => live > 1e-3).length;
-    bakedShared.bakedLiveFactor.value = factor === null ? 1 : Math.min(FACTOR_RANGE[1], Math.max(FACTOR_RANGE[0], factor));
-    bakedShared.bakedColour.value = texture(colourBytes, packed.width, packed.height);
-    bakedShared.bakedDirections.value = texture(directionBytes, packed.width, packed.height);
+    shared.bakedLiveFactor.value = factor === null ? 1 : Math.min(FACTOR_RANGE[1], Math.max(FACTOR_RANGE[0], factor));
+    shared.bakedColour.value = texture(colourBytes, packed.width, packed.height);
+    shared.bakedDirections.value = texture(directionBytes, packed.width, packed.height);
     if (shadowPacked) {
       const map = new THREE.DataTexture(shadowBytes, shadowPacked.width, shadowPacked.height, THREE.RedFormat, THREE.UnsignedByteType);
       map.minFilter = map.magFilter = THREE.LinearFilter;
       map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
       map.flipY = false; map.generateMipmaps = false; map.needsUpdate = true;
-      bakedShared.bakedShadowMap.value = map;
+      shared.bakedShadowMap.value = map;
     }
-    bakedShared.bakedShadowShape.value.set(SHADOW_SHAPE.sharpness, SHADOW_SHAPE.exponent);
-    bakedShared.bakedWeight.value = bakedAsked === 'sum' ? 3 : 1;
+    shared.bakedShadowShape.value.set(SHADOW_SHAPE.sharpness, SHADOW_SHAPE.exponent);
+    shared.bakedWeight.value = bakedAsked === 'sum' ? 3 : 1;
     // the sky light lights no static piece on any of the game's maps (F-182): the lightmap stands in its place
-    bakedShared.bakedSky.value = 0;
+    shared.bakedSky.value = 0;
   }
 
   /** Load the map's lightmaps (once; a promise), then turn the baked light on. Nothing where ?baked=off. */
   function load() {
     if (bakedAsked === 'off') return Promise.resolve(false);
-    loading ??= loadNow().then(() => { bakedShared.bakedOn.value = parts.length ? 1 : 0; return Boolean(parts.length); })
-      .catch(error => { why = error.message; bakedShared.bakedOn.value = 0; return false; });
+    const lit = () => parts.length || (stage && builtPlaced.size);
+    loading ??= loadNow().then(() => { shared.bakedOn.value = lit() ? 1 : 0; return Boolean(lit()); })
+      .catch(error => { why = error.message; shared.bakedOn.value = 0; return false; });
     return loading;
   }
   /** After an edit (the edit hub's edit and scene runs, app.js), with build_light.js's plan: `live`, the ids of the
@@ -433,10 +441,10 @@ export function createBakedLight({ data, roots, assetUrl, hasExtension }) {
     for (const part of [...parts, ...touched]) release(part);
     entries = []; touched = new Set(); liveNow = 0; factor = null; samples = 0; builtPlaced = new Map(); builtLit = 0; builtOwn = 0;
     modelsLit = 0;
-    bakedShared.bakedLiveFactor.value = 1;
+    shared.bakedLiveFactor.value = 1;
     parts = []; packed = null; shadowPacked = null; shadows = 0; darks = 0; why = null; loading = null;
-    bakedShared.bakedOn.value = 0;
-    for (const name of ['bakedColour', 'bakedDirections', 'bakedShadowMap']) { bakedShared[name].value?.dispose(); bakedShared[name].value = null; }
+    shared.bakedOn.value = 0;
+    for (const name of ['bakedColour', 'bakedDirections', 'bakedShadowMap']) { shared[name].value?.dispose(); shared[name].value = null; }
   }
   /** As a map opens: nothing loaded, no Build, the light off. */
   function reset() { unload(); build = null; }
@@ -458,17 +466,24 @@ export function createBakedLight({ data, roots, assetUrl, hasExtension }) {
     return loading.then(() => { unload(); return load(); });
   }
   /** The baked light on or off while loaded (the perf probe's and the checks' comparison: only its uniform changes). */
-  function set(on) { bakedShared.bakedOn.value = on && parts.length ? 1 : 0; }
+  function set(on) { shared.bakedOn.value = on && (parts.length || (stage && builtPlaced.size)) ? 1 : 0; }
+  /** The stage's: `draw` run with its values lent to the shared uniforms, the map's put back after. */
+  function hold(draw) {
+    if (!stage) return draw();
+    const saved = Object.fromEntries(Object.keys(bakedShared).map(k => [k, bakedShared[k].value]));
+    for (const k of Object.keys(bakedShared)) bakedShared[k].value = shared[k].value;
+    try { return draw(); } finally { for (const k of Object.keys(bakedShared)) bakedShared[k].value = saved[k]; }
+  }
   /** Whether the lightmaps were asked for (the Game look has been on). */
   const asked = () => loading !== null;
   /** What the checks and the perf probe read. */
-  const state = () => ({ on: Boolean(bakedShared.bakedOn.value), parts: parts.length, atlas: packed ? [packed.width, packed.height] : null,
+  const state = () => ({ on: Boolean(shared.bakedOn.value), parts: parts.length, atlas: packed ? [packed.width, packed.height] : null,
                          shadows, sunless: darks, shadowAtlas: shadowPacked ? [shadowPacked.width, shadowPacked.height] : null,
-                         sunShadows: Boolean(bakedShared.bakedSunOn.value), live: liveNow, factor, samples, why,
+                         sunShadows: Boolean(shared.bakedSunOn.value), live: liveNow, factor, samples, why,
                          build: build ? { id: build.buildId, records: builtPlaced.size, lit: builtLit, own: builtOwn, models: modelsLit } : null });
   /** The sun's baked shadows standing for the sun or not (the project's sun turned: the live shadow map everywhere). */
-  function setSunShadows(on) { bakedShared.bakedSunOn.value = on ? 1 : 0; }
+  function setSunShadows(on) { shared.bakedSunOn.value = on ? 1 : 0; }
   /** Whether the Build's record of a built component is placed in the packed atlases (it can light a part). */
   const hasRecord = component => builtPlaced.has(component);
-  return { asked, hasRecord, load, refresh, reset, set, setBuild, setSunShadows, state };
+  return { asked, hasRecord, hold, load, refresh, reset, set, setBuild, setSunShadows, state };
 }

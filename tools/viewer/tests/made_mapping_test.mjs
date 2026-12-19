@@ -160,6 +160,13 @@ assert.equal(withMode('fracWall', bare, 'faces', 'original'), bare);
 const kept = withSurface(bare, 'faces', { mode: 'size', modeV: 'fit', u: 64, v: 1, turn: 30, flipU: true, offsetU: 0.5, world: true });
 assert.deepEqual(surfaceMapping(withMode('fracWall', kept, 'faces', 'count'), 'faces'),
                  { mode: 'count', u: 1, v: 1, turn: 30, flipU: true, offsetU: 0.5, world: true });
+// Along (stage M4): size along U, its repeat kept, fit once up V; again as it is; from Fit the look's repeat
+const along = withMode('fracWall', withValue(sized, 'faces', 'u', 64), 'faces', 'along');
+assert.deepEqual(surfaceMapping(along, 'faces'), { mode: 'size', modeV: 'fit', u: 64, v: 1 });
+assert.equal(withMode('fracWall', along, 'faces', 'along'), along);
+assert.deepEqual(surfaceMapping(withMode('fracWall', withMode('fracWall', bare, 'faces', 'fit'), 'faces', 'along'), 'faces'),
+                 { mode: 'size', modeV: 'fit', u: DEFAULT_REPEAT, v: 1 });
+assert.deepEqual(surfaceMapping(withMode('fracWall', along, 'faces', 'size'), 'faces'), { mode: 'size', u: DEFAULT_REPEAT, v: DEFAULT_REPEAT });
 // two surfaces of a slab: one taken out leaves the other
 const both = withMode('fracSlab', withMode('fracSlab', { ...bare, y0: 0, y1: 96, z0: -2, z1: 2 }, 'top', 'fit'), 'underside', 'count');
 assert.deepEqual(Object.keys(both.mapping.surfaces), ['top', 'underside']);

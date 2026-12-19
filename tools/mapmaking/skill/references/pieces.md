@@ -227,6 +227,12 @@ In a project, the change list's `material` operation sets one zone (`null` gives
   what they brought into the map.
 - **A face that shares its slots:** some looks draw both faces, or a face and its trim, in one slot. Naming one then
   shows on the other too (a note says so); name both the same, or choose another look.
+- **Take the material a piece of the map shows:** `mapmaker inspect <key> --target base:<actor>` names its sections'
+  materials slot by slot (`data.entries[].slots` with `--json`), the same a user's eyedropper takes from a section
+  clicked in the editor. `mapmaker looks material <its path> --on wall` says whether a made wall's face takes it.
+- **The user's editor shows the same zones:** the Wall, Floor and Ground sections have a row a zone, with the material
+  it names, a line where the Build does otherwise and Choose... for the picker's Materials side. A zone an agent names
+  shows there; nothing more needs doing for the user to see or change it.
 
 ## Pieces that are cheap and telling
 

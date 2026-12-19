@@ -44,6 +44,18 @@ def mesh_path(scene, o):
     return mesh.get('name') if isinstance(mesh, dict) and isinstance(mesh.get('name'), str) else None
 
 
+def slot_materials(scene, o):
+    """The materials a placed object's sections show, slot by slot, by their whole names in the export: [{slot,
+    material}] (material None where the export names none); [] for an object with no materials. The page's eyedropper
+    takes the same (the section clicked is a slot of its mesh: zone_rows_wiring.js sectionAt)."""
+    table = (scene.s.get('materials') or {}) if scene is not None else {}
+    out = []
+    for slot, key in enumerate((o.get('materials') or []) if isinstance(o, dict) else []):
+        m = table.get(key) if isinstance(key, str) else None
+        out.append(dict(slot=slot, material=m.get('name') if isinstance(m, dict) and isinstance(m.get('name'), str) else None))
+    return out
+
+
 def cover_shape(cover, version):
     """A cover record of a recipe version as the compiler reads it: (kind, [x, y] units, [z0, z1] about its floor), or
     None when the compiler refuses it (compiler.cover_shape; the first records, {width, length, height: 'high' | 'low'},

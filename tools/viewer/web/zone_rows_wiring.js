@@ -1,0 +1,375 @@
+// A made piece's game materials by zone, picked (the asset library plan, 10.3 to 10.5; mock 6A; stage M4): the rows of
+// the Wall, Floor and Ground sections and of a room's faces (zone_rows.js is the pure part: which rows, their words),
+// the look picker's Materials side for a zone (its list, POST /materials/offer.json: the fitness rule's verdict for the
+// kind of piece; its cards' samples drawn in the page's Game look), a choice set on the piece and the pieces a look
+// change takes with it in one undo step, Reset, the row picked (editor_state.js zoneActive: the Texture mapping fold
+// maps that zone, I takes its material from the view) and the eyedropper's material: the material of the section hit,
+// judged by the server for the kind of piece being edited (offered, or why not, in the hint line).
+//
+// A row's warning repeats what the compiler says of its zone: the server's lowering (POST /materials/zones.json,
+// made_zone_wiring.js), never a rule of its own.
+//
+// createZoneRows takes what it needs of app.js and the made pieces' areas as one argument object: the made pieces'
+// state and changes, the zones' answers (made_zone_wiring.js), the looks' targets, picker and eyedropper
+// (made_looks_wiring.js), the scene's materials for the samples and the pictures' painter.
+import * as THREE from 'three';
+import { call } from './api.js';
+import { short } from './dom_words.js';
+import { cachePrefix, data, lookPicker, pieces, roots, selected, setZoneActive, zoneActive, zoneAnswers } from './editor_state.js';
+import { catalogued, entryForPiece } from './looks.js';
+import { freeRequest, zoneKey } from './made_free.js';
+import { namedZones, zoneOf, zoneWords } from './made_materials.js';
+import { ON, SAMPLES, sampleUvs } from './material_side.js';
+import { faceLooks, ownMesh } from './wall_faces.js';
+import { slabLookOf, WALL_LOOKS } from './walls.js';
+import { groundLookOf } from './ground.js';
+import { pieceZones, withZoneMaterial, zoneNoun, zoneRows } from './zone_rows.js';
+
+const KEY = { fracWall: 'wall', fracSlab: 'slab', ground: 'ground' };
+// a sample's box in view units (x along, y up, z out): a wall panel two tiles long, a patch two tiles square
+const SAMPLE_BOX = { panel: [-192, 192, -128, 128, -8, 8], patch: [-192, 192, -6, 6, -192, 192] };
+const NOT_SCANNED = "The game's materials are not indexed in this cache yet: Cache everything (the Project menu) makes the index once, "
+  + 'or `mapmaker looks material --scan`';
+const capital = s => `${s[0].toUpperCase()}${s.slice(1)}`;
+
+export function createZoneRows({ $, flashHint, gizmo, lookTargets, madeRoot, material, materialCache, materialKey, openLookPicker,
+                                 select, setMadeLook, setWall, setWallFace, startLookPick, track, wallState, zones }) {
+  // ---- the lists (one a kind of piece, read once a page; a failed read asked again)
+  const lists = new Map(), names = new Map();
+  function offerList(on) {
+    if (!lists.has(on)) {
+      lists.set(on, call('POST', '/materials/offer.json', { on }).then(a => {
+        for (const r of a.rows) names.set(r.path, r.name);
+        return a;
+      }, error => {
+        lists.delete(on);
+        throw Object.assign(new Error(error.body?.code === 'materials-not-scanned' ? NOT_SCANNED : error.message), { code: error.body?.code });
+      }));
+    }
+    return lists.get(on);
+  }
+  /** A material's name in words: the list's, else its path's last part. */
+  const nameOf = path => names.get(path) ?? short(path ?? '');
+
+  // ---- a card's sample: a wall panel or a patch in the material, drawn as the page draws it in the Game look
+  async function prepareSample(on, row) {
+    const { ids } = await zones.materialRecords([row.path]);
+    const id = ids[row.path];
+    if (!id) return null;
+    const [key, tint] = materialKey({}, id);
+    track(materialCache, key, () => material(id, tint));
+    const mat = await materialCache.get(key);
+    const b = SAMPLE_BOX[SAMPLES[on] ?? 'panel'];
+    const geometry = new THREE.BoxGeometry(b[1] - b[0], b[3] - b[2], b[5] - b[4]);
+    const p = geometry.attributes.position, n = geometry.attributes.normal;
+    geometry.setAttribute('uv', new THREE.BufferAttribute(sampleUvs(p.array, n.array, row.tiling === 'tiles' ? row.repeat : null, b), 2));
+    geometry.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(4 * p.count).fill(255), 4, true));
+    const group = new THREE.Group();
+    group.add(new THREE.Mesh(geometry, mat));
+    const box = new THREE.Box3().setFromObject(group);
+    return { paint: canvas => pieces.paintPicture(group, box, canvas), dispose: () => geometry.dispose() };
+  }
+
+  // ---- the piece's zones as its look draws them
+  // The zone table of a made piece's look (its catalogue entry's, a look id's) and of the other looks a wall's faces show.
+  function zonesOf(kind, n) {
+    if (kind === 'fracWall') {
+      const own = n.look && typeof n.look === 'object' ? catalogued('wall', n.look) : entryForPiece('wall', WALL_LOOKS[0].mesh);
+      const others = Object.fromEntries(faceLooks(n).map(f => [f.look.mesh, catalogued('wall', f.look)?.zones]).filter(([, z]) => z));
+      return pieceZones(kind, n, own?.zones ?? null, others, ownMesh(n));
+    }
+    const look = kind === 'fracSlab' ? slabLookOf(n) : groundLookOf(n);
+    const entry = n.look && typeof n.look === 'object' ? catalogued(KEY[kind], n.look) : null;
+    return pieceZones(kind, n, entry?.zones ?? null, {}, look?.mesh ?? null);
+  }
+  // The material id a zone draws in now, at its first slot: the piece's drawn (`own`: its look's own)
+  function drawnId(o, slots, own = false) {
+    const list = own ? o.lookMaterials ?? o.materials : o.materials;
+    return slots?.length ? list?.[slots[0]] ?? null : null;
+  }
+  // A swatch of a material: its colour texture, small (viewer.py's <texture>.swatch.png), or null
+  function swatchUrl(id) {
+    const url = data.textures[data.materials[id]?.diffuse]?.url;
+    if (!url || !/\.(dds|png)$/i.test(url)) return null;
+    return `${url.startsWith('/') ? url : cachePrefix + url}.swatch.png`;
+  }
+  function paintChip(chip, id) {
+    const url = id ? swatchUrl(id) : null;
+    Object.assign(chip.style, { backgroundImage: url ? `url("${url}")` : '', backgroundSize: url ? 'cover' : '', backgroundPosition: '' });
+    chip.classList.remove('trims');
+  }
+
+  // ---- the rows
+  // A row's parts, made once a kind and zone and kept
+  const made = new Map();
+  function rowOf(kind, zone) {
+    const k = `${kind}|${zone}`;
+    if (!made.has(k)) {
+      const row = document.createElement('div');
+      row.className = 'facerow zonerow';
+      row.dataset.zone = zone;
+      row.innerHTML = '<span class="facewho"><span class="zonelabel"></span><span class="chip zonechip" hidden></span></span>'
+        + '<div class="faceline"><span class="facechip"></span><span class="facetext"><strong class="facename"></strong><small class="facewords"></small></span>'
+        + '<button type="button" class="zonechoose">Choose…</button>'
+        + '<button type="button" class="icon facereset" aria-label="Reset" hidden><svg class="i"><use href="#i-reset"/></svg></button></div>'
+        + '<div class="zonewarn" hidden></div>';
+      row.querySelector('.zonechoose').onclick = e => { e.stopPropagation(); e.currentTarget.blur(); chooseZone(zone); };
+      row.querySelector('.facereset').onclick = e => { e.stopPropagation(); e.currentTarget.blur(); resetZone(zone); };
+      row.onclick = () => activate(zone);
+      made.set(k, row);
+    }
+    return made.get(k);
+  }
+  let shown = null;      // { kind, root, room (a room's walls, or null) }: the piece whose rows are shown
+  /** The zone rows of a made piece's section (made_panel.js calls it as it fills the Wall, Floor or Ground section),
+   *  with a wall's face rows' surfaces. */
+  function zoneSection(root) {
+    const o = root.userData.source, kind = o.added.generated.kind;
+    shown = { kind, root, room: null };
+    if (zoneActive && zoneActive.id !== o.id) setZoneActive(null);
+    const box = $(`${KEY[kind]}Box`), rows = rowsOf(root);
+    for (const slot of box.querySelectorAll('.zoneslot')) slot.replaceChildren();
+    const places = { 'A.band': box.querySelector('.zoneslot[data-after="A"]'), 'B.band': box.querySelector('.zoneslot[data-after="B"]'),
+                     trim: box.querySelector('.zoneslot[data-after="trims"]'), top: box.querySelector('.zoneslot[data-after="top"]') };
+    const fold = box.querySelector('.zonefold'), foldSlot = fold?.querySelector('.zoneslot');
+    let folded = 0;
+    for (const r of rows) {
+      if (r.zone.endsWith('.surface')) { faceRow($(`wallFace${r.face}`), r, o); continue; }
+      const el = rowOf(kind, r.zone);
+      fillRow(el, r, o);
+      if (r.fold && foldSlot) { foldSlot.append(el); folded++; } else places[r.zone]?.append(el);
+    }
+    if (kind === 'fracWall') for (const X of ['A', 'B']) if (!rows.some(r => r.zone === `${X}.surface`)) clearFace($(`wallFace${X}`));
+    if (fold) {
+      fold.hidden = !rows.length || !(folded || kind === 'fracWall');
+      fold.querySelector('.foldval').textContent = kind === 'fracWall' ? "as face 1's look" : 'as the look';
+    }
+    light(box);
+  }
+  /** A room's face rows (made_panel.js's room section): its first wall's faces' surfaces, a choice taking every wall. */
+  function zoneRoom(walls) {
+    if (!walls?.length) return;
+    shown = { kind: 'fracWall', root: walls[0], room: walls };
+    for (const r of rowsOf(walls[0]).filter(x => x.zone.endsWith('.surface'))) faceRow($(`roomFace${r.face}`), r, walls[0].userData.source);
+  }
+  // The rows a made piece shows (none for a plain one)
+  function rowsOf(root) {
+    const g0 = root.userData.source.added.generated, kind = g0.kind, g = freeRequest(g0), n = g[KEY[kind]];
+    if (n.plain) return [];
+    return zoneRows(kind, g, zonesOf(kind, n), zoneAnswers.get(zoneKey(g0)) ?? null);
+  }
+  function light(box) {
+    const id = shown?.root.userData.source.id;
+    for (const el of box.querySelectorAll('.facerow'))
+      el.classList.toggle('on', Boolean(zoneActive) && zoneActive.id === id && el.dataset.zone === zoneActive.zone);
+  }
+  // A row's swatch, name, words, chip, buttons and warning.
+  function fillRow(el, r, o) {
+    el.querySelector('.zonelabel').textContent = r.label;
+    const chip = el.querySelector('.zonechip');
+    chip.hidden = !(r.tag || r.state === 'via');
+    chip.textContent = r.state === 'via' ? 'with the surface' : r.tag ?? '';
+    chip.title = r.state === 'via' ? `Its face's surface names ${nameOf(r.path)}, which takes the band too: Choose… here gives the band its own` : r.title;
+    const id = r.state === 'look' ? drawnId(o, r.slots, true) : drawnId(o, r.row?.slots ?? r.slots);
+    paintChip(el.querySelector('.facechip'), id);
+    const lookName = id ? nameOf(data.materials[id]?.name) : '';
+    el.querySelector('.facename').textContent = r.state === 'look' ? lookName || "its look's own" : nameOf(r.path);
+    el.querySelector('.facewords').textContent = r.later ? 'as the look · not set here yet' : r.state === 'named' ? 'a game material'
+      : r.state === 'via' ? "as its face's surface" : 'as the look';
+    el.title = r.later ? r.laterTitle : `${r.title}${r.path ? `\n${r.path}` : ''}`;
+    const choose = el.querySelector('.zonechoose');
+    choose.hidden = !r.settable;
+    choose.title = `A game material for ${zoneNoun(r.zone)}: the picker's Materials side (I in the view takes one from a surface)`;
+    const reset = el.querySelector('.facereset');
+    reset.hidden = r.state !== 'named';
+    reset.title = `Back to its look's own on ${zoneNoun(r.zone)} (one undo step)`;
+    el.classList.toggle('later', r.later);
+    warnOn(el, r);
+  }
+  function warnOn(el, r) {
+    const warn = el.querySelector('.zonewarn');
+    warn.hidden = !r.warn;
+    warn.textContent = r.warn ?? '';
+    warn.classList.toggle('warn', Boolean(r.row && r.row.status !== 'named'));
+  }
+  // A wall's or room's face row (made_panel.js fills its look and side): its surface named, its chip, Reset and warning
+  function faceRow(el, r, o) {
+    el.dataset.zone = r.zone;
+    const named = r.state === 'named';
+    el.querySelector('.zonechip').hidden = !named;
+    const reset = el.querySelector('.facereset');
+    reset.hidden = !named;
+    reset.title = "Back to its look's own surface and band (one undo step)";
+    if (named) {
+      el.querySelector('.facename').textContent = nameOf(r.path);
+      el.querySelector('.facewords').textContent = `on ${el.dataset.lookName || 'its look'}'s trims`;
+      paintChip(el.querySelector('.facechip'), drawnId(o, r.row?.slots ?? r.slots));
+      el.title = `${nameOf(r.path)} (${r.path}) on its look's trims\n${el.title}`;
+    }
+    warnOn(el, r);
+  }
+  function clearFace(el) {
+    for (const s of ['.zonechip', '.facereset', '.zonewarn']) el.querySelector(s).hidden = true;
+  }
+  for (const [box, X] of [['wall', 'A'], ['wall', 'B'], ['room', 'A'], ['room', 'B']]) {
+    const el = $(`${box}Face${X}`);
+    el.querySelector('.facereset').onclick = e => { e.stopPropagation(); e.currentTarget.blur(); resetZone(`${X}.surface`); };
+    if (box === 'wall') el.addEventListener('click', e => { if (!e.target.closest('button')) activate(`${X}.surface`); });
+  }
+
+  // ---- the row picked: the Texture mapping fold maps its zone, I takes its material from the view
+  function activate(zone) {
+    const root = shown?.root;
+    if (!root || shown.room) return;
+    const id = root.userData.source.id, off = zoneActive?.id === id && zoneActive.zone === zone;
+    setZoneActive(off ? null : { id, zone });
+    redraw(root);
+    if (!off) flashHint(`${capital(zoneWords(zone))} picked: Texture mapping maps it once it names a material, and I takes a material for it from the view`);
+  }
+  // the piece's section filled again (its rows lit, the fold on the zone), as a selection fills it
+  const redraw = root => { if (madeRoot(selected) === root) select(selected, false, true); };
+
+  // ---- choosing
+  // The pieces a choice on a piece takes: the made pieces of its kind picked, a lone wall and those joined to it (the
+  // look change's, made_looks_wiring.js lookTargets), or a room's walls
+  const targetsOf = (root, room = null) => room ?? lookTargets(root, KEY[root.userData.source.added.generated.kind]);
+  /** The zone `zone` of the pieces `targets` set to the game material `path` (null: the look's own back), one undo step
+   *  (an older piece put into the free form first), each drawn in it at once (its answer read first). False where one
+   *  can't take it (said). */
+  async function setZoneOn(targets, zone, path) {
+    const changes = targets.map(r => {
+      const before = wallState(r), g = freeRequest(before.generated);
+      return { r, before, next: withZoneMaterial(g, zone, path) };
+    });
+    const bad = changes.find(c => c.next.problem);
+    if (bad) { flashHint(`It can't take it: ${bad.next.problem.words}`); return false; }
+    const real = changes.filter(c => JSON.stringify(c.next.generated) !== JSON.stringify(c.before.generated));
+    if (!real.length) return true;
+    await Promise.all(real.map(c => zones.zoneAnswer(c.next.generated)));
+    for (const c of real) setWall(c.r, { ...c.before, generated: c.next.generated }, c.before);
+    gizmo.joinLast(real.length);
+    flashHint(`${path ? `${nameOf(path)} on ${zoneWords(zone)}` : `${capital(zoneWords(zone))} in its look's own`}`
+      + `${real.length > 1 ? ` (${real.length} pieces)` : ''} · Ctrl+Z puts it back`);
+    return true;
+  }
+  /** Reset a row: its zone the look's own again (a face's surface: its band too), one undo step. */
+  async function resetZone(zone) {
+    const root = shown?.root;
+    if (!root) return;
+    const targets = targetsOf(root, shown.room);
+    if (!zone.endsWith('.surface')) { await setZoneOn(targets, zone, null); return; }
+    const X = zone[0];
+    const changes = targets.map(r => {
+      const before = wallState(r);
+      let g = freeRequest(before.generated);
+      for (const z of [`${X}.surface`, `${X}.band`]) { const next = withZoneMaterial(g, z, null); if (next.generated) g = next.generated; }
+      return { r, before, g };
+    }).filter(c => JSON.stringify(c.g) !== JSON.stringify(c.before.generated));
+    if (!changes.length) return;
+    await Promise.all(changes.map(c => zones.zoneAnswer(c.g)));
+    for (const c of changes) setWall(c.r, { ...c.before, generated: c.g }, c.before);
+    gizmo.joinLast(changes.length);
+    flashHint(`Face ${X === 'A' ? 1 : 2} in its look's own surface and band again · Ctrl+Z puts it back`);
+  }
+  /** The look picker's Materials side for a zone of a piece (look_picker.js open's `materials`): `room` a room's walls,
+   *  whose rows' choice takes them all. */
+  function materialsFor(root, zone, room = null) {
+    const g = root.userData.source.added.generated, on = ON[g.kind];
+    const where = room ? `its walls' ${zone[0] === 'A' ? 'inside' : 'outside'}` : zoneWords(zone);
+    const project = new Set();
+    for (const r of roots.values()) {
+      if (r.userData.deleted) continue;
+      for (const [, e] of namedZones(r.userData.source.added?.generated)) if (e?.material?.game) project.add(e.material.game);
+    }
+    const does = zone.endsWith('.surface') ? "A material sets the face's surface alone; its look's trims stay"
+      : zone.endsWith('.band') ? "A material sets the band at the face's foot alone" : `A material sets ${zoneNoun(zone)}`;
+    return {
+      title: `A material for ${where}`, on, list: () => offerList(on), prepare: row => prepareSample(on, row), project,
+      current: zoneOf(freeRequest(g), zone)?.material?.game ?? null, here: data?.name ?? '', zoneWords: where, does,
+      noun: { wall: "a wall's face", floor: "a floor's or roof's top", ground: 'ground' }[on],
+      onChoose: row => setZoneOn(targetsOf(root, room), zone, row.path),
+      onPick: () => pickInto(root, zone, room),
+    };
+  }
+  /** Choose… on a row: the picker on its Materials side; a floor's or ground's top with its Looks side too, which gives
+   *  the piece its look as its Look row's Choose… does; a band or the trims the Materials side alone. */
+  function chooseZone(zone) {
+    const root = shown?.root;
+    if (!root) return;
+    const kind = root.userData.source.added.generated.kind, look = KEY[kind];
+    setZoneActive({ id: root.userData.source.id, zone });
+    light($(`${look}Box`));
+    const materials = materialsFor(root, zone);
+    if (zone === 'top') {
+      openLookPicker(look, { onChoose: l => setMadeLook(root, look, l), materials, side: 'materials',
+                             ...(kind === 'ground' ? { sample: root.userData.source.added.generated.ground?.shape ?? 'patch' } : {}) });
+      return;
+    }
+    lookPicker.open({ kind: look, materials });
+  }
+  /** A face's Materials side (made_panel.js's face Choose…: its Looks side gives the face its look). */
+  const faceMaterials = (root, X, room = null) => materialsFor(root, `${X}.surface`, room);
+
+  // ---- the eyedropper: the material of the section under the pointer
+  /** Start the eyedropper for a zone: the next click in the view gives it the material of the section clicked, if the
+   *  fitness rule offers it there (Shift+click for a face: the whole look of the wall clicked, as the look's
+   *  eyedropper). */
+  function pickInto(root, zone, room = null) {
+    const kind = root.userData.source.added.generated.kind, on = ON[kind];
+    if (!room) setZoneActive({ id: root.userData.source.id, zone });
+    const where = room ? `its walls' ${zone[0] === 'A' ? 'inside' : 'outside'}` : zoneWords(zone);
+    const want = { on, where, apply: path => setZoneOn(targetsOf(root, room), zone, path) };
+    startLookPick(KEY[kind], null, zone.endsWith('.surface'), {
+      where, pick: hit => materialPickAt(hit, want),
+      look: zone.endsWith('.surface') ? (l, side) => setWallFace(room?.[0] ?? root, zone[0], l, side, { dropZones: true }) : null,
+    });
+  }
+  /** I in the view: the eyedropper for the row picked, while its piece is the one handled (false: none). */
+  function pickKey() {
+    const root = zoneActive ? roots.get(zoneActive.id) : null;
+    if (!root || root.userData.deleted || madeRoot(selected) !== root) return false;
+    pickInto(root, zoneActive.zone);
+    return true;
+  }
+  /** What a section in the view is drawn in: { path (its material's full name, or null), id, slot, words (what was
+   *  hit), model (a placed model's) }, or null for nothing. The section is the part of the piece hit, read from the
+   *  drawing (its parts are its slots), never a slot number kept in the record. */
+  function sectionAt(hit) {
+    const root = hit ? roots.get(hit.object.userData.objectId) : null;
+    if (!root) return null;
+    const o = root.userData.source, slot = (root.userData.parts ?? []).indexOf(hit.object);
+    const id = slot >= 0 ? o.materials?.[slot] ?? null : null, info = id ? data.materials[id] : null;
+    const g = o.added?.generated;
+    const what = g ? { fracWall: 'a made wall', fracSlab: 'a made floor or roof', ground: 'a made ground shape', shell: 'a made shape', model: 'a placed model' }[g.kind] ?? 'an added piece'
+      : `a piece of ${o.added?.from?.package ?? data?.name ?? 'the map'}`;
+    return { path: info?.name ?? null, id, slot, words: what, model: g?.kind === 'model' };
+  }
+  /** The eyedropper's click on a section: its material judged for the kind of piece (the server's offer for that one
+   *  path) and given to the zone, or the hint says why not. True when it was given (the eyedropper stops). */
+  async function materialPickAt(hit, want) {
+    const s = sectionAt(hit);
+    if (!s) { flashHint(`Nothing there: click a surface to give ${want.where} its material · Esc stops`); return false; }
+    if (s.model || !s.path || !s.path.includes('.')) {
+      flashHint(`${s.model ? "That is a placed model's own material: a made piece takes the game's materials"
+        : "That section's material can't be read"} · click another, Esc stops`);
+      return false;
+    }
+    let row;
+    try {
+      row = (await call('POST', '/materials/offer.json', { on: want.on, paths: [s.path] })).rows?.[s.path];
+    } catch (error) {
+      flashHint(`${error.body?.code === 'materials-not-scanned' ? NOT_SCANNED : error.message} · Esc stops`);
+      return false;
+    }
+    if (!row || row.status !== 'offered') {
+      flashHint(`${row?.name ?? short(s.path)} (${s.words}) can't go on ${want.where}: ${row?.why ?? 'no map of the install holds it'} · click another, Esc stops`);
+      return false;
+    }
+    names.set(row.path, row.name);
+    await want.apply(row.path);
+    return true;
+  }
+
+  return { faceMaterials, materialsFor, offerList, pickInto, pickKey, prepareSample, resetZone, sectionAt, setZoneOn, zoneRoom,
+           zoneSection };
+}

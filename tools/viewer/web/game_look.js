@@ -14,7 +14,7 @@ import { COVER_KIND } from './cover.js';
 import { LADDER_KIND } from './ladder_path.js';
 
 export function createGameLook({ $, assetUrl, camera, content, controls, editState, hemisphere, likenessLayer, modelLight,
-                                 reachedPieces, relitPieces, renderer, restoreOriginals, sun, viewSun, world }) {
+                                 reachedPieces, relitPieces, renderer, restoreOriginals, sun, viewSun, world, atmosphereFor = () => undefined }) {
   // Take from the view (LWR map packs plan, 4.5): the 3D view as it is now, on a canvas of its own. The renderer keeps no
   // drawing buffer, so a frame is drawn here and copied at once (as pieces.paintThumbs copies its pictures), with the
   // editor's helpers hidden for that frame: everything in the world but the map's pieces, its lights and its effects'
@@ -75,6 +75,9 @@ export function createGameLook({ $, assetUrl, camera, content, controls, editSta
   // neither changes (the frame works its values out again only for a new one)
   let viewAtmosphereKey = null, viewAtmosphereValue = null, fogDrawn = null;
   function viewAtmosphere() {
+    // (the asset view's stage light, Stage: the stage's own atmosphere, none; undefined: the map's)
+    const own = atmosphereFor();
+    if (own !== undefined) return own;
     if (!viewAtmosphereKey || viewAtmosphereKey[0] !== data?.atmosphere || viewAtmosphereKey[1] !== projectAtmosphere) {
       viewAtmosphereKey = [data?.atmosphere, projectAtmosphere];
       viewAtmosphereValue = atmosphereWith(data?.atmosphere ?? null, projectAtmosphere);
@@ -139,6 +142,6 @@ export function createGameLook({ $, assetUrl, camera, content, controls, editSta
             baked: () => bakedLight?.state() ?? null, setBaked: on => bakedLight?.set(on), buildLight: () => buildLightState() };
   }
 
-  return { drawFrame, gameLook, grabView, loadBaked, postHooks, refreshBaked, startBaked, showBuildLight, updateFog,
+  return { drawFrame, gameLook, grabView, hasExtension, loadBaked, postHooks, refreshBaked, startBaked, showBuildLight, updateFog,
            updateSunShadows, viewAtmosphere, warmLook };
 }
