@@ -1,13 +1,14 @@
 """The script an artist runs inside Blender (tools/blender/export_for_workshop.py; the asset library plan, 6.8), tested
 without Blender: loaded with a stand-in `bpy`, its options, its collision helpers' names (the reader's own rule), its
-reading of a material's inputs for procedural nodes and the exporter's settings; nothing the editor ships imports it,
-and the release ships it with its guide page."""
+reading of a material's inputs, the exporter's settings and the original scene after a successful or failed export.
+Nothing the editor ships imports it, and the release ships it with its guide page."""
 import importlib.util
 import re
 import sys
 import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 TOOLS = HERE.parents[1]
@@ -81,6 +82,126 @@ class Helpers(unittest.TestCase):
         with self.assertRaises(SystemExit) as stopped:
             bare.main([])
         self.assertIn('inside Blender', str(stopped.exception))
+
+
+class SceneCleanup(unittest.TestCase):
+    """A Blender object name is unique until the object is removed, including during a failed export."""
+    def setUp(self):
+        self.s = load()
+        self.live, self.meshes, self.collections = [], [], []
+        live = self.live
+
+        class Object:
+            type = 'MESH'
+            material_slots = modifiers = ()
+            matrix_world = [1]
+
+            def __init__(self, name, mesh):
+                self.data, self.selected = mesh, False
+                self.name = name
+                live.append(self)
+
+            @property
+            def name(self):
+                return self._name
+
+            @name.setter
+            def name(self, name):
+                names = {obj.name for obj in live if obj is not self}
+                while name in names:
+                    name += '.001'
+                self._name = name
+
+            def select_get(self):
+                return self.selected
+
+            def select_set(self, value):
+                self.selected = value
+
+            def evaluated_get(self, graph):
+                return self
+
+        def remember(items, item):
+            items.append(item)
+            return item
+
+        self.original = [Object('Crate', None), Object('UBX_Crate_01', None), Object('Other', None)]
+        for obj in self.original[:2]:
+            obj.select_set(True)
+        layer = mock.MagicMock()
+        layer.objects.__iter__.side_effect = lambda: iter(live)
+        layer.objects.get.side_effect = lambda name: next((o for o in live if o.name == name), None)
+        layer.objects.active = self.original[0]
+        self.context = mock.MagicMock(mode='OBJECT', view_layer=layer, selected_objects=self.original[:2])
+        self.s.bpy.data = data = mock.MagicMock()
+        data.objects.new.side_effect = Object
+        data.objects.remove.side_effect = lambda obj, **kw: live.remove(obj)
+        data.meshes.new_from_object.side_effect = lambda *a, **kw: remember(self.meshes, mock.MagicMock())
+        data.meshes.remove.side_effect = self.meshes.remove
+        self.collection = mock.MagicMock()
+        data.collections.new.side_effect = lambda name: remember(self.collections, self.collection)
+        data.collections.remove.side_effect = self.collections.remove
+        self.s.bpy.ops = mock.MagicMock()
+        self.write = self.s.bpy.ops.export_scene.gltf
+        self.armature = types.SimpleNamespace(pose_position='POSE')
+        self.original[0].modifiers = [types.SimpleNamespace(type='ARMATURE', object=types.SimpleNamespace(data=self.armature))]
+
+    def export(self):
+        with mock.patch.dict(sys.modules, bmesh=mock.MagicMock()):
+            self.s.export(self.context, self.s.options(['--', '--out', 'fixture.glb', '--rest-pose']))
+
+    def check_restored(self):
+        self.assertEqual(self.live, self.original)
+        self.assertEqual([o.name for o in self.live], ['Crate', 'UBX_Crate_01', 'Other'])
+        self.assertEqual([o.selected for o in self.live], [True, True, False])
+        self.assertIs(self.context.view_layer.objects.active, self.original[0])
+        self.assertEqual(self.armature.pose_position, 'POSE')
+        self.assertEqual((self.collections, self.meshes), ([], []))
+
+    def test_original_names_and_selection_after_success_or_failure(self):
+        def write(**kwargs):
+            selected = [o for o in self.live if o.selected]
+            self.assertEqual([o.name for o in selected], ['Crate', 'UBX_Crate_01'])
+            self.assertTrue(all(o not in self.original for o in selected))
+            return {'FINISHED'}
+        self.write.side_effect = write
+        self.export()
+        self.check_restored()
+        self.write.side_effect = RuntimeError('export failed')
+        with self.assertRaisesRegex(RuntimeError, 'export failed'):
+            self.export()
+        self.check_restored()
+        self.write.side_effect = None
+        self.write.return_value = {'CANCELLED'}
+        with self.assertRaises(RuntimeError):
+            self.export()
+        self.check_restored()
+
+    def test_partial_copy_is_removed_after_link_failure(self):
+        self.collection.objects.link.side_effect = [None, RuntimeError('link failed')]
+        with self.assertRaisesRegex(RuntimeError, 'link failed'):
+            self.export()
+        self.write.assert_not_called()
+        self.check_restored()
+
+    def test_edit_mode_is_left_alone(self):
+        self.context.mode = 'EDIT_MESH'
+        with self.assertRaisesRegex(RuntimeError, 'Object Mode'):
+            self.export()
+        self.write.assert_not_called()
+        self.check_restored()
+
+    def test_uv_failure_leaves_edit_mode_and_uses_the_new_layer_even_if_the_name_was_taken(self):
+        obj = mock.MagicMock()
+        layers = obj.data.uv_layers
+        layers.active = types.SimpleNamespace(name='Lightmap')
+        layers.new.return_value = types.SimpleNamespace(name='Lightmap.001')
+        obj.data.polygons = [1]
+        self.s.bpy.ops.uv.smart_project.side_effect = RuntimeError('unwrap failed')
+        with self.assertRaisesRegex(RuntimeError, 'unwrap failed'):
+            self.s._add_lightmap_uv(self.context, obj)
+        self.assertIs(layers.active, layers.new.return_value)
+        self.assertEqual(self.s.bpy.ops.object.mode_set.call_args_list, [mock.call(mode='EDIT'), mock.call(mode='OBJECT')])
 
 
 class Shipping(unittest.TestCase):

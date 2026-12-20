@@ -1,11 +1,11 @@
-"""Export the selected objects of a Blender scene as a model XCOM Map Workshop imports (a self-contained .glb), run by
-the artist inside Blender: its Scripting workspace (open this file, Run Script), or from a command line:
+"""Export the selection in Blender's Object Mode as one self-contained .glb for XCOM Map Workshop.
+Run it in the Scripting workspace (open this file, Run Script) or from a command line.
 
     blender <scene.blend> --background --python export_for_workshop.py -- --out <model.glb> [options]
 
 What it writes: the selected mesh objects as their evaluated meshes (modifiers applied, a rigged mesh in the pose it
-stands in, or its rest pose with --rest-pose), each triangulated, at its own origin (the pivot the editor places it
-by), with its normals, its tangents and its texture coordinates, its materials' pictures inside the file, and the
+stands in, or its rest pose with --rest-pose), triangulated and placed as in the scene. The scene's world origin
+is the whole model's default pivot. The file includes normals, tangents, texture coordinates, pictures and the
 selected UCX_<part>_<n> and UBX_<part>_<n> objects as the model's collision (a convex hull and a box for the object
 named <part>). --lightmap-uv adds a second texture coordinate set laid out for the lightmap (Smart UV Project) on
 each mesh that has none, which the editor uses before its own. Everything is made on a temporary copy that is deleted
@@ -24,6 +24,7 @@ Options (after Blender's own `--`, or in the Text editor the defaults below):
 Nothing the editor ships imports this file: it needs Blender's own `bpy`. Its pure helpers (options, the helpers'
 names, a material's inputs, the exporter's settings) are tested without Blender.
 """
+from contextlib import ExitStack
 import os
 import re
 import sys
@@ -135,39 +136,42 @@ def material_links(material):
     return out
 
 
-def _temporary_copy(context, objects, rest_pose):
+def _temporary_copy(context, objects, rest_pose, cleanup):
     """[(copy, source)]: each selected mesh object's evaluated mesh, triangulated, as a new object at its world
     transform in a temporary collection; the armatures put in their rest pose for it when asked, then back."""
     import bmesh
-    armatures = []
-    if rest_pose:
-        for obj in objects:
-            for mod in obj.modifiers:
-                if mod.type == 'ARMATURE' and mod.object is not None and mod.object.data.pose_position != 'REST':
-                    armatures.append((mod.object.data, mod.object.data.pose_position))
-                    mod.object.data.pose_position = 'REST'
-    try:
+    with ExitStack() as poses:
+        if rest_pose:
+            for obj in objects:
+                for mod in obj.modifiers:
+                    if mod.type == 'ARMATURE' and mod.object is not None and mod.object.data.pose_position != 'REST':
+                        data = mod.object.data
+                        previous = data.pose_position
+                        data.pose_position = 'REST'
+                        poses.callback(setattr, data, 'pose_position', previous)
         context.view_layer.update()
         depsgraph = context.evaluated_depsgraph_get()
         collection = bpy.data.collections.new('Workshop export (temporary)')
+        cleanup.callback(bpy.data.collections.remove, collection)
         context.scene.collection.children.link(collection)
         made = []
         for obj in objects:
             mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(depsgraph), preserve_all_data_layers=True,
                                                    depsgraph=depsgraph)
+            cleanup.callback(bpy.data.meshes.remove, mesh)
             bm = bmesh.new()
-            bm.from_mesh(mesh)
-            bmesh.ops.triangulate(bm, faces=bm.faces[:])
-            bm.to_mesh(mesh)
-            bm.free()
+            try:
+                bm.from_mesh(mesh)
+                bmesh.ops.triangulate(bm, faces=bm.faces[:])
+                bm.to_mesh(mesh)
+            finally:
+                bm.free()
             copy = bpy.data.objects.new(obj.name, mesh)    # (Blender adds .001: the source keeps its name)
+            cleanup.callback(bpy.data.objects.remove, copy, do_unlink=True)
             copy.matrix_world = obj.matrix_world.copy()
             collection.objects.link(copy)
             made.append((copy, obj))
-        return collection, made
-    finally:
-        for data, position in armatures:
-            data.pose_position = position
+        return made
 
 
 def _add_lightmap_uv(context, copy):
@@ -175,17 +179,19 @@ def _add_lightmap_uv(context, copy):
     if len(mesh.uv_layers) >= 2 or not len(mesh.polygons):
         return False
     first = mesh.uv_layers.active.name if mesh.uv_layers.active is not None else None    # (a name: a new layer moves them)
-    mesh.uv_layers.new(name=LIGHTMAP_UV)
-    mesh.uv_layers.active = mesh.uv_layers[LIGHTMAP_UV]
+    mesh.uv_layers.active = mesh.uv_layers.new(name=LIGHTMAP_UV)
     context.view_layer.objects.active = copy
+    copy.select_set(True)
     with context.temp_override(active_object=copy, selected_objects=[copy], selected_editable_objects=[copy],
                                object=copy):
         bpy.ops.object.mode_set(mode='EDIT')
-        bpy.ops.mesh.select_all(action='SELECT')
-        # (Smart UV Project: islands of faces that meet at gentle angles, so their corners stay joined in the mesh;
-        # Lightmap Pack would lay out every face alone)
-        bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.02, area_weight=0.0, scale_to_bounds=False)
-        bpy.ops.object.mode_set(mode='OBJECT')
+        try:
+            bpy.ops.mesh.select_all(action='SELECT')
+            # Keep islands of faces that meet at gentle angles joined in the mesh.
+            bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.02, area_weight=0.0, scale_to_bounds=False)
+        finally:
+            bpy.ops.object.mode_set(mode='OBJECT')
+    copy.select_set(False)
     if first is not None:
         mesh.uv_layers.active = mesh.uv_layers[first]
     for layer in mesh.uv_layers:
@@ -193,9 +199,45 @@ def _add_lightmap_uv(context, copy):
     return True
 
 
+def _write_selection(context, selected, helpers, opts, out, said):
+    """Keep both the model's and its helpers' exact names in the GLB without changing the source objects."""
+    with ExitStack() as cleanup:
+        layer = context.view_layer
+        cleanup.callback(setattr, layer.objects, 'active', layer.objects.active)
+        for obj in layer.objects:
+            if obj.select_get():
+                cleanup.callback(obj.select_set, True)
+                obj.select_set(False)  # only a temporary mesh may enter Edit Mode for the UV unwrap
+        cleanup.callback(layer.update)
+        # Blender requires unique object names. Release every copy's name before restoring
+        # the originals, including when linking a copy, unwrapping or exporting fails.
+        with ExitStack() as copies:
+            made = _temporary_copy(context, selected, opts['rest_pose'], copies)
+            layer.update()
+            for copy, source in made:
+                if source.name in helpers:
+                    copy.data.materials.clear()
+                elif opts['lightmap_uv'] and _add_lightmap_uv(context, copy):
+                    said.append('%s: a lightmap texture coordinate set added' % source.name)
+            for copy, source in made:
+                if copy.name != source.name:
+                    keep = source.name
+                    source.name = 'Workshop source' if not keep.startswith('Workshop') else 'Temporary source'
+                    cleanup.callback(setattr, source, 'name', keep)
+                    copy.name = keep
+                    if copy.name != keep:
+                        raise RuntimeError('could not keep the object name %s in the export' % keep)
+                copy.select_set(True)
+            known = {p.identifier for p in bpy.ops.export_scene.gltf.get_rna_type().properties}
+            if 'FINISHED' not in bpy.ops.export_scene.gltf(**export_settings(out, known)):
+                raise RuntimeError('the glTF export was cancelled')
+
+
 def export(context, opts):
     """Export the selection (the module's notes); returns the lines it says."""
     said = []
+    if context.mode != 'OBJECT':
+        raise RuntimeError('switch to Object Mode before exporting the selection')
     selected = [o for o in context.selected_objects if o.type == 'MESH']
     if not selected:
         raise RuntimeError('select the mesh objects to export (the model\'s parts and its UCX_/UBX_ collision)')
@@ -219,46 +261,11 @@ def export(context, opts):
                                'again with --force to write them without those inputs' % words)
         said.append('written without their procedural inputs (--force): %s' % words)
     out = opts['out'] or default_out(bpy.data.filepath)
-    selection = {o.name: o.select_get() for o in context.view_layer.objects}
-    active = context.view_layer.objects.active
-    collection, made = _temporary_copy(context, selected, opts['rest_pose'])
-    try:
-        for copy, source in made:
-            if source.name in helpers:
-                copy.data.materials.clear()
-            elif opts['lightmap_uv'] and _add_lightmap_uv(context, copy):
-                said.append('%s: a lightmap texture coordinate set added' % source.name)
-        # (the copies take their sources' names for the export's moment, the sources renamed aside and back after)
-        for o in context.view_layer.objects:
-            o.select_set(False)
-        renamed = []
-        for copy, source in made:
-            if copy.name != source.name:
-                keep = source.name
-                source.name = keep + '.workshop-source'
-                copy.name = keep
-                renamed.append((source, keep))
-            copy.select_set(True)
-        try:
-            known = {p.identifier for p in bpy.ops.export_scene.gltf.get_rna_type().properties}
-            bpy.ops.export_scene.gltf(**export_settings(out, known))
-        finally:
-            for source, keep in renamed:
-                source.name = keep
-    finally:
-        for copy, _ in made:
-            mesh = copy.data
-            bpy.data.objects.remove(copy, do_unlink=True)
-            bpy.data.meshes.remove(mesh)
-        bpy.data.collections.remove(collection)
-        context.view_layer.update()
-        for name, chosen in selection.items():
-            o = context.view_layer.objects.get(name)
-            if o is not None:
-                o.select_set(chosen)
-        context.view_layer.objects.active = active
-    said.append('wrote %s: %d part(s), %d collision object(s); import it with the editor\'s Add model, or mapmaker '
-                'asset import' % (out, len(parts), len(helpers)))
+    _write_selection(context, selected, helpers, opts, out, said)
+    part = 'part' if len(parts) == 1 else 'parts'
+    helper = 'collision object' if len(helpers) == 1 else 'collision objects'
+    said.append(f'wrote {out} ({len(parts)} {part}, {len(helpers)} {helper}). '
+                'Import it with Open > Assets > Import... or mapmaker asset import')
     return said
 
 

@@ -33,11 +33,11 @@ a model reaches it only by an offer written on the user's yes (below).
 
 ## From Blender
 
-The editor ships a script for Blender, `tools/blender/export_for_workshop.py` in its folder, with its guide,
-`Models from Blender.md`: it exports the selected objects as the editor reads them best (modifiers applied,
-triangulated, each object's origin its pivot, `UCX_`/`UBX_` collision objects, tangents, optionally a lightmap texture
-set) from a temporary copy, and stops on a procedural material, which must be baked to pictures first. When the user
-works in Blender, point them to it rather than to the plain glTF exporter.
+In Blender, select the parts and their `UCX_` or `UBX_` collision helpers in Object Mode.
+The editor ships `tools/blender/export_for_workshop.py` and a guide, `Models from Blender.md`.
+The script exports temporary copies with modifiers applied, triangles, tangents and an optional lightmap UV set.
+It preserves the parts' world positions. Place the model's intended pivot at the scene origin before exporting.
+Bake procedural materials to pictures first.
 
 ## What a file must be
 
@@ -175,9 +175,9 @@ def generate(ctx):
     d.model('market-stall', d.x(12), d.y(5), d.z(0), scale=[-1, 1, 1], tag='stall mirrored')
 ```
 
-- **Its pivot** is the file's origin (moved by the asset's own pivot; `mapmaker asset show` gives its box about it):
-  (x, y, z) is that pivot's place, `deg` its turn as `piece` turns. Export a model with its origin where it meets the
-  ground.
+- **Its pivot** is shared by all parts. For a prop that stands on the ground, put its contact point at world
+  (0, 0, 0) in Blender or adjust the asset's pivot after import. Check the box relative to that pivot with
+  `mapmaker asset show <id>`. The placement puts the pivot at (x, y, z) and turns about it by `deg`.
 - **Its size** is the asset's own; `scale=[sx, sy, sz]` is the placement's on top of it, each 0.01 to 100 across. A
   negative factor mirrors that axis (a mirrored stall faces the other way). Each scale is a mesh of its own in the
   build: two placements at one scale share one. A model made at the wrong size is fixed in its source file and

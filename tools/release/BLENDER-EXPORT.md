@@ -10,7 +10,9 @@ the editor reads it best, without changing your scene.
   roughness and metal picture and a glow picture. A material built from noise, gradients or mixes must be baked to
   image textures first (Cycles: Bake each input to an image, then plug the images into the material). The script names
   every material that isn't, and stops.
-- **Put the origin where the model meets the ground.** Each object's origin is the point the editor places it by.
+- **Put the model's base at the world origin.** Place the point you want to sit on the ground at Blender's
+  (0, 0, 0). The editor imports all the selected parts together. Their offsets from the world origin stay in
+  the file even when you move an individual object's origin. You can also adjust the model's pivot in the editor.
 - **Name its collision, if you want to give it.** An object named `UBX_<part>_01` is a box and `UCX_<part>_01` a convex
   hull for the object named `<part>`; they are never drawn. Without any, the editor fills the model with boxes of 24
   units (12 or 48 can be chosen on the asset).
@@ -18,7 +20,7 @@ the editor reads it best, without changing your scene.
 
 ## Running it
 
-In Blender, select the model's objects and its collision objects, open the script in the Scripting workspace's
+In Blender's Object Mode, select the model's objects and its collision objects, open the script in the Scripting workspace's
 Text editor and press Run Script: it writes `<your .blend's name>.glb` beside the `.blend`. From a command line:
 
     blender <scene.blend> --background --python <editor folder>\tools\blender\export_for_workshop.py -- --out <model.glb>
@@ -38,6 +40,6 @@ they were.
 
 ## Then
 
-Import the `.glb` with the editor's Add model, or `mapmaker asset import <model.glb>` in a map maker's workspace.
+Import the `.glb` with **Open → Assets → Import…** in the editor, or `mapmaker asset import <model.glb>` in a map maker's workspace.
 The import says what it found: the model's size in tiles, its slots and what each is drawn with, its collision, its
 levels of detail and how its lightmap is laid out.
