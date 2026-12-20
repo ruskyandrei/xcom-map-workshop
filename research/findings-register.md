@@ -8920,6 +8920,60 @@ F-831, F-837.
   F-485 says; `key Q` reached the run's quicksave.
 - `console set XGUnit m_iMovesActionsPerformed 0` gives no move back to a soldier out of Tab's round.
 
+## The asset library review's fixes: the store, bundles and offers (stage R1)
+
+The branch review's defects of the asset store, a bundle's import and an agent's offer (KB-164, 165, 177 to 182, 185),
+fixed offline. What each fix found beyond its entry, and what a later change needs to keep.
+
+### F-910 · A bundle's import judged a model by its references' text; what it relies on must be safe from the same import
+**Fixed** (20 December 2026, offline, stage R1; KB-164, KB-165).
+- A model's slots naming a material from pictures, and a saved look naming one, were judged by the reference
+  (`{asset, revision}`), so two libraries' `sand` revision 1 of other pictures made the incoming design `same` or
+  reused. Content is now judged with each named material read as its content digest and the wreck as its own judged
+  content (`asset_exchange._model_judged`, `_look_judged`), the library's models and looks the same way.
+- Beyond the entries: a `same` row relied on the library's asset just as a reuse does, so a `same` model whose material
+  the import may replace changed with that choice; and a look's or a wreck's material too. An import now never relies
+  on a library asset it may change (`_risky`): its id comes in with other content, it names such a material, or it
+  leaves such a model as its wreck.
+- For a later change: any new reference a model or a look records (a slot's own picture, a decal) must be read as
+  content in `_model_judged` / `_look_judged` and followed in `_risky`, or the same defect comes back for it.
+
+### F-911 · Replace held to the reviewed revision only, in the window and between the import's own plan and its write
+**Fixed** (20 December 2026, offline, stage R1; KB-178).
+- An asset deleted and made again stands at revision 1 again, so a revision says nothing of the content. The import's
+  `seen` (`asset_exchange.seen_of`) now holds each row's state, the revision and content digest it was judged against
+  and the asset it reuses; a prefab's row gives its digest (`asset_store.prefab_digest`).
+- Beyond the entry: the import makes its own plan again at the POST and writes after it, so the same change could come
+  between; `AssetStore.commit_many` checks a replace's reviewed digest with its revision in its lock, and the import
+  answers `changed` with a fresh plan.
+
+### F-912 · A bundle naming a material it doesn't carry: the import refused what the preview promised, two ways
+**Fixed** (20 December 2026, offline, stage R1; KB-179).
+- A slot naming a material the library lacks was refused by `commit_many` with an ordinary save's rule, though the
+  preview said the slot is drawn in its file's own; it is now noted (`slot-material-missing`).
+- Beyond the entry: a slot (a zone, a look) naming a later revision than the library holds was refused too, though the
+  preview said the library's one is taken (the plan's `_final_known` said it took them and did not); `resolve` now
+  points them at the library's revision. And `commit_many` dropped the notes of `asset_breaks.references` (a wreck the
+  library lacks); a written row of the import's answer now carries its notes.
+
+### F-913 · Every hold of the asset store's lock settles interrupted saves first
+**Fixed** (20 December 2026, offline, stage R1; KB-177).
+- Only a listing settled the journals, so a capture or a record read after a stopped save saw a model set aside or a
+  bundle half put in. `AssetStore.locked` now settles them at the first, outermost hold (`_settle`); a reader under the
+  lock sees whole revisions only. `recover()` still removes the staging folders no journal names and says what was
+  settled since it last ran, once.
+- For a later change: a hold of the lock may write (it puts folders back or forward from their journals), and only at
+  its outermost start, so a write stays safe by staging its folder and writing its journal inside one hold of its own,
+  as `save` and `commit_many` do; a write that staged outside the lock would see its staging folder removed.
+- Beside it: `asset_offers.library` reported only its last listing's settles (always none); it gathers its three.
+
+### F-914 · A map maker's copy of a revision shared the offer's two defects
+**Fixed** (20 December 2026, offline, stage R1; KB-181, KB-185).
+- `AssetStore.adopt` (a fetch from the user's library into a workspace) checked the rules across models before its lock,
+  as `save` did, and carried the current revision's files over as `save` does by default, so a fetched update from a
+  `.gltf` model to a `.glb` kept its old `source/` files. Both now as the offer: the checks in the lock, the revision
+  of its own files alone (`keep=()`).
+
 ## Fire
 
 ### F-13: How map cars catch fire and explode
