@@ -191,6 +191,12 @@ for k, z in enumerate((16, 208, 400)):                # the storeys of a three-s
 
 ### Wall faces and materials
 
+- **Check a striped wall at its corners and openings.** On RO Beta Wall North the orange stripe
+  can jump to grey at a post or in a wedge partway along the wall. Inspect a joined sample at
+  the intended height. Try an unstriped face if the breaks show.
+- **Check restaurant wood floors at their final size in a build.** URBCom Rest Balcony Low and
+  High can inherit patches of charred wood that the preview misses. Separate smaller slabs can
+  avoid those patches on some layouts. Police Station2nd Floor blends in dirty boards instead.
 - **Walls have an outside.** A ComKit outside look (`Wall_ExtCROWN`) drawn toward +x shows its outside toward +y,
   so draw a building's walls clockwise seen with x right and y up. Some looks are the other way round: build one
   sample wall and look at both faces before drawing a building.
