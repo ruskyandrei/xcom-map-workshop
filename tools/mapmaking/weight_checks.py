@@ -2,6 +2,7 @@
 
     mapmaker check light <key> <mesh words> [--props N]   a piece's baked light and saved properties, beside the game's
     mapmaker check size <key>                             what the built map weighs, and what makes it heavy
+    mapmaker check size <key> --forecast                  what the saved project's assets would add before building
     mapmaker sources lightest <key> [--apply]             for each piece the map copies, the lightest placing of it
 
 `check light` reads the mesh components of the build whose static mesh's name holds every word: the kind of their
@@ -11,7 +12,9 @@ that mesh in the map the project is made on and in the maps its copies come from
 (no lightmap where the game's have one, much darker or brighter, other flags) is listed to judge. A quick build bakes no
 light: its pieces carry their sources' lighting, so the comparison is for a full build.
 
-`check size` reads the built package: its files, the lightmaps held inside the map (and what they would weigh at the
+`check size --forecast` estimates the saved project's models and picture materials as Build options does. It needs no
+build. A previous build supplies lighting only for unchanged placements. Without --forecast, `check size` reads the
+built package: its files, the lightmaps held inside the map (and what they would weigh at the
 size of what their pieces read), the meshes, textures and sounds held inside it, the largest by piece, and exports
 whose bytes are another's; against what the Build itself reported (its manifest: the lightmaps it put inside, the
 compression). Your assets: what each placed model adds, as the Build measured it (its manifest's assetWeight, never
@@ -402,8 +405,50 @@ def named_lines(part):
 
 def run_check_size(args):
     ws = workspace.current(args)
+    if getattr(args, 'forecast', False):
+        return forecast_size(ws, args.key)
     with project_checks.BuiltRun(ws, args.key, getattr(args, 'build_run', None)) as run:
         return check_size(run, args)
+
+
+def forecast_size(ws, key):
+    """The same forecast as the Build options window, on the workspace's saved project and assets."""
+    import asset_store
+    import asset_weight
+    import made_model
+    folder = map_runs.map_of(ws, key)
+    doc, data = map_runs.saved_file(ws, None, folder.record()['id'])
+    settings = ws.settings()
+    variant = (doc.get('output') or {}).get('shipAs')
+    last = asset_weight.last_manifest(settings['output'], variant, doc['id'])
+    control = asset_weight.instance_bytes(settings.get('game')) if asset_weight.placements(doc) else None
+    try:
+        box = asset_weight.forecast_box(asset_store.AssetStore(settings['assets']), settings['cache'], doc, last, control)
+    except (made_model.ModelBuildError, ValueError, OSError) as error:
+        raise Stop(UNAVAILABLE, 'The asset forecast could not be made (%s)' % error,
+                   next='mapmaker check project %s' % key) from None
+    result = Result('check size', key)
+    result.revision = doc.get('revision')
+    result.data.update(forecast=box, inspected=dict(revision=result.revision, sha256=map_runs.sha256(data)))
+    lines = ['Estimated assets for revision %s add %s on disk and %s in memory.' % (
+        result.revision, mb(box['disk']), mb(box['memory']))]
+    for row in box['assets']:
+        lines.append('  %s %s - %s on disk, %s in memory' % (
+            row['kind'], row['id'], mb(row['disk']), mb(row['memory'])))
+    light = box['light']
+    if light['known'] or light['left']:
+        lines.append('Lighting from the last %sbuild covers %d placement(s). Lighting for %d is excluded.' % (
+            'quick ' if light.get('quick') else '', light['known'], light['left']))
+    if control is None and any(r['kind'] == 'model' for r in box['assets']):
+        result.note('no-instance', 'The game material template was unavailable. Model material instances are excluded.')
+    for aid in box['missing']:
+        result.warn('asset-missing', 'The forecast could not include %s. Check the workspace library.' % aid, asset=aid)
+    if box['warn']:
+        result.warn('asset-weight', 'The estimate exceeds %s in memory. The largest asset is %s.' % (
+            mb(box['limit']), box['warn']['id']), **box['warn'])
+    result.summary = '\n'.join(lines)
+    result.next = 'After building, run mapmaker check size %s for measured package sizes.' % key
+    return result
 
 
 def check_size(run, args):
@@ -682,10 +727,13 @@ def add_commands(commands):
     p.add_argument('--props', type=int, default=0, metavar='N', help='also the saved properties of the first N pieces, '
                    'here and in each game map (kept in the run\'s report)')
     p.add_argument('--build-run', metavar='<run>', help=project_checks.BUILD_RUN_HELP)
-    p = commands.leaf('size', run_check_size, 'What the newest build weighs, and what makes it heavy', group='check',
+    p = commands.leaf('size', run_check_size, 'Measure a build or forecast assets in the saved project', group='check',
                       description=__doc__.split('\n\n')[3])
     p.add_argument('key', help='the map\'s key')
-    p.add_argument('--build-run', metavar='<run>', help=project_checks.BUILD_RUN_HELP)
+    which = p.add_mutually_exclusive_group()
+    which.add_argument('--build-run', metavar='<run>', help=project_checks.BUILD_RUN_HELP)
+    which.add_argument('--forecast', action='store_true',
+                       help='estimate models and picture materials in the saved map before building (JSON data.forecast)')
     commands.group('sources', 'The pieces a map copies from: resolved and measured')
     p = commands.leaf('lightest', run_lightest, 'For each piece the map copies, the lightest placing of it in the prepared '
                       'maps', group='sources', description=__doc__.split('\n\n')[4])

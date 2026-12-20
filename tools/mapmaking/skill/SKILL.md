@@ -125,7 +125,9 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
    `mapmaker check cover <key>` ([cover-audit.md](references/cover-audit.md)) and `mapmaker check play <key>`.
    Fix in the generator, generate, build and check again. Run `mapmaker check cover <key>` after the last change to geometry,
    on every variant, and read its corner leans (a full shield with no lean down an open lane:
-   [cover-audit.md](references/cover-audit.md#corner-leans)) before the map is handed over. `mapmaker check size <key>` weighs the build, and
+   [cover-audit.md](references/cover-audit.md#corner-leans)) before the map is handed over.
+   `mapmaker check size <key> --forecast` estimates the saved project's models and picture materials before a build.
+   `mapmaker check size <key>` weighs the build, and
    `mapmaker sources lightest <key>` says which pieces have a lighter placing to copy from in the maps prepared here
    (it counts the install's maps that are not); its `--apply` acts on the next generation, so apply,
    `mapmaker generate <key>`, then build and check again. Every build is an attempt with its own checks, and a

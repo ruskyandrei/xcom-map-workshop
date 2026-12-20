@@ -171,6 +171,46 @@ class Commands(fx.Computer):
         for line in (['check', 'light', 'yard', 'crate'], ['check', 'size', 'yard']):
             self.assertEqual(mapmaker.main(line + ['--workspace', str(ws.root)]), 4)
 
+    def test_forecast_the_saved_assets_before_build_and_after_a_change(self):
+        import asset_store
+        import asset_weight
+        import shared_fixtures
+        import study_fixtures
+        from test_placed_models import model_record
+        ws = self.workspace()
+        store = asset_store.AssetStore(ws.settings()['assets'])
+        shared_fixtures.save_material(store, 'paint')
+        store.import_model(shared_fixtures.box_model(), name='Box', asset_id='box', file_name='box.glb')
+        record = store.load('model', 'box')
+        record['slots'][0]['material'] = dict(asset='paint', revision=1)
+        store.save('model', 'box', record, expected=1)
+        doc = study_fixtures.cleared_project(ws, key='yard', added=[model_record(1, 'box'), model_record(2, 'box')])
+        args = ['check', 'size', 'yard', '--forecast', '--workspace', str(ws.root), '--json']
+        out = self.answer(args)
+        self.assertEqual(out['status'], 'ok', out)
+        self.assertEqual(out['revision'], doc['revision'])
+        box = out['data']['forecast']
+        self.assertEqual(box, asset_weight.forecast_box(store, ws.cache, doc))
+        self.assertEqual({r['id'] for r in box['assets']}, {'paint', 'box'})
+        self.assertEqual(box['light'], dict(known=0, left=2))
+        self.assertIn('paint', out['summary'])
+        store.delete('material', 'paint', expected=1)
+        changed = self.answer(args)
+        self.assertEqual(changed['data']['forecast']['missing'], ['paint'])
+        self.assertIn('asset-missing', [r['code'] for r in changed['findings']])
+        with self.assertRaises(SystemExit) as bad:
+            mapmaker.parser().parse_args(args + ['--build-run', 'old'])
+        self.assertEqual(bad.exception.code, 2)
+
+    def test_forecast_an_empty_saved_project(self):
+        import study_fixtures
+        ws = self.workspace()
+        study_fixtures.cleared_project(ws, key='yard')
+        out = self.answer(['check', 'size', 'yard', '--forecast', '--workspace', str(ws.root), '--json'])
+        self.assertEqual(out['data']['forecast']['assets'], [])
+        self.assertEqual(out['data']['forecast']['memory'], 0)
+        self.assertEqual(out['findings'], [])
+
     def answer(self, line):
         import contextlib
         import io

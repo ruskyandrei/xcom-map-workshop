@@ -59,21 +59,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   [F-902](research/findings-register.md), [F-904](research/findings-register.md),
   [F-905](research/findings-register.md).
 
-### KB-157 · No mapmaker command forecasts what a map's own assets will weigh before its build
-
-- **What happens.** The Build options window shows what the map's imported models and materials from pictures will
-  add on disk and in memory before a build, but an agent has no `mapmaker` command for it: `mapmaker asset show <id>`
-  forecasts one placement of one asset, and `mapmaker check size <key>` measures only a build already made.
-- **Since.** The Build options window's weight box (the asset library plan's 10.8, December 2026, on the asset
-  library branch).
-- **Workaround.** Open the project in the editor and read the Build options window's weight box; or add up what
-  `mapmaker asset show <id>` (`--type material` for a material from pictures) gives each asset the map places (a
-  material counts once a map, a model once a scale, its light once a placement), then compare with
-  `mapmaker check size <key>` after the build.
-- **Cause.** The forecast of a whole document (`asset_weight.forecast_box`) is served to the page alone
-  (`POST /assets/weight`); no `mapmaker` command calls it.
-- **Finding.** None: met on the closing test map, whose forecast was read from the page's answer.
-
 ### KB-156 · A New map can have no background sound
 
 - **What happens.** `mapmaker settings sound <key> <words>` on a New map answers that the map starts no background

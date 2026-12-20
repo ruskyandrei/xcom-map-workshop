@@ -46,8 +46,10 @@ or the picture that shows it. The pages beside this one say why each matters ([b
   `mapmaker cover why <key> <i> <j> <level>`, then fixed on the user's word (its `cover-lost` items read) or reported
   as meant ([cover-audit.md](cover-audit.md#corner-leans)).
 - **Wall faces:** one material round each building's outside and each room.
-- **Weight:** `mapmaker sources lightest <key>`, then the Build's "lightmaps inside the map" line and
-  `mapmaker check size <key>`.
+- **Weight** - Before building, use `mapmaker check size <key> --forecast` for the saved map's models and picture
+  materials. The estimate excludes lighting for placements without a matching previous build. Check missing assets
+  and use `mapmaker sources lightest <key>` for copied pieces. After building, `mapmaker check size <key>` measures
+  the package including its lightmaps.
 - **Theme:** every prop, vehicle, light and sound kept or copied belongs to the place; a roof that looks worth a fight
   has ways up; nothing of the base is heard or said that does not belong.
 - **After anything added past the grid:** read `landing-blocked`, `spawn-pod-places` and `spawn-meld-group` together.
