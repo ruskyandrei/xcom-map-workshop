@@ -30,7 +30,7 @@ import { plural, text } from './dom_words.js';
 // Projects edit a full map's original layout: not a patch preview.
 export const projectsAvailable = () => !builderMode && Boolean(data) && data.scope === 'map' && !data.preview;
 
-export function createDocumentSession({ $, applyState, bombHelperFix, builderDocument, builderKey, builderTitle, camera,
+export function createDocumentSession({ $, pendingPaint, applyState, bombHelperFix, builderDocument, builderKey, builderTitle, camera,
                                         changes, controls, currentStateKey, documentWrites, editChanged, editState, flashHint,
                                         carryCopy, followBuild, gizmo, loadingState, openingProgress, ownSize, problemsPaint,
                                         projectNote, refreshBuilder, renderPlayItems, restoreOriginals, saveBuilder, savedBuildings,
@@ -136,6 +136,8 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
     location.search = parameters.toString();
   }
   async function goTo(change) {
+    const pending = pendingPaint?.();
+    if (pending && !await pending) return false;
     if (navigating || saving) return false;
     navigating = true;
     try {
@@ -352,6 +354,8 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
   // taken meanwhile throws, so the dialog can show the name it would get now; other failures say so in a banner.
   async function saveProject({ name = null, replace = null, rename = null, output = null, location: destination = null } = {}) {
     if (builderMode) return saveBuilder({ name, replace });
+    const pending = pendingPaint?.();
+    if (pending && !await pending) return false;
     if (!projectsAvailable() || saving || gizmo.controls.dragging) return false;
     if (!project && !name) { showFileDialog('save'); return false; }
     setSaving(true);
@@ -470,6 +474,8 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
   // Build in the manager saves the open project first when it is ticked and has unsaved changes, as the editor's own
   // Build does; a save that fails or is refused queues nothing, and neither does a project switched meanwhile.
   async function ensureSavedFor(ids) {
+    const pending = pendingPaint?.();
+    if (pending && !await pending) return false;
     if (builderMode || !project || !ids.includes(project.doc.id) || !dirty()) return true;
     const id = project.doc.id;
     const saved = await saveProject();

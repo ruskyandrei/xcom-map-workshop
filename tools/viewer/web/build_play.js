@@ -30,7 +30,7 @@ import { drawWeightBox } from './weight_box.js';
 import { weighs, weightDocument } from './weight_request.js';
 import { plural, short, text } from './dom_words.js';
 
-export function createBuildPlay({ $, actorIndex, findActor, bakeNote, banner, buildChanged, builderDocument, builderRecords, dirty, dragHint,
+export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNote, banner, buildChanged, builderDocument, builderRecords, dirty, dragHint,
                                   flashHint, gizmo, headerMissions, mapLabel, needsPrepare, openBugReport, projectsAvailable, saveProject,
                                   selectActors, setZones, showFileDialog, showPop, showPrepare, showSpawn, zonesNow,
                                   weightRecords = () => null, openAsset = () => {} }) {
@@ -64,7 +64,9 @@ export function createBuildPlay({ $, actorIndex, findActor, bakeNote, banner, bu
     return true;
   }
   // Build's panel: whether to bake the lighting, then buildProject.
-  function openBuild() {
+  async function openBuild() {
+    const pending = pendingPaint?.();
+    if (pending && !await pending) return;
     if (buildOptions.open || !canBuild() || needsPrepare()) return;
     const { doc, revision } = project;
     const request = { id: doc.id, revision, source: doc.source, output: doc.output,
@@ -94,6 +96,8 @@ export function createBuildPlay({ $, actorIndex, findActor, bakeNote, banner, bu
   }
   // quick: the edit made in the map without baking its lighting (build.py --quick): seconds, not minutes.
   async function buildProject(quick = false) {
+    const pending = pendingPaint?.();
+    if (pending && !await pending) return;
     if (!canBuild()) return;
     if (dirty() && !(await saveProject())) return;
     try {
@@ -448,6 +452,8 @@ export function createBuildPlay({ $, actorIndex, findActor, bakeNote, banner, bu
   }
   // (the "Starting XCOM" message: play.js playedMessage)
   async function playInGame(zoned) {
+    const pending = pendingPaint?.();
+    if (pending && !await pending) return;
     if (zoned !== true) playZone = null;
     showPop(null);
     if (!projectsAvailable() || saving) return;
@@ -583,6 +589,8 @@ export function createBuildPlay({ $, actorIndex, findActor, bakeNote, banner, bu
   // How many levels the test's stage gets (prefab_stage.py stage_levels): what the prefab needs, 18 at least, 30 at most.
   const testStageLevels = prefabStageLevels;     // (prefab_document.js: prefab_stage.stage_levels' twin)
   async function openPrefabTest() {
+    const pending = pendingPaint?.();
+    if (pending && !await pending) return;
     showPop(null);
     if (!builderMode || builder.loading || buildOptions.open || prefabTest.showExisting()) return;
     let target;

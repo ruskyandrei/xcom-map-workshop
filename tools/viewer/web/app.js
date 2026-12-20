@@ -131,6 +131,7 @@ const $ = id => document.getElementById(id);
 holdModals();
 releaseAfterChange();     // (selects, tick boxes and sliders let the shortcuts work once changed: review finding 33)
 const documentWrites = orderedWrites();
+const pendingPaint = () => paint.wait();
 const viewport = $('viewport');
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 const limitResolution = $('limitResolution');
@@ -511,7 +512,7 @@ const { applyState, changes, currentStateKey, editState, projectNote } = createD
 // and offered back, and the banner under the header.
 const { banner, dirty, discardAndGo, discardDraft, draftWords, dropAdopted, ensureSavedFor, goTo, keepRecovery,
         loadProject, openProject, projectChanged, saveProject, saveState, unsavedDocument } = createDocumentSession({
-  $, SESSION, applyState, camera, changes, controls, currentStateKey, documentWrites, editChanged, editState, flashHint, gizmo,
+  $, pendingPaint, SESSION, applyState, camera, changes, controls, currentStateKey, documentWrites, editChanged, editState, flashHint, gizmo,
   loadingState, openingProgress, projectNote, restoreOriginals,
   // (made with the clipboard, further down: called through, since it is not made yet while this runs)
   carryCopy: () => carryCopy(),
@@ -538,7 +539,7 @@ createPieceStatus({
 const { applyPrefabDocument, builderBounds, builderDocument, builderKey, builderPage, builderRecords, builderTitle,
         openPrefabDocument, physicalBox, problemsPaint, recoverPrefabSources, refreshBuilder, refreshBuilderGround,
         saveBuilder } = createBuilderSession({
-  $, SESSION, actorPose, addRoots, addedObject, applyState, banner, boxOf, buildRoot, controls, dirty, discardAndGo,
+  $, pendingPaint, SESSION, actorPose, addRoots, addedObject, applyState, banner, boxOf, buildRoot, controls, dirty, discardAndGo,
   discardDraft, documentWrites, draftWords, dropAdopted, editChanged, editState, flashHint, gizmo, gridOrigin,
   libraryTemplate, lightPose, loadingState, movedMatrix, openingProgress, projectChanged, recipeOf, removeRoots,
   rootName, sceneChanged, templateFor, world,
@@ -606,7 +607,7 @@ const { assetImport, assetWindow, makeMapBrowser, mapLabel, refreshMapList, rend
 // builder's Test in game and the build queue's chip.
 const { followBuild, followQueueForProject, landHere, openBuild, openPrefabTest, playInGame, prefabTest, refreshInstalls,
         refreshSquadLine, renderPlayItems, renderQueueChip, setLastBuild } = createBuildPlay({
-  $, bakeNote, banner, builderDocument, builderRecords, dirty, dragHint, flashHint, gizmo, mapLabel,
+  $, pendingPaint, bakeNote, banner, builderDocument, builderRecords, dirty, dragHint, flashHint, gizmo, mapLabel,
   needsPrepare, openBugReport, projectsAvailable, saveProject, showPop, showPrepare,
   // (the baked light, made further down: the project's last Build's own light follows its build status)
   buildChanged: () => { refreshBaked(); if (data) tactical.changed(); },
@@ -1662,7 +1663,7 @@ const { frame, panCamera, setSnapMode, syncTools } = createNavigation({
   // (a let startScene sets: called through)
   applyLighting: () => applyLighting() });
 // (the map's or the prefab's changes, and a model's open in the asset view: KB-190; a material's asks itself)
-window.addEventListener('beforeunload', e => { if (!leaving && (unsavedDocument() || assetView.unsaved)) e.preventDefault(); });
+window.addEventListener('beforeunload', e => { if (!leaving && (paint.busy() || unsavedDocument() || assetView.unsaved)) e.preventDefault(); });
 function fitResolution() {
   if (renderer.getPixelRatio() === drawRatio()) return;
   renderer.setPixelRatio(drawRatio());

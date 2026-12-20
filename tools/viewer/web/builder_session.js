@@ -28,7 +28,7 @@ import { sizeOrNull, uuid } from './project.js';
 import { savedWhen } from './project_files.js';
 import { plural, short, text } from './dom_words.js';
 
-export function createBuilderSession({ $, SESSION, actorPose, addRoots, addedObject, applyState, banner, boxOf,
+export function createBuilderSession({ $, pendingPaint, SESSION, actorPose, addRoots, addedObject, applyState, banner, boxOf,
                                        buildRoot, controls, dirty, discardAndGo, discardDraft, documentWrites,
                                        draftWords, dropAdopted, editChanged, editState, flashHint, frame, gizmo,
                                        gridNow, gridOrigin, libraryTemplate, lightPose, loadingState, movedMatrix,
@@ -361,6 +361,8 @@ export function createBuilderSession({ $, SESSION, actorPose, addRoots, addedObj
     $('mapButton').classList.toggle('unsaved', dirty());
   }
   async function saveBuilder({ name = null, replace = null } = {}) {
+    const pending = pendingPaint?.();
+    if (pending && !await pending) return false;
     if (saving || builder.loading || gizmo.controls.dragging) return false;
     if (!name && !builder.doc.revision) return showPrefabDialog(true);
     setSaving(true); clearTimeout(recoveryTimer);

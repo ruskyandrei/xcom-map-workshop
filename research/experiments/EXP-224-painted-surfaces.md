@@ -27,6 +27,19 @@ browser automation. On the six-stroke copy changing Standard to Coarse reduced
 extra triangles from 58,878 to 14,846. A subsequent stroke kept the setting.
 Undo of the stroke and detail change returned the previous geometry.
 
+With the original six 510-point paths, hold the left button and alternate X from
+340 to 3,150 across the patch sixteen times, advancing Y in 188-unit steps with
+75 mouse moves per traverse. Release once. The saved operation had one subpath
+with 1,201 points, roughly 469 tiles of travel. Mouse-up took 3.38 ms. A keyboard
+save requested immediately afterward finished 263 ms after release. Undo, redo
+and a cold page reload kept the expected lengths. With a separate 650 ms delay
+on mesh replies, the Build window waited for the final stroke. Cancelling an
+in-flight stroke abandoned a waiting save and ignored the late mesh.
+
+On a 45 × 54 map keep a draft after filling only the starter surface. Reopen
+and restore the offered draft, then save. Repeat with Restore original as the
+only edit. Both recoveries produced the intended state on disk.
+
 Select an eight-tile block and matching ramp, with a 192-unit rise and a common
 world size mapping. Drag a dirt path across the full shared edge. The editor saved
 both local histories in one undo step. Quick and baked Builds completed. In the
@@ -90,6 +103,16 @@ In the transferred battle the crossing held together near and far. A soldier mov
 ground. The unpainted control had identical payloads for all 17 light and shadow
 textures and all 12 starter lighting transforms. See KB-210.
 
+## Reload and recovery
+
+Run the transferred map in an isolated game copy with saving enabled. An initial
+session produced a quicksave but no readable menu capture. In a fresh run check
+the tactical display and console first. The load menu can start on an older game's
+tab. Switch to the test game's own tab and verify the selected quicksave against
+the new file's header and time before confirming. The transferred map loaded from
+the new save and reached the turn-one post-load callback. No pre-existing save was
+used. Check the lab profile, original save and both configuration files on exit.
+
 ## Portable editor
 
 Stage the editor with its packaged runtime and use an isolated mapmaker workspace.
@@ -100,7 +123,9 @@ unpainted control, already tracked under KB-209. The stock route warning does no
 measure the effect of paint. Both the shell map and the picture map packed with
 their two packages and the supplied project. The prefab inspection and half
 erase produced a 0.5 weight after retry. Export with assets included the pictured
-material and reported no missing files.
+material and reported no missing files. The additional real Trainyard check
+built and checked its valid and deliberately obstructed layouts in a temporary
+workspace. All three browser contexts retained the same 333 test hooks.
 
 The tests establish the listed receivers and bindings on LWR. They do not qualify
 other shader permutations, roofs, arbitrary static props, unmodified EW, or a

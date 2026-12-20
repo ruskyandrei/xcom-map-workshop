@@ -249,7 +249,7 @@ export function createGroundPaint(options) {
   // Do not insert a stroke or clear redo while the generator can still refuse its output size.
   // A different selection, pose, edit, undo or document invalidates the waiting result.
   async function commit({ root, stroke, palette, detail }, valid) {
-    if (root !== current()) return;
+    if (root !== current()) throw Error('The selection changed.');
     if (starter.eligible(root)) return starter.commit(stroke, () => valid() && root === current());
     if (joining.group(root)) return joining.commit(stroke, valid, (records, replace) =>
       paintFits(roots, records, { starter: starterSurface, replace, kept: builderMode ? builder.kept : project?.carried?.added }));
@@ -263,13 +263,14 @@ export function createGroundPaint(options) {
     if (previous === next) return;
     const after = { ...before, generated: paintRequest(before.generated), surfacePaint: next };
     if (!paintFits(roots, [after], { starter: starterSurface, replace: [root], kept: builderMode ? builder.kept : project?.carried?.added })) {
-      flashHint('This stroke or palette exceeds the paint budget. Check the brush spacing and surface size.');
-      return;
+      throw Error('This stroke or palette exceeds the paint budget. Check the brush spacing and surface size.');
     }
     let releasePreview;
     try {
       if (next) releasePreview = await preparePaint(root, after);
-      if (!valid() || current() !== root || JSON.stringify(before) !== JSON.stringify(wallState(root))) return;
+      if (!valid()) return;
+      if (current() !== root || JSON.stringify(before) !== JSON.stringify(wallState(root)))
+        throw Error('The piece changed during the preview.');
       setWall(root, after, before);
       if (chart) panel(root);
     } finally {
@@ -414,5 +415,6 @@ export function createGroundPaint(options) {
     if (e.ctrlKey || e.metaKey || ['delete', 'backspace', 'g', 'r', 'h', 'v'].includes(name)) { cancel(); return false; }
     return true;
   }
-  return { active, busy, panel, select, changed: starter.changed, key, start, move, release, cancel, update };
+  const wait = () => draft ? Promise.resolve(false) : queue.wait();
+  return { active, busy, wait, panel, select, changed: starter.changed, key, start, move, release, cancel, update };
 }
