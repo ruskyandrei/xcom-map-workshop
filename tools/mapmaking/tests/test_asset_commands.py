@@ -140,9 +140,8 @@ class Assets(fx.Computer):
 
     def test_an_agent_reads_each_slots_kind_and_base_and_sets_its_backs_and_base(self):
         """Stage L1d: show gives each slot's kind as its file reads it and as it is built, its base, route and backs, and
-        the bases that serve it; check warns of glass built opaque for want of a played base, naming the base (EXP-196
-        passed the cut-outs, the glowing base and backs); set gives a double-sided slot backs and a slot another base,
-        and takes them back."""
+        the bases that serve it. Check warns of the fixed opacity of glass. Set gives a double-sided slot backs and
+        a slot another base, and takes them back."""
         from shared_fixtures import bases_model
         self.file.write_bytes(bases_model())
         self.asset('import', self.file, '--id', 'bases')
@@ -152,15 +151,15 @@ class Assets(fx.Computer):
         self.assertEqual((rows['Fence']['alpha'], rows['Fence']['built'], rows['Fence']['base'], rows['Fence']['cutoff']),
                          ('MASK', 'MASK', 'PROP_DifOpc_Nrm', 0.5))
         self.assertEqual(rows['Fence']['bases'], ['PROP_DifOpc_Nrm', 'PROP_Objects'])
-        self.assertEqual((rows['Pane']['alpha'], rows['Pane']['built'], rows['Pane']['base']), ('BLEND', 'OPAQUE', 'PROP_Objects'))
+        self.assertEqual((rows['Pane']['alpha'], rows['Pane']['built'], rows['Pane']['base']), ('BLEND', 'BLEND', 'PROP_Glass'))
         said = [f['message'] for f in answer['findings'] if f['code'] == 'slot']
-        self.assertTrue(any('"Pane": read see-through, built opaque on PROP_Objects' in m for m in said), said)
+        self.assertTrue(any('"Pane": read see-through, built see-through on PROP_Glass' in m for m in said), said)
         self.assertTrue(any('"Sheet"' in m and 'backs off' in m for m in said), said)
         code, answer = self.asset('check', 'bases')
-        warned = [f['message'] for f in answer['findings'] if f['level'] == 'warning' and f['code'] == 'slot-opaque']
+        warned = [f['message'] for f in answer['findings'] if f['level'] == 'warning' and f['code'] == 'slot-glass']
         self.assertFalse(any('"Fence"' in m for m in warned), warned)
-        self.assertTrue(any('"Pane"' in m and 'PROP_Glass' in m and 'shaded side' in m for m in warned), warned)
-        self.assertFalse(any('not yet drawn' in m for m in warned), warned)
+        self.assertTrue(any('"Pane"' in m and 'PROP_Glass' in m and 'opacity at 0.1' in m for m in warned), warned)
+        self.assertNotIn('slot-opaque', [f['code'] for f in answer['findings']])
         code, answer = self.asset('set', 'bases', '--backs', 'Sheet=on', '--base', 'Lamp=PROP_DifEms_Nrm')
         self.assertEqual((code, answer['status'], answer['revision']), (0, 'ok', 2), answer)
         self.assertEqual(answer['data']['changes'], ['slot "Sheet" backs off -> on', 'slot "Lamp" base default -> '
@@ -180,7 +179,7 @@ class Assets(fx.Computer):
             with self.subTest(argv):
                 self.assertEqual(self.asset('set', 'bases', *argv)[1]['status'], 'usage')
 
-    def test_naming_the_glass_base_keeps_the_request_and_warns_about_the_opaque_result(self):
+    def test_naming_the_glass_base_warns_about_the_approximation_and_preserves_the_source(self):
         from shared_fixtures import bases_model
         self.file.write_bytes(bases_model())
         self.asset('import', self.file, '--id', 'bases')
@@ -188,11 +187,28 @@ class Assets(fx.Computer):
         code, answer = self.asset(*command)
         self.assertEqual(code, 0, answer)
         pane = next(m for m in answer['data']['materials'] if m['name'] == 'Pane')
-        self.assertEqual((pane['built'], pane['base']), ('OPAQUE', 'PROP_Objects'))
-        self.assertTrue(any(f['code'] == 'slot-opaque' and 'shaded side' in f['message'] for f in answer['findings']))
+        self.assertEqual((pane['built'], pane['base']), ('BLEND', 'PROP_Glass'))
+        self.assertTrue(any(f['code'] == 'slot-glass' and 'opacity at 0.1' in f['message'] for f in answer['findings']))
+        self.assertEqual((self.ws.assets / 'models' / 'bases' / 'model.glb').read_bytes(), self.file.read_bytes())
         _, again = self.asset(*command)
         self.assertEqual(again['revision'], answer['revision'])
         self.assertIn('already has these settings', again['summary'])
+
+    def test_a_picture_material_replaces_the_glass_until_the_file_is_selected_again(self):
+        from shared_fixtures import bases_model, png_bytes
+        self.file.write_bytes(bases_model())
+        self.asset('import', self.file, '--id', 'bases')
+        colour = self.file.with_suffix('.png')
+        colour.write_bytes(png_bytes((150, 120, 75)))
+        code, made = self.asset('new', 'material', 'paint', '--colour', colour)
+        self.assertEqual(code, 0, made)
+        for binding, expected in [('paint', 'OPAQUE'), ('file', 'BLEND')]:
+            for command in [('set', 'bases', '--material', 'Pane=' + binding), ('show', 'bases'), ('check', 'bases')]:
+                code, answer = self.asset(*command)
+                self.assertEqual(code, 0, answer)
+                pane = next(m for m in answer['data']['materials'] if m['name'] == 'Pane')
+                self.assertEqual(pane['built'], expected)
+                self.assertEqual('slot-glass' in [n['code'] for n in pane['notes']], binding == 'file')
 
     def test_the_cache_is_made_again_when_deleted(self):
         self.asset('import', self.file)

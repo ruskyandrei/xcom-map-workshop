@@ -723,7 +723,8 @@ def plain_material(ids, name, glow=material_make.GLOW, plan=None):
                 vectors=dict(TintColor=[1, 1, 1, 1], SpcColor_SpcGloss=[1, 1, 1, 10]),
                 scalars=dict(EmsValue=float(glow)), staticSwitches={},
                 render=dict(family='generic', diffuseParameter='Diffuse', uv=dict(channel=0, scale=[1, 1]),
-                            **({'opacitySource': 'diffuse-alpha'} if diffuse_cut else {})),
+                              **({'glassOpacity': material_bases.GLASS_OPACITY} if plan['draws'] == 'glass' else {}),
+                              **({'opacitySource': 'diffuse-alpha'} if diffuse_cut else {})),
                 approximation=True)
 
 
@@ -748,6 +749,10 @@ def slot_material(base, ids, name, textures, glow=material_make.GLOW, plan=None,
         # (an opaque slot on a base that cuts by its packed mask's alpha: the slot's DXT1 mask is opaque throughout, so
         # nothing is cut, and the page draws it whole)
         rec['render'] = {k: v for k, v in (rec.get('render') or {}).items() if not k.startswith('opacity')}
+    if plan['draws'] == 'glass':
+        # The plain fallback also needs the tint and fixed opacity when a shader output is unavailable.
+        rec['render']['glassOpacity'] = material_bases.GLASS_OPACITY
+        rec['diffuse'] = ids['Tint']
     rec['textureParameters'] = dict(params)
     prog = base.get('program')
     if prog:

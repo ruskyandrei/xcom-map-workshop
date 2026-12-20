@@ -2719,7 +2719,7 @@ writes it. The findings are F-690 to F-701.
   `XComMapEdGeo.Materials` group; a recipe's textures the same with `0x000F000400000000`. Given the control's values it
   is the control's 760 bytes exactly (F-697).
 - **The table** (`OFFERED`) gives each (base, kind, route) and `('backs',)` a status. Only `played` is offered.
-  `PROP_Glass` is `inconclusive` after EXP-196 (unclear from its shaded side, F-742). `BLDG_Enterable` is
+  `PROP_Glass` passed in EXP-209 (matched against stock glass in shade, F-995). `BLDG_Enterable` is
   `built` (checked offline, see section 27g). A trial builds those by
   `TRYING` or the environment variable `XMW_TRY_BASES` (`base/kind/route`, `backs`, `*`), which the Build's own tools
   read too. `state()` names the table as it stands; the geometry cache's entries, the page's files and the forecast's
@@ -2728,8 +2728,10 @@ writes it. The findings are F-690 to F-701.
   (the played route, kept the default); a cut-out (MASK) `PROP_DifOpc_Nrm` by the recipe, cut by its colour
   picture's own alpha at the colour's size (up to 1,024 a side), where `PROP_Objects` would cut by its packed mask,
   at most 512 a side, halving a fine grille's edge; `base: PROP_Objects` is the choice for a cut-out that glows or
-  whose shine varies across it (`PROP_DifOpc_Nrm` has one shine value and no glow); glass (BLEND) opaque on the
-  `PROP_Objects` copy with `slot-opaque` naming `PROP_Glass` (KB-108). A double-sided slot is built from its front
+  whose shine varies across it (`PROP_DifOpc_Nrm` has one shine value and no glow). Glass (BLEND) uses the
+  `PROP_Glass` recipe. Its fixed opacity is 0.1 (F-692). The tint is the product of the base colour factor and
+  the mean picture and triangle corner colours in linear light. `slot-glass` warns of the fixed opacity and the
+  details lost. A double-sided slot is built from its front
   (`slot-one-sided`) until its record asks `backs: true`: backs double its triangles and light charts (the plan's
   8.4), so they are never added by themselves. `mapmaker asset show` gives each slot's kind as read and as built.
 - **A slot bound to a material made from pictures** (`slots[k].material: {asset, revision}`, stage L4a, section 27g):
@@ -2744,7 +2746,8 @@ writes it. The findings are F-690 to F-701.
   cutoff (the file's, MASK only), its backs (the record's, double-sided or not). A kind whose base is not offered is
   built opaque on `PROP_Objects` by the copy, never silently: `slot-opaque` names the base it would be built on;
   `slot-base-unavailable` for an opaque base asked, `slot-backs-unavailable` for backs; a base that draws another kind,
-  `slot-base-kind`. The compiler gives those three as warnings (`model-slot-...`), the rest as notes.
+  `slot-base-kind`. The compiler warns for the three unavailable cases and for the glass approximation
+  (`model-slot-glass`). An opaque picture material that replaces the glass gets no glass warning.
 - **The geometry's slot rows** (`model_slots.rows`, `asset_model.geometry`'s `materials`): `alpha` (as read), `built`
   (`OPAQUE`, `MASK` or `BLEND`), `base`, `route`, `cutoff`, `backs`, `bases` (those that serve it, the default first),
   `asked` (the record's base), `doubleSided`, `glow`, `notes` (adding `slot-cutout`, `slot-glass`, `slot-glow-lost`,

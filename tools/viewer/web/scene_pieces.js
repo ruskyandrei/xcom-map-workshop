@@ -378,6 +378,8 @@ gl_Position.z = gl_Position.w * 0.999999;`);
       side: info.twoSided ? THREE.DoubleSide : THREE.FrontSide,
     }), 'FOG_MULTIPLY');
     const glass = ['BLEND_Translucent', 'BLEND_Additive'].includes(info.blend);
+    // A model's glass has its own tint and fixed opacity. Backs, where requested, are actual reversed faces.
+    const pane = info.render?.glassOpacity != null;
     const masked = ['diffuse-alpha','packed-alpha'].includes(info.render?.opacitySource);
     const diffuse = await texture(info.diffuse,true,info.render?.uv);
     const alpha = await texture(info.opacity,false,info.render?.opacityUv);
@@ -387,13 +389,13 @@ gl_Position.z = gl_Position.w * 0.999999;`);
     const tint = overrideTint || info.vectors.TintColor || [1, 1, 1];
     const spec = info.vectors.SpcColor_SpcGloss || [0.2, 0.2, 0.2, 12];
     const mat = new THREE.MeshPhongMaterial({
-      color: energy ? new THREE.Color(...glow.slice(0,3)) : glass ? 0x7597a2 : diffuse ? new THREE.Color(...tint.slice(0,3)) : 0x9c6b93,
+      color: energy ? new THREE.Color(...glow.slice(0,3)) : glass && !pane ? 0x7597a2 : diffuse ? new THREE.Color(...tint.slice(0,3)) : 0x9c6b93,
       map: energy ? emission : diffuse, alphaMap:alpha,
       emissive: new THREE.Color(...(emission || energy ? glow.slice(0,3) : [0,0,0])),
       emissiveMap: emission, emissiveIntensity: energy ? 1 : Math.max(0,glow[3] || 0),
       specular: new THREE.Color(...spec.slice(0,3).map(v => Math.min(0.45,Math.max(0,v*0.1)))), shininess: Math.max(1, spec[3] || 12),
-      transparent: glass, opacity: glass ? 0.32 : 1, depthWrite: !glass,
-      alphaTest: masked ? (info.alphaTest ?? 0.4) : 0, side: info.twoSided || glass ? THREE.DoubleSide : THREE.FrontSide,
+      transparent: glass, opacity: info.render?.glassOpacity ?? (glass ? 0.32 : 1), depthWrite: !glass,
+      alphaTest: masked ? (info.alphaTest ?? 0.4) : 0, side: info.twoSided || (glass && !pane) ? THREE.DoubleSide : THREE.FrontSide,
     });
     // Packed UE normals need family-specific decoding. Retain them in the manifest
     // rather than silently treating the DXT alpha channel as an ordinary RGB map.

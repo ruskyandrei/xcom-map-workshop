@@ -7123,8 +7123,8 @@ baked build on URB_CommercialStreet).
   edge shows as a dotted light line.
 
 ### F-742 · Glass on PROP_Glass: see-through and tinted from its lit side, almost nothing from its shaded side
-**Open** ([EXP-196](experiments/EXP-196-cut-outs-glass-and-recipes-in-the-game.md), 19 December 2026; unclear after a
-second take).
+**Resolved by EXP-209** (20 December 2026, F-995, F-996). The first
+[trial](experiments/EXP-196-cut-outs-glass-and-recipes-in-the-game.md) on 19 December lacked a matched control.
 - From the sunlit side the blue pane is see-through with a faint cold blue and the amber one see-through with a
   pinkish tan, more veiled; the street and its shadows show through both; neither black nor white; the opaque control
   solid. They differ in more than tint to the eye (the amber one more veiled), though F-692's program has a fixed 0.1.
@@ -7364,6 +7364,18 @@ truck stop's convenience store window, a pane facing away from the sun).
 - The floor behind it shows under a grey veil about a quarter darker than the floor beside it; the pane has no face of
   its own beyond the veil and its frame; no colour tint.
 - So the game's own glass also shows little from its shaded side (F-742).
+
+### F-995 · Imported and stock glass show a similar faint veil in shade
+**Verified** (20 December 2026, [EXP-209](experiments/EXP-209-glass-under-matched-light.md)).
+On the same strip of floor in shade, the stock pane measured 134.1 against an open gap at 140.9.
+The unmodified master measured 133.2 and the imported blue pane 131.1 beside a gap at 136.2.
+The earlier difference between maps did not justify keeping the opaque fallback (KB-108).
+
+### F-996 · The glass base keeps a tint with fixed opacity
+**Measured** (20 December 2026, EXP-209, F-692). On the lit side the red channel exceeded blue by 11.8
+for amber and 0.7 in the gap. On blue it was 1.9 below blue. The master uses one colour and fixed
+opacity 0.1. The picture and vertex colours contribute to that tint. Per-pixel detail and variable opacity
+cannot be preserved. The editor reports the approximation.
 
 ### F-818 · Hidden runs: the console off after a load, a steep camera at yaw 115, a tile that takes no teleport
 **Seen** (19 December 2026, [EXP-199](experiments/EXP-199-materials-made-from-pictures-by-day.md); game-test skill).

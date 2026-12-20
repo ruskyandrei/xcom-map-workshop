@@ -254,6 +254,20 @@ def glow_facts(model, source, side=64):
                 mask=round(float(mask[on].mean()), 3), peak=round(float(emission.max()), 3))
 
 
+def glass_tint(model, source):
+    """The one linear RGB colour PROP_Glass can reflect. Keep the mean colour of the slot's triangle corners
+    as well as the mean of its base picture. The shader's fixed opacity has no source alpha input."""
+    material = material_of(model, source)
+    tint = np.array(factors(material)['baseColor'][:3], np.float64)
+    named = (material or {}).get('images') or {}
+    if 'baseColor' in named:
+        tint *= to_linear(picture(model['images'][named['baseColor']]['data'], 32)).reshape(-1, 3).mean(0)
+    colours = vertex_colours(model, source)
+    if colours is not None:
+        tint *= colours[1] if colours[0] == 'one' else colours[2].reshape(-1, 3).mean(0)
+    return np.clip(tint, 0, 1)
+
+
 def notes(model, source, slot=None, glow=None):
     """[dict(code, words)]: what the slot's conversion changes or leaves out (the module's notes). `slot` its record
     (its `glow` and `material`); `glow` glow_facts' answer where it has been worked out."""
@@ -265,8 +279,11 @@ def notes(model, source, slot=None, glow=None):
 
     def say(code, words):
         out.append(dict(code=code, words=words))
+    import material_bases
+    plan = material_bases.plan(material, slot)
+    glass = plan['draws'] == 'glass'
     strength = float(slot.get('glow', GLOW))
-    if glow:
+    if glow and not glass:
         say('slot-glow', 'where it glows (%d%% of its texture) the game\'s glow is its colour times the glow mask '
             '(F-483), so its colour there is the glow\'s hue, sRGB %d, %d, %d, in place of its base colour, %d, %d, %d: '
             'lit by the map\'s light those parts show the glow\'s colour too. Its glow strength is %g' % (
@@ -274,23 +291,26 @@ def notes(model, source, slot=None, glow=None):
         if glow.get('peak', 0) > 1.0:
             say('slot-glow-bright', 'its emission is up to %.2f times brighter than the glow mask holds, so it is '
                 'clipped to 1: a glow strength of %.2f keeps it as bright' % (glow['peak'], glow['peak'] * strength))
-    elif 'emissive' in named or any(f['emissive']):
+    elif not glass and ('emissive' in named or any(f['emissive'])):
         say('slot-glow', 'it glows with the colour of its emission; its glow strength is %g' % strength)
     metal = float(f['metallic'])
     if metal > 0 and 'metallicRoughness' in named:
         metal *= float(picture(model['images'][named['metallicRoughness']]['data'], 32)[:, :, 2].max())
-    if metal > 0.05:
+    if metal > 0.05 and not glass:
         say('slot-metal', 'its metal is drawn as the game\'s older surfaces are: its colour stays its surface colour '
             'and its shine is raised, the highlight is white for every slot (the control\'s), and nothing reflects its '
             'surroundings, so a polished metal reads as a bright painted one')
     if 'occlusion' in named:
         say('slot-occlusion', 'its occlusion picture is left out: the map\'s baked light shades the model')
-    out.extend(base_notes(model, source, slot, f, named))
+    out.extend(base_notes(model, source, slot, f, named, plan))
     colours = vertex_colours(model, source)
     if colours is not None:
         if colours[0] == 'one':
             say('slot-vertex-colour', 'its vertex colours, one colour (linear %.3f, %.3f, %.3f), are multiplied into '
                 'its base colour' % tuple(colours[1]))
+        elif glass:
+            say('slot-vertex-colour', 'the mean of its triangle corners\' vertex colours multiplies the glass tint. '
+                'The glass cannot vary across the surface.')
         else:
             spread = np.ptp(colours[1].reshape(-1, 2), 0) if len(colours[1]) else np.zeros(2)
             if float(spread.max()) < 1e-9:
@@ -318,14 +338,14 @@ def notes(model, source, slot=None, glow=None):
     return out
 
 
-def base_notes(model, source, slot, f=None, named=None):
+def base_notes(model, source, slot, f=None, named=None, plan=None):
     """[dict(code, words)]: what the slot's base (material_bases.plan) makes of it: a cut-out, glass, a base with no
     packed mask, its faces' sides; a base that is not offered named with what the slot is built as instead."""
     import material_bases
     material = material_of(model, source)
     f = f or factors(material)
     named = named if named is not None else (material or {}).get('images') or {}
-    plan = material_bases.plan(material, slot)
+    plan = plan or material_bases.plan(material, slot)
     out = [dict(n) for n in plan['notes']]
 
     def say(code, words):
@@ -341,16 +361,12 @@ def base_notes(model, source, slot, f=None, named=None):
         if glows and material_bases.BASES[plan['base']]['glow'] is None:
             say('slot-glow-lost', 'its glow is left out: %s draws no glow' % plan['base'])
     elif plan['draws'] == 'glass':
-        mean = np.ones(3)
-        if 'baseColor' in named:
-            mean = to_linear(picture(model['images'][named['baseColor']]['data'], 32)).reshape(-1, 3).mean(0)
-        tint = np.clip(mean * np.array(f['baseColor'][:3], np.float64), 0, 1)
-        say('slot-glass', 'it is see-through (alpha mode BLEND), drawn on %s as an approximation: one tint colour, sRGB '
-            '%d, %d, %d (its base colour%s); the game\'s glass is nine tenths see-through whatever the file\'s opacity '
-            '(%g) says, as the base\'s program fixes its opacity at 0.1; its picture, highlight%s are lost' % (
-                plan['base'], *[int(round(v)) for v in to_srgb(tint) * 255],
-                ' picture\'s mean times its factor' if 'baseColor' in named else '\'s factor',
-                float(f['baseColor'][3]) if len(f['baseColor']) > 3 else 1.0, ' and glow' if glows else ''))
+        tint = glass_tint(model, source)
+        say('slot-glass', 'it is see-through (BLEND). %s approximates the surface with one tint, sRGB %d, %d, %d. '
+            'The shader fixes opacity at %g regardless of the file\'s opacity factor (%g), picture or vertex alpha. '
+            'Only the average colour of the base picture survives. Normal maps, highlights and glow are omitted.' % (
+                plan['base'], *[int(round(v)) for v in to_srgb(tint) * 255], material_bases.GLASS_OPACITY,
+                float(f['baseColor'][3]) if len(f['baseColor']) > 3 else 1.0))
     if plan['base'] in ('PROP_DifOpc_Nrm', 'PROP_DifEms_Nrm', 'BLDG_Enterable'):
         say('slot-shine-one', 'its base %s has no packed mask, so its shine is one value for the whole slot (%g, its '
             'mean)%s' % (plan['base'], mean_shine(model, source),
@@ -393,6 +409,6 @@ def rows(model, slots=None):
     return out
 
 
-__all__ = ['GLOW', 'GLOW_FULL', 'GLOW_RANGE', 'base_notes', 'colour_side', 'factors', 'glow_colour', 'glow_facts',
+__all__ = ['GLOW', 'GLOW_FULL', 'GLOW_RANGE', 'base_notes', 'colour_side', 'factors', 'glass_tint', 'glow_colour', 'glow_facts',
            'material_of', 'mean_shine', 'notes', 'paint_colours', 'picture', 'picture_alpha', 'rows', 'shine', 'to_linear',
            'to_srgb', 'triangles_of', 'vertex_colours']

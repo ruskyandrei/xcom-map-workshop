@@ -91,7 +91,7 @@ export function createModelWreck({ $, content, flashHint, models, open, previewG
     hide(id);
     const group = new THREE.Group(); group.name = 'shown wreck';
     const drawing = previewGroup(ready.parts, null, new THREE.Matrix4());
-    drawing.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+    drawing.traverse(m => { if (m.isMesh) { m.castShadow = !m.material.transparent; m.receiveShadow = true; } });
     group.add(drawing);
     group.matrixAutoUpdate = false;
     group.matrix.copy(matrixOf(o, b));
@@ -185,7 +185,7 @@ export function createModelWreck({ $, content, flashHint, models, open, previewG
             if (!ready) { e.outline = outlineOf(o); return; }
             const group = new THREE.Group(); group.name = 'built broken';
             const drawing = previewGroup(ready.parts, null, new THREE.Matrix4());
-            drawing.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; m.raycast = () => {}; } });
+            drawing.traverse(m => { if (m.isMesh) { m.castShadow = !m.material.transparent; m.receiveShadow = true; m.raycast = () => {}; } });
             group.add(drawing);
             group.matrixAutoUpdate = false;
             group.matrix.copy(matrixOf(o, b));

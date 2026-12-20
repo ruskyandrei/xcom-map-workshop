@@ -140,7 +140,7 @@ def run_show(args):
                        files={name: dict(record['files'][name]) for name in files},
                        pictures=[dict(name=i['name'], width=i['width'], height=i['height'], bytes=len(i['data']))
                                  for i in model['images']], record=record)
-    result.data['materials'] = report_slots(result, geo.get('materials') or [])
+    result.data['materials'] = report_slots(result, geo.get('materials') or [], store=store)
     result.data['detail'] = report_detail(result, geo.get('detail'))
     # (the roles a placement takes before its own flags, as the Build writes them: a floor where it breaks into a
     # wreck, F-776)
@@ -439,15 +439,32 @@ def run_check(args):
     return _check_model(args, result, record, files, digest, cache, store)
 
 
-SLOT_WARNINGS = ('slot-opaque', 'slot-base-unavailable', 'slot-backs-unavailable')    # the compiler's (model_edits)
+SLOT_WARNINGS = ('slot-opaque', 'slot-glass', 'slot-base-unavailable', 'slot-backs-unavailable', 'slot-material-missing')
 KINDS_WORDS = dict(OPAQUE='opaque', MASK='a cut-out', BLEND='see-through')
 
 
-def report_slots(result, rows, warn=False):
+def _glass_binding(row, store):
+    """A material from pictures replaces the glass as it does in model_edits.slot_plans. The cached row still
+    describes the file's own slot, which Reset and the fallback for a missing binding need."""
+    aid = (row.get('material') or {}).get('asset')
+    if not aid or row.get('built') != 'BLEND' or store is None:
+        return row
+    import material_pictures
+    try:
+        store.load('material', aid)
+    except ProjectError:
+        notes = [n for n in row['notes'] if n['code'] != 'slot-library']
+        notes.append(dict(code='slot-material-missing', words="Material %s is unavailable. The file's glass is used." % aid))
+        return dict(row, notes=notes)
+    base, route = material_pictures.USE_BASES['slot']
+    return dict(row, built='OPAQUE', base=base, route=route, notes=[n for n in row['notes'] if n['code'] != 'slot-glass'])
+
+
+def report_slots(result, rows, warn=False, store=None):
     """Each slot's kind as its file reads it and as it is built, its base and how it is written, its backs and the
     bases that serve it (model_slots.rows: material_bases.plan), then its notes (what its conversion changes or leaves
-    out; with `warn`, a kind built otherwise than its file draws it for want of a played base as a warning, as the
-    compiler gives it), each said with the slot's name; the rows back."""
+    out, including the fixed opacity of glass), each said with the slot's name; the rows back."""
+    rows = [_glass_binding(row, store) for row in rows]
     for row in rows:
         if row.get('base'):
             read, built = row.get('alpha', 'OPAQUE'), row.get('built', 'OPAQUE')
@@ -550,7 +567,7 @@ def _check_model(args, result, record, files, digest, cache, store=None):
     result.note('cache', 'its geometry was %s' % ('made again and kept in the cache' if made else
                                                   'read from the cache, as the files make it'))
     report_collision(result, record, geo, warn=True)
-    result.data['materials'] = report_slots(result, geo.get('materials') or [], warn=True)
+    result.data['materials'] = report_slots(result, geo.get('materials') or [], warn=True, store=store)
     if store is not None:
         asset_break_commands.check(result, store, record, geo)
     facts = asset_model.facts(geo)
@@ -745,7 +762,7 @@ def run_set(args):
     result.data.update(revision=answer['revision'], digest=answer['digest'])
     result.keep(store.place('model', args.id), 'the asset\'s folder')
     report_collision(result, record, geo, warn=True)
-    result.data['materials'] = report_slots(result, geo.get('materials') or [], warn=True)
+    result.data['materials'] = report_slots(result, geo.get('materials') or [], warn=True, store=store)
     result.data['detail'] = report_detail(result, geo.get('detail'))
     for n in answer.get('notes') or []:
         result.warn(n['code'], n['words'])
@@ -880,8 +897,8 @@ def add_commands(commands):
         'their own; off by default, when its backs are not drawn), a slot\'s base where more than one serves it '
         '(--base <slot>=<base>: PROP_Objects, PROP_DifOpc_Nrm, PROP_DifEms_Nrm or PROP_Glass; default its kind\'s; '
         'asset show lists the ones that serve each slot) and a slot back to the file\'s own material, glow, backs and '
-        'base (--reset-slot). Glass nearly disappeared in shade during game testing. Even with PROP_Glass selected, '
-        'a BLEND slot builds opaque on PROP_Objects with a warning. It says what changed, then the collision and its tile '
+        'base (--reset-slot). A BLEND slot builds as glass on PROP_Glass with one tint and fixed opacity 0.1. '
+        'Use asset check to see which details are lost. The command reports what changed, the collision and its tile '
         'forecast and each slot as asset show does; a build made before is stale. --preview writes nothing. Nothing is '
         'changed by itself: a mode, a cell, a level or a base is the one given. How it breaks in battle: --breaks '
         'nothing (it breaks leaving nothing), --breaks wreck=<id> (leaving the workspace\'s model <id> where it stood, '

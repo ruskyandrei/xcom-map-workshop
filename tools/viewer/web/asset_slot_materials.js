@@ -15,7 +15,7 @@ import { data, lookPicker } from './editor_state.js';
 
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
 
-export function createSlotMaterials({ holder, material, materialCache, materialKey, track, prepare, flashHint, onBind }) {
+export function createSlotMaterials({ holder, material, materialCache, materialKey, track, prepare, flashHint, drawPart, onBind }) {
   const names = new Map();      // material id -> its name, from the offer's rows and the pages read
   const pages = new Map();      // id|revision -> a promise of its page material's id (its tables registered)
   function pageOf(ref) {
@@ -79,7 +79,10 @@ export function createSlotMaterials({ holder, material, materialCache, materialK
       const saved = slot?.binding ?? null;
       if (ref ? saved && saved.asset === ref.asset && saved.revision === ref.revision : !saved) {
         // (as saved: the picture's own drawing, in the bound material or the file's own)
-        if (part.userData.boundDrawn) { part.material = part.userData.boundDrawn; delete part.userData.boundDrawn; delete part.userData.slotDrawn; }
+        if (part.userData.boundDrawn) {
+          drawPart(part, part.userData.boundDrawn);
+          delete part.userData.boundDrawn; delete part.userData.slotDrawn;
+        }
         continue;
       }
       const id = ref ? await pageOf(ref) : slot.own ?? null;
@@ -88,8 +91,8 @@ export function createSlotMaterials({ holder, material, materialCache, materialK
       track(materialCache, key, () => material(id, tint));
       const mat = await materialCache.get(key).catch(() => null);
       if (!mat) continue;
-      part.userData.boundDrawn ??= part.material;
-      part.material = mat; part.userData.slotDrawn = id;
+      part.userData.boundDrawn ??= part.userData.drawn ?? part.material;
+      drawPart(part, mat); part.userData.slotDrawn = id;
     }
   }
   /** The test hooks': each part's slot and the page material it is drawn in now. */

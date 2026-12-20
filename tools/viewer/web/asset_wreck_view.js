@@ -61,7 +61,7 @@ export function createWreckView({ $, alongLine, camera, changed = () => {}, cont
         if (asked !== token || wid !== next) return;
         if (ready) {
           drawn = { group: previewGroup(ready.parts, null, new THREE.Matrix4()), box: ready.box, name: ready.name };
-          drawn.group.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+          drawn.group.traverse(o => { if (o.isMesh) { o.castShadow = !o.material.transparent; o.receiveShadow = true; } });
           pose.add(drawn.group);
         } else drawn = { group: null, box: null, name: wid, failed: true };
         render();

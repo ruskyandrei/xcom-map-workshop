@@ -49,7 +49,7 @@ REFUSED = (('blasts', 'a model breaks by its asset (its hit points, its wreck), 
            ('tinted', 'a model is built in its own textures'))
 
 
-SLOT_WARNINGS = ('slot-opaque', 'slot-base-unavailable', 'slot-backs-unavailable')    # model_slots' and material_bases'
+SLOT_WARNINGS = ('slot-opaque', 'slot-glass', 'slot-base-unavailable', 'slot-backs-unavailable')
 
 
 class ModelEdits:
@@ -196,10 +196,10 @@ class ModelEdits:
             if n['code'] in ('collision-leak', 'collision-closed', 'collision-none', 'collision-given-none',
                              'collision-own-closed'):
                 self.c.note('model-' + n['code'], '%s: %s' % (short(out), n['words']), **where)
-        for slot_row in (geo.get('materials') or []) if aid not in self.uses else []:     # (once an asset)
+        for k, slot_row in enumerate((geo.get('materials') or []) if aid not in self.uses else []):
             for n in slot_row['notes']:
-                # (a cut-out, glass or backs built otherwise than the file draws them, for want of a played base, is a
-                # warning: the game shows it otherwise; the rest are notes)
+                if n['code'] == 'slot-glass' and k in bound:
+                    continue   # a bound picture material replaces the file's glass with an opaque surface
                 say = self.c.warn if n['code'] in SLOT_WARNINGS else self.c.note
                 say('model-' + n['code'], '%s, its slot "%s": %s' % (short(out), slot_row['name'], n['words']), **where)
         self.cover_gaps(rec, out, geo, scale, mode, record, pose, roles, where, broken)

@@ -96,10 +96,12 @@ normal, one shine and one glow mask). `mapmaker asset import` and `mapmaker asse
   below 0 is no glTF and the import refuses it); `--base <slot>=PROP_Objects` cuts it by the packed mask instead (at
   most 512 a side) and keeps its glow and its shine texel by texel. A double-sided slot is drawn from its front only
   (`slot-one-sided`) unless `--backs <slot>=on` gives it backs (`slot-backs`: twice its triangles and light).
-- **Glass** nearly disappeared on the shaded side in a game test. A see-through slot (BLEND) builds opaque on
-  `PROP_Objects` even if the slot names `PROP_Glass`. Check the slot's read and built modes with
-  `mapmaker asset show <id>`. The compile and `mapmaker asset check <id>` warn when this happens (`slot-opaque`).
-  Use an opaque surface or omit the pane in the source model if the solid pane blocks the view.
+- **Glass** (BLEND) builds on `PROP_Glass`. It has one tint from the base colour factor, the picture's average
+  colour and the mean vertex colour. The game fixes opacity at 0.1, so a shaded pane can be hard to see.
+  Picture detail, texture and vertex alpha, normal maps, highlights and glow are lost. Check the slot's read and
+  built modes with `mapmaker asset show <id>` and the `slot-glass` warning with `mapmaker asset check <id>`.
+  If the pane is a single sheet that needs to show from behind, enable backs. For an opaque surface, bind a
+  material made from pictures. This leaves the source file intact.
 - **A material from the user's pictures** in place of the file's own: `mapmaker asset set <id> --material
   <slot>=<material>` builds the slot from one of the workspace's materials made from pictures, opaque on
   `PROP_Objects` (`slot-library` says so), and `--material <slot>=file` gives the file's own back

@@ -253,6 +253,8 @@ class Store(unittest.TestCase):
         pane = mats['Pane']
         self.assertEqual(pane['blend'], 'BLEND_Translucent')
         tint = pane['program']['textures']['t0']['texture']
+        self.assertEqual((pane['render']['glassOpacity'], pane['diffuse']), (0.1, tint))
+        self.assertNotIn('glassOpacity', fence['render'])
         self.assertEqual(rec['textures'][tint]['role'], 'Tint')
         self.assertEqual(rec['textures'][tint]['side'], 4)
         # (the lamp on PROP_DifEms_Nrm: its glow by its colour's alpha, EmsValue set)
@@ -275,6 +277,8 @@ class Store(unittest.TestCase):
         self.assertEqual((fence['blend'], fence['render']['opacitySource']), ('BLEND_Masked', 'diffuse-alpha'))
         pane = rec['materials'][next(s['material'] for s in rec['slots'] if s['name'] == 'Pane')]
         self.assertEqual(pane['blend'], 'BLEND_Translucent')
+        self.assertEqual(pane['render']['glassOpacity'], 0.1)
+        self.assertEqual(rec['textures'][pane['diffuse']]['role'], 'Tint')
 
     def test_the_controls_glow_is_worked_out_on_the_page_from_each_slots_value(self):
         # (a program's pixel scalars: c0's first component EmsValue times 2, its second a constant; c1 another parameter)

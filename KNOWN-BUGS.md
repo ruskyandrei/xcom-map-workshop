@@ -85,20 +85,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Finding.** [F-727](research/findings-register.md), [F-735](research/findings-register.md),
   [F-737](research/findings-register.md).
 
-### KB-108 · A model's glass surfaces are built solid because the trial panes nearly disappeared in shade
-
-- **What happens.** A model whose file has a see-through (blended) material is built with that slot solid on the
-  control's base. The compile warns for each such slot and names the base it would be built on (`model-slot-opaque`
-  naming `PROP_Glass`); `mapmaker asset show` gives each slot's kind as read and as built. Cut-outs, the glowing base
-  and backs are built as their files ask since EXP-196 passed them.
-- **Since.** 18 December 2026 (the asset library's stage L1c), on the asset library branch only; narrowed to glass on
-  19 December 2026 (stage L4a's first item).
-- **Workaround.** Give the pane an opaque material, or leave it out of the model.
-- **Cause.** The trial panes in EXP-196 showed a tint from the lit side and almost nothing from the shaded
-  side. The game's own window in EXP-199 showed a grey veil in shade. The maps and lighting differed.
-  The editor keeps the opaque fallback until a comparison under the same conditions resolves the difference.
-- **Finding.** [F-692, F-742 and F-817](research/findings-register.md).
-
 ### KB-106 · Two hostile Sectoids can start at the same point on Wildfire
 
 - **What happens.** One direct skirmish on a variant of the crashed supply ship put two members

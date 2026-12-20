@@ -173,6 +173,26 @@ class ShineAndLeftOut(unittest.TestCase):
         plastic = model_file.read(quad_model(g.material('P', mr=mr), g=g))
         self.assertNotIn('slot-metal', codes(plastic))
 
+    def test_glass_uses_the_same_mean_tint_in_the_notes_and_the_texture(self):
+        import material_bases
+        g = Glb()
+        base = g.picture(png_bytes((255, 255, 255)), 'colour')
+        material = g.material('Pane', base=base, glow=base, normal=base,
+                              pbr=dict(baseColorFactor=[0.6, 0.9, 0.3, 0.25]), extra=dict(alphaMode='BLEND'))
+        corners = [(0, 1, 1, .5), (1, 0, 1, .25), (1, 1, 1, 1), (0, 0, 1, 0)]
+        model = model_file.read(quad_model(material, colours=corners, g=g))
+        plan = material_bases.plan(ms.material_of(model, 0))
+        notes = {n['code']: n['words'] for n in ms.rows(model)[0]['notes']}
+        tint = material_make.slot_textures(model, 0, plan)['Tint']
+        # The two triangles share corners 0 and 2. The alpha of each corner is ignored.
+        np.testing.assert_allclose(tint['make'](), np.broadcast_to([.3, .6, .3], (4, 4, 3)))
+        self.assertIn('sRGB 149, 203, 149', notes['slot-glass'])
+        for words in ('opacity at 0.1', '0.25', 'vertex alpha', 'Normal maps', 'glow'):
+            self.assertIn(words, notes['slot-glass'])
+        self.assertIn('mean', notes['slot-vertex-colour'])
+        self.assertNotIn('slot-metal', notes)
+        self.assertNotIn('slot-glow', notes)
+
     def test_occlusion_a_cut_out_glass_and_two_sides_are_said_never_passed_over(self):
         g = Glb()
         occ = g.picture(png_bytes((128, 128, 128)), 'ao')
@@ -183,14 +203,14 @@ class ShineAndLeftOut(unittest.TestCase):
             self.assertIn(code, found)
         self.assertIn('cut at 0.4', next(n['words'] for n in ms.notes(model, 0) if n['code'] == 'slot-cutout'))
         glass = model_file.read(quad_model(None, pbr={}, extra=dict(alphaMode='BLEND')))
-        self.assertIn('see-through', next(n['words'] for n in ms.notes(glass, 0) if n['code'] == 'slot-opaque'))
+        self.assertIn('see-through', next(n['words'] for n in ms.notes(glass, 0) if n['code'] == 'slot-glass'))
         rows = ms.rows(model)
         self.assertEqual((rows[0]['alpha'], rows[0]['doubleSided'], rows[0]['glow']), ('MASK', True, 1.0))
         # (as built since EXP-196 passed the cut-outs: cut on PROP_DifOpc_Nrm by the colour's alpha, one-sided unless
-        # the record asks for backs; glass, whose base is not passed, opaque on PROP_Objects with its base named)
+        # the record asks for backs. Glass on PROP_Glass since EXP-209.)
         self.assertEqual((rows[0]['built'], rows[0]['base'], rows[0]['backs']), ('MASK', 'PROP_DifOpc_Nrm', False))
-        self.assertIn('PROP_Glass', next(n['words'] for n in ms.notes(glass, 0) if n['code'] == 'slot-opaque'))
-        self.assertEqual(ms.rows(glass)[0]['built'], 'OPAQUE')
+        self.assertIn('PROP_Glass', next(n['words'] for n in ms.notes(glass, 0) if n['code'] == 'slot-glass'))
+        self.assertEqual(ms.rows(glass)[0]['built'], 'BLEND')
 
     def test_a_slot_naming_a_library_material_says_it_is_built_from_its_pictures(self):
         model = model_file.read(quad_model(None, pbr={}))

@@ -84,7 +84,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   const holder = new THREE.Group(); turnGroup.add(holder);
   // (a slot bound to one of the user's materials from pictures, its Choose… and Reset: asset_slot_materials.js, L4b)
   // (a slot by its place in the record's slots, its name for the words: two may be named alike, KB-176)
-  const slotMaterials = slotDeps && createSlotMaterials({ holder, flashHint, ...slotDeps, onBind: (k, ref) => {
+  const slotMaterials = slotDeps && createSlotMaterials({ holder, flashHint, drawPart, ...slotDeps, onBind: (k, ref) => {
     const name = state?.edit.slots?.[k]?.name ?? 'The slot';
     edit(x => boundWith(x, k, ref), null);
     flashHint(ref ? `${name}: ${slotMaterials.nameOf(ref.asset) ?? ref.asset} (revision ${ref.revision}) · Ctrl+Z puts it back`
@@ -118,17 +118,25 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   // (the Collision view's model: each of its materials as a faint copy, writing no depth and casting no shadow, so the
   // solids read clearly in front of it, as design 2A's picture draws it; made once a material, put back on leaving)
   const FAINT = 0.3, faint = new Map();
+  // Changing a glass slot to a picture material (or resetting it) also changes whether it casts a shadow.
+  function drawPart(o, base, faded = Boolean(o.userData.drawn)) {
+    if (faded) {
+      o.userData.drawn = base;
+      if (!faint.has(base)) {
+        const m = base.clone(); m.transparent = true; m.opacity = FAINT; m.depthWrite = false;
+        faint.set(base, m);
+      }
+      o.material = faint.get(base);
+    } else {
+      delete o.userData.drawn;
+      o.material = base;
+    }
+    o.castShadow = !o.material.transparent;
+  }
   function fadeModel(on) {
     holder.traverse(o => {
       if (!o.isMesh) return;
-      if (on) {
-        const base = o.userData.drawn ??= o.material;
-        if (!faint.has(base)) {
-          const m = base.clone(); m.transparent = true; m.opacity = FAINT; m.depthWrite = false;
-          faint.set(base, m);
-        }
-        o.material = faint.get(base); o.castShadow = false;
-      } else if (o.userData.drawn) { o.material = o.userData.drawn; o.castShadow = true; }
+      if (on || o.userData.drawn) drawPart(o, o.userData.drawn ?? o.material, on);
     });
   }
   function dropFaint() { for (const m of faint.values()) m.dispose(); faint.clear(); }
@@ -720,7 +728,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     for (const child of [...holder.children]) holder.remove(child);
     dropFaint();
     const group = previewGroup(ready.parts, null, new THREE.Matrix4());
-    group.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    group.traverse(o => { if (o.isMesh) { o.castShadow = !o.material.transparent; o.receiveShadow = true; } });
     holder.add(group);
     const edit = editOf(record);
     if (state) glowNow(state.base);

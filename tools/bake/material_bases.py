@@ -43,6 +43,7 @@ MASTERS = 'GEN_MaterialParents.Master_Materials.'
 CONTROL = 'ArcadeMachine.Materials.ArcadeMachine'     # material_control.MATERIAL
 PM_METAL = 'PhysicalMaterials.PM_Metal'               # in XComGame.upk, loaded before any map (material_control)
 THRESHOLD = 1.0 / 3.0       # every candidate master's cut-out threshold, folded into its program (F-434)
+GLASS_OPACITY = 0.1         # folded into the default PROP_Glass program (F-692)
 KINDS = ('opaque', 'cutout', 'glass')
 
 # what each base is: its master, the parameters it reads (in the order an instance saves them) and the role of the
@@ -83,7 +84,7 @@ OFFERED = {
     ('PROP_Objects', 'cutout', 'copy'): ('played', 'EXP-196'),
     ('PROP_DifOpc_Nrm', 'cutout', 'recipe'): ('played', 'EXP-196'),
     ('PROP_DifEms_Nrm', 'opaque', 'recipe'): ('played', 'EXP-196'),
-    ('PROP_Glass', 'glass', 'recipe'): ('inconclusive', 'in EXP-196 the panes nearly disappeared on the shaded side'),
+    ('PROP_Glass', 'glass', 'recipe'): ('played', 'EXP-196 and EXP-209'),
     ('BLDG_Enterable', 'opaque', 'recipe'): ('built', 'EXP-196 drew it on made pieces by the trial; no Build path yet'),
     ('backs',): ('played', 'EXP-196'),
 }

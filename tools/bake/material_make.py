@@ -302,10 +302,10 @@ def slot_textures(model, source, plan=None):
             out[:, :, 3] = opacity(s)
         return out
 
+    glass = model_slots.glass_tint(model, source) if 'Tint' in roles else None
+
     def tint():
-        s = TINT_SIDE
-        mean = colour(basep, 32, 1.0).reshape(-1, 3).mean(0) if basep else np.ones(3)
-        return np.broadcast_to(np.clip(mean * factor, 0.0, 1.0), (s, s, 3)).copy()
+        return np.broadcast_to(glass, (TINT_SIDE, TINT_SIDE, 3)).copy()
     # (the alpha each role carries: a cut-out's where its base cuts by that texture, a glow mask where its base glows
     # by the colour's alpha)
     cuts_by = material_bases.BASES[base]['cut'] if cutting else None
@@ -332,7 +332,7 @@ def slot_textures(model, source, plan=None):
                                               roughness=f['roughness'], metallic=f['metallic'],
                                               glow=f['emissive'] if glows else None,
                                               cut=cut_key if mask_alpha else None), 'cut' if mask_alpha else None),
-                  Tint=(tint, dict(pictures=digest(basep), base=[float(v) for v in factor]), None))
+                  Tint=(tint, dict(tint=glass.tolist() if glass is not None else None), None))
     out = {}
     for role in roles:
         make, what, alpha = inputs[role]
