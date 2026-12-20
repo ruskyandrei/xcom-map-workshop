@@ -12,6 +12,7 @@ import { createQueueController } from './build_queue.js';
 import { createGameMaps } from './gamemaps.js';
 import { createSetupDialog, setupApi } from './setup.js';
 import { createGameLook } from './game_look.js';
+import { warmShaders } from './warm_shaders.js';
 import { viewHeight } from './effects_preview.js';
 import { createPrecache } from './precache.js';
 import { createPicturePrecache, createTableRelease } from './precache_pictures.js';
@@ -1321,7 +1322,7 @@ async function startScene({ parameters, familiesAsked, mapName, opening, read = 
 // Warm only the final layout, including the Game look's target. One timer owns every request,
 // including those that began before the map was ready for the project's edits.
 async function finishOpening(opening, counts, saved = null) {
-  await renderer.compileAsync(world, camera).catch(error => console.warn(`shaders not compiled ahead: ${error.message}`));
+  await warmShaders(renderer, world, camera).catch(error => console.warn(`shaders not compiled ahead: ${error.message}`));
   opening.step('shaders');
   await warmLook();
   opening.step('look');

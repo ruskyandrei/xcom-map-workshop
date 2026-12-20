@@ -13,6 +13,7 @@
 // before the likenesses in the same draw); the depth it keeps.
 import * as THREE from 'three';
 import { GRADE_GLSL } from './post_grade.js';
+import { warmShaders } from './warm_shaders.js';
 
 const QUARTER = 4;            // the bloom's buffers: a quarter of the frame across, as the game gathers its bloom
 const TAPS = 6;               // a blur's taps each side of the middle
@@ -184,27 +185,12 @@ export function createPostChain(renderer) {
     finally { world.background = background; renderer.autoClear = autoClear; }
   }
 
-  /** Compile the pieces' shaders for the target ahead of the first frame: a promise that ends once every material's
-   *  program is ready. It waits as three's compileAsync does, but for no material let go meanwhile: compileAsync's
-   *  wait throws in its timer at a material disposed while it waits (a redraw of the landing zones disposes theirs)
-   *  and its promise then never ends, so the Game look drew nothing until it was chosen again. */
+  /** Start compiling for the Game target, then restore the previous target before waiting. */
   function warm(world, camera) {
     fit();
     const before = renderer.getRenderTarget();
     renderer.setRenderTarget(target);
-    let materials;
-    try { materials = renderer.compile(world, camera); } finally { renderer.setRenderTarget(before); }
-    return new Promise(resolve => {
-      const check = () => {
-        for (const material of [...materials]) {
-          const program = renderer.properties.has(material) ? renderer.properties.get(material).currentProgram : null;
-          if (!program || program.isReady()) materials.delete(material);
-        }
-        if (materials.size === 0) resolve(world); else setTimeout(check, 10);
-      };
-      // (with no way to ask without stalling, the programs are given a moment first: compileAsync's own way)
-      if (renderer.extensions.has('KHR_parallel_shader_compile')) check(); else setTimeout(check, 10);
-    });
+    try { return warmShaders(renderer, world, camera); } finally { renderer.setRenderTarget(before); }
   }
 
   /** The chain's GPU memory in bytes, for the perf probe: the target (four samples and its resolved copy, colour and

@@ -665,6 +665,7 @@ Release only what the owner created. Never dispose an arbitrary subtree.
 | [Asset view's Source look](tools/viewer/web/source_look.js) | Owns its scene (its lights, its floor) and the file's loaded meshes, materials and textures, disposed when another file is read and on Close; it borrows the drawn model's place each frame and nothing else. |
 | [Asset view's Lightmap view](tools/viewer/web/asset_lightmap_view.js) | Borrows the drawn model's parts while it is on: their geometry and material are put back on hide, its wrappers sharing their attributes and index released without disposing them; owns its checker material and its edges' lines. |
 | [Post chain](tools/viewer/web/post_chain.js) | Owns target allocation, resize and release. A pass restores transient renderer and world state even on error. The page waits for the last warm-up before releasing idle targets. Capture restores its own hidden objects. |
+| [Shader compilation](tools/viewer/web/warm_shaders.js) | Project opening and the Game look wait only for live programs. A material can be replaced between frames. A failed poll rejects the same promise as the initial compilation. |
 
 **State.** Each piece of the page's state (a module-level `let`, or a collection changed in place) has one owner
 module, which declares and exports it. An imported name is a live binding that cannot be assigned to, and a copy of a
