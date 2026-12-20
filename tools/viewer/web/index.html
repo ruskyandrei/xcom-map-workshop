@@ -69,7 +69,7 @@
     <button id="projectButton" class="pick projectpick" type="button" data-pop="projectMenu" aria-expanded="false" aria-haspopup="menu" title="Project: save, save as, open (Ctrl+S saves, Ctrl+O opens)"><small>Project</small><span id="projectTitle">None</span></button>
     <button id="assetButton" class="pick projectpick mappick" type="button" data-pop="assetMenu" aria-expanded="false" aria-haspopup="menu" title="The model open in the asset view: Save, Save as new and Close" hidden><small>Model</small><span id="assetTitle"></span></button>
     <button id="materialButton" class="pick projectpick mappick" type="button" data-pop="materialMenu" aria-expanded="false" aria-haspopup="menu" title="The material open in the material view: Save, Save as new, Export and Close" hidden><small>Material</small><span id="materialTitle"></span></button>
-    <button id="mapButton" class="pick projectpick mappick" type="button" data-pop="mapMenu" aria-expanded="false" aria-haspopup="menu" title="The map that is open: its settings, missions and picture, and Open: another map or a prefab"><small>Map</small><span id="mapTitle">…</span></button>
+    <button id="mapButton" class="pick projectpick mappick" type="button" data-pop="mapMenu" aria-expanded="false" aria-haspopup="menu" title="Map settings, missions and picture. Open another map, a prefab or the asset library."><small>Map</small><span id="mapTitle">…</span></button>
     <label class="pick" id="missionPick" hidden><small>Mission</small><select id="mission" aria-label="Mission"></select></label>
     <span id="previewChip" class="chip warn" hidden title="A patch laid over its map as the viewer reads it. Projects are made on a map opened from the map browser.">Patch preview</span>
     <span class="spacer"></span>
@@ -278,7 +278,7 @@
       <div class="openpair three">
         <button id="openMaps" type="button" title="Open another map: every map the game install plays, by mission (M)"><svg class="i"><use href="#i-map"/></svg><span>A map…</span><kbd>M</kbd><small id="openMapsCount"></small></button>
         <button id="openPrefabs" type="button" title="Open a prefab in the builder: your prefabs, with their pictures"><svg class="i"><use href="#i-prefab"/></svg><span>A prefab…</span><kbd id="openPrefabsKey"></kbd><small id="openPrefabsCount"></small></button>
-        <button id="openAssets" type="button" title="Open one of your models in the asset view: your imported models, to import, rename, duplicate, delete and restore them"><svg class="i"><use href="#i-asset"/></svg><span>An asset…</span><kbd></kbd><small id="openAssetsCount"></small></button>
+        <button id="openAssets" type="button" title="Open your models, materials and saved looks. Import models, pictures or Workshop bundles."><svg class="i"><use href="#i-asset"/></svg><span>An asset…</span><kbd></kbd><small id="openAssetsCount"></small></button>
       </div>
       <div class="menuitems menufoot" role="menu" aria-label="New">
         <button id="docNewPrefab" type="button" role="menuitem" title="An empty prefab builder, to build a prefab from pieces of any map"><span>New prefab</span></button>
@@ -1066,7 +1066,7 @@
       <div id="openPrefabNote" class="libscan" hidden></div>
       <div id="openPrefabCards" class="cards opencards" role="listbox" aria-label="Prefabs"></div>
       <div id="openPrefabActs" class="openacts" hidden></div>
-      <div class="mapfoot"><button id="openPrefabImport" type="button" title="Add a prefab someone passed on to the library: its .json file, or a .zip bundle of it with its models">Import…</button><input id="openPrefabFile" type="file" accept=".json,application/json,.zip,application/zip" hidden><span id="openPrefabCount"></span><button id="openPrefabOk" class="primary" type="submit">Open</button><button id="openPrefabCancel" type="button">Cancel</button></div>
+      <div class="mapfoot"><button id="openPrefabImport" type="button" title="Import a prefab as a .json file or a .zip bundle with its models and picture materials.">Import…</button><input id="openPrefabFile" type="file" accept=".json,application/json,.zip,application/zip" hidden><span id="openPrefabCount"></span><button id="openPrefabOk" class="primary" type="submit">Open</button><button id="openPrefabCancel" type="button">Cancel</button></div>
     </form>
   </div>
   <div id="openAssetDialog" class="modal" hidden>
@@ -1084,7 +1084,7 @@
         <div id="openAssetDrop" class="dropzone" hidden><div>Drop to import<small>A .glb model or a .zip bundle: it is checked before anything is kept. The pictures of a material open as a draft</small></div></div>
       </div>
       <div id="openAssetActs" class="openacts" hidden></div>
-      <div class="mapfoot"><button id="openAssetImport" type="button" title="Import a model (a .glb file, glTF binary, exported from Blender) or a bundle (a .zip of models, or a prefab with its models, exported by the editor)">Import…</button><input id="openAssetFile" type="file" accept=".glb,model/gltf-binary,.zip,application/zip,image/png,image/jpeg,.png,.jpg,.jpeg,.tga,.dds" multiple hidden><input id="assetReimportFile" type="file" accept=".glb,model/gltf-binary" hidden><span id="openAssetCount"></span><button id="openAssetOk" class="primary" type="submit">Open</button><button id="openAssetCancel" type="button">Cancel</button></div>
+      <div class="mapfoot"><button id="openAssetImport" type="button" title="Import a .glb model, material pictures (PNG, JPEG, TGA or DDS) or a Workshop .zip bundle containing models, materials, saved looks or a prefab.">Import…</button><input id="openAssetFile" type="file" accept=".glb,model/gltf-binary,.zip,application/zip,image/png,image/jpeg,.png,.jpg,.jpeg,.tga,.dds" multiple hidden><input id="assetReimportFile" type="file" accept=".glb,model/gltf-binary" hidden><span id="openAssetCount"></span><button id="openAssetOk" class="primary" type="submit">Open</button><button id="openAssetCancel" type="button">Cancel</button></div>
     </form>
   </div>
   <div id="assetImportDialog" class="modal" hidden>
