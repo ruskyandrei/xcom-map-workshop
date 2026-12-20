@@ -1757,7 +1757,7 @@ the library. A workspace keeps its own in `.mapmaker/assets` (section 23).
 | `.workshop/journal/<kind>-<id>.json` | a revision being swapped in (`publication.swap_folder`) |
 | `.workshop/staging/<token>/` | a revision written whole before its swap |
 | `.workshop/previous/<kind>/<id>` | the revision before the current one, whole (a look: `<id>.json`) |
-| `.workshop/deleted/<kind>/<time> <id>/` | a deleted asset (its folder or file, and `previous` when it had one) |
+| `.workshop/deleted/<kind>/<time> <id>/` | a deleted asset (its folder or file, and `.previous` (a look's: `.previous.json`) when it had one: a name no id can take; an entry written before 20 December 2026 names it `previous`, which a restore still reads) |
 
 - **Ids** are the folder's (a look's file's) name, local to their kind: 1 to 64 lower-case letters, digits and
   hyphens, starting and ending with a letter or digit, no Windows device name (`asset_refs.id_problem`). An import
@@ -1840,8 +1840,9 @@ the library. A workspace keeps its own in `.mapmaker/assets` (section 23).
   case, `bundle-case`); at most 63 files, 256 MiB read and 64 Mi pixels decoded (read from the headers), each limit
   with both numbers; the buffers and pictures joined into one `.glb`, which is what the asset's `model.glb` is and
   everything reads; the files it names nowhere left out and noted (`bundle-unused`).
-- **Delete** moves the asset and its previous revision to `.workshop/deleted`; `restore` puts one back while its id
-  is free.
+- **Delete** moves the asset and its previous revision to `.workshop/deleted`, whole or not at all: a move refused
+  part way puts back what had moved and answers 500 `delete`, the asset as it was. `restore` puts one back while its
+  id is free. Any id is safe for both, `previous` too.
 - **The content digest** (`asset_store.content_digest`) is a SHA-256 over `xcom-map-workshop asset content 1`, the
   kind and the canonical JSON (sorted keys, no spaces) of the record without its bookkeeping (`id`, `revision`,
   `created`, `savedAt`, `name`, `tags`, `origin`, `licence`, `credits`, a saved look's `setting`) and with each file as

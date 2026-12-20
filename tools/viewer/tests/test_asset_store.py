@@ -342,6 +342,60 @@ class Deleting(Library):
         self.assertEqual(files_of(self.root / 'models' / 'market-stall'), whole)
         self.assertTrue((self.root / '.workshop' / 'previous' / 'model' / 'market-stall' / 'asset.json').is_file())
 
+    def test_an_asset_whose_id_is_previous_is_deleted_and_put_back_whole(self):
+        # (KB-182: its folder and its previous revision once met at one name in the deleted entry)
+        self.imported(asset_id='previous')
+        record = self.store.load('model', 'previous')
+        self.store.save('model', 'previous', dict(record, name='Second'), expected=1)
+        whole, before = files_of(self.root / 'models' / 'previous'), files_of(self.store.previous('model', 'previous'))
+        self.assertTrue(self.store.delete('model', 'previous')['ok'])
+        self.assertEqual(self.store.list(), [])
+        (listed,) = self.store.deleted()
+        self.assertEqual((listed['id'], listed['name'], listed['revision']), ('previous', 'Second', 2))
+        self.assertEqual(self.store.restore('model', listed['entry'])['revision'], 2)
+        self.assertEqual(files_of(self.root / 'models' / 'previous'), whole)
+        self.assertEqual(files_of(self.store.previous('model', 'previous')), before)
+        # (a saved look of that id alike: its file and its previous revision's)
+        look = dict(name='Look', tags=[], origin=dict(how='made'), licence=None, credits=None, piece='wall',
+                    choices=dict(plain=True))
+        self.store.save('look', 'previous', look, expected=0)
+        self.store.save('look', 'previous', dict(look, name='Look 2'), expected=1)
+        self.assertTrue(self.store.delete('look', 'previous')['ok'])
+        (entry,) = [d['entry'] for d in self.store.deleted('look')]
+        self.assertEqual(self.store.restore('look', entry)['revision'], 2)
+        self.assertTrue(self.store.previous('look', 'previous').is_file())
+
+    def test_a_delete_that_cant_finish_leaves_the_asset_as_it_was(self):
+        self.imported()
+        record = self.store.load('model', 'market-stall')
+        self.store.save('model', 'market-stall', dict(record, name='Second'), expected=1)
+        before = files_of(self.root)
+        real, moves = publication.move_folder, []
+
+        def move(source, target):
+            moves.append(target)
+            if len(moves) == 2:
+                raise OSError('a file of it is held open elsewhere')
+            return real(source, target)
+        with mock.patch.object(publication, 'move_folder', move):
+            self.refused(500, 'delete', self.store.delete, 'model', 'market-stall')
+        self.assertEqual([r['id'] for r in self.store.list()], ['market-stall'])
+        self.assertEqual(self.store.deleted(), [])
+        self.assertEqual({k: v for k, v in files_of(self.root).items() if not k.endswith('store.lock')},
+                         {k: v for k, v in before.items() if not k.endswith('store.lock')})
+
+    def test_a_deleted_entry_of_the_earlier_layout_is_put_back_with_its_previous_revision(self):
+        self.imported()
+        record = self.store.load('model', 'market-stall')
+        self.store.save('model', 'market-stall', dict(record, name='Second'), expected=1)
+        before = files_of(self.store.previous('model', 'market-stall'))
+        self.store.delete('model', 'market-stall')
+        (entry,) = [d['entry'] for d in self.store.deleted()]
+        folder = self.root / '.workshop' / 'deleted' / 'model' / entry
+        (folder / asset_store.DELETED_PREVIOUS).rename(folder / 'previous')       # (as the editor wrote it before)
+        self.store.restore('model', entry)
+        self.assertEqual(files_of(self.store.previous('model', 'market-stall')), before)
+
 
 class OtherEditors(Library):
     def test_every_schema_ever_written_is_read_as_it_is_and_never_rewritten(self):

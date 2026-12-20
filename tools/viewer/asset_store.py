@@ -12,7 +12,8 @@ settings.assets_default).
       journal/<kind>-<id>.json      a revision being swapped in (publication.swap_folder), settled before any read
       staging/<token>/              a revision written whole before it is swapped in
       previous/<kind>/<id>          the revision before the current one, kept whole (a look: <id>.json)
-      deleted/<kind>/<when> <id>/   a deleted asset (asset/, and previous/ when it had one), until it is restored
+      deleted/<kind>/<when> <id>/   a deleted asset (its folder, a look's file, and its previous revision as .previous
+                                    when it had one: a name no id can take), until it is restored
       uploads/<token>.glb           a file sent to be imported (asset_writes.py), until it is imported or let go
       favourites.json               the assets starred ({"starred": ["<kind>/<id>"]})
 
@@ -80,6 +81,10 @@ FOLDERS = dict(model='models', material='materials', look='looks')
 RECORD = dict(model='asset.json', material='material.json')     # a look is one file, looks/<id>.json
 STATE = '.workshop'
 FAVOURITES = 'favourites.json'      # .workshop/favourites.json: the assets starred on this computer
+# a deleted asset's previous revision, beside it in its deleted entry: a name no asset id can take (an id is letters,
+# digits and hyphens), so an asset of id `previous` keeps both (KB-182); an entry an earlier editor wrote names it
+# `previous`, which restore still reads
+DELETED_PREVIOUS = '.previous'
 MANY = 'many-'              # .workshop/journal/many-<token>.json: several assets put in together (commit_many)
 LOCK_WAIT = 30.0
 # what a tool's write may require of an asset (projects.CONDITIONS without the picture: an asset keeps none of its own;
@@ -1145,15 +1150,27 @@ class AssetStore:
                     break
                 entry = f'{time.strftime("%Y%m%d-%H%M%S")}-{n} {asset_id}'
             target = folder / entry
+            place, previous = self.place(kind, asset_id), self.previous(kind, asset_id)
+            moved = []
             try:
                 target.mkdir()
-                place = self.place(kind, asset_id)
                 publication.move_folder(place, target / place.name)
-                previous = self.previous(kind, asset_id)
+                moved.append((place, target / place.name))
                 if previous.exists():
-                    publication.move_folder(previous, target / ('previous' + previous.suffix))
+                    publication.move_folder(previous, target / (DELETED_PREVIOUS + previous.suffix))
+                    moved.append((previous, target / (DELETED_PREVIOUS + previous.suffix)))
             except OSError as error:
-                raise ProjectError(500, f'The {kind} could not be moved to the deleted assets: {os_reason(error)}.') from None
+                # (a delete finishes whole or not at all: what had moved is put back, KB-182)
+                for source, kept in reversed(moved):
+                    try:
+                        publication.move_folder(kept, source)
+                    except OSError as again:
+                        raise ProjectError(500, f'The {kind} could not be moved to the deleted assets ({os_reason(error)}), '
+                                                f'nor put back ({os_reason(again)}): it is kept in {kept}; restore it '
+                                                f'from the deleted assets.', code='delete') from None
+                shutil.rmtree(target, ignore_errors=True)
+                raise ProjectError(500, f'The {kind} could not be moved to the deleted assets: {os_reason(error)}. It is '
+                                        f'as it was.', code='delete') from None
             out = dict(ok=True, kind=kind, id=asset_id, entry=entry, kept=target.relative_to(self.root).as_posix())
             if users:
                 out['wreckOf'] = users
@@ -1190,7 +1207,10 @@ class AssetStore:
             self.kind_folder(kind).mkdir(parents=True, exist_ok=True)
             try:
                 publication.move_folder(source, place)
-                previous = folder / entry / ('previous' + ('.json' if kind == 'look' else ''))
+                suffix = '.json' if kind == 'look' else ''
+                previous = folder / entry / (DELETED_PREVIOUS + suffix)
+                if not previous.exists() and 'previous' + suffix != place.name:
+                    previous = folder / entry / ('previous' + suffix)       # (an entry an earlier editor wrote)
                 if previous.exists() and not self.previous(kind, asset_id).exists():
                     self._state_folder('previous', kind)
                     publication.move_folder(previous, self.previous(kind, asset_id))
@@ -1303,5 +1323,5 @@ def _same_slots(record, have):
         raise bad('its slots are not the materials its file\'s triangles take (%d in the file).' % len(have))
 
 
-__all__ = ['AssetStore', 'KINDS', 'SCHEMAS', 'SCHEMA_VERSION', 'READ_VERSIONS', 'content_digest', 'validate',
-           'model_slots', 'reset_slot', 'slug']
+__all__ = ['AssetStore', 'DELETED_PREVIOUS', 'KINDS', 'SCHEMAS', 'SCHEMA_VERSION', 'READ_VERSIONS', 'content_digest',
+           'validate', 'model_slots', 'reset_slot', 'slug']
