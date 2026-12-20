@@ -230,6 +230,17 @@ class FlagsInPlaceTests(unittest.TestCase):
 
 
 class FlagsOnCopiesTests(unittest.TestCase):
+    def test_all_off_static_decoration_survives_lowering_apart_from_floor_off(self):
+        quiet = dict.fromkeys(piece_flags.ROLES, False)
+        records = [dict(add('StaticMeshActor_3', i, (96 * i, 400, 0)), flags=flags)
+                   for i, flags in enumerate((quiet, dict(floor=False), dict(quiet, mouse=True)), 1)]
+        spec, _ = compiled([], records, s=flagged(scene(), collides=False))
+        _, native = compiler.native_split(spec)
+        self.assertEqual([c['flags'] for c in native['copies']], [quiet, dict(floor=False), dict(floor=False)])
+        for role in quiet:
+            self.assertFalse(piece_flags.decorative_static('StaticMeshActor', {k: False for k in quiet if k != role}))
+        self.assertFalse(piece_flags.decorative_static('XComDestructibleActor', quiet))
+
     def test_a_moved_piece_carries_its_flags_to_its_copy(self):
         spec, report = compiled([dict(target=target('XComLevelActor_1'), location=[10, 20, 30], rotation=[0, 0, 0],
                                       flags=dict(floor=False))])

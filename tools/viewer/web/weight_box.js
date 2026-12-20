@@ -22,11 +22,11 @@ export function drawWeightBox(root, box, { top = 3, names = {}, onOpen = null, m
     root.className = 'wbox';
     const count = p.placements === 1 ? 'piece' : 'pieces';
     root.append(el('div', { className: 'wnote', textContent:
-      `Paint adds ${p.starter ? 'up to ' : ''}${p.extraVertices.toLocaleString()} vertices and ${p.extraTriangles.toLocaleString()} triangles across ${p.placements} ${count}.` }));
+      `${p.pages ? 'Before texture reuse, paint' : 'Paint'} adds ${p.starter ? 'up to ' : ''}${p.extraVertices.toLocaleString()} vertices and ${p.extraTriangles.toLocaleString()} triangles across ${p.placements} ${count}.` }));
     if (p.starter) root.append(el('div', { className: 'wnote', textContent:
       `Includes ${p.starter.blocks} starter blocks. Their colour data adds up to ${p.starter.overrideBytes.toLocaleString()} bytes.` }));
     if (p.pages) root.append(el('div', { className: 'wnote', textContent:
-      `Paint uses ${p.pages} baked pages. Their textures add ${mb(p.pageBytes)} beyond the asset estimate.` }));
+      `The ${p.pages} paint ${p.pages === 1 ? 'page needs' : 'pages need'} up to ${mb(p.pageBytes)} beyond the asset estimate. Build to measure texture reuse.` }));
     if (p.tiledInstances) {
       const instances = p.tiledInstances === 1 ? 'material instance' : 'material instances';
       root.append(el('div', { className: 'wnote', textContent:

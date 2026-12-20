@@ -48,6 +48,20 @@ class StubLevel:
 
 
 class ProbeVolume(unittest.TestCase):
+    def test_same_size_volume_edit_roundtrips_with_both_neighbours_untouched(self):
+        prefix = b'physics'
+        original = prefix + volume([sample((1., 2., 3.))]) + SUFFIX
+        before = lighting_records.light_volume(StubLevel(original), 1)
+        bounds = [-1., -1., -1., 501., 601., 701.]
+        changed = (500., 600., 700., 120., *range(16), 1)
+        at, data = lighting_records.volume_edit(before, bounds, [changed])
+        self.assertEqual((at, at + len(data)), (len(prefix), len(original) - len(SUFFIX)))
+        after = lighting_records.light_volume(StubLevel(prefix + data + SUFFIX), 1)
+        self.assertEqual(after, dict(before, bounds=bounds, samples=[changed]))
+        for bad in ([], [changed, changed], [(999., *changed[1:])], [(*changed[:-1], 2)]):
+            with self.assertRaises(ValueError):
+                lighting_records.volume_edit(before, bounds, bad)
+
     def test_reads_the_samples_and_counts_the_shadowed(self):
         samples = [sample((0.0, 0.0, 0.0)), sample((50.0, 0.0, 0.0), shadowed=1),
                    sample((0.0, 50.0, 10.0), shadowed=1, indirect=(0, 0, 0, 255))]

@@ -1768,7 +1768,7 @@ def run_jobs(queue, jobs, start_args, on_piece):
 # the code a kept piece's images depend on (under tools/): the relight and its models, the decode of the original
 # bake, the readers of the map, its meshes and its materials (review finding 42); the release's version goes into the
 # key too, for whatever this list leaves out
-TOOL_FILES = ('bake/relight.py', 'bake/bounce.py', 'bake/shadows.py', 'bake/lightmap_encode.py',
+TOOL_FILES = ('bake/relight.py', 'bake/bounce.py', 'bake/shadows.py', 'bake/lightmap_encode.py', 'bake/starter_lighting.py',
               'bake/lightmap_texels.py', 'bake/albedo.py', 'bake/lightmap_textures.py', 'bake/lightmap_fields.py',
               'bake/dxt1.py', 'upk/lighting_records.py', 'upk/native_fields.py', 'upk/decal_records.py', 'upk/props.py',
               'upk/decomp.py', 'upk/lzo1x.py', 'upk/upkinfo.py', 'upk/package_edit.py', 'viewer/mesh.py',
@@ -1904,6 +1904,7 @@ def arguments():
     a.add_argument('--samples', type=int, default=64, help='shadow rays per texel and light')
     a.add_argument('--bounce-rays', type=int, default=64, help='gather rays per gather point (0: no bounce)')
     a.add_argument('--preview-environment', nargs=4, type=float, help=argparse.SUPPRESS)
+    a.add_argument('--new-map', action='store_true', help=argparse.SUPPRESS)
     a.add_argument('--stride', type=int, default=2, help='gather at every stride-th texel in each atlas direction')
     a.add_argument('--source-radius', type=float,
                    help="smooth the bounce sources' direct light over discs this many units wide (0: each hit's own)")
@@ -1978,7 +1979,13 @@ def main():
     # made pieces whose look is another map's among them (their shadows fell on the pieces lit from nothing, a made
     # ground's and floors', as shapes over open ground)
     ignore = sorted(set(ignore) | set(unlisted_casters(p, args.remove_caster)))
-    if args.sun_turned:
+    starter_sky = None
+    if args.new_map and not args.direct_only and args.preview_environment is None:
+        import starter_lighting
+        starter_sky = starter_lighting.environment(p, world_lightmass_settings(p))
+        # Pass the same static sky to both states, the workers and the piece cache.
+        args.preview_environment = starter_sky
+    if args.sun_turned or starter_sky is not None:
         import sun_bake
         # a sky dome round the map (or a copy of another map's for the project's sky) shades none of it from the sun
         ignore = sorted(set(ignore) | set(sun_bake.sky_domes(p)))
@@ -2012,9 +2019,12 @@ def main():
         sun_started = time.perf_counter()
         sun_made = sun_bake.level_edits(p, after or scene)
         timings['sun'] = round(time.perf_counter() - sun_started, 1)
+    starter_edit = None
+    if starter_sky is not None and not sun_bake.enabled_lights(p):
+        starter_edit = starter_lighting.volume_edit(p, after or scene)
     write_record(args, p, states, after, edit_boxes, light_boxes, natives, foreign, components, arrays, ops, reports,
                  skipped, unchanged, unreached, npz, timings, started, floor, finer, seconds, peak_memory, taken, work,
-                 shadow_queue, shadow_seconds, shadow_reports, shadow_unchanged, jobs, meshes, sun_made)
+                 shadow_queue, shadow_seconds, shadow_reports, shadow_unchanged, jobs, meshes, sun_made, starter_edit)
 
 
 def edit_arguments(a, args):
@@ -2365,7 +2375,8 @@ def run_pieces(args, p, scene, after, scene_args, before_args, after_args, optio
 
 def write_record(args, p, states, after, edit_boxes, light_boxes, natives, foreign, components, arrays, ops, reports,
                  skipped, unchanged, unreached, npz, timings, started, floor, finer, seconds, peak_memory, taken, work,
-                 shadow_queue, shadow_seconds, shadow_reports, shadow_unchanged, jobs, meshes, sun_made=None):
+                 shadow_queue, shadow_seconds, shadow_reports, shadow_unchanged, jobs, meshes, sun_made=None,
+                 starter_edit=None):
     """The lighting written (lightmap_writer.run, or the map as it is when nothing changed) and the record:
     <out>/<variant>.relight.json, and the summary printed. `sun_made`: a turned sun's (edits, record)
     (sun_bake.level_edits), written in the same write."""
@@ -2374,6 +2385,8 @@ def write_record(args, p, states, after, edit_boxes, light_boxes, natives, forei
     # a turned sun's map of the level and lighting samples' marks (main's sun_bake.level_edits): written with the
     # lighting, then read back
     sun_edits, sun = sun_made or ([], None)
+    if starter_edit is not None:
+        sun_edits = [*sun_edits, starter_edit]
     if sun is not None:
         import sun_bake
     if not ops and not sun_edits:
@@ -2401,6 +2414,9 @@ def write_record(args, p, states, after, edit_boxes, light_boxes, natives, forei
         if sun is not None:
             bt.phase('sunCheck', 'Verifying sunlight')
             sun_bake.verify(args.out / f'{args.variant}.upk', sun)
+        if starter_edit is not None:
+            import starter_lighting
+            starter_lighting.verify_volume(args.out / f'{args.variant}.upk', starter_edit)
     tool = dict(path='tools/bake/relight.py', sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest())
     timings['writing'] = round(time.perf_counter() - writing_started, 1)
     timings['total'] = round(time.perf_counter() - started, 1)
@@ -2415,6 +2431,7 @@ def write_record(args, p, states, after, edit_boxes, light_boxes, natives, forei
         json.dumps(dict(source=str(args.src), variant=args.variant, components=reports, skipped=skipped,
                         unchanged=unchanged, unreached=unreached, jobs=jobs,
                         lightingUnchanged=not ops and not sun_edits,
+                        **({'starterEnvironment': args.preview_environment} if starter_edit is not None else {}),
                         **({'sun': sun_bake.summary(sun)} if sun is not None else {}),
                         timing=timing, floor=floor, texelReach=finer,
                         otherPiecesChanged=manifest.get('otherPiecesChanged'),

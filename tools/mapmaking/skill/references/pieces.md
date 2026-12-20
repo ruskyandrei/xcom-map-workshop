@@ -112,6 +112,18 @@ A piece's look says nothing certain about its collision, cover or whether it bre
   [cover audit](cover-audit.md#blockers-and-invisible-floors)).
 - **A piece with cover switched off in its own map** gives none as a copy: `URB_StreetOverpass` has a Jersey wall
   saved with Gives cover off. Set the copy's flags as the ordinary ones have them, or copy an ordinary one.
+- **For a standalone decorative `StaticMeshActor` copy, set all five flags to false.** The Build then disables
+  physical collision and step-up on the copy. Turning off Floor alone changes the tactical floor check and can
+  still leave a low object under a soldier's feet. Check the tile in the game by moving a soldier onto it.
+  The same flags on a destructible prop leave its damage behaviour in place.
+
+<!-- api -->
+```python
+d = ctx.doc
+d.piece('CSmallScout_Badlands:StaticMeshActor_113', d.x(5), d.y(4), d.z(0),
+        flags=dict(walking=False, cover=False, sight=False, floor=False, mouse=False))
+```
+
 - **A piece that collides still closes its tiles while Blocks walking is on**, even if it gives no cover. A thing
   meant to be walked through (crops) needs walking, cover, sight and mouse flags all off.
 - **Some pieces glow in the fog of war.** Snow drifts and clumps (`SnowDrift_A`, `SnowClump_Roadside`,

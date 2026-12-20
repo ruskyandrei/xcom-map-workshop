@@ -398,6 +398,12 @@ def states(cls, raw):
 
 # ---------------------------------------------------------------- writes
 
+def decorative_static(cls, flags):
+    """Only an explicit request to turn *all* roles off on a plain static copy also disables physical collision.
+    Floor off alone changes the tile's floor test, not the donor's other collision behaviour."""
+    return cls == 'StaticMeshActor' and all((flags or {}).get(role) is False for role in ROLES)
+
+
 def primary_writes(role, want):
     """The property writes that set one role (before any companion): [(property, value)]."""
     if role == 'walking':

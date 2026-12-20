@@ -21,6 +21,7 @@ sys.path.insert(0, str(HERE.parents[1] / 'lab'))
 import labpaths  # noqa: E402
 
 BAR, NO_BAR = labpaths.test_file('XCOM_BAR_UPK', labpaths.lwr_cooked('URB_Bar.upk'), 'URB_Bar.upk')
+BADLANDS, NO_BADLANDS = labpaths.install_map('CSmallScout_Badlands')
 # a map no object of which saves bIgnoreFor3DCursorCollision, the mouse flag's property (review finding 37)
 FALLEN, NO_FALLEN = labpaths.test_file('XCOM_HIGHWAYFALLEN_UPK', labpaths.lwr_cooked('URB_HighwayFallen.upk'),
                                        'URB_HighwayFallen.upk')
@@ -120,6 +121,44 @@ class NameNewToTheMap(unittest.TestCase):
         g.relocate(info['actor'], bytes(b[:tag] + b[value + size:]))
         self.mouse_off(g, actor, info)
         self.assertIsNone(frac_columns.move_columns(g, self.p, actor, info['actor'], before, after, {info['actor']}))
+
+
+@unittest.skipUnless(BADLANDS and BADLANDS.exists(), NO_BADLANDS)
+class DecorativeStatic(unittest.TestCase):
+    def test_all_off_bush_has_no_extent_checks_or_step_up_and_floor_alone_keeps_the_donor(self):
+        import tile_world
+        name = 'StaticMeshActor_113'
+        requests = [dict.fromkeys(piece_flags.ROLES, False), dict(floor=False)]
+        copies = [dict(actor=name, location=[i * 192, 0, 3], rotation=[0, 49334, 0],
+                       sizeBy=[0.5, 0.5, 0.65], flags=flags, label=f'{name}_copy{i + 1}')
+                  for i, flags in enumerate(requests)]
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            built = native_copy.build(native_copy.BuildState(BADLANDS, out, 'Decoration', copies))
+            q = lighting.Package(out / 'Decoration.upk')
+            a, b = [row['export'] for row in built['nativeCopies']['copies']]
+            src = q.by_name[PL + name]
+            def component(actor):
+                return next(i for i in native_copy.subtree(q, actor) if native_copy.static_mesh(q, i) > 0)
+            ca, cb, original = map(component, (a, b, src))
+            mesh = native_copy.static_mesh(q, original)
+            self.assertTrue(q.name(mesh).endswith('.Bush_A_Dry'))
+            self.assertEqual([native_copy.static_mesh(q, c) for c in (ca, cb)], [mesh, mesh])
+            self.assertEqual(q.own(a, 'CollisionType'), 'COLLIDE_NoCollision')
+            for key in ('bCollideActors', 'bBlockActors', 'bWorldGeometry', 'bCanStepUpOn', 'bPathColliding'):
+                self.assertIs(q.own(a, key), False, key)
+            self.assertEqual(q.own(b, 'CollisionType'), q.own(src, 'CollisionType'))
+            for key in ('CollideActors', 'BlockActors', 'BlockZeroExtent', 'BlockNonZeroExtent', 'BlockRigidBody'):
+                self.assertIs(q.own(ca, key), False, key)
+                self.assertEqual(q.own(cb, key), q.own(original, key), key)
+            self.assertEqual(piece_flags.states(q.cls(a), piece_flags.resolve(q, a)['raw'])['mouse'], 'n/a')
+            world = tile_world.World(q, include=lambda i: i == a, scripts=BADLANDS.parent)
+            self.assertEqual(len(world.pieces), 1)
+            piece = world.pieces[0]
+            self.assertFalse(piece.engine_box or piece.engine_line or piece.occupancy)
+            records = built['nativeCopies']['pieceFlags']['onCopies']
+            self.assertTrue(records[0]['decoration'] and records[0]['readBack'])
+            self.assertNotIn('decoration', records[1])
 
 
 @unittest.skipUnless(BAR and BAR.exists(), NO_BAR)

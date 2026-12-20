@@ -196,6 +196,7 @@ def shadow_info_places(p, index):
 # radius, four direction bytes, the indirect, environment and ambient colours, then bShadowedFromDominantLights; the
 # upstream FixedSize(35) annotation is not the stride: the fields and both real export boundaries agree on 33).
 VOLUME_SUFFIX, VOLUME_HEADER, SAMPLE_BYTES = 73, 37, 33
+VOLUME_SAMPLE = struct.Struct('<4f4B4B4B4BB')
 MARK_AT = 32                # a sample's bShadowedFromDominantLights: 1 where the map's dominant light does not reach
 
 
@@ -222,7 +223,7 @@ def light_volume(p, index):
             continue
         if not all(box[k] < box[k+3] for k in range(3)) or not math.isfinite(spacing) or spacing < 0:
             continue
-        samples = [struct.unpack_from('<4f4B4B4B4BB', p.data, start+VOLUME_HEADER+SAMPLE_BYTES*k)
+        samples = [VOLUME_SAMPLE.unpack_from(p.data, start+VOLUME_HEADER+SAMPLE_BYTES*k)
                    for k in range(count)]
         if not all(all(math.isfinite(v) and abs(v) < 1e8 for v in s[:4])
                    and s[3] > 0 and s[-1] in (0, 1) for s in samples):
@@ -232,6 +233,23 @@ def light_volume(p, index):
         raise FormatError(f'Expected one complete valid volume suffix; found {len(candidates)}')
     start, box, spacing, samples = candidates[0]
     return dict(offset=start, bounds=list(box), spacing=spacing, samples=samples)
+
+
+def volume_edit(volume, bounds, samples):
+    """A replacement of the same size as the checked light_volume record. Keep its spacing and both neighbours."""
+    count = len(volume['samples'])
+    if len(samples) != count:
+        raise ValueError('A lighting volume edit must keep the sample count')
+    if (len(bounds) != 6 or not all(math.isfinite(v) and abs(v) < 1e8 for v in bounds)
+            or not all(bounds[k] < bounds[k+3] for k in range(3))):
+        raise ValueError('Invalid lighting volume bounds')
+    data = bytearray(struct.pack('<i6fBfi', 1, *bounds, 1, volume['spacing'], count))
+    for sample in samples:
+        if (not all(bounds[k] <= sample[k] <= bounds[k+3] for k in range(3)) or not 0 < sample[3] < 1e8
+                or sample[-1] not in (0, 1)):
+            raise ValueError('Invalid or out-of-bounds lighting sample')
+        data.extend(VOLUME_SAMPLE.pack(*sample))
+    return volume['offset'], bytes(data)
 
 
 def mark_places(volume):

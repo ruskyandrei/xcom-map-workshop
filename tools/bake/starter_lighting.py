@@ -1,10 +1,14 @@
-"""Give the extra starter planes independent lightmap rectangles in a baked build's scratch copy.
+"""Lighting for a New map's starter, in a baked build's scratch copy.
 
 The shell repeats one stock 9 × 9 plane, including its exact rectangle in the lightmap atlas.
 The relighter writes into those rectangles, so sharing would repeat the shadows on every copy.
 Keep the first reader in place. Move only duplicate readers to cropped copies of the same texels,
 without changing actor, component or tile indices. The generated source and its digest stay intact.
+
+The blank's light volume still describes another level, and its static sky is missing.
+Fit its existing sample slots to the playing grid and gather light in the completed scene.
 """
+import math
 import struct
 
 import lighting_records
@@ -63,3 +67,135 @@ def separate(src, dst):
     if grow:
         grow.write(str(dst))
     return count
+
+
+def sky_environment(colour, brightness, sun):
+    """Estimate the missing static sky from the runtime sky and the directional light, both in the authored pose.
+
+    The runtime sky alone is a poor guide to daylight (the moon's sky is often brighter). Interpolate the
+    stock URB_Bar and URB_TruckStop_EWI Lightmass colours by the brightness of the directional light. Keep
+    the hue and strength of changes to the upper sky relative to the corresponding time-of-day defaults.
+    """
+    import numpy as np
+    import lightmap_encode as codec
+    moon = codec.linear_colour(np.array([66, 69, 136]) / 255).mean() * 1.1
+    day = codec.linear_colour(np.array([255, 250, 180]) / 255).mean()
+    t = np.clip((np.mean(sun) - moon) / (day - moon), 0.0, 1.0)
+    reference = (1 - t) * np.array([89, 107, 160]) + t * np.array([125, 129, 108])
+    static = (1 - t) * np.array([64, 69, 97]) + t * np.array([187, 185, 214])
+    tint = np.asarray(colour[:3]) * 255 / reference
+    return [*np.minimum(255, static * tint).tolist(), float(brightness / (0.75 - 0.25 * t))]
+
+
+def environment(p, settings):
+    """Only the ordinary directional starter with its imported upper sky needs this fallback."""
+    import lightmap_encode as codec
+    if 'EnvironmentColor' in settings:
+        return None
+    live = native_copy.level_actors(p)
+    sky = sun = None
+    for i in live:
+        if p.cls(i) == 'DominantDirectionalLight':
+            return None
+        if p.cls(i) not in ('SkyLight', 'DirectionalLight'):
+            continue
+        ci = p.effective(i, 'LightComponent')
+        if not ci:
+            continue
+        colour = p.effective(ci, 'LightColor', [1., 1., 1.])
+        brightness = 0.0 if p.effective(ci, 'bEnabled') is False else p.effective(ci, 'Brightness', 1.0)
+        if p.cls(i) == 'SkyLight':
+            sky = colour, brightness
+        else:
+            sun = brightness * codec.linear_colour(colour)
+    return sky_environment(*sky, sun) if sky is not None and sun is not None else None
+
+
+def sample_grid(grid, count):
+    """Cell centres and overlapping influence spheres covering the entire playable box with exactly count samples.
+
+    Divide the slots between horizontal layers, then rows, allowing partial rows on rectangular grids. Keep
+    the lowest layer near the soldiers. The radius reaches beyond the farthest corner even between layers.
+    """
+    import numpy as np
+    origin = np.array([grid[k] for k in ('ox', 'oy', 'oz')])
+    size = np.array([grid['nx'] * 96, grid['ny'] * 96, grid['nz'] * 64])
+    width, depth, height = map(float, size)
+    layers = min(count, max(1, round((height ** 2 * count / (width * depth)) ** (1/3))))
+    zs = (np.arange(layers) + 0.5) * height / layers
+    zs[0] = min(zs[0], 96.)
+    cuts = [0., *((zs[1:] + zs[:-1]) / 2), height]
+    xyzr = []
+    for k, z in enumerate(zs):
+        dz = max(z - cuts[k], cuts[k + 1] - z)
+        n = count // layers + (k < count % layers)
+        rows = min(n, max(1, round(math.sqrt(n * depth / width))))
+        dy = depth / rows
+        for row in range(rows):
+            columns = n // rows + (row < n % rows)
+            dx = width / columns
+            radius = 1.2 * math.hypot(dx / 2, dy / 2, dz)
+            xyzr.extend(((x + 0.5) * dx, (row + 0.5) * dy, z, radius) for x in range(columns))
+    points = np.array(xyzr)
+    points[:, :3] += origin
+    return [*origin.tolist(), *(origin + size).tolist()], points
+
+
+def rgbe(rgb):
+    """Linear RGB to a volume sample's shared-exponent FColor, saved in B, G, R, exponent order."""
+    peak = max(rgb)
+    if peak < 1e-32:
+        return (0, 0, 0, 0)
+    exponent = math.frexp(peak)[1]
+    return (*(int(255 * math.ldexp(c, -exponent)) for c in reversed(rgb)), exponent + 128)
+
+
+def probe_colours(world, points):
+    """The upper hemisphere's visible sky, the lower one's diffuse reflection and their ambient fill.
+
+    Approximate the two lobes along the vertical axis. Use the same casters, materials, lights and visibility
+    tests as the surface gather. The volume's sky is linear colour, before the surface integrator's scale.
+    """
+    import numpy as np
+    import bounce
+    up = bounce.hemisphere_directions(64)
+    rays = np.tile(up, (len(points), 1))
+    origins = np.repeat(points, len(up), axis=0)
+    weights = up[:, 2] / up[:, 2].sum()
+    visible = world.occluder.first_hit(origins, rays)['triangle'] < 0
+    sky = (visible.reshape(len(points), -1) @ weights)[:, None] * (world.environment / bounce.ENVIRONMENT_SCALE)
+    hits = world.occluder.first_hit(origins, -rays)
+    h = hits['front']
+    reflected = np.zeros_like(origins)
+    if h.any():
+        idx = hits['triangle'][h]
+        a, b, c = world.triangles[idx].transpose(1, 0, 2)
+        normal = np.cross(b - a, c - a)
+        normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-12)
+        direct = bounce.direct_irradiance(world.occluder, world.lights, hits['point'][h] + 0.5 * normal, normal)
+        reflected[h] = world.albedo_per_triangle[idx] * direct
+    indirect = np.einsum('nki,k->ni', reflected.reshape(len(points), -1, 3), weights)
+    # Open stock samples have about three quarters of the summed lobes as ambient (Bar and Truck Stop).
+    return indirect, sky, 0.75 * (indirect + sky)
+
+
+def volume_edit(p, world):
+    """A fixed-size edit of the starter's empty-sky samples. Leave any working volume alone."""
+    volume = lighting_records.light_volume(p, p.by_name['TheWorld.PersistentLevel'])
+    if any(any(s[12:15]) or not s[-1] for s in volume['samples']):
+        return None
+    bounds, points = sample_grid(native_copy.level_grid(p), len(volume['samples']))
+    colours = probe_colours(world, points[:, :3])
+    # Indirect from below, environment from above. Keep the no-dominant-light mark as on the blank.
+    samples = [(*point, 255, 128, 0, 128, *rgbe(low), *rgbe(high), *rgbe(fill), 1)
+               for point, low, high, fill in zip(points, *colours)]
+    return (*lighting_records.volume_edit(volume, bounds, samples), 'starter lighting volume')
+
+
+def verify_volume(path, edit):
+    """Locate the complete volume again in the written package and check every field including its bounds."""
+    p = lighting_records.Package(path)
+    volume = lighting_records.light_volume(p, p.by_name['TheWorld.PersistentLevel'])
+    at = volume['offset']
+    if p.data[at:at + len(edit[1])] != edit[1]:
+        raise ValueError('The starter lighting volume did not read back as written')

@@ -230,7 +230,12 @@ class FlagEdits:
                                        shell=shell)
         if applied is None:
             return
-        copy['flags'] = applied
+        # A StaticMeshActor has only one tile setting, Floor. Keep all five explicit off values together so the
+        # writer can distinguish decoration from a copy that only asked to stop giving floor.
+        if not kind and not copy.get('assembly') and piece_flags.decorative_static(src.get('actorClass'), flags):
+            copy['flags'] = dict(flags)
+        else:
+            copy['flags'] = applied
         # (low scenery the Build gives collision collides: its Floor on, piece_flags.scenery_floor; a made shape collides
         # by its collision mode, piece_flags.shell_collides: one of mode 'none' gets no floor of its flags, and
         # made_edits.shell_floor makes it none)

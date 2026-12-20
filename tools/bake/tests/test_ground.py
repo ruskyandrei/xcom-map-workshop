@@ -124,6 +124,47 @@ class Ground(unittest.TestCase):
         with self.assertRaises(ValueError):
             ground.check(dict(BLOCK, points=moved))
 
+    def test_soil_top_requires_sculpted_walkable_dirt(self):
+        shape = dict(ROCK, points=ground.rock_points(ROCK))
+        dirt = dict(slot=0, material=dict(phys='PhysicalMaterials.PM_Dirt'))
+        item = dict(generated=dict(kind='ground', ground=shape), flags=dict(floor=True), materialSlots=[dirt])
+        self.assertTrue(ground.soil_top(item))
+        for other in (dict(item, flags={}), dict(item, flags=dict(floor=False)),
+                      dict(item, generated=dict(kind='ground', ground=ROCK)),
+                      dict(item, generated=dict(kind='ground', ground=RAMP)),
+                      dict(item, materialSlots=[dict(slot=0, material=dict(phys='PhysicalMaterials.PM_Masonry'))]),
+                      dict(item, materialSlots=[])):
+            self.assertFalse(ground.soil_top(other))
+
+    def test_soil_smooths_only_a_gentle_ridge_and_keeps_collision_and_uvs(self):
+        # Two sloped faces meet along x=96. The vertical end faces share both ridge points.
+        ring = [(0, 0), (96, 0), (192, 0), (192, 48), (192, 96), (96, 96), (0, 96), (0, 48)]
+        sides = [(x, y, z) for z in (0, 8) for x, y in ring]
+        for drop in (24, 80):
+            with self.subTest(drop=drop):
+                shape = dict(ROCK, points=sides + [(x, y, 96 if x == 96 else 96-drop) for x, y in ring])
+                plain, soil = ground.build(shape), ground.build(shape, soil=True)
+                self.assertEqual(plain['solids'], soil['solids'])
+                self.assertEqual(plain['lightmapRect'], soil['lightmapRect'])
+                self.assertEqual(plain['mesh']['kdop'], soil['mesh']['kdop'])
+                a, b = (out['mesh']['lods'][0] for out in (plain, soil))
+                self.assertEqual(a['positions'], b['positions'])
+                self.assertEqual([v[2] for v in a['vertices']], [v[2] for v in b['vertices']])
+                changed = 0
+                for point, old, new in zip(a['positions'], a['vertices'], b['vertices']):
+                    if drop == 24 and point[2] == 96 and old[1][2] > 200:
+                        self.assertNotEqual(old[1], new[1])
+                        self.assertEqual(list(new[1]), [128, 128, 255, 255])
+                        changed += 1
+                    else:
+                        self.assertEqual(old, new)
+                self.assertEqual(changed, 4 if drop == 24 else 0)
+                # The only differences in the written mesh are the tangent frames and the lighting GUID.
+                self.assertNotEqual(plain['mesh']['tail']['guid'], soil['mesh']['tail']['guid'])
+                restored = dict(soil['mesh'], lods=[dict(b, vertices=a['vertices'])],
+                                tail=dict(soil['mesh']['tail'], guid=plain['mesh']['tail']['guid']))
+                self.assertEqual(gen_mesh.write(plain['mesh'], 0), gen_mesh.write(restored, 0))
+
     def test_bad_numbers_are_refused(self):
         for bad in (dict(PATCH, shape='dome'), dict(PATCH, x1=100.0), dict(PATCH, x1=96.0 * (ground.MAX_TILES + 1)), dict(BLOCK, height=0),
                     dict(BLOCK, height=500.0), dict(RAMP, height=True), dict(PATCH, look='marble'), None,

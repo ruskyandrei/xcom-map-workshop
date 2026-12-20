@@ -45,7 +45,7 @@ def _pairs(nx, ny, n):
                     yield (i, a % n, k), (i + nx, b % n, k)
 
 
-def _border(images, nx, ny):
+def _border(images, nx, ny, shared=None):
     n = images[0].shape[0]
     if n > 64:
         width = n // 32
@@ -56,6 +56,10 @@ def _border(images, nx, ny):
                 im[:width] = images[i-nx][-width:]
         return []
     pairs = list(_pairs(nx, ny, n))
+    if shared:
+        # Repeated normals have one edge, even if their paint colours or surrounding
+        # pages differ. Fit that edge with ALL its neighbours, including wrap taps.
+        pairs = [((shared[i], y, x), (shared[j], v, u)) for (i, y, x), (j, v, u) in pairs]
     for group in _groups(pairs):
         value = np.mean([images[i][y, x] for i, y, x in group], axis=0)
         for i, y, x in group:
@@ -84,33 +88,52 @@ def _encode(images, groups, pool):
     return [b.tobytes() for b in packed]
 
 
-def encode(role, tops, nx, ny, pool=None):
+def encode(role, tops, nx, ny, pool=None, shared=None):
     """One complete material_make-format chain per page, colour and mask halved in linear light."""
     chains = [[] for _ in tops]
     images = [np.array(t, dtype=np.float32, copy=True) for t in tops]
     while True:
-        groups = _border(images, nx, ny)
+        groups = _border(images, nx, ny, shared)
         codes = [dxt5.pad(material_make._unit(im) if role == 'Normal' else to_srgb(im)) for im in images]
         side = codes[0].shape[0]
         for chain, blob in zip(chains, _encode(codes, groups, pool)):
             chain.append((side, side, blob))
         if len(images[0]) == 1:
-            return chains
+            return [chains[i] for i in shared] if shared else chains
         images = [material_make._halve(im) for im in images]
 
 
-def stream(fields, roles, nx, ny, pool=None):
+def _same_normals(chains, small):
+    """Find equal normal fields before fitting the neighbour-dependent tail.
+
+    Only merge when both the complete high-resolution DXT output and the input
+    to the remaining mips match. A common source name or a similar average is
+    insufficient. In particular, retain different mapping phases and tangents.
+    """
+    first = {}
+    shared = []
+    for i, (page, low) in enumerate(zip(chains, small)):
+        if page is None:
+            shared.append(i)
+            continue
+        key = tuple(blob for _, _, blob in page['Normal']) + (low.tobytes(),)
+        shared.append(first.setdefault(key, i))
+    return shared if len(first) < sum(p is not None for p in chains) else None
+
+
+def stream(fields, roles, nx, ny, pool=None, *, keep=None):
     """Compress high mips as each page arrives. Keep only the shared strips and small mips.
 
     At 128 and above a whole number of blocks overlap. Use the same left-then-above
     convention as _border. Lower levels need the entire grid to fit shared block palettes.
+    Even pages skipped by keep(index) supply strips and input to their neighbours' mip fits.
     """
     above, left = {}, {}
     small = {role: [] for role in roles}
     chains = []
     for index, field in enumerate(fields):
         col = index % nx
-        page = {}
+        page = {} if keep is None or keep(index) else None
         for role in roles:
             im = np.asarray(field[role], dtype=np.float32)
             codes = []
@@ -123,14 +146,21 @@ def stream(fields, roles, nx, ny, pool=None):
                     im[:width] = above[role, n, col]
                 left[role, n] = im[:, -width:].copy()
                 above[role, n, col] = im[-width:].copy()
-                codes.append(dxt5.pad(material_make._unit(im) if role == 'Normal' else to_srgb(im)))
+                if page is not None:
+                    codes.append(dxt5.pad(material_make._unit(im) if role == 'Normal' else to_srgb(im)))
                 im = material_make._halve(im)
             small[role].append(im)
-            page[role] = [(len(c), len(c), blob) for c, blob in zip(codes, dxt1.encode_mips(codes, pool))]
+            if page is not None:
+                page[role] = [(len(c), len(c), blob) for c, blob in zip(codes, dxt1.encode_mips(codes, pool))]
         chains.append(page)
     if len(chains) != nx * ny:
         raise ValueError('The number of ground textures differs from the page grid.')
+    if all(page is None for page in chains):
+        return chains
     for role in roles:
-        for page, tail in zip(chains, encode(role, small.pop(role), nx, ny, pool)):
-            page[role].extend(tail)
+        images = small.pop(role)
+        shared = _same_normals(chains, images) if role == 'Normal' else None
+        for page, tail in zip(chains, encode(role, images, nx, ny, pool, shared)):
+            if page is not None:
+                page[role].extend(tail)
     return chains

@@ -655,7 +655,25 @@ def made_shadow_maps(p, components, fresh=(), guid=None):
     return out
 
 
-def clone_assembly(g, p, members, own_lighting=False, extra_guids=None, fresh=(), shadow_guid=None, made=()):
+DECORATION_ACTOR = ('bCollideActors', 'bBlockActors', 'bWorldGeometry', 'bCanStepUpOn', 'bPathColliding')
+DECORATION_MESH = ('CollideActors', 'BlockActors', 'BlockZeroExtent', 'BlockNonZeroExtent', 'BlockRigidBody')
+
+
+def decoration_collision(walker, g, data, start, actor):
+    """Make the static copy visual only. Floor alone governs the tile test, not the ordinary line and box checks.
+    Override even inherited off values on the copy itself and leave its archetype and shared mesh untouched."""
+    import native_lights
+    import prop_state
+    if actor:
+        kind, name = prop_state.NO_COLLISION
+        data = native_lights.set_property(walker, g, data, start, 'CollisionType', 'ByteProperty', kind,
+                                          struct.pack('<ii', g.name(name), 0))
+    for key in DECORATION_ACTOR if actor else DECORATION_MESH:
+        data = native_lights.set_property(walker, g, data, start, key, 'BoolProperty', None, b'\x00')
+    return data
+
+
+def clone_assembly(g, p, members, own_lighting=False, extra_guids=None, fresh=(), shadow_guid=None, made=(), decorative=False):
     """The pieces `members` ([(actor export index, location, rotation, size, climb)], size a copy's sizeBy or None,
     climb a ladder copy's storeys from its foot tile to its top tile, for its loops (ladder_loops); a member of three
     items has neither, of four no climb) cloned together under the level, as one copy of an assembly (a car's parts, a door's leaf
@@ -817,6 +835,11 @@ def clone_assembly(g, p, members, own_lighting=False, extra_guids=None, fresh=()
                 data = set_struct(walker, g, data, start, 'Scale3D', 'Vector', '<3f', mesh_scales[old])
                 if len(data) != before:
                     grown.append((at, len(data) - before))
+            if decorative and (old == actor or cls in MESH_COMPONENTS):
+                # As with Scale3D, grow the tags before moving a vertex lightmap's absolute offsets.
+                at, before = props_end(walker, data, start) - 8, len(data)
+                data = decoration_collision(walker, g, data, start, old == actor)
+                grown.append((at, len(data) - before))
             place = g.next_offset()
             if bulks:
                 move_bulk_offsets(p, data, bulks, off, place, grown)
@@ -3073,7 +3096,17 @@ def verify_roles(q, rec):
     saved by the actor with its value, and each role asked for and each companion is in the state planned. Raises
     ValueError where not: the edit is not in the map, and the build must not say it is."""
     import piece_flags
-    if not rec['written']:
+    if rec.get('decoration'):
+        import prop_state
+        actor = rec['export']
+        if q.own(actor, 'CollisionType') != prop_state.NO_COLLISION[1]:
+            raise ValueError(f"{rec['actor']}: the decorative copy still has a collision type")
+        for i in subtree(q, actor):
+            keys = DECORATION_ACTOR if i == actor else DECORATION_MESH if q.cls(i) in MESH_COMPONENTS else ()
+            for key in keys:
+                if q.own(i, key) is not False:
+                    raise ValueError(f"{q.name(i)}: {key} did not read back off on the decorative copy")
+    if not rec['written'] and not rec.get('decoration'):
         return
     r = piece_flags.resolve(q, rec['export'])
     for prop, value, _ in rec['written']:
@@ -3715,6 +3748,8 @@ def relight_command(st, dst, out, variant, cache, receivers_near, edit_spec, job
         cmd += ['--piece-cache', str(piece_cache), '--base', base]
     if st.sun_turned:
         cmd.append('--sun-turned')
+    if st.new_map and st.preview_environment is None:
+        cmd.append('--new-map')
     if st.preview_environment is not None:
         cmd += ['--preview-environment', *st.preview_environment]
     return cmd
@@ -3808,11 +3843,13 @@ def clone_copies(st):
         # the donor's mesh, is not cloned (frac_walls.add_walls gives each its own)
         made_components = {ci for c, ai, *_ in members if c.get('generated')
                            for ci in [frac_walls.made_component(p, ai, c['generated'])] if ci}
+        decorative = (not assembly and not group[0].get('generated') and not group[0].get('breakGroup')
+                      and piece_flags.decorative_static(p.cls(members[0][1]), group[0].get('flags')))
         infos = clone_assembly(g, p, [(ai, location, rotation, size, ladder_climb(c))
                                       for c, ai, location, rotation, _, size in members]
                                + volumes,
                                own_lighting=bake, extra_guids=guids, fresh=fresh,
-                               shadow_guid=dominant_guid(p) if fresh else None, made=made_components)
+                               shadow_guid=dominant_guid(p) if fresh else None, made=made_components, decorative=decorative)
         infos, volume_infos = infos[:len(members)], infos[len(members):]
         own = {info['actor'] for info in infos}
         for info in infos:
@@ -3901,6 +3938,8 @@ def clone_copies(st):
                 flag_copies.append(set_roles(g, p, ai, info['actor'], c['flags'],
                                              known={'bPathColliding': True} if ai in walked and kind != 'ground' else None,
                                              label=c.get('label') or c['actor'], made=kind))
+                if decorative:
+                    flag_copies[-1]['decoration'] = True
         # a moved piece of the map's broken by blasts: on its clone (E6)
         for (c, ai, *_), info in zip(members, infos):
             if c.get('blasts') and not c.get('generated'):
@@ -3954,6 +3993,7 @@ def clone_copies(st):
             made.append(dict(actor=c['actor'], label=c.get('label'), location=location, rotation=rotation, info=info, extra=extra,
                              **({'sizeBy': size} if size is not None else {}),
                              staged=bool(c.get('staged')), donor=c.get('donor'), generated=c.get('generated'),
+                             **({'flags': c['flags']} if c.get('generated') and c.get('flags') else {}),
                              **({'durability': c['durability']} if 'durability' in c else {}),
                              **({'faceFiles': c['faceFiles']} if c.get('faceFiles') else {}),
                              **({'materialSlots': c['materialSlots']} if c.get('materialSlots') else {}),
@@ -4006,7 +4046,7 @@ def fracturing_copies(st):
         fracturing.append((original, copy))
     # generated walls (frac_walls.py, plan section 0): a fracturing copy's mesh and columns made from numbers
     generated = [dict(original=original, info=m['info'], generated=m['generated'], location=after[0], rotation=after[1],
-                      durability=m.get('durability'),
+                      durability=m.get('durability'), flags=m.get('flags'),
                       label=m.get('label') or m['actor'], wallGroup=m.get('wallGroup') or 0,
                       faceFiles=m.get('faceFiles') or {},
                       **({'materialSlots': m['materialSlots']} if m.get('materialSlots') else {}))

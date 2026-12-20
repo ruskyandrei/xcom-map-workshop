@@ -438,10 +438,12 @@ def forecast_size(ws, key):
         if paint.get('starter'):
             lines.append('Paint upper bound including %(blocks)d starter blocks and %(overrideBytes)d bytes of '
                          'starter colours. Inactive blocks are included.' % paint['starter'])
-        lines.append('Painted ground on %(placements)d patch(es) uses %(vertices)d vertices and %(triangles)d triangles. '
+        prefix = 'Before texture reuse, painted' if paint.get('pages') else 'Painted'
+        lines.append(prefix + ' ground on %(placements)d patch(es) uses %(vertices)d vertices and %(triangles)d triangles. '
                      'Paint adds %(extraVertices)d vertices and %(extraTriangles)d triangles.' % paint)
         if paint.get('pages'):
-            lines.append('Baked paint adds %(pages)d pages, %(pageBytes)d texture bytes beyond the asset estimate.' % paint)
+            lines.append('The initial grid of %(pages)d pages adds up to %(pageBytes)d texture bytes beyond the asset '
+                         'estimate. Build to measure reuse. Splitting pages can change the mesh counts.' % paint)
         if paint.get('tiledInstances'):
             lines.append('Tiled paint adds %(tiledInstances)d material instance(s), '
                          '%(tiledInstanceBytes)d bytes beyond the picture estimate.' % paint)

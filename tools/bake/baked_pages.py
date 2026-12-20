@@ -131,7 +131,7 @@ def _base_image(picture, matrix, x, y):
     return (1-dv)*rows[top % h] + dv*rows[(top+1) % h]
 
 
-def _page(page, nx, ny, bounds, sources, strokes, channels=None):
+def _page(page, nx, ny, bounds, sources, strokes, channels=None, coverage=None):
     # Global integer addresses give adjacent pages bit-identical samples in overlapping gutters.
     x0, y0, x1, y1 = bounds
     dx, dy = (x1-x0)/(nx*WIDTH), (y1-y0)/(ny*WIDTH)
@@ -145,6 +145,8 @@ def _page(page, nx, ny, bounds, sources, strokes, channels=None):
     if base and not base[0][0, 1] and not base[0][1, 0]:
         fields = {k: _base_image(image, base[0], x, y) for k, image in base[1].items()}
         if not strokes:
+            if coverage is not None:
+                coverage.fill(False)
             fields['Normal'] = material_make._unit(fields['Normal'])
             return fields
         fields = {k: image.reshape(-1, 3) for k, image in fields.items()}
@@ -157,6 +159,10 @@ def _page(page, nx, ny, bounds, sources, strokes, channels=None):
         part = slice(start, start+32768)
         xy = grid[part]
         weights = paint_field.weights(strokes, xy, sweeps=sweeps, channels=channels, width=recipe.SIDE)
+        if coverage is not None:
+            # Use the final brush weights, including erasure, smoothing and scattering.
+            # The bounds of a stroke with widely separated dabs can span the whole map.
+            coverage.reshape(-1)[part] = np.any(weights[:, 1:] > 0, axis=1)
         if channels is None:
             weights[:, 2] += weights[:, 0]   # The original baked surface is the selected grass picture.
         elif 0 not in sources:
@@ -200,14 +206,14 @@ def iter_render(shape, source, output=None, prepare=None):
 
     for page, strokes in recipe.active_pages(shape, shape['surfacePaint']):
 
-        def make(page=page, strokes=strokes):
+        def make(page=page, strokes=strokes, *, coverage=None):
             if texture:
                 names = {s['layer'] for s in strokes if 'layer' in s} | {'base'}
                 channels = {k: i for i, k in enumerate(k for k in layers if k in names)}
             else:
                 channels = dict(earth=1, grass=2, leaves=3)
             local = {index: prepare_once(key) for key, index in channels.items() if key in layers}
-            return _page(page, nx, ny, bounds, local, strokes, channels if texture else None)
+            return _page(page, nx, ny, bounds, local, strokes, channels if texture else None, coverage)
 
         yield output(page, strokes, make) if output else make()
 

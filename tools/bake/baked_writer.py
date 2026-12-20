@@ -6,6 +6,7 @@ import baked_pages
 import baked_paint
 import custom_materials
 import material_bases
+import material_make
 import material_pictures
 import material_recipe
 import material_source
@@ -13,7 +14,7 @@ import material_source
 BASE = material_pictures.MADE_BASE
 
 
-def _maps(custom, p, shape):
+def _sources(custom, p, shape):
     pins = shape.get('paintMaterials') or {}
     texture = baked_paint.is_texture(shape['surfacePaint'])
 
@@ -29,13 +30,57 @@ def _maps(custom, p, shape):
             raise ValueError('Baked layer %s needs a matching Build capture.' % layer['id'])
         return baked_pages.asset_layer(custom._material(aid, pin['digest']), flatten=texture)
 
-    fields = baked_pages.iter_render(shape, source)
-    nx, ny = baked_paint._grid(dict(kind='ground', ground=shape, version=3))
-    maps = baked_mips.stream(fields, baked_pages.ROLES, nx, ny, custom.pool)
+    return source
+
+
+def prepare(custom, p, item, shape):
+    """Plan matching geometry and material slots for ordinary opaque Workshop ground.
+
+    Game materials can use complex shaders. Only the opaque picture recipe also
+    renders the same channels directly on the original UVs.
+    """
+    import ground
+    import paint_reuse
+    paint = shape.get('surfacePaint')
+    if not baked_paint.is_texture(paint):
+        return None
+    base = paint['surfaces'][0]['palette']['material'].get('asset')
+    if not base or not any(r['material'].get('asset') == base for r in item.get('materialSlots', [])):
+        return None
+    m = custom._material(base)
+    if material_pictures.glows(m['record'], m['files']):
+        return None
+    key = ground.mesh_name(shape)
+    if key not in custom.paint_pages:
+        sections, maps = paint_reuse.plan(shape, _sources(custom, p, shape), custom.pool)
+        layout = [(rects, pixels is None) for rects, pixels in zip(sections, maps)]
+        custom.paint_pages[key] = layout, _maps(custom, p, shape, maps)
+    return custom.paint_pages[key][0]
+
+
+def _compact(mips):
+    """A solid DXT1 colour can use the same minimum-sized chain on any size of page."""
+    block = mips[0][2][:8]
+    # A single repeated two-bit selector, identical endpoints and selectors at every level.
+    if block[4:] in (b'\x00'*4, b'\x55'*4, b'\xaa'*4, b'\xff'*4):
+        if all(blob == block * (len(blob)//8) for _, _, blob in mips):
+            return [m for m in mips if m[0] <= material_make.MIN_SIDE]
+    return mips
+
+
+def _maps(custom, p, shape, maps=None):
+    if maps is None:
+        fields = baked_pages.iter_render(shape, _sources(custom, p, shape))
+        nx, ny = baked_paint._grid(dict(kind='ground', ground=shape, version=3))
+        maps = baked_mips.stream(fields, baked_pages.ROLES, nx, ny, custom.pool)
     for dest in maps:
+        if dest is None:
+            continue
         for role, mips in dest.items():
+            mips = _compact(mips)
             digest = hashlib.sha256(role.encode())
-            for _, _, data in mips:
+            for w, h, data in mips:
+                digest.update(w.to_bytes(4, 'little') + h.to_bytes(4, 'little'))
                 digest.update(data)
             dest[role] = dict(key=digest.hexdigest(), mips=mips)
     return maps
@@ -74,7 +119,18 @@ def bind(custom, g, p, group, net, item, shape):
     facts = material_recipe.master_facts(p, master)
     added, slots = 0, list(item.get('materialSlots') or [])
     first = baked_paint.first_slot(shape)
-    for slot, page in enumerate(_maps(custom, p, shape), first):
+    import ground
+    # shape_of reads the authored record. Only the resolved ground used to build
+    # the mesh has its donor's recipe and therefore the same mesh name as prepare.
+    resolved = (item.get('resolved') or {}).get('ground')
+    prepared = custom.paint_pages.get(ground.mesh_name(resolved)) if resolved else None
+    maps = prepared[1] if prepared else _maps(custom, p, shape)
+    for slot, page in enumerate(maps, first):
+        if page is None:
+            aid = shape['surfacePaint']['surfaces'][0]['palette']['material']['asset']
+            material = next(r['material'] for r in slots if r['material'].get('asset') == aid)
+            slots.append(dict(slot=slot, material=material.copy()))
+            continue
         key = (BASE, physical, *(v['key'] for v in page.values()))
         digest = hashlib.sha256(repr(key).encode()).hexdigest()
         if key in custom.instances:

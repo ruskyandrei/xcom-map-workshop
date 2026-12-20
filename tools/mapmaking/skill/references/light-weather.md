@@ -13,6 +13,18 @@ changed, and `--sky follow` takes the dome the hour picks (`mapmaker settings sh
 and `--sky own` or words of another sky's label choose otherwise). Replacing the backdrop needs the
 scanned piece library. Use a baked build to refresh the starter's static sunlight on the ground.
 
+The sky dome is the backdrop. The sky light fills shade and lights moving units. A midday
+preset can still give a cool cast. For warmer shade, set the sky light colour and strength
+under Sun, moon and sky > More after picking the time. Check the saved light, sky and
+custom settings with `mapmaker settings show <key> --json`. A custom value stays set when
+the hour changes. Keep the sun high for short shadows.
+
+On a resized flat starter run `mapmaker build <key>` with lighting. When the starter lacks
+sky lighting, the bake uses the current sky and sun and fits the character light samples
+to the playing grid. Check soldiers in sun and shade at each landing and near the far
+edges in a fresh battle. The Game look does not show the game's lighting on moving units.
+Tactical fog of war and the atmosphere's height fog are separate.
+
 - **Start from a base whose light already fits** (see [base map](base-map.md)); far scenery keeps its baked light
   whatever the new time.
 - **Set the time first, by command:** `mapmaker settings time <key> <hours>` drives the editor's own time bar

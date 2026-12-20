@@ -25,6 +25,17 @@ faces -X,+Y. Its left lean looks from the tile at +Y. Check the reverse shot too
 An intent can add `"pairs":[{"from":[3,8,0],"to":[4,3,0],"los":"clear","effectiveCover":"low"}]`.
 This uses the package. The existing sight assertions still trace collision. Unknown evidence is skipped.
 
+## A low barrier soldiers should vault
+
+Align the visible barrier along the shared edge of two tiles. Keep a legal stop on each side.
+An invisible low block inside a barrier can prevent a vault even when both shields look right.
+Test the barrier's own walking and cover flags without the extra block on a working copy.
+After building, use `mapmaker cover why <key> 3 8 0 --hits --json` on both sides and
+`mapmaker tactical route <key> --from 3 8 0 --to 4 8 0 --mobility-tiles 8.0 --basis predicted --json`
+across the edge. Substitute the actual tiles and repeat in reverse along the full length.
+Look for low cover facing the barrier and one direct ClimbOver step. A path around an end
+does not count. Keep the block if the visible mesh alone fails to provide the intended cover.
+
 ## Cover on a slope
 
 1. **Check the standing tile.** On a fresh build, use

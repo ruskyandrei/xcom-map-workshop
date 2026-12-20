@@ -1697,6 +1697,7 @@ def add_walls(g, p, items, grid, bake=True, assets=None, cache=None, report=None
     textures' mips are kept in (model_writer.py); `report` (a dict) is given the models' `models` (Models.report)."""
     import frac_columns
     import native_copy
+    import custom_materials
     walker = native_copy.Walker(p, g)
     built, records = [], []
     decorations = None
@@ -1704,6 +1705,7 @@ def add_walls(g, p, items, grid, bake=True, assets=None, cache=None, report=None
     opened = {}         # (the maps of faces' looks, read once: wall_faces.face_inputs)
     templates = {}
     models = None       # (the placed models: model_writer.Models, made with the first)
+    custom = None
     wrecks = {}         # (a breaking model's wreck meshes: model_breaks.wreck_mesh's entries, by name)
     for i, item in enumerate(items):
         bt.progress('Building shapes', i, len(items))
@@ -1752,8 +1754,17 @@ def add_walls(g, p, items, grid, bake=True, assets=None, cache=None, report=None
             # read them)
             # (a look given whole carries the colour measured on its donor's placing)
             paint = None if isinstance(gen['ground'].get('look'), dict) else donor_paint(p, comp_old, template)
-            out = ground.build(gen['ground'], template, colour=ground.dominant_colour(paint['colours'], template) if paint else None)
-            built.append((item, comp_old, donor_mesh, template, out, ground.mesh_name(gen['ground'])))
+            sections = None
+            if baked_paint.is_texture(gen['ground'].get('surfacePaint')):
+                import baked_writer
+                if custom is None:
+                    custom = custom_materials.CustomMaterials(assets, cache, _pool(), paint_inputs)
+                sections = baked_writer.prepare(custom, p, item, gen['ground'])
+            soil = ground.soil_top(item)
+            out = ground.build(gen['ground'], template, paint_sections=sections, soil=soil,
+                               colour=ground.dominant_colour(paint['colours'], template) if paint else None)
+            name = ground.mesh_name(gen['ground']) + ('_soil' if soil else '')
+            built.append((item, comp_old, donor_mesh, template, out, name))
             continue
         if gen['kind'] == 'shell':
             # (a made shape: its skins' materials found before anything is written, so a missing one stops nothing
@@ -1809,9 +1820,9 @@ def add_walls(g, p, items, grid, bake=True, assets=None, cache=None, report=None
         g.entries[index].put('<i', 8, index)
         made[name] = index
     # (the materials made from the user's pictures that made pieces' zones and models' slots name: custom_materials.py)
-    import custom_materials
     pictured = custom_materials.wanted([b[0] for b in built])
-    custom = custom_materials.CustomMaterials(assets, cache, _pool(), paint_inputs) if models is not None or pictured else None
+    if custom is None and (models is not None or pictured):
+        custom = custom_materials.CustomMaterials(assets, cache, _pool(), paint_inputs)
     if models is not None:
         # the placed models' materials and textures, in the package's group (model_writer.py): their net indices after
         # the meshes' and body setups', the package's count raised to take them

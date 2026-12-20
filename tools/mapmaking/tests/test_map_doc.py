@@ -148,6 +148,30 @@ class Placing(unittest.TestCase):
         [plain] = self.doc.piece('CrateA', 0, 0)
         self.assertEqual(self.doc.tags[plain], 'CrateA')
 
+    def test_decorative_static_piece_keeps_the_explicit_request_through_compile(self):
+        import piece_flags
+        d = self.doc
+        name, cls = 'StaticMeshActor_113', 'StaticMeshActor'
+        raw = piece_flags.CLASS_DEFAULTS[cls]
+        settings = dict(family='plain', raw={k: [v, 'class'] for k, v in raw.items()},
+                        roles=piece_flags.states(cls, raw), collides=False, bodySetup=True)
+        self.scene.s['objects'].append(sf.placed(name, '10', cls, (0, 0, 0), pieceFlags=settings,
+                                                 sourcePackage=sf.MAP, layer='base'))
+        self.scene.s.update(lights=[], lightMetadata=dict(version=1, areaMatcher=1), diagnostics=[])
+        library = sf.Library()
+        library.records[sf.MAP, name] = [sf.part(name, (0, 0, 0), cls=cls)]
+        source = sf.source(library, 'Bush', [(sf.MAP, name)], box=[-32, 32, -32, 32, 0, 36])
+        quiet = dict(walking=False, cover=False, sight=False, floor=False, mouse=False)
+        [actor] = d.piece(source, d.x(5), d.y(4), d.z(0), flags=quiet)
+        document = d.document()
+        projects.validate(dict(document, revision=3), ID)
+        for flags in (quiet, dict(quiet, floor=True), dict(floor=False)):
+            self.record(actor)['flags'] = flags
+            spec, report = compiler.compile_project(document, self.scene.s)
+            self.assertEqual(report['errors'] + report['leftOut'], [])
+            [copy] = compiler.native_split(spec)[1]['copies']
+            self.assertEqual(copy['flags'], quiet if flags == quiet else dict(floor=flags['floor']))
+
     def test_an_assembly_keeps_its_parts_and_its_link(self):
         made = self.doc.piece('SedanA', 500, 600, 0, deg=0)
         body, door, glass = (self.record(a) for a in made)

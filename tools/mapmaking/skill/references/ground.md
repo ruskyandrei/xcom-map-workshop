@@ -61,6 +61,11 @@ the game shows.
 - **Check the depth the player sees from the rim** of anything sunk or terraced: look at all the bends in one low
   view, number the decks, and leave room on each intermediate bench for a squad to change routes.
 
+- **Check sculpted slopes in a baked build.** A custom rock hull with edited points, Floor on
+  and a dirt physical material uses smooth shading across gentle upper faces. Steep sides
+  and sharp folds keep their edges. This leaves the hull and cover rules unchanged.
+  [Test each standing tile](cover-audit.md#cover-on-a-slope) even where the slope looks smooth.
+
 ## Paint the original New map ground
 
 An LWR New map has one map-wide target, `starter:ground`. Use
@@ -133,6 +138,17 @@ references, final weights and page count. Check a point outside the crossing too
 picture blend uses colour and available normals. It omits animation, transparency, glow and
 shader effects. Each page normally spans up to eight tiles per axis. Beyond 256 pages the
 same area uses coarser samples. Check the result in the game. Use one top per texture stroke.
+
+The `paint` row covers the colour, normal and mask textures and materials made for baked
+pages. They stay in memory during the mission. With a non-glowing Workshop picture as the
+base, Build reuses the original tiling on clean areas. On small tops it can split pages to
+keep the same painted detail in less space. An erased area can qualify too. Matching
+normal textures can be shared even where the colours differ. A thin stroke through every
+page can still cost nearly as much as a fill.
+
+Use `mapmaker check size <key> --forecast --json` for the grid before reuse. The final
+triangle and page counts can change. Build, then use `mapmaker check size <key> --json`
+and read the `paint` row in `data.assets.assets` for measured disk and estimated memory.
 
 ### Built-in dirt and grass
 

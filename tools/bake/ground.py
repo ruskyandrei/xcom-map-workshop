@@ -417,7 +417,43 @@ def paint_arrays(shape):
     return paint_mesh.arrays(build(plain), paint)
 
 
-def build(shape, template=None, colour=None):
+def soil_top(item):
+    """A sculpted walking surface in a dirt or sand material. Keep actual rock props faceted."""
+    shape = item.get('generated', {}).get('ground', {})
+    return (shape.get('shape') == 'rock' and bool(shape.get('points'))
+            and (item.get('flags') or {}).get('floor') is True
+            and any(row['material'].get('phys') == 'PhysicalMaterials.PM_Dirt'
+                    for row in item.get('materialSlots') or ()))
+
+
+def smooth_top(faces):
+    """Share angle-weighted normals across gentle ridges. Leave cliffs and hard folds alone."""
+    by_point = {}
+    for poly in faces.polys:
+        n, pts = poly['normal'], poly['points']
+        if n[2] <= 0.5:
+            continue
+        poly['normals'] = [n] * len(pts)
+        for i, p in enumerate(pts):
+            u, v = pts[i-1], pts[(i+1) % len(pts)]
+            a, b = math.dist(p, u), math.dist(p, v)
+            if a and b:
+                cosine = (a*a + b*b - math.dist(u, v)**2) / (2*a*b)
+                by_point.setdefault(tuple(p), []).append((poly, i, math.acos(max(-1., min(1., cosine)))))
+    for corners in by_point.values():
+        if len(corners) < 2:
+            continue
+        normals = [p['normal'] for p, _, _ in corners]
+        if any(sum(x*y for x, y in zip(a, b)) < 0.7 for a in normals for b in normals):
+            continue
+        v = [sum(p['normal'][k]*weight for p, _, weight in corners) for k in range(3)]
+        length = math.hypot(*v)
+        if length:
+            for p, i, _ in corners:
+                p['normals'][i] = tuple(x/length for x in v)
+
+
+def build(shape, template=None, colour=None, *, paint_sections=None, soil=False):
     """The mesh of `shape` (gen_mesh's form, a plain static mesh) on the donor's decoded mesh `template`
     (default_template() when None), with dict(solids, lightmapRect, counts). `colour` (4 bytes): every vertex's colour,
     which the game's blend materials read (the ground's are painted: the Build gives the donor's commonest painted
@@ -443,14 +479,16 @@ def build(shape, template=None, colour=None):
     check(shape)
     template = frac_slab.two_channels(template or default_template())
     faces = faces_of(shape)
+    if soil:
+        smooth_top(faces)
     corners, _ = corners_and_faces(shape)
     centre = tuple((min(c[k] for c in corners) + max(c[k] for c in corners)) / 2 for k in range(3))
     records = [dict(centre=centre, neighbours=[], dims=[])]
-    guid = hashlib.md5(('ground|%r' % (sorted(_named(request).items(), key=str),)).encode()).digest()
+    guid = hashlib.md5((('soil|' if soil else 'ground|') + repr(sorted(_named(request).items(), key=str))).encode()).digest()
     R = dict(R, slots={})
     out = made_mesh.assemble(faces, records, template, R, guid, slots=R['sections'], what='a ground shape')
     if pages:
-        baked_paint.refine(out, request)
+        baked_paint.refine(out, request, paint_sections)
     elif paint is not None:
         paint_mesh.refine(out, paint)
     return dict(out, solids=solids(shape))

@@ -224,7 +224,7 @@ def active_pages(shape, paint):
     return out
 
 
-def refine(out, shape):
+def refine(out, shape, layout=None):
     """Draw each page once. Keep the four original corner indices, UV1, sides and collision tree."""
     import made_mesh
     lod = out['mesh']['lods'][0]
@@ -238,7 +238,9 @@ def refine(out, shape):
     count = len(indices)//3
     sections[section['slot']].update(triangles=count, minVertex=4, fragments=[(0, count)])
     positions, vertices, colours = lod['positions'], lod['vertices'], lod['colours']
+    top_tangent, top_normal = vertices[0][:2]
     a, b, _, d = (v[2][1] for v in vertices[:4])
+    uv_a, uv_b, _, uv_d = (v[2][0] for v in vertices[:4])
     x0, y0, x1, y1 = texture_bounds(dict(kind='ground', version=3, ground=shape))
     z = positions[0][2]
     corners = {(x0, y0): 0, (x1, y0): 1, (x1, y1): 2, (x0, y1): 3}
@@ -247,8 +249,8 @@ def refine(out, shape):
     tangent = made_mesh._packed([cosine, 0., sine], 128)
     normal = made_mesh._packed([-sine, 0., cosine], 255)
     low, high = BORDER / SIDE, 1 - BORDER / SIDE
-    for page in pages(shape):
-        left, bottom, right, top = page['bounds']
+    def quad(bounds, original):
+        left, bottom, right, top = bounds
         ids = []
         for x, y, u, v in [(left, bottom, low, low), (right, bottom, high, low),
                             (right, top, high, high), (left, top, low, high)]:
@@ -259,11 +261,23 @@ def refine(out, shape):
                 colours.append(colours[0])
             s, t = (x-x0)/(x1-x0), (y-y0)/(y1-y0)
             uv1 = tuple(p + s*(q-p) + t*(r-p) for p, q, r in zip(a, b, d))
-            vertices[ix] = (tangent, normal, [(u, v), uv1])
+            if original:
+                uv0 = tuple(p + s*(q-p) + t*(r-p) for p, q, r in zip(uv_a, uv_b, uv_d))
+                vertices[ix] = (top_tangent, top_normal, [uv0, uv1])
+            else:
+                vertices[ix] = (tangent, normal, [(u, v), uv1])
             ids.append(ix)
-        sections.append(dict(section, slot=page['slot'], first=len(indices), triangles=2,
-                             minVertex=min(ids), maxVertex=max(ids), fragments=[(len(indices), 2)]))
         indices.extend(ids[k] for k in (0, 2, 1, 0, 3, 2))
+        return ids
+
+    if layout is None:
+        layout = [([page['bounds']], False) for page in pages(shape)]
+    for rects, original in layout:
+        first = len(indices)
+        used = [i for rect in rects for i in quad(rect, original)]
+        count = 2*len(rects)
+        sections.append(dict(section, slot=len(sections), first=first, triangles=count,
+                             minVertex=min(used), maxVertex=max(used), fragments=[(first, count)]))
     n = len(vertices)
     lod.update(positionHead=[12, n], vertexHead=n, vertexCount=n, colourHead=[4, n], colourArray=(4, n),
                sections=sections, indices=(2, indices))
