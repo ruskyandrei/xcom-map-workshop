@@ -87,7 +87,8 @@ normal, one shine and one glow mask). `mapmaker asset import` and `mapmaker asse
   emission brighter than 1 is clipped (`slot-glow-bright`, with the glow strength that keeps it): `mapmaker asset set
   <id> --glow <slot>=<strength>` sets it, `--reset-slot <slot>` gives the file's own back.
 - **Vertex colours** are multiplied into the colour once (`slot-vertex-colour`); faces that share texels and have other
-  colours are averaged there (`slot-vertex-colour-shared`).
+  colours are averaged there (`slot-vertex-colour-shared`). A cut-out's vertex alpha is in its coverage as glTF has
+  it (the picture's alpha times it), and a normal picture's scale (glTF's `normalTexture.scale`) is kept.
 - **Metal** keeps its colour, with a white highlight and no reflections (`slot-metal`).
 - **Its base**, by default: an opaque slot on `PROP_Objects` (or on `PROP_DifEms_Nrm`, lighter, with `--base
   <slot>=PROP_DifEms_Nrm`); a cut-out (alpha mode MASK) on `PROP_DifOpc_Nrm`, cut by its colour picture's alpha at the

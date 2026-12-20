@@ -21,9 +21,10 @@ streams, indices and the pictures as PNG or JPEG). `read(path or bytes)` gives
   material    (n,) the file's material of each triangle, or -1 for none (the neutral slot)
   parts       the drawing nodes' names, one an instance
   slots       the materials the triangles take, in the order they first come (-1: none)
-  materials   [dict(name, images {role: index into `images`}, factors, alpha, cutoff, doubleSided)]: role one of
-              'baseColor', 'normal', 'metallicRoughness' (glTF packs occlusion in red, roughness in green, metallic in
-              blue), 'emissive', 'occlusion'
+  materials   [dict(name, images {role: index into `images`}, factors, alpha, cutoff, doubleSided, normalScale?)]: role
+              one of 'baseColor', 'normal', 'metallicRoughness' (glTF packs occlusion in red, roughness in green,
+              metallic in blue), 'emissive', 'occlusion'; `normalScale` the normal picture's scale where the file gives
+              one
   images      [dict(name, mime, data, width, height)]: the pictures' own bytes, their sides read from their headers
   notes       [dict(code, message, where)]: what was read otherwise than drawn (zero-area triangles dropped, points
               and lines, data kept in the file and not read yet, animations, a file naming no scene)
@@ -882,6 +883,13 @@ def _materials(f):
                         cutoff=cutoff, doubleSided=bool(m.get('doubleSided', False)),
                         factors=dict(baseColor=base, metallic=metallic, roughness=roughness,
                                      emissive=[v * strength for v in emissive])))
+        if 'normal' in images and 'scale' in m['normalTexture']:
+            # (glTF scales the normal picture's x and y by it before they are made unit again; KB-175)
+            scale = m['normalTexture']['scale']
+            if not _number(scale):
+                raise ModelError('material', 'its normal picture\'s scale is not a finite number',
+                                 where=_named('material', k, m))
+            out[-1]['normalScale'] = float(scale)
     return out
 
 

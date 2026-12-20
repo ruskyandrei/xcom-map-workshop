@@ -276,5 +276,75 @@ class CutAtZero(unittest.TestCase):
                                                 backs=False)])
 
 
+# ---------------------------------------------------------------- KB-175: vertex alpha and the normal's scale
+class Fidelity(unittest.TestCase):
+    PLAN = dict(base='PROP_DifOpc_Nrm', route='recipe', draws='cutout', cutoff=0.5, backs=False)
+
+    def made(self, data, plan=None):
+        """(the model, its slot's textures) on the cut-out's base at the file's own cutoff, or on `plan`."""
+        model = model_file.read(data)
+        return model, material_make.slot_textures(model, 0, plan or dict(self.PLAN, cutoff=model['materials'][0]['cutoff']))
+
+    def coverage(self, data):
+        _, t = self.made(data)
+        return material_make.coverage(t['Diffuse']['make']()[:, :, 3])
+
+    def test_vertex_alpha_counts_in_a_cut_outs_coverage(self):
+        n = 24                                  # (the panel's corners: six faces of four)
+        plain = self.coverage(cutout_model(0.5))
+        self.assertTrue(0.2 < plain < 0.9, plain)
+        self.assertEqual(self.coverage(cutout_model(0.5, colours=[[1, 1, 1, 0]] * n)), 0.0)
+        self.assertEqual(self.coverage(cutout_model(0.5, colours=[[1, 1, 1, 1]] * n)), plain)
+        # (alpha 0.4 on every corner: 0.4 of the bars' 1 is under the cutoff of 0.5, over a cutoff of 0.3)
+        self.assertEqual(self.coverage(cutout_model(0.5, colours=[[1, 1, 1, 0.4]] * n)), 0.0)
+        self.assertEqual(self.coverage(cutout_model(0.3, colours=[[1, 1, 1, 0.4]] * n)), self.coverage(cutout_model(0.3)))
+
+    def test_varying_vertex_alpha_is_painted_through_the_texture_coordinates(self):
+        # (the panel's faces are islands of their own: its front, the first face of box_arrays, alpha 0, the rest 1)
+        colours = [[1, 1, 1, 0]] * 4 + [[1, 1, 1, 1]] * 20
+        model, t = self.made(cutout_model(0.5, colours=colours))
+        alpha = t['Diffuse']['make']()[:, :, 3]
+        side = alpha.shape[0]
+        uv = model['uvs'][model['material'] == 0]
+        front = uv[:2].reshape(-1, 2)           # (the first face's two triangles)
+        lo, hi = np.floor(front.min(0) * side).astype(int) + 2, np.floor(front.max(0) * side).astype(int) - 2
+        self.assertTrue((alpha[lo[1]:hi[1], lo[0]:hi[0]] < material_bases.THRESHOLD).all())
+        whole = self.made(cutout_model(0.5))[1]['Diffuse']['make']()[:, :, 3]
+        self.assertGreater(material_make.coverage(whole), material_make.coverage(alpha))
+
+    def test_an_opaque_slot_and_a_cut_out_without_vertex_alpha_keep_their_keys(self):
+        n = 24
+        _, a = self.made(cutout_model(0.5))
+        _, b = self.made(cutout_model(0.5, colours=[[1, 1, 1, 1]] * n))
+        self.assertEqual({r: t['key'] for r, t in a.items()}, {r: t['key'] for r, t in b.items()})
+        opaque = dict(base='PROP_Objects', route='copy', draws='opaque', cutoff=None, backs=False)
+        _, c = self.made(cutout_model(0.5, colours=[[1, 1, 1, 0]] * n), opaque)
+        _, d = self.made(cutout_model(0.5, colours=[[1, 1, 1, 1]] * n), opaque)
+        self.assertEqual({r: t['key'] for r, t in c.items()}, {r: t['key'] for r, t in d.items()})
+
+    def test_a_normal_pictures_scale_is_read_and_honoured(self):
+        tilted = (200, 128, 220)
+        model = model_file.read(cutout_model(0.5, normal=tilted, scale=0.0))
+        self.assertEqual(model['materials'][0]['normalScale'], 0.0)
+        self.assertNotIn('normalScale', model_file.read(cutout_model(0.5, normal=tilted))['materials'][0])
+        normals = {}
+        for scale in (None, 1.0, 0.5, 0.0):
+            _, t = self.made(cutout_model(0.5, normal=tilted, scale=scale))
+            normals[scale] = (t['Normal']['key'], t['Normal']['make']())
+        self.assertEqual(normals[None][0], normals[1.0][0])
+        self.assertTrue(np.allclose(normals[None][1], normals[1.0][1]))
+        flat = normals[0.0][1] * 2 - 1
+        self.assertTrue(np.allclose(flat, [0, 0, 1], atol=1e-9))
+        self.assertEqual(len({normals[s][0] for s in (1.0, 0.5, 0.0)}), 3)
+        tilt = lambda n: float(np.degrees(np.arccos(np.clip((n * 2 - 1)[..., 2].mean(), -1, 1))))  # noqa: E731
+        self.assertLess(tilt(normals[0.5][1]), tilt(normals[1.0][1]))
+        self.assertGreater(tilt(normals[0.5][1]), 1.0)
+
+    def test_a_normal_scale_that_is_no_number_is_refused(self):
+        with self.assertRaises(model_file.ModelError) as refused:
+            model_file.read(cutout_model(0.5, normal=(200, 128, 220), scale='strong'))
+        self.assertEqual(refused.exception.code, 'material')
+
+
 if __name__ == '__main__':
     unittest.main()
