@@ -1051,8 +1051,21 @@ class MadeEdits:
                 self.trims_notes(numbers, name, where)
         if kind == 'wall' and 'fragments' in numbers and not self.fragments_field(numbers, name, where):
             return False
+        if 'surfacePaint' in rec:
+            import paint_mesh
+            try:
+                paint_mesh.forecast(rec['surfacePaint'], named)
+            except ValueError as error:
+                # Dropping a painted patch would also remove a walkable floor. Keep the saved
+                # strokes recoverable and refuse the Build until its owner resolves the limit.
+                self.c.error('surface-paint', '%s (%s): %s' % (name, where.get('record'), error))
+                return False
         # (its zones' materials, and their mappings: zone_edits.py; the copies take its rows)
         numbers = self.c.zone_edits.lower(rec, named, g['kind'], numbers, name, where)
+        # Editable paint belongs to one placement. Only the checked, lowered ground request carries
+        # the field inside its numbers, so previews, native mesh keys and both Builds see the same input.
+        if 'surfacePaint' in rec:
+            numbers = dict(numbers, surfacePaint=rec['surfacePaint'])
         origin = mapping_origin(g['kind'], world_mapping(numbers), *pose) if well else None
         if origin:
             numbers['mappingOrigin'] = origin

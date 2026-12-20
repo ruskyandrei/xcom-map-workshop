@@ -387,6 +387,32 @@ def made_component(p, actor, generated):
     return donor_component(p, actor, kind) or None
 
 
+def check_ground_paint(p, comp, mesh, item):
+    """Check the native holder after staging, before drawing in its vertex channels.
+
+    Only the component's slot zero survives on this generated mesh. A material inherited solely
+    from the donor mesh's section would disappear when that mesh is replaced.
+    """
+    import material_facts
+    import material_programs
+    import shader_cache
+    import surface_paint
+    if not mesh or p.name(mesh) != surface_paint.MESH or item.get('materialSlots'):
+        raise ValueError('Surface paint needs the original %s with no slot replacements.' % surface_paint.MESH)
+    materials = p.effective(comp, 'Materials')
+    slots = p.refs(materials) if materials else []
+    if (not slots or slots[0] <= 0 or p.name(slots[0]) != surface_paint.MATERIAL
+            or p.cls(slots[0]) != 'MaterialInstanceConstant'):
+        raise ValueError('Surface paint needs %s in component slot 0.' % surface_paint.MATERIAL)
+    mat = slots[0]
+    how, base, switches, owner = material_programs.shader_key(p, mat)
+    if (how != 'root' or switches or shader_cache.guid_text(base) != surface_paint.BASE_ID
+            or p.name(owner) != surface_paint.ROOT or p.own(mat, 'Parent') != owner):
+        raise ValueError('Surface paint needs the tested %s shader without switches.' % surface_paint.ROOT)
+    if material_facts.parameters(p, mat)['textures'] != surface_paint.TEXTURES:
+        raise ValueError('Surface paint needs the original GroundForest textures in the destination.')
+
+
 # ---------------------------------------------------------------------------------------------------- columns
 def columns(frag_boxes, grid, held=()):
     """The fragment columns of a wall whose fragments have the world boxes `frag_boxes` ([x0, x1, y0, y1, z0, z1]),
@@ -1693,6 +1719,8 @@ def add_walls(g, p, items, grid, bake=True, assets=None, cache=None, report=None
         else:
             template = gen_mesh.read(p, donor_mesh)
         if gen['kind'] == 'ground':
+            if 'surfacePaint' in gen['ground']:
+                check_ground_paint(p, comp_old, donor_mesh, item)
             # (its vertices take the colour the donor's paint mostly gives, by area: the ground's blend materials
             # read them)
             # (a look given whole carries the colour measured on its donor's placing)

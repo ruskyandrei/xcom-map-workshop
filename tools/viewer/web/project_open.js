@@ -2,6 +2,7 @@
 // supplies the document to restore, even when we have already started building the entire map.
 import { SCHEMA, SCHEMA_VERSION, targetKey, validAdded, validOverride } from './project.js';
 import { isStream, sourceKey } from './piece_records.js';
+import { paintOwner, validPaintRecords } from './surface_paint.js';
 
 export function readProject(id, load) {
   const started = performance.now();
@@ -12,7 +13,10 @@ export function readProject(id, load) {
 }
 
 const listOrNone = value => value === undefined || Array.isArray(value);
-export const readableEdits = doc => listOrNone(doc?.overrides) && listOrNone(doc?.added) && typeof doc?.source?.sha256 === 'string';
+export const readableEdits = doc => listOrNone(doc?.overrides) && listOrNone(doc?.added) && typeof doc?.source?.sha256 === 'string'
+  && doc.surfacePaint === undefined && !(doc.overrides ?? []).some(r => r?.surfacePaint !== undefined)
+  && (doc.added ?? []).every(r => r?.surfacePaint === undefined || (doc.schemaVersion >= 25 && paintOwner(r)))
+  && validPaintRecords(doc.added ?? []);
 
 // This controls speculative work only. The document session always performs its normal checks
 // and handles diagnostics, mismatched sources, recovery and redirects, even after a failed read.

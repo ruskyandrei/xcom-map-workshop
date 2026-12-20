@@ -28,12 +28,19 @@ import os
 from pathlib import Path
 import re
 import shutil
+import sys
 import threading
 import uuid
 
 import atomic_files
 import project_paths
 from piece_durability import MAX_DURABILITY, valid_durability
+
+if str(Path(__file__).resolve().parents[1]) not in sys.path:
+    sys.path.append(str(Path(__file__).resolve().parents[1]))
+import paths  # noqa: E402
+paths.use('bake')
+import surface_paint  # noqa: E402
 
 SCHEMA = 'xcom-map-workshop/project'
 # 2: pieces' flags (overrides[].flags, added[].flags; piece flags plan); 3: effects and sounds (records of their own:
@@ -62,7 +69,8 @@ SCHEMA = 'xcom-map-workshop/project'
 # asset library plan, 11.1); a project of 23 has none and reads as it did. 24 also takes, before its first release, a
 # placed model's `durability` (its shape as any piece's; whether the model breaks is its asset's to say:
 # asset_breaks.py; the asset library plan, 32.3): a project written before has none and reads and builds as it did.
-SCHEMA_VERSION = 24
+# 25 adds surfacePaint on a made ground piece, beside generated.
+SCHEMA_VERSION = 25
 READ_VERSIONS = tuple(range(1, SCHEMA_VERSION + 1))
 # the parts a clear marks (the compiler's mission_edits.CLEAR_PARTS; the page's clear_parts.js CLEAR_PARTS)
 CLEAR_PARTS = ('pieces', 'lights', 'effects', 'triggers', 'patches')
@@ -163,6 +171,23 @@ def check_schema(document, writing=False):
         raise ProjectError(409, f'This project was saved with project schema {version}; this editor reads schema '
                                 f'{", ".join(map(str, READ_VERSIONS))}. Open it with the editor version that saved it.',
                            schemaVersion=version)
+    check_paint(document, 'added', 25)
+
+
+def check_paint(document, key, since):
+    """The same bounded reader for files, saves, imports and drafts. The brush record is a sibling of
+    generated, so a prefab's generic made-number limits stay unchanged. Older pages would lose it."""
+    if not isinstance(document, dict):
+        return
+    records = document.get(key)
+    if isinstance(records, list) and any(isinstance(r, dict) and 'surfacePaint' in r for r in records):
+        version = document.get('schemaVersion')
+        if not isinstance(version, int) or version < since:
+            raise ProjectError(422, f'Surface paint needs schema {since} or later.')
+    try:
+        surface_paint.validate_document(document)
+    except ValueError as error:
+        raise ProjectError(422, f'Surface paint cannot be used. {error}') from None
 
 
 def identity_problem(document):
@@ -467,7 +492,7 @@ class ProjectStore:
         self.reads += 1         # (every JSON file the store reads, drafts too: review finding 20's count)
         try: return json.loads(path.read_text(encoding='utf8'))
         except FileNotFoundError: return None
-        except (OSError, ValueError) as error: raise ProjectError(500, f'{path.name} could not be read: {error}')
+        except (OSError, ValueError, RecursionError) as error: raise ProjectError(500, f'{path.name} could not be read: {error}')
 
     @staticmethod
     def _write(path, value):
@@ -813,12 +838,17 @@ class ProjectStore:
                 found.append((state / name, name[9:-5]))
         return found
 
+    def check_draft_paint(self, state):
+        check_paint(state, 'added', 25)
+
     def recovery(self, project_id):
         """The newest draft kept for the project, with its `owner` (null: kept before drafts had owners) and `others`
         (how many more are kept), or None. A draft that can't be read is passed over."""
         drafts = []
         for path, owner in self._drafts(project_id):
-            try: state = self._read(path)
+            try:
+                state = self._read(path)
+                self.check_draft_paint(state)
             except ProjectError: continue
             if isinstance(state, dict): drafts.append(dict(state, owner=owner))
         if not drafts: return None
@@ -842,6 +872,7 @@ class ProjectStore:
         """Keeps a page session's draft (`state.owner`: the session; none: the owner-less file). Answers {ok,
         revision, stale}."""
         if not isinstance(state, dict): raise ProjectError(422, 'Recovery state must be an object.')
+        self.check_draft_paint(state)
         path = self._draft_path(project_id, state.get('owner'))
         with self.lock:
             if self._find(project_id) is None: raise ProjectError(404, f'No such {self.noun}.')

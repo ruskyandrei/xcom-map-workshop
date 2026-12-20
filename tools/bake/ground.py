@@ -68,6 +68,7 @@ from free_form import NumbersError
 import hulls
 import made_mesh
 import measure_common
+import paint_mesh
 import uv_mapping
 
 LOOKS_FILE = Path(__file__).resolve().parent / 'ground_looks.json'
@@ -115,6 +116,10 @@ def _named(shape):
     """The shape's numbers with a given look (a dict) as its identity: its donor's mesh, material and measurer and its
     recipe in one spelling (a recipe from the catalogue and one measured again are the same look); a named one as it
     is."""
+    if 'surfacePaint' in shape:
+        # Document key order must not change a mesh name or lighting GUID.
+        paint = json.dumps(shape['surfacePaint'], sort_keys=True, separators=(',', ':')).encode()
+        shape = dict(shape, surfacePaint=hashlib.sha256(paint).hexdigest())
     look = shape.get('look')
     if not isinstance(look, dict):
         return shape
@@ -141,6 +146,8 @@ def check(shape):
     z1] (its refusals NumbersErrors, ValueErrors with their codes)."""
     if not isinstance(shape, dict) or shape.get('shape') not in SHAPES:
         raise ValueError('a ground shape is one of %s' % ', '.join(SHAPES))
+    if 'surfacePaint' in shape:
+        paint_mesh.forecast(shape['surfacePaint'], dict(kind='ground', version=3, ground=shape))
     if free(shape):
         what = 'a ground %s' % shape['shape']
         box = free_form.extents(shape, what)
@@ -408,6 +415,12 @@ def build(shape, template=None, colour=None):
     (default_template() when None), with dict(solids, lightmapRect, counts). `colour` (4 bytes): every vertex's colour,
     which the game's blend materials read (the ground's are painted: the Build gives the donor's commonest painted
     colour, so the shape shows the donor's main layer); None: the donor mesh's commonest, else the look's."""
+    request, paint = shape, None
+    if 'surfacePaint' in request:
+        # The original patch determines the lightmap charts, solids and trace triangles.
+        # Check the cost once before building. The geometry and collision helpers take the plain shape.
+        paint = paint_mesh.layout(request['surfacePaint'], dict(kind='ground', version=3, ground=request))
+        shape = {k: v for k, v in request.items() if k != 'surfacePaint'}
     R = look_of(shape)
     if not isinstance(shape.get('look'), dict):
         # (a look given whole carries its colour, measured on its donor's placing)
@@ -420,9 +433,11 @@ def build(shape, template=None, colour=None):
     corners, _ = corners_and_faces(shape)
     centre = tuple((min(c[k] for c in corners) + max(c[k] for c in corners)) / 2 for k in range(3))
     records = [dict(centre=centre, neighbours=[], dims=[])]
-    guid = hashlib.md5(('ground|%r' % (sorted(_named(shape).items(), key=str),)).encode()).digest()
+    guid = hashlib.md5(('ground|%r' % (sorted(_named(request).items(), key=str),)).encode()).digest()
     R = dict(R, slots={})
     out = made_mesh.assemble(faces, records, template, R, guid, slots=R['sections'], what='a ground shape')
+    if paint is not None:
+        paint_mesh.refine(out, paint)
     return dict(out, solids=solids(shape))
 
 

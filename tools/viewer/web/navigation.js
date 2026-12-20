@@ -35,7 +35,7 @@ const SNAPS = {
   tile: ['off', '96', 'Snap: whole tiles (96 across, 64 up) from where the piece stood, and 90° turns. Click to turn snap off'],
 };
 
-export function createNavigation({ $, tactical, applyLighting, breakable, builderRecords, camera, cancelPointDrag,
+export function createNavigation({ $, tactical, paint, applyLighting, breakable, builderRecords, camera, cancelPointDrag,
                                    content, controls, copyPicks, copySelection, copySpawn, copyZone, deletePicks,
                                    deleteSelection, deleteSpawn, deleteWallOpening, deleteZone, dragHint, editBaseSpawn,
                                    editSpawnCopy, endCoverDrag, endGridDrag, endLightDrag, endPickDrag, endTextureDrag,
@@ -334,6 +334,7 @@ export function createNavigation({ $, tactical, applyLighting, breakable, builde
   document.addEventListener('keydown', e => {
     const key = e.key.toLowerCase();
     if (modalOpen()) { if ((e.ctrlKey || e.metaKey) && ['s', 'o', 'f', 'b'].includes(key)) e.preventDefault(); return; }
+    if (paint?.key(e, key, saveProject)) { e.preventDefault(); return; }
     if ((e.ctrlKey || e.metaKey) && key === 'f' && !e.altKey && !e.shiftKey) {
       e.preventDefault();
       if (!e.repeat) showPop('actorSearch');

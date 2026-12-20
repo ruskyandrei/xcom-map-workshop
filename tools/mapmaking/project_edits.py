@@ -408,6 +408,9 @@ def keeping(command):
 
 @keeping('patch apply')
 def run_apply(args, result):
+    dry_run = getattr(args, 'dry_run', False)
+    if dry_run:
+        result.data.update(dryRun=True, saved=False)
     ws = workspace.current(args)
     folder = map_runs.map_of(ws, args.key)
     owner = map_ownership.classify(folder)
@@ -429,6 +432,9 @@ def run_apply(args, result):
         return answer_done(result, kept, retried=True)
     document, data, digest = map_ownership.saved_file(ws, record['id'])
     if kept is not None and kept.get('state') == 'pending':
+        if dry_run:
+            raise Stop(CONFLICT, 'The operation is pending. Retry the original list without --dry-run to reconcile it.',
+                       code='operation-pending')
         finished = resume(ws, folder, ledger, kept, document, data, digest, changes, result)
         if finished is not None:
             return finished
@@ -447,10 +453,10 @@ def run_apply(args, result):
                    next='save or discard the draft in the workspace\'s page (mapmaker open %s), then apply again' % args.key)
     scene, why = scene_or_none(ws, document)
     with workspace_server.session(ws, timeout=600) as client:
-        return apply(ws, folder, owner, ledger, changes, document, data, digest, scene, why, client, result)
+        return apply(ws, folder, owner, ledger, changes, document, data, digest, scene, why, client, result, dry_run)
 
 
-def apply(ws, folder, owner, ledger, changes, document, data, digest, scene, why, client, result):
+def apply(ws, folder, owner, ledger, changes, document, data, digest, scene, why, client, result, dry_run=False):
     import piece_sources
     kept_sources = []
 
@@ -480,6 +486,16 @@ def apply(ws, folder, owner, ledger, changes, document, data, digest, scene, why
     for line in edit.warnings:
         result.warn('check', line)
     result.data.update(diff=found, counts=patch_ops.counts(found), refs=edit.refs, made=edit.made)
+    if edit.paint:
+        result.data['paint'] = [dict(row, dryRun=dry_run) for row in edit.paint]
+    if dry_run:
+        if found['changes']:
+            check_compile(ws, document, candidate, result)
+        result.revision = document['revision']
+        result.data.update(changed=bool(found['changes']), before=dict(revision=result.revision, sha256=digest))
+        result.summary = 'Dry run of %s against revision %d. %s. No changes saved.' % (
+            changes.operation, result.revision, patch_ops.summary(found) if found['changes'] else 'No changes')
+        return result
     if not found['changes']:
         ledger.write(digest=changes.digest, state='done', run=None, before=dict(revision=document.get('revision'), sha256=digest),
                      after=dict(revision=document.get('revision'), sha256=digest), summary='Nothing to change: the working copy is '
@@ -770,6 +786,8 @@ def add_commands(commands):
                           + change_lists.help_text()))
     p.add_argument('key', help='the map\'s key')
     p.add_argument('changes', help='the change list, a JSON file')
+    p.add_argument('--dry-run', action='store_true',
+                   help='check the candidate and report its diff without saving the working copy or consuming the operation')
 
     p = commands.leaf('review', run_review, 'Compile the copy and what it is compared with; tell new warnings from old',
                       description=(

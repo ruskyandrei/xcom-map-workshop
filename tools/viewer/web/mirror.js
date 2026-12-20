@@ -24,6 +24,7 @@ import { placedPose, sizedMatrix, unsizedActor } from './gizmo.js';
 import { AXES, mirroredBox, mirroredSize, nearestAxis, reflection, tilePlane } from './mirror_rules.js';
 import { MADE_KINDS } from './piece_records.js';
 import { mirroredMade } from './made_mirror.js';
+import { transformedPaint } from './surface_paint.js';
 import { plural } from './dom_words.js';
 
 // The game's axes on the viewer's (x, y up, z): game x, y, z are the viewer's x, z, y.
@@ -149,6 +150,7 @@ export function createMirror({ gizmo, gridOrigin, coverRecipe, wallState, applyW
         if (r.refused) { refused.push(r.refused); continue; }
         if (r.placed) placed++;
         const next = state ? { ...state, ...(r.generated ? { generated: r.generated } : {}) } : state;
+        if (state?.surfacePaint) next.surfacePaint = transformedPaint(state.surfacePaint, { axis: r.axis });
         if (next) { if (r.sizeBy) next.sizeBy = r.sizeBy; else delete next.sizeBy; }
         entries.push({ ...e, matrix: r.matrix, ...(next ? { state: next } : {}) });
       }
@@ -157,7 +159,8 @@ export function createMirror({ gizmo, gridOrigin, coverRecipe, wallState, applyW
         return [{ ...v, matrix: boxMatrix(mirroredBox(matrixBox(v.matrix), plane.world, plane.at)) }];
       });
       if (!entries.length && !volumes.length) { flashHint(said(0, plane, axis, 0, refused, true)); return false; }
-      await pasteSnapshot({ ...clip, entries, volumes }, new THREE.Matrix4());
+      const pasted = await pasteSnapshot({ ...clip, entries, volumes }, new THREE.Matrix4());
+      if (pasted?.paintLimit) return false;
       flashHint(said(entries.length + volumes.length, plane, axis, placed, refused, true));
       return true;
     }
@@ -169,7 +172,9 @@ export function createMirror({ gizmo, gridOrigin, coverRecipe, wallState, applyW
       if (r.placed) placed++;
       if (r.generated) {
         const pose = placedPose(o, r.matrix, null);
-        made.push({ root, before: wallState(root), after: { generated: r.generated, location: pose.location, rotation: pose.rotation } });
+        const before = wallState(root), after = { generated: r.generated, location: pose.location, rotation: pose.rotation };
+        if (before.surfacePaint) after.surfacePaint = transformedPaint(before.surfacePaint, { axis: r.axis });
+        made.push({ root, before, after });
       } else { moved.push(root); matrices.push(r.matrix); sizes.push(r.sizeBy ?? null); }
     }
     const count = moved.length + made.length;

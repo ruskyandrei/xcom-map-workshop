@@ -279,6 +279,18 @@ class Prefab:
         return self._made(look, zoned({'kind': 'ground', 'version': 5, 'ground': g}, materials, tag), x, y, z, deg, tag, flags=flags,
                           box=[0, sx, 0, sy, z0, z1])
 
+    def paint(self, actor, stroke, *, snap='off', dry_run=False):
+        """Paint a free GroundForest dirt patch top in local game units. Pass the actor returned by ground,
+        using ctx.sources.look('ground', 'GroundForest.Materials.GroundForest_Dirt') without a zone override.
+        Example stroke {'op':'paint', 'layer':'earth', 'paths':[[[48,96],[600,384]]], 'size':[192,192]}.
+        Each path holds [x,y] points. One point is a dab. Defaults are ellipse, full diameters [192,192],
+        turn 0 degrees, strength 1 and hardness 0.5. Layers are earth and grass. For erase omit layer.
+        Fill takes just op and layer. Reset is {'op':'reset'}. Snap off keeps fractions. Fine and tile step
+        both diameters, turns and offsets from the first hit. Returns the resolved stroke, affected bounds
+        and estimated mesh cost. dry_run=True changes nothing."""
+        import paint_ops
+        return paint_ops.apply(paint_ops.resolve(self.pieces, actor), stroke, snap, dry_run)
+
     def shell(self, donor, shell, x, y, z, deg=0, tag='shell', flags=None, hides=False, check=True):
         """A made shape: its numbers `shell` (tools/shapes/make.py's shell(...)) cloned from `donor`, a plain piece of
         a map, its frame at (x, y, z) turned `deg`. Checked first by the compiler's own rule, as the Build builds it:
@@ -502,8 +514,10 @@ class Prefab:
 
 
 def same_pieces(saved, document):
-    """Whether a saved prefab holds this document's pieces where it puts them (the server adds their recipes)."""
-    key = lambda d: sorted(json.dumps([p['actor'], p['location'], p['rotation']]) for p in d.get('pieces') or [])  # noqa: E731
+    """A lost answer must not identify another edit at the same pose as this paint save."""
+    def key(d):
+        return sorted(json.dumps([p['actor'], p['location'], p['rotation'], p.get('surfacePaint')], sort_keys=True)
+                      for p in d.get('pieces') or [])
     return saved.get('name') == document['name'] and key(saved) == key(document)
 
 

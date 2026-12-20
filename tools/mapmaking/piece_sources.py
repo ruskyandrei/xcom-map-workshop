@@ -460,7 +460,9 @@ class Sources:
     # ---- looks for made pieces -------------------------------------------------------------------------------------
     def look(self, kind, words):
         """A look for a made wall ('wall'), floor or roof ('slab') or ground ('ground'): the one catalogue entry whose
-        name holds every word of `words` (or whose mesh is exactly `words`). Gives {kind, name, donor, mesh, material}:
+        name holds every word of `words` (or whose mesh is exactly `words`). For ground give the full material
+        path to distinguish duplicate names, e.g. 'GroundForest.Materials.GroundForest_Dirt' for a paintable
+        patch. Gives {kind, name, donor, mesh, material}:
         `donor` is the source a made piece of the look is cloned from."""
         if kind not in LOOK_KINDS:
             raise Stop(USAGE, 'a look is of a wall, a slab or ground, not %r' % (kind,))
@@ -472,7 +474,8 @@ class Sources:
         if self.looks is None: self.looks = {}
         if kind not in self.looks:
             self.looks[kind] = self._server().get('/looks/%s.json' % LOOK_KINDS[kind])['looks']
-        found = [e for e in self.looks[kind] if e.get('mesh') == words] or \
+        by_material = [e for e in self.looks[kind] if kind == 'ground' and ground_material(e) == words]
+        found = by_material or [e for e in self.looks[kind] if e.get('mesh') == words] or \
                 [e for e in self.looks[kind] if game_scene.matches(words, e.get('name') or '')]
         exact = [e for e in found if (e.get('name') or '').lower() == words.lower()]
         found = exact or found
@@ -483,7 +486,8 @@ class Sources:
         entry = found[0]
         donor = self.actor(entry['map'], entry['actor'])
         look = dict(name=key, kind='look', of=kind, look=entry['name'], donor=donor['name'], mesh=entry['mesh'],
-                    material=(entry.get('facts') or {}).get('material'), parts=donor['parts'], packages=donor['packages'],
+                    material=ground_material(entry) if kind == 'ground' else (entry.get('facts') or {}).get('material'),
+                    parts=donor['parts'], packages=donor['packages'],
                     tool=VERSION, box=donor['box'], size=donor['size'])
         self.kept['sources'][key] = look
         self.used.add(key)
@@ -555,6 +559,10 @@ MATERIAL_SCAN_SECONDS = 1800       # the longest a material index scan is follow
 MATERIAL_ONLY = ('setting', 'tiles', 'on', 'scan', 'mine')
 
 
+def ground_material(entry):
+    return entry.get('material') or (entry.get('facts') or {}).get('material')
+
+
 def run_looks(args):
     if args.kind == 'material':
         return run_materials(args)
@@ -566,16 +574,29 @@ def run_looks(args):
     result = Result('looks', args.kind)
     with workspace_server.session(ws) as client:
         looks = client.get('/looks/%s.json' % LOOK_KINDS[args.kind])['looks']
-    found = [e for e in looks if game_scene.matches(' '.join(args.words), '%s %s' % (e.get('name') or '', e.get('setting') or ''))]
-    lines = []
+
+    def words(e):
+        material = ground_material(e) if args.kind == 'ground' else ''
+        return '%s %s %s' % (e.get('name') or '', e.get('setting') or '', material or '')
+
+    found = [e for e in looks if game_scene.matches(' '.join(args.words), words(e))]
+    if args.kind == 'ground':
+        import paint_ops
+    lines, rows = [], []
     for e in sorted(found, key=lambda e: (e.get('setting') or '', e.get('name') or ''))[:args.limit]:
+        row = {k: e.get(k) for k in ('name', 'setting', 'mesh', 'map', 'lwrOnly')}
+        rows.append(row)
         size = (e.get('facts') or {}).get('size')
         size = ('%.0f long, %.0f high, %.0f thick' % (size['length'], size['height'], size['thickness']) if isinstance(size, dict)
                 else ' x '.join('%.0f' % v for v in size) if size else '')
         lines.append('%-46s %-26s %s%s' % ((e.get('name') or '')[:46], (e.get('setting') or '')[:26], size, '  LWR only' if e.get('lwrOnly') else ''))
+        if args.kind == 'ground':
+            material = ground_material(e)
+            can = paint_ops.support(material, e.get('mesh') or '')
+            row.update(material=material, surfacePaint=can)
+            lines[-1] += '  %s%s' % (material or '', '  Paint top (earth, grass)' if can['supported'] else '')
     if len(found) > args.limit: lines.append('... and %d more (add a word, or --limit)' % (len(found) - args.limit))
-    result.data['looks'] = [dict(name=e.get('name'), setting=e.get('setting'), mesh=e.get('mesh'), map=e.get('map'),
-                                 lwrOnly=e.get('lwrOnly')) for e in found[:args.limit]]
+    result.data['looks'] = rows
     result.summary = '\n'.join(lines) if lines else 'No look matches.'
     return result
 
@@ -652,7 +673,12 @@ def run_materials(args):
                     'those may be out of date' % (changed, '' if changed == 1 else 's',
                                                   ', ' + ', '.join(stale['inputs']) if stale.get('inputs') else ''),
                     next='mapmaker looks material --scan')
-    lines = [material_line(e) for e in found['entries']]
+    import paint_ops
+    # Keep each index entry, including its own paint colour, intact.
+    paint = {e['path']: paint_ops.support(e['path']) for e in found['entries']}
+    result.data['surfacePaint'] = paint
+    lines = [material_line(e) + ('  Paint on the original patch look (earth, grass)' if paint[e['path']]['supported'] else '')
+             for e in found['entries']]
     if found['total'] > len(found['entries']):
         lines.append('... and %d more (add a word, or --limit)' % (found['total'] - len(found['entries'])))
     result.data.update(materials=found['entries'], total=found['total'], index=found.get('summary'))
@@ -680,7 +706,9 @@ def add_commands(commands):
                    'and that is said')
     p = commands.leaf('looks', run_looks, 'List the looks a made wall, floor or ground can take, or the game\'s materials',
                       description='List the catalogue of looks for pieces made from numbers: each one\'s name (what a generator '
-                      'asks for), its setting and its size. With material, search every material of the game\'s maps by '
+                      'asks for), its setting and its size. Ground results include the material path and native paint '
+                      'support. Search for GroundForest.Materials.GroundForest_Dirt to find the paintable patch. '
+                      'With material, search every material of the game\'s maps by '
                       'its path, root, tags or tiling, from an index the server makes once (--scan): its tiling and '
                       'repeat, and whether the game draws it on a plain or a fracturing piece; --on wall, floor or ground '
                       'lists those the Build puts on a zone of a made piece of that kind (its look\'s own stays where '

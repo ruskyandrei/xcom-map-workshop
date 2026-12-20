@@ -521,6 +521,12 @@ class Meshes:
                else [(built['x0'] + dx, built['y0'] + dy, 0.0, n) for dx, dy, n in cut])
         return self.made(key, self.pieces(frac_slab.build, cut, blasts, slab=True), sections or SLAB_SLOTS, 'slab')
 
+    def painted_ground(self, numbers):
+        """POST counterpart of ground. Validate before resolving the look or using a cached mesh."""
+        import surface_paint
+        surface_paint.validate(numbers.get('surfacePaint'), dict(kind='ground', version=3, ground=numbers))
+        return self.ground(json.dumps(numbers, separators=(',', ':')))
+
     def ground(self, text):
         """The GLB of the ground shape whose numbers are the JSON `text`."""
         shape = free_numbers('ground', text) if free_text(text) else ground_numbers(text)

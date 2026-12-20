@@ -714,6 +714,26 @@
         <div class="row lookrow"><span id="groundLookName" class="lookname"></span>
           <button id="groundLookChange" type="button" title="A look: any of the game's ground and rock materials, from the list of every map's (each card shows this shape made in it) or picked in the view (I). It is made again in it where it stands; Ctrl+Z puts the old one back">Choose…</button>
           <button id="groundLookPlain" type="button" title="Back to no look: drawn plain, and the Build makes it in its kind's default look (and says so) until a look is chosen">Plain</button></div>
+        <details id="paintFold" class="fold">
+          <summary class="posehead"><span class="headname">Paint</span><span id="paintSummary" class="foldval">Top</span></summary>
+          <div id="paintWhy" class="lightnote" hidden></div>
+          <div id="paintTools">
+            <div class="seg" id="paintMode"><button type="button" class="on" aria-pressed="true" data-mode="paint">Paint</button><button type="button" aria-pressed="false" data-mode="erase" title="Brush back to the original grass">Erase</button></div>
+            <div class="row" id="paintLayers">
+              <button type="button" data-layer="earth" aria-pressed="true"><img alt="" hidden>Dirt</button>
+              <button type="button" data-layer="grass" aria-pressed="false"><img alt="" hidden>Grass</button>
+            </div>
+            <div class="lightnote paintline"><span>Round brush</span><span id="paintTiles"></span></div>
+            <div class="paintfield"><label for="paintSize">Size</label><input id="paintSizeBar" aria-label="Brush diameter" type="range" min="1" max="768" step="any"><input id="paintSize" type="number" min="0.01" max="1000000" step="any" title="Diameter in game units. Drag the white dot in the view to size the brush."></div>
+            <div class="paintfield"><label for="paintStrength">Strength</label><input id="paintStrengthBar" aria-label="Strength in percent" type="range" step="any"><input id="paintStrength" type="number" min="0" max="100" step="any" title="Percent applied on each stroke"></div>
+            <div class="paintfield"><label for="paintHardness">Hardness</label><input id="paintHardnessBar" aria-label="Hardness in percent" type="range" step="any"><input id="paintHardness" type="number" min="0" max="100" step="any" title="Percent of the radius at full strength"></div>
+            <div class="lightnote paintline"><span id="paintCount"></span><span id="paintCost"></span></div>
+            <div class="actions"><button type="button" class="labelled" id="paintDone">Done</button><span class="spacer"></span>
+              <button type="button" id="paintFill" title="Fill the top with the chosen layer">Fill</button>
+              <button type="button" id="paintReset" title="Remove all paint from this patch in one undo step">Reset paint</button>
+            </div>
+          </div>
+        </details>
         <div id="groundSize" class="lightnote how" title="Drag the white handles on its edges to size it, the one on top to raise or lower it and the one under it to set its bottom, in Snap's steps (smoothly with snap off)"></div>
         <div id="groundSlope" class="lightnote" hidden></div>
         <div class="row">

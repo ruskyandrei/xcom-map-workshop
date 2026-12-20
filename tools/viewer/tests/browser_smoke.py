@@ -299,6 +299,8 @@ CHECKS = (
           'made walls, floors and ground drawn, edited, saved and built (on the police station)', needs=('projects',), full=False),
     Check('looks', lambda c: __import__('browser_looks').check_looks(c.browser, c.page.url, open_viewer),
           'the look picker (on the police station)', full=False),
+    Check('ground-paint', lambda c: __import__('browser_ground_paint').check_ground_paint(c.browser, c.page.url, open_viewer),
+          'draw, paint and erase a patch on a flat New map with the GroundForest donor cached', full=False),
     Check('precache-pictures', lambda c: __import__('browser_precache').check_precache_pictures(c.browser, c.page.url, open_viewer),
           "Cache everything's pictures: a few drawn in the page and kept, what they loaded let go; Start and Cancel with only "
           'them ticked (it puts pictures into the cache it serves)', full=False),

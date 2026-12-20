@@ -43,7 +43,7 @@ if str(Path(__file__).resolve().parents[1]) not in sys.path:
     sys.path.append(str(Path(__file__).resolve().parents[1]))     # tools/paths.py (review finding 54)
 import paths  # noqa: E402
 import atomic_files  # noqa: E402
-from projects import ID, SHA256, ProjectError, ProjectStore, conditions, file_stem  # noqa: E402
+from projects import ID, SHA256, ProjectError, ProjectStore, check_paint, conditions, file_stem  # noqa: E402
 
 paths.use('editor')
 # the values an effect's or a sound's record carries, and a light's: the compiler's families' own tables, which the
@@ -72,7 +72,8 @@ SCHEMA = 'xcom-map-workshop/prefab'
 # 12 also takes, before its first release, a placed model's `durability` (its shape as any piece's; whether the model
 # breaks is its asset's to say: asset_breaks.py; the asset library plan, 32.3): a prefab written before has none and
 # reads and builds as it did.
-SCHEMA_VERSION = 12
+# 13 adds surfacePaint on a made ground piece, beside generated.
+SCHEMA_VERSION = 13
 READ_VERSIONS = tuple(range(1, SCHEMA_VERSION + 1))
 STATES = ('damaged', 'destroyed')
 EFFECT_KINDS = ('effect', 'sound', 'flare')
@@ -361,7 +362,7 @@ def check_piece(piece, what):
     else:
         record(piece, ('actor', 'from', 'components', 'location', 'rotation'),
                ('prefab', 'partner', 'tinted', 'recipe', 'flags', 'generated', 'blasts', 'breaksFurther', 'hidesWithFloor',
-                'state', 'sizeBy', 'durability'), what)
+                'state', 'sizeBy', 'durability', 'surfacePaint'), what)
         # (listed with its building's floor though it collides with nothing: true or absent, as a project's; F-148)
         if piece.get('hidesWithFloor', True) is not True: raise bad(f'{what}\'s hidesWithFloor is not true.')
         # (built already broken: damaged or destroyed, as a project's; whether the piece has that look is the compiler's)
@@ -543,6 +544,7 @@ def validate(document, prefab_id):
 
 def _validate(document, prefab_id):
     check_schema(document)
+    check_paint(document, 'pieces', 13)
     carried(document, TOP_KEYS, 'it')
     if document.get('id') != prefab_id: raise ProjectError(422, 'The document belongs to another prefab.')
     name = document.get('name')
@@ -626,6 +628,10 @@ def _validate(document, prefab_id):
 
 class PrefabStore(ProjectStore):
     schema, noun, prev = SCHEMA, 'prefab', 'prefab.prev.json'
+
+    def check_draft_paint(self, state):
+        if isinstance(state, dict):
+            check_paint(state.get('document'), 'pieces', 13)
 
     def save_recovery(self, prefab_id, state):
         """Working coordinates, not a normalized library save; larger work can be recovered for repair. A page

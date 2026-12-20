@@ -92,6 +92,9 @@ option), or the light checks look for lighting the quick build never made.
 
 ## Made ground
 
+For brush strokes on a flat patch use [ground paint](ground.md#paint-a-ground-patch).
+Automatic colouring on a made high ground shape has its own rules.
+
 - **A ramp that meets a level above must be steeper than 10 degrees there,** or the top it meets is not reached: a
   plain floor links a level up only to a floor facing within about 5 degrees of its own. For a long rise use a level
   causeway first, then 12 degrees (`land.ramp_along` with landings).

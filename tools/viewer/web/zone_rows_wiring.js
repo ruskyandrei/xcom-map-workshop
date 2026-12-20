@@ -31,6 +31,7 @@ import { FRAGMENT_CHOICES, fragmentsOf, trimsCard, trimsValue, trimsWords, withF
 import { slabLookOf, WALL_LOOKS } from './walls.js';
 import { groundLookOf } from './ground.js';
 import { pieceZones, withZoneMaterial, zoneNoun, zoneRows } from './zone_rows.js';
+import { PAINT_CHANGE, paintTarget } from './surface_paint.js';
 
 const KEY = { fracWall: 'wall', fracSlab: 'slab', ground: 'ground' };
 // a sample's box in view units (x along, y up, z out): a wall panel two tiles long, a patch two tiles square
@@ -380,6 +381,7 @@ export function createZoneRows({ $, changeWallFaces, flashHint, gizmo, lookTarge
     const bad = changes.find(c => c.next.problem);
     if (bad) { flashHint(`It can't take it: ${bad.next.problem.words}`); return false; }
     const real = changes.filter(c => JSON.stringify(c.next.generated) !== JSON.stringify(c.before.generated));
+    if (real.some(c => c.before.surfacePaint && !paintTarget(c.next.generated))) { flashHint(PAINT_CHANGE); return false; }
     if (!real.length) return true;
     for (const c of real) setWall(c.r, { ...c.before, generated: c.next.generated }, c.before);
     gizmo.joinLast(real.length);

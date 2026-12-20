@@ -21,7 +21,7 @@
 // stage M6), each one card that sets the whole wall: under Yours, first, as the Materials side's own are, with the
 // chips All, Game and Mine; their pictures drawn as the game's are and kept by their content's digest.
 
-import { lookKey } from './looks.js';
+import { lookKey, paintLook } from './looks.js';
 import { ask, hex16, sendPng } from './api.js';
 import { createMaterialSide } from './material_picker.js';
 import { LOOK_CHIPS, lookLines, MINE_LOOKS_EMPTY, savedTitle, shownLooks } from './look_words.js';
@@ -48,7 +48,7 @@ const mapsOf = entry => Object.keys(entry.maps ?? {});
 /** The words a look is found by: its name, setting, home map, the maps it is in, its donor mesh (a face card's also
  *  its face's words, `faceWords`). */
 export function lookText(entry, faceWords = null) {
-  return [entry.name, entry.setting, entry.map, ...mapsOf(entry), entry.mesh, entry.material, faceWords?.(entry, entry.side)]
+  return [entry.name, entry.setting, entry.map, ...mapsOf(entry), entry.mesh, entry.material, paintLook(entry) ? 'paint' : '', faceWords?.(entry, entry.side)]
     .filter(Boolean).join(' ').toLowerCase();
 }
 

@@ -10,12 +10,13 @@
 // prop built already broken (`state`). 7: a copied piece sized or mirrored (`sizeBy`). 8: slab breaking and wall posts.
 // 9: invisible ladders. 10: per-piece durability. 11: a placed model of the user's assets (`generated` of kind 'model').
 // 12: game materials named on a made piece's zones (made_materials.js).
+// 13: editable ground strokes on a made piece (surface_paint.js).
 // Older prefabs open and save in the current version.
 import { draftQuery } from './project.js';
 import { call, sendPng } from './api.js';
 import { plural } from './dom_words.js';
 
-export const SCHEMA = 'xcom-map-workshop/prefab', SCHEMA_VERSION = 12;
+export const SCHEMA = 'xcom-map-workshop/prefab', SCHEMA_VERSION = 13;
 
 const at = id => `/prefabs/${encodeURIComponent(id)}`;
 export const api = {

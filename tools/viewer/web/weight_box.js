@@ -16,7 +16,14 @@ const LEGEND = { texture: 'pictures', mesh: 'meshes', light: 'light' };
 export function drawWeightBox(root, box, { top = 3, names = {}, onOpen = null, measured = false } = {}) {
   const w = boxWords(box, { names, top });
   root.replaceChildren();
-  root.hidden = !w;
+  root.hidden = !w && !box?.surfacePaint;
+  if (box?.surfacePaint) {
+    const p = box.surfacePaint;
+    root.className = 'wbox';
+    root.append(el('div', { className: 'wnote', textContent:
+      `Paint adds ${p.extraVertices.toLocaleString()} vertices and ${p.extraTriangles.toLocaleString()} triangles across ${p.placements} ${p.placements === 1 ? 'patch' : 'patches'}.` }));
+    if (!box.assets?.length && !box.missing?.length) return;
+  }
   if (!w) return;
   root.className = `wbox${w.warn ? ' warn' : ''}`;
   root.append(el('div', { className: 'wboxhead' }, el('strong', { textContent: w.head }), el('span', { className: 'muted', textContent: w.sub }),

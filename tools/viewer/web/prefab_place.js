@@ -276,7 +276,7 @@ export function createPrefabPlace({ $, BUSY_PIECES, actorPose, assetUrl, banner,
     // its made pieces' meshes asked for now, so the placing preview draws them as they will stand (previewGroup); one
     // the server can't draw shows its donor there, and the paste says why (buildRoot)
     await Promise.all(entries.filter(e => e.state?.generated).map(e => {
-      const mesh = madeShape(e.source, e.state.generated).mesh;
+      const mesh = madeShape(e.source, e.state.generated, null, e.state.surfacePaint).mesh;
       if (!mesh) return null;
       track(geometryCache, mesh, () => gltfLoader.loadAsync(assetUrl(data.meshes[mesh].url)));
       return geometryCache.get(mesh)?.catch(() => null);

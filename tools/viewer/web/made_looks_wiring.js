@@ -22,6 +22,7 @@ import { GROUND_LOOKS, groundLookOf } from './ground.js';
 import { catalogued, donorLook, entryForPiece, loadLooks, lookFromEntry, lookKey } from './looks.js';
 import { freeRequest, isFree } from './made_free.js';
 import { fromOf, stateOfRoot } from './piece_records.js';
+import { PAINT_CHANGE, paintTarget } from './surface_paint.js';
 import { recall, remember } from './storage.js';
 import { faceLooks, faceNeeds, faceOf, faceWords, matchedFace, other, withBody, withFace } from './wall_faces.js';
 import { openingsInLook, SLAB_LOOKS, slabLookOf, storeysInLook, WALL_LOOKS, wallThickness, withStoreys } from './walls.js';
@@ -311,6 +312,10 @@ export function createMadeLooksWiring({ $, applyWall, assetUrl, boundsOf, camera
       return { source: template, matrix: movedMatrix(template, state.location, state.rotation),
                state: { ...was, generated: { ...madeRequest(gen.kind, l, numbers, Boolean(look.plain)), ...broken } } };
     });
+    if (entries.some(e => e.state.surfacePaint && !paintTarget(e.state.generated))) {
+      flashHint(PAINT_CHANGE);
+      return;
+    }
     // (only the pieces made again are deleted, not the rest of their locked group; pieces of one group, a room's,
     // take their places in it)
     const keys = targets.map(r => memberOf(r.userData.source)), held = groupIndex.get(keys[0]);
@@ -321,7 +326,7 @@ export function createMadeLooksWiring({ $, applyWall, assetUrl, boundsOf, camera
     // everything as it was (review finding 30).
     const poses = targets.map(r => r.matrix.clone());
     const pasted = await pasteSnapshot({ entries, pivotIndex: Math.max(0, targets.indexOf(root)), name: look.name }, new THREE.Matrix4(), null, {
-      whole: true,
+      whole: true, replace: targets,
       first: () => {
         if (targets.some((r, k) => roots.get(r.userData.source.id) !== r || r.userData.deleted || !r.matrix.equals(poses[k]))) return false;
         gizmo.setSelection(targets.map(r => r.userData.source.id));

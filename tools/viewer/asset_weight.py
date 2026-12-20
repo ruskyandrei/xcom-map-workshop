@@ -413,6 +413,26 @@ def _last_light(last, pid, aid, digest, scale, offset=None):
     return []
 
 
+def _paint_counts(document):
+    """Exact placed render counts beside the asset estimates. A plain patch has 20 vertices and 10 triangles."""
+    import paint_mesh
+    import surface_paint
+    from projects import ProjectError
+    painted = [r for key in ('added', 'pieces') for r in (document or {}).get(key) or []
+               if isinstance(r, dict) and 'surfacePaint' in r and not r.get('deleted')]
+    if not painted:
+        return {}
+    try:
+        surface_paint.validate_document(document)
+        counts = [paint_mesh.forecast(r['surfacePaint'], r['generated']) for r in painted]
+    except ValueError as error:
+        raise ProjectError(422, f'Cannot forecast surface paint. {error}') from None
+    vertices = sum(c['vertices'] for c in counts)
+    triangles = sum(c['triangles'] for c in counts)
+    return dict(surfacePaint=dict(placements=len(painted), vertices=vertices, triangles=triangles,
+                                  extraVertices=vertices - 20 * len(painted), extraTriangles=triangles - 10 * len(painted)))
+
+
 def forecast_box(store, cache, document, last=None, instance=None):
     """The box of `document` as it is (the module's notes); `instance` the control's data, as forecast's."""
     from projects import ProjectError
@@ -489,7 +509,7 @@ def forecast_box(store, cache, document, last=None, instance=None):
     import material_weight
     pictured, gone = material_weight.rows(store, cache, document, models=sorted(by_asset))
     return _box('forecast', rows + pictured, light=dict(known=known, left=left, **({'quick': True} if quick else {})),
-                missing=missing + gone)
+                missing=missing + gone, **_paint_counts(document))
 
 
 def _swapped(name, first):

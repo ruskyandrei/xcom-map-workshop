@@ -150,10 +150,12 @@ together in the editor and saved in the project (`groups`, section 4).
 
 ## 4. The project document
 
-**Current contract, schema 24.** Read versions 1 through 24 without rewriting the file. Write 24 on an
+**Current contract, schema 25.** Read versions 1 through 25 without rewriting the file. Write 25 on an
 explicit save. A page that still writes an earlier version gets a conflict and must reload. The older
 version notes below describe when each field first appeared.
 
+* Schema 25 and prefab schema 13 add optional [surface paint](#25b-ground-paint) beside
+  `generated` on a made patch. Older documents cannot contain it. Reset removes that field.
 * Schema 24 (prefab schema 12; the asset library plan's stage M2, second half) lets a made wall, floor, roof or
   ground shape (free form) name one of the game's materials by its path on a zone: a wall face's entry in
   `sides.X` (`{base?, surface?, band?}`), `materials.trim` on a wall, `materials.top` and `materials.underside` on a
@@ -2302,6 +2304,33 @@ offered (the compiler warns `material-unknown` of it). A level's own materials (
 answers `{rows: {path: row}}` for those alone (a path the index lacks: refused, `not-indexed`), which the
 eyedropper asks of the material of the section clicked. 409 `materials-not-scanned` until the index exists; 400 for
 an unknown `on` or bad paths.
+
+## 25b. Ground paint
+
+Project 25 and prefab 13 store ordered edits on a single added ground component. See the
+[record example](../tools/viewer/tests/surface_paint_cases.json), the [shared Python reader](../tools/bake/surface_paint.py)
+and [agent examples](../tools/mapmaking/skill/references/ground.md). A painted patch is a
+free-form ground request v5. A supported v2 patch converts at its existing thickness and height
+on the first effective stroke. Inspection and dry runs keep the source unchanged.
+
+- `surfacePaint` v1 has one `top` in `surfaces`, local origin [0, 0], standard detail and a
+  native palette. The recipe `vp-terrain-sharp-dirt` v1 requires the GroundForest dirt material
+  on grassPlaneFlat, measure 1, with the original parameters. Build checks the resolved binding
+  and shader. Named replacements, ordinary game placements and other targets are unsupported.
+- `fill` sets earth or grass within its saved clip. `paint` moves the weights toward that layer
+  and `erase` toward the original. Stroke paths contain pairs in local game X and Y, with breaks
+  between paths. A point is a dab. Store the resolved diameters, degrees, strength and hardness
+  in [0, 1] for the last two, seed and clip bounds [x0, y0, x1, y1]. Replay never snaps again.
+  Apply maximum coverage within a stroke and blend separate strokes in order. Only top red changes.
+- A document admits up to 20,000 strokes, 200,000 points and 8 MiB of compact paint JSON.
+  [Mesh planning](../tools/bake/paint_mesh.py) checks a 60,000-vertex and 4,000,000-evaluation
+  budget per patch before drawing. The compiler passes the validated record into the lowered
+  v3 ground numbers. POST `/generated/ground.glb` takes that ground object in `{ground}` so a
+  long path fits in the body. Unpainted patches retain GET and their existing geometry.
+- A painted copy uses carried format 2. Preserve the clip through resizing, translate it with
+  a pivot change and reflect it with the path on mirror. Invalidate baked results even for a
+  fractional change of a control point. Build options and the agent forecast report added
+  render vertices and triangles separately from user asset bytes.
 
 ## 26. A placed model (project schema 23, prefab schema 11; 18 December 2026, asset library stage L1b)
 

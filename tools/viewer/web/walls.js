@@ -1124,12 +1124,12 @@ export const blastQuery = blasts => (blasts?.length ? { key: `|${JSON.stringify(
 // materials: the template's by slot (made_free.js draws a free-form piece with it too); a wall's faces of other looks
 // (`faces`, [{ offset, sections, template }]: wall_faces.js faceLooks with each look's donor's template, or null where
 // it isn't read yet) their own donors' from their first slot on
-export function madeRecord(template, meshes, key, { noun, url, sections, bounds, faces = [] }) {
+export function madeRecord(template, meshes, key, { noun, url, post, sections, bounds, faces = [] }) {
   if (!meshes[key]) {
     // (`look`: the template's mesh, which Select all of a kind counts it as)
     meshes[key] = { name: `${meshes[template.mesh]?.name ?? noun}, made from numbers`, kind: 'static', made: true,
       look: meshes[template.mesh]?.name ?? null, fallback: { mesh: template.mesh, materials: [...template.materials] },
-      url, sections: Array.from({ length: sections }, (_, slot) => ({ slot, count: 1 })), bounds };
+      url, ...(post ? { post } : {}), sections: Array.from({ length: sections }, (_, slot) => ({ slot, count: 1 })), bounds };
   }
   const bySlot = bySlotOf(template, meshes);
   const own = Array.from({ length: sections }, (_, slot) => bySlot.get(slot) ?? template.materials[0]);

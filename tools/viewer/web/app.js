@@ -63,6 +63,7 @@ import { createZoneRows } from './zone_rows_wiring.js';
 import { createMadeDrawing } from './made_drawing.js';
 import { createMadeHandles } from './made_handles.js';
 import { createMadeMapping } from './made_mapping_wiring.js';
+import { createGroundPaint } from './ground_paint_wiring.js';
 import { createMadePanel } from './made_panel.js';
 import { createMadeBreaking } from './made_breaking.js';
 import { createMapGrid, gridOrigin, tileCorner } from './map_grid.js';
@@ -1013,13 +1014,14 @@ const materialView = createMaterialView({
 // handles and drags; the modules below are given its functions.
 const { applyWall, applyWallSoon, cancelPointDrag, changeWall, dropQueuedWall, endWallDrag, handleWall, hoverWallHandle,
         isMade, isMadeGround, isMadeSlab, isMadeWall, lookWall, madeRoot, madeWallRoot, moveWallDrag, placePointGizmo,
-        pointGizmo, releaseRockPoint, rockCorners, seedPointsOf, setWall, slabStepsOf, slabTilesOf, startWallDrag, updateWallHandles,
+        pointGizmo, preparePaint, releaseRockPoint, rockCorners, seedPointsOf, setWall, slabStepsOf, slabTilesOf, startWallDrag, updateWallHandles,
         wallHandleNear, wallHandlePoint, wallHandlesNow, wallLookOf, wallPiecesWords, wallState, wallTemplate } = createMadeHandles({
   actorPose, alongLine, assetUrl, camera, controls, editChanged, flashHint, gizmo, gltfLoader, HANDLE_PICK,
   libraryTemplate, material, materialCache, materialKey, movedMatrix, partsOf, pickables, projector, rayAt, refreshHighlight, renderer, restingHint,
   sceneChanged, select, showPop, track, volumeHint, world,
   // (made further down: called through, since they are not made yet while this runs)
-  groundPanel: root => groundPanel(root), slabPanel: root => slabPanel(root), startWallDraw: e => startWallDraw(e),
+  groundPanel: root => groundPanel(root), painting: root => paint.active(root),
+  slabPanel: root => slabPanel(root), startWallDraw: e => startWallDraw(e),
   wallPanel: root => wallPanel(root), zoneAnswer: g => zones.zoneAnswer(g) });
 // The game materials made pieces name on their zones (made_zone_wiring.js): asked of the server as they are drawn.
 const zones = createZoneWiring({ applyWall: (root, state) => applyWall(root, state), wallState: root => wallState(root),
@@ -1088,11 +1090,13 @@ const { cancelSizeDrag, endSizeDrag, hoverSizeHandle, moveSizeDrag, resetSize, s
         typedSize, updateSizeHandles } = createSizeTool({ $, alongLine, camera, editChanged, flashHint, gizmo, models, projector, renderer, restingHint, world });
 // The piece panel's sections of a made piece (made_panel.js): the Wall, Floor, Ground and Room sections, with the
 // openings and holes, and what their buttons do.
+const paint = createGroundPaint({ $, assetUrl, camera, controls, flashHint, gizmo, handleWall, pick, preparePaint,
+                                  projector, rayAt, renderer, setWall, wallState, world });
 const { addWallOpening, deleteWallOpening, groundPanel, roomOfSelection, slabPanel,
         wallPanel } = createMadePanel({
   $, boxOf, changeWall, flashHint, gizmo, handleWall, isMadeGround, isMadeSlab, isMadeWall, isPlain, liveKeys,
   liveMembers, lookRow, madeRoot, madeWallRoot, matchFace, openLookPicker, originalOf, plainLook, selectionGroup, setMadeLook,
-  setWall, setWallFace, showFace, slabTilesOf, texturePanel, wallLookOf, wallPiecesWords, wallState, zones: zoneRows,
+  setWall, setWallFace, showFace, slabTilesOf, texturePanel, paintPanel: paint.panel, wallLookOf, wallPiecesWords, wallState, zones: zoneRows,
   removeCap: root => deleteNow(true, [root]),
   // (made further down: called through, since it is not made yet while this runs)
   breakRow: (kind, g, keeps) => breakRow(kind, g, keeps),
@@ -1117,7 +1121,7 @@ $('playAreaToggle').onchange = e => { setPlayArea(e.target.checked); e.target.bl
 const { cutaway, drawFloorTiles, floorOptions, floorTileSelect, floorTip, sceneViewOptions,
         updateTileGrid } = createCutaway({
   $, cleanupGhostly, cleanupHidden, allBuildings, cutMaterials, editedKey, flashHint, gizmo, grid, helperMaterial, listingsNow, movedLandingActors,
-  exaltPickedRoots, patchFill, patchLook, rayAt, refreshPickBox, segButton, select, slabTilesOf, touchShadows, viewport, world,
+  exaltPickedRoots, painting: paint.active, patchFill, patchLook, rayAt, refreshPickBox, segButton, select, slabTilesOf, touchShadows, viewport, world,
   zoneFootprint });
 // While a project opens the loading overlay stays up. Do not draw or upload the base layout
 // underneath it. The final shader warmup and first frame use the saved camera and current pieces.
@@ -1419,7 +1423,7 @@ const tactical = createTacticalPreview({
   setNormalView, setGridTool, setPickTool, select, lightButton, showPop, saveProject, openBuild,
   actorPose, showPieces, stopPickBox, prefabTest });
 const { clearPointerStart } = createPointerWiring({
-  tactical,
+  tactical, paint,
   assignOwner, breakAt, controls, coverHandleNear, diagonalClick, effectAt, effectsShown, endCoverDrag, endLightDrag,
   endPickDrag, endSizeDrag, endSunDrag, endTextureDrag, endVolumeDrag, endWallDrag, endWallDraw, exaltModelAt,
   flashHint, floorTileSelect, frameEffect, gizmo, handlesNear, hoverCoverHandle, hoverDiagonal, hoverHandle,
@@ -1637,7 +1641,7 @@ const { wheel: stepWheel } = createPickStep({
 // buttons with the pivot and snap (and the edit hub's tools refresh), and the editor's keys; made where the camera's
 // keys were, the last of its runs, after every factory whose functions the keys call.
 const { frame, panCamera, setSnapMode, syncTools } = createNavigation({
-  $, tactical, builderRecords, camera, cancelPointDrag, content, controls,
+  $, tactical, paint, builderRecords, camera, cancelPointDrag, content, controls,
   copyPicks, copySelection, copySpawn, copyZone, deletePicks, deleteSelection, deleteSpawn, deleteWallOpening, deleteZone, dragHint,
   editBaseSpawn, editSpawnCopy, endCoverDrag, endGridDrag, endLightDrag, endPickDrag, endTextureDrag, endVolumeDrag,
   endWallDrag, flashHint, frameEffect, gizmo, groupShortcut, isMadeSlab, isMadeWall, lightPanel, madeRoot,
@@ -1681,7 +1685,7 @@ controls.addEventListener('change', wakeView);
 function needsDraw(now) {
   return now < awakeUntil || now - lastDraw >= 100 || lastRender !== renderer.info.render.frame ||
     renderer.shadowMap.needsUpdate || gameLook() || likenesses.size || placing || gizmo.controls.dragging || assetView.drawing || materialView.drawing ||
-    lightDrag || wallDrag || gridDrag || volumeDrag || sizeDrag || textureDrag || coverDrag ||
+    lightDrag || wallDrag || gridDrag || volumeDrag || sizeDrag || textureDrag || coverDrag || paint.busy() ||
     !$('loading').hidden || !$('busyMark').hidden;
 }
 let lastFrame = performance.now();
@@ -1711,6 +1715,7 @@ renderer.setAnimationLoop(() => {
   updateWallHandles();
   updateSizeHandles();
   updateTextureHandles();
+  paint.update();
   placePointGizmo();
   drawCursorRings();
   if (lightsDirty && !soloOn && $('lighting').value !== 'neutral' && now - lastLightSync > 120) applyLighting();

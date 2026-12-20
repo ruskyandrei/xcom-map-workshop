@@ -10,7 +10,9 @@ import { assetOf, namedZones } from './made_materials.js';
  *  map `map` (null for none: a prefab's). */
 export function weightDocument(records, map = null, key = 'added') {
   const kept = (records ?? []).filter(r => r && typeof r.generated === 'object' && r.generated && !r.deleted)
-    .map(r => ({ ...(typeof r.id === 'string' ? { id: r.id } : {}), generated: r.generated, ...(typeof r.state === 'string' ? { state: r.state } : {}) }));
+    .map(r => ({ ...(typeof r.id === 'string' ? { id: r.id } : {}), generated: r.generated,
+                  ...(r.surfacePaint ? { surfacePaint: r.surfacePaint, components: r.components } : {}),
+                  ...(typeof r.state === 'string' ? { state: r.state } : {}) }));
   return { [key]: kept, ...(map ? { source: { map } } : {}) };
 }
 
@@ -18,5 +20,5 @@ export function weightDocument(records, map = null, key = 'added') {
  *  names a material from pictures. */
 export function weighs(doc) {
   const records = doc?.added ?? doc?.pieces ?? [];
-  return records.some(r => r.generated?.kind === 'model' || namedZones(r.generated).some(([, entry]) => assetOf(entry)));
+  return records.some(r => r.surfacePaint || r.generated?.kind === 'model' || namedZones(r.generated).some(([, entry]) => assetOf(entry)));
 }

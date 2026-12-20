@@ -22,7 +22,8 @@ URB_LiquorStore (the EXALT cleanup's shot too), each read from the game on its f
 installed Edge) and Pillow. Allow several minutes for the shots and the project manager's builds. The Missions
 window's shot adds a covert extraction to the demo project and places its landing, and the EXALT list's shot a data
 recovery with its landing, a hold area and two points (both undone after), so the Bar's export must carry the EXALT
-kinds' donors and their waves' units (export 56 or later). The Skyranger's shot (skyranger) needs the Bar's export to
+kinds' donors and their waves' units (export 56 or later). The ground-paint shot uses a patch drawn on the Bar
+with the GroundForest look from CLrgScout_Stonewall. The Skyranger's shot (skyranger) needs the Bar's export to
 carry its intro's flight places (export 57 or later), and the Patches view's (patches) its Long War patch levels'
 scripts (export 59 or later): it edits patch_bar and switches its changes, all undone after.
 
@@ -1797,6 +1798,52 @@ class Shots:
         self.shot('made-ground', marks, resize=0.75)
         self.made_done(steps)
 
+    def ground_paint(self):
+        """A dirt trail on a grass patch drawn on the car park. Undo the stroke, look and patch after."""
+        page = self.page
+        fov = page.evaluate('viewer.camera.fov')
+        steps = page.evaluate('viewer.gizmo.undoDepth()')
+        x, y, z = self.made_site()
+        self.camera([x + 375, y + 300, z + 10], [0, -190, 1430], 46)
+        self.settle(1000)
+        (base,) = self.draw('patch', [x, y, z], [x + 768, y + 768, z])
+        page.evaluate('id => viewer.select(id)', base)
+        page.locator('#groundLookChange').click()
+        page.locator('.lookhead input[type=search]').fill('paint')
+        page.locator('.lookcard').filter(has_text='Ground Forest Dirt').filter(has_text='Paint').first.click()
+        page.wait_for_function('old => viewer.gizmo.active && viewer.gizmo.active !== old && viewer.wallMeshReady(viewer.gizmo.active)',
+                               arg=base, timeout=60000)
+        patch = page.evaluate('viewer.gizmo.active')
+        page.evaluate("viewer.setSnapMode('off')")
+        self.game_look()
+        self.drag_time(13)
+        page.evaluate('id => viewer.select(id)', patch)
+        x0, x1, y0, y1, _, top = page.evaluate('id => viewer.pieceBox(id)', patch)
+        self.camera([(x0 + x1) / 2 - 80, (y0 + y1) / 2, top], [0, -190, 910], 46)
+        page.locator('#paintFold summary').click()
+        page.wait_for_selector('#paintSize', state='visible', timeout=10000)
+        self.settle(1000)
+
+        def at(u, v):
+            return page.evaluate('p => viewer.screenOf(p)', [x0 + u * (x1 - x0), y0 + v * (y1 - y0), top])
+
+        page.mouse.move(*at(0.32, 0.20))
+        page.mouse.down()
+        for u, v in ((0.32, 0.31), (0.36, 0.39), (0.59, 0.52), (0.65, 0.60), (0.67, 0.71), (0.60, 0.83)):
+            page.mouse.move(*at(u, v), steps=6)
+        page.mouse.up()
+        page.wait_for_function("document.getElementById('paintCount').textContent === '1 stroke'", timeout=18000)
+        page.mouse.move(*at(0.60, 0.83))
+        self.settle(3400)
+        marks = self.panel_rows('#inspector', [(1, '#groundLookChange'), (2, '#paintMode'), (3, '#paintLayers'),
+                                               (4, '#paintSize'), (5, '#paintStrength'), (6, '#paintHardness'),
+                                               (7, '#paintCost'), (8, '#paintFill')], gap=28)
+        self.shot('ground-paint', marks, resize=0.75)
+        page.locator('#paintDone').click()
+        self.game_look('neutral')
+        self.made_done(steps)
+        page.evaluate('f => { viewer.camera.fov = f; viewer.camera.updateProjectionMatrix(); }', fov)
+
     def map_picture(self):
         """The Map menu's Map picture…: the 3D view taken as the image, its frame, and the result. Closed without
         using it: the project keeps no picture."""
@@ -2637,7 +2684,7 @@ def agent_map_shot(browser, server, out, wanted):
 # and save-look in its own tab before the demo project.
 ORDER = ('window', 'header', 'rail', 'views-list', 'build-menu', 'dock', 'project-menu', 'map-browser', 'piece-panel', 'flags', 'prop-broken', 'box-select', 'group-align', 'size-tool', 'mirror', 'add', 'add-large', 'add-all', 'prefabs', 'open-prefabs', 'prefab-test', 'lights',
          'landing-zones', 'skyranger', 'effects', 'effects-switches', 'effect-values', 'add-effects', 'spawns', 'spawns-volume', 'spawns-switches', 'map-grid', 'looks', 'map-sun', 'sun-marker', 'build', 'play', 'floors', 'buildings', 'cover-blocks', 'invisible-ladder',
-         'made-walls', 'texture-mapping', 'made-ground', 'clear-map', 'missions', 'exalt-list', 'patches', 'map-picture', 'squad',
+         'made-walls', 'texture-mapping', 'made-ground', 'ground-paint', 'clear-map', 'missions', 'exalt-list', 'patches', 'map-picture', 'squad',
          'manager', 'save-as', 'view-options', 'prefab-builder', 'mission-objects', 'diagonal', 'exalt', 'exalt-arrays',
          'exalt-cleanup', 'agent-map', 'assets')
 

@@ -278,6 +278,20 @@ class StageTests(unittest.TestCase):
         self.assertNotIn('blasts', made)
         self.assertTrue({'generated', 'blasts', 'breaksFurther'} <= set(stage.PIECE_FIELDS))
 
+    def test_ground_strokes_stay_local_when_placed_on_stage(self):
+        path = stage.TOOLS / 'viewer' / 'tests' / 'surface_paint_cases.json'
+        ground = json.loads(path.read_bytes())['piece']
+        doc = snapshot(pieces=[ground])
+        stage.validate_snapshot(doc)
+        scene = dict(name=stage.MAP, source=dict(sha256='a' * 64), exporterVersion=20, tileGrid=GRID)
+        with patch.object(stage, 'stock_overrides', return_value=[]):
+            project, _ = stage.make_project(doc, scene, dict(grid=[36, 36], translation=[384, -192, 0]),
+                                            {ground['actor']: ground['from']}, TEST)
+        staged, = project['added']
+        self.assertEqual(staged['location'], [864, -96, 0])
+        self.assertEqual(staged['surfacePaint'], ground['surfacePaint'])
+        self.assertIsNot(staged['surfacePaint']['surfaces'], ground['surfacePaint']['surfaces'])
+
     def test_named_game_materials_reach_the_tests_project(self):
         # (the asset library plan, M2) a prefab's made wall naming game materials on its faces' zones and its trim: the
         # stage's project carries them as they are, and its Build brings them as a map's does

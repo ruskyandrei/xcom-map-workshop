@@ -7,8 +7,12 @@
 // This module is the format's one reader and writer (carried_clip_test.mjs);
 // clipboard.js packs it as the page leaves (document_session.js goTo) and reads it on paste.
 import { addTemplate, boxMiddle, NEW_VOLUME, SPAWN_VALUE_KEYS, validBox } from './spawns_view.js';
+import { paintOwner, validPaintRecords } from './surface_paint.js';
 
 export const CARRIED_FORMAT = 1;
+// Older tabs must decline a painted clip rather than placing the ground without its strokes.
+const PAINT_FORMAT = 2;
+const formatOf = pieces => Array.isArray(pieces) && pieces.some(p => p?.surfacePaint !== undefined) ? PAINT_FORMAT : CARRIED_FORMAT;
 // The tab's storage key (storage.js rememberSession: kept for the tab alone, while it stays open).
 export const CARRIED_KEY = 'workshop.clip';
 // The carried copy the tab has said came along (its id): the arrival's hint says it once.
@@ -63,7 +67,7 @@ function validThing(thing) {
  *  buildings, donors, left (what won't go, as sentences), boxes (the Buildings view's copy, or none) }. */
 export function packCarried(copy, max = CARRIED_MAX) {
   const doc = {
-    format: CARRIED_FORMAT, id: copy.id ?? null, from: copy.from ?? {}, name: copy.name ?? 'The copy', words: copy.words ?? '',
+    format: formatOf(copy.pieces), id: copy.id ?? null, from: copy.from ?? {}, name: copy.name ?? 'The copy', words: copy.words ?? '',
     pivot: copy.pivot, pivotActor: copy.pivotActor ?? null, pieces: copy.pieces ?? [], groups: copy.groups ?? [],
     buildings: copy.buildings ?? [], donors: copy.donors ?? [], left: copy.left ?? [], ...(copy.boxes ? { boxes: copy.boxes } : {}),
     ...(copy.thing ? { thing: copy.thing } : {}),
@@ -77,14 +81,24 @@ export function packCarried(copy, max = CARRIED_MAX) {
  *  { error: a sentence }; null for none. */
 export function unpackCarried(text) {
   if (text == null || text === '') return null;
+  if (typeof text !== 'string' || text.length > CARRIED_MAX) return { error: CARRIED_WORDS.unread };
   let doc;
   try { doc = JSON.parse(text); } catch { return { error: CARRIED_WORDS.unread }; }
   if (!doc || typeof doc !== 'object') return { error: CARRIED_WORDS.unread };
-  if (doc.format !== CARRIED_FORMAT) return { error: CARRIED_WORDS.otherFormat };
+  if (doc.format !== formatOf(doc.pieces)) return { error: CARRIED_WORDS.otherFormat };
   if (doc.tooLarge) return { tooLarge: typeof doc.name === 'string' ? doc.name : null, id: doc.id ?? null };
   const lists = ['pieces', 'groups', 'buildings', 'donors', 'left'];
   if (!isPoint(doc.pivot) || lists.some(k => !isList(doc[k])) || (doc.boxes !== undefined && !isList(doc.boxes))) return { error: CARRIED_WORDS.unread };
+  if (!doc.pieces.every(paintOwner) || !validPaintRecords(doc.pieces)) return { error: CARRIED_WORDS.unread };
   const thing = doc.thing;
   if (thing !== undefined && !validThing(thing)) return { error: CARRIED_WORDS.unread };
   return { doc };
+}
+
+// Ctrl+X must not remove the source when the tab can't carry the painted copy. Use the
+// actual storage key to test its quota and keep the exact bytes for the later navigation.
+export function keepPaintedCut(copy, put) {
+  if (formatOf(copy.pieces) !== PAINT_FORMAT || copy.left?.length) return null;
+  const { text } = packCarried(copy);
+  return text && unpackCarried(text)?.doc && put(CARRIED_KEY, text) ? text : null;
 }

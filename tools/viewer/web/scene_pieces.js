@@ -733,14 +733,14 @@ gl_Position.z = gl_Position.w * 0.999999;`);
   // A made piece's mesh and materials; a plain one's (B2) on the plain material, but for the hidden inside faces. `pose`
   // where it stands, when known ({ location, rotation }: a free-form piece's surface aligned to the world is drawn from
   // there; without it, made_handles.js asks for it again once the piece stands in the scene).
-  function madeShape(template, generated, pose = null) {
-    const shape = madeShapeOf(template, generated, pose);
+  function madeShape(template, generated, pose = null, surfacePaint = null) {
+    const shape = madeShapeOf(template, generated, pose, surfacePaint);
     return isPlain(generated) && shape.materials
       ? { ...shape, materials: shape.materials.map(m => (data.materials[m]?.render?.family === 'hidden' ? m : PLAIN_MATERIAL)) } : shape;
   }
   // A made piece's mesh and materials from its numbers (walls.js madeWallShape and madeSlabShape, ground.js
   // madeGroundShape: the mesh record goes into the scene's meshes), or {} when the server can't draw them.
-  function madeShapeOf(template, generated, pose = null) {
+  function madeShapeOf(template, generated, pose, surfacePaint) {
     if (isFree(generated)) {
       // (a wall's face of another look whose donor isn't read yet: asked for, the walls drawn in it again once it is)
       if (generated.kind === 'fracWall')
@@ -749,7 +749,7 @@ gl_Position.z = gl_Position.w * 0.999999;`);
       // look's own until then)
       const key = zoneKey(generated);
       if (key && !zoneAnswers.has(key)) wantZones?.(generated);
-      return freeShape(template, generated, data.meshes, pose, faceTemplates, key ? zoneAnswers.get(key) ?? null : null);
+      return freeShape(template, generated, data.meshes, pose, faceTemplates, key ? zoneAnswers.get(key) ?? null : null, surfacePaint);
     }
     if (generated?.kind === 'fracSlab') return madeSlabShape(template, generated.slab, generated.blasts, data.meshes);
     if (generated?.kind === 'ground') return madeGroundShape(template, generated.ground, data.meshes);
@@ -770,9 +770,10 @@ gl_Position.z = gl_Position.w * 0.999999;`);
   // `placed` is the copy's matrix at its size (`sizeBy`, the size tool plan): what its root is drawn at, and its source's
   // own size from then on (a made piece has none).
   function addedObject(template, placed, { actor, entity, prefab, partner, location, rotation, tinted, flags = null, generated = null, blasts = null, breaksFurther = false,
-                                          hidesWithFloor = false, state = null, sizeBy = null, durability = null }) {
+                                          hidesWithFloor = false, state = null, sizeBy = null, durability = null, surfacePaint = null }) {
     if (generated && ['fracWall', 'fracSlab', 'ground', 'shell', 'model'].includes(generated.kind)) placed = unscaled(placed);
-    return { ...template, ...madeShape(template, generated, location && rotation ? { location, rotation } : null), id: newId(), actor, layer: 'added', hidden: false, environment: false, hiddenBy: null, provenance: null,
+    const shape = madeShape(template, generated, location && rotation ? { location, rotation } : null, surfacePaint);
+    return { ...template, ...shape, id: newId(), actor, layer: 'added', hidden: false, environment: false, hiddenBy: null, provenance: null,
       // its piece flags as made (piece flags plan): a paste's are its original's request, a project's its record's; the
       // template's settings (pieceFlags) stay its baseline
       initialFlags: flags ? { ...flags } : null,
@@ -794,6 +795,7 @@ gl_Position.z = gl_Position.w * 0.999999;`);
       // `generated`: a fracturing wall the Build makes from numbers on this piece's materials (custom geometry plan,
       // section 0), kept as the project has it; the view draws the mesh made from its numbers (madeShapeOf)
       added: { from: fromOf(template), entity, tinted, ...(generated ? { generated } : {}),
+               ...(surfacePaint ? { surfacePaint: structuredClone(surfacePaint) } : {}),
                ...(template.cover ? { template: { kind: COVER_KIND, version: coverVersion(template.added?.template?.version, template.cover.type) } } : {}),
                // (an invisible ladder: the recipe version it was made by, else the latest)
                ...(template.ladder ? { template: { kind: LADDER_KIND, version: template.added?.template?.version ?? LADDER_VERSION } } : {}) } };

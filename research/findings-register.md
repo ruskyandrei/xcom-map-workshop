@@ -645,6 +645,14 @@ The same module's prefab import already checks a proposal reference.
 
 ## Rendering
 
+### F-1015 · An editable dirt road reached battle on a single patch
+
+**Measured and played** (20 December 2026, [EXP-221](experiments/EXP-221-editable-ground-paint.md), LWR).
+The project kept 49 path points. The browser preview and both compressed Builds agreed on the
+495 vertices, 904 triangles and 31 red values. The twin stayed grass and the side stayed clean.
+The soldier moved eight tiles onto the road without cover. The paired world data and links
+matched. A painted prefab copy and its reset duplicate also survived a staged Quick Build.
+
 ### F-1014 · A 128 × 128 grid exhausted virtual memory at nine levels even without paint
 
 **Played** (20 December 2026, [EXP-220](experiments/EXP-220-terrain-costs.md), LWR).

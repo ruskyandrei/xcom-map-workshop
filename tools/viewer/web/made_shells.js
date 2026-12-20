@@ -6,6 +6,7 @@
 // node reads the rest (made_shells_test.mjs).
 
 export const SHELL_URL = '/generated/shell.glb';
+const PAINT_URL = '/generated/ground.glb';
 
 /** A value's JSON with every record's keys in order (the same numbers, the same text: the mesh's key). */
 export function stableJson(value) {
@@ -31,6 +32,13 @@ export const shellKey = shell => `made:shell:${stableJson(shell)}`;
 
 /** The address a made shape's mesh record is loaded by (its numbers go in the request's body: postedMeshes). */
 export const shellUrl = shell => `${SHELL_URL}#${digest(stableJson(shell))}`;
+
+// A stroke list can be far too long for a query string. Keep the complete, stable mesh key
+// for sharing, and give only the loader's local address a short fragment.
+export function paintedMesh(ground) {
+  const json = stableJson(ground);
+  return { key: `made:ground:${json}`, url: `${PAINT_URL}#${digest(json)}`, post: { ground } };
+}
 
 const ROT = turn => {
   const [p, y, r] = (turn ?? [0, 0, 0]).map(v => (v * Math.PI) / 180);
@@ -228,14 +236,15 @@ export function postedMeshes(loader, meshes, waiting = null) {
   };
   loader.loadAsync = async (url, ...rest) => {
     const path = String(url);
-    if (!path.includes(`${SHELL_URL}#`)) return load(url, ...rest);
+    const endpoint = [SHELL_URL, PAINT_URL].find(url => path.includes(`${url}#`));
+    if (!endpoint) return load(url, ...rest);
     asked();
-    try { return await posted(path); } finally { come(); }
+    try { return await posted(path, endpoint); } finally { come(); }
   };
-  async function posted(path) {
+  async function posted(path, endpoint) {
     const record = Object.values(meshes() ?? {}).find(m => m?.post && path.endsWith(m.url));
     if (!record) throw new Error('a made shape\'s mesh with no numbers to ask for');
-    const response = await fetch(SHELL_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' },
                                               body: JSON.stringify(record.post) });
     if (!response.ok) {
       let why = `${response.status}`;

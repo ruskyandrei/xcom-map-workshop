@@ -87,6 +87,7 @@ class Edit(ThingChanges, MissionChanges, FeatureChanges):
         self.changes, self.scene = changes, scene
         self.sources_of, self.scenes, self.paste_of = sources, scenes, paste
         self.done, self.warnings, self.snapped, self.refs, self.made = [], [], [], {}, []
+        self.paint = []
         self.keep_cover = set()
         self.counter = 0
         self.where = ''

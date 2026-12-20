@@ -552,6 +552,25 @@ class ThingChanges:
             raise PatchError('%s: %s' % (entry.target, problem), 'bad-made')
         g[MADE_KINDS[g['kind']]] = changed
 
+    def op_paint(self, c):
+        """Resolve the same target and preconditions as other made edits before appending a local stroke."""
+        import paint_ops
+        entry = self.target(c['target'], c.get('was'))
+        if entry.part != 'added':
+            raise PatchError('%s is not an added ground patch.' % entry.target, 'bad-paint')
+        try:
+            update = paint_ops.apply(entry.record, c['stroke'], self.changes.snap_name)
+        except ValueError as error:
+            raise PatchError('%s: %s' % (entry.target, error), 'bad-paint') from None
+        self.paint.append(dict(target=entry.target, **update))
+        if update['upgrade']:
+            self.say('%s keeps its dimensions in free-form ground version 5' % entry.target)
+        if update['snapped']:
+            self.snapped.append('%s: %d values stepped (%s). See data.paint for the resolved stroke.'
+                                % (self.where, update['snapped'], self.changes.snap_name))
+        self.say('%s top %s, %s stroke(s), affected bounds %s' %
+                 (entry.target, update['op'], update['cost']['strokes'], update['bounds']))
+
     def op_material(self, c):
         """A zone of a made wall, floor, roof or ground shape names a game material by its path, or none (the record's
         rule: made_materials.set_zone)."""

@@ -187,6 +187,9 @@ Two traps, both reported by the Build:
 
 ## Game materials by name
 
+For a winding dirt path, [paint a ground patch](ground.md#paint-a-ground-patch) using
+its original look. A material assignment on the same zone prevents this paint operation.
+
 A made wall, floor, roof or ground shape takes its look's materials. It can also name any game material by its path
 (`Package.Group.Name`) on a zone, and the Build brings that material into the map from a map that holds it:
 

@@ -1,0 +1,67 @@
+{
+  "piece": {
+    "actor": "TheWorld.PersistentLevel.XComLevelActor_57_copy1",
+    "from": {"package": "CLrgScout_Stonewall", "level": "base", "actor": "TheWorld.PersistentLevel.XComLevelActor_57"},
+    "components": ["TheWorld.PersistentLevel.XComLevelActor_57.StaticMeshComponent_0"],
+    "location": [480, 96, 0],
+    "rotation": [0, 16384, 0],
+    "prefab": null,
+    "partner": null,
+    "generated": {
+      "kind": "ground",
+      "version": 5,
+      "ground": {
+        "free": 1, "shape": "patch", "x0": -24.5, "y0": 36, "x1": 743.5, "y1": 804, "z0": -2, "z1": 4, "seed": 1,
+        "look": {"mesh": "grassPlanes.grassPlaneFlat", "material": "GroundForest.Materials.GroundForest_Dirt", "measure": 1}
+      }
+    },
+    "surfacePaint": {
+      "version": 1,
+      "surfaces": [{
+        "zone": "top", "origin": [0, 0], "detail": "standard",
+        "palette": {
+          "mode": "native", "material": {"game": "GroundForest.Materials.GroundForest_Dirt"},
+          "recipe": {"id": "vp-terrain-sharp-dirt", "version": 1},
+          "layers": [{"id": "earth", "slot": "Botom_Diffuse"}, {"id": "grass", "slot": "Mid_Diffuse"}]
+        },
+        "strokes": [
+          {"op": "fill", "layer": "grass", "clip": {"bounds": [-24.5, 36, 743.5, 804]}},
+          {
+            "op": "paint", "layer": "earth", "shape": "ellipse", "size": [192, 144], "turn": 17.5,
+            "strength": 0.85, "hardness": 0.4, "seed": 42, "paths": [[[-16.25, 60], [168, 96], [340, 210]], [[720, 590]]],
+            "clip": {"bounds": [-24.5, 36, 743.5, 804]}
+          },
+          {
+            "op": "erase", "shape": "ellipse", "size": [96, 96], "turn": 0, "strength": 1, "hardness": 0,
+            "seed": 0, "paths": [[[84, 84]]], "clip": {"bounds": [0, 42, 192, 240]}
+          }
+        ]
+      }]
+    }
+  },
+  "refused": [
+    [["components"], ["First", "Second"]],
+    [["components"], []],
+    [["generated", "version"], 3],
+    [["generated", "ground", "shape"], "ramp"],
+    [["generated", "ground", "plain"], true],
+    [["generated", "ground", "look", "material"], "EarthElevation.Materials.GroundForest_Dirt"],
+    [["generated", "ground", "look", "measure"], 2],
+    [["generated", "ground", "look", "recipe"], {"material": "Wrong.Base"}],
+    [["generated", "ground", "surfacePaint"], {}],
+    [["generated", "ground", "materials"], {"top": {"material": {"game": "Example.M"}}}],
+    [["surfacePaint"], null],
+    [["surfacePaint", "version"], 2],
+    [["surfacePaint", "surfaces", 0, "zone"], "sides"],
+    [["surfacePaint", "surfaces", 0, "origin"], [1, 0]],
+    [["surfacePaint", "surfaces", 0, "palette", "layers", 0, "slot"], "Bottom_Diffuse"],
+    [["surfacePaint", "surfaces", 0, "strokes"], []],
+    [["surfacePaint", "surfaces", 0, "strokes", 1, "size"], [0, 100]],
+    [["surfacePaint", "surfaces", 0, "strokes", 1, "paths"], [[[2, 1000001]]]],
+    [["surfacePaint", "surfaces", 0, "strokes", 1, "strength"], 1.1],
+    [["surfacePaint", "surfaces", 0, "strokes", 1, "hardness"], true],
+    [["surfacePaint", "surfaces", 0, "strokes", 1, "seed"], 4294967296],
+    [["surfacePaint", "surfaces", 0, "strokes", 1, "clip", "bounds"], [3, 4, 2, 4]],
+    [["surfacePaint", "surfaces", 0, "strokes", 2, "layer"], "earth"]
+  ]
+}

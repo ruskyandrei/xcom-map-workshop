@@ -16,6 +16,7 @@
 // is the room shown; the opening last touched is editor_state.js's (wallFocus, which the handles set too).
 import * as THREE from 'three';
 import { TILE } from './constants.js';
+import { transformedPaint, validPaintRecords } from './surface_paint.js';
 import { onHub } from './edit_hub.js';
 import { cachePrefix, data, groupIndex, roots, selected, setWallFocus, volumeRoots, wallFocus } from './editor_state.js';
 import { joinWallCap } from './wall_cap_join.js';
@@ -39,7 +40,7 @@ import { slabBreaks } from './piece_records.js';
 export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, gizmo, handleWall, isMadeGround,
                                   isMadeSlab, isMadeWall, isPlain, liveKeys, liveMembers, lookRow, madeRoot,
                                   madeWallRoot, matchFace, openLookPicker, originalOf, plainLook, removeCap, selectionGroup,
-                                  setMadeLook, setWall, setWallFace, showFace, slabTilesOf, texturePanel, wallLookOf,
+                                  setMadeLook, setWall, setWallFace, showFace, slabTilesOf, texturePanel, paintPanel, wallLookOf,
                                   wallPiecesWords, wallState, zones, savedSide = () => null }) {
   // ---- the piece panel's Wall section
   // A made wall's look name, for its Wall section and its room: its look's, its catalogue entry's or its donor's mesh
@@ -274,6 +275,7 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
     lookRow('ground', o.added.generated, madeLookName(look), tool);
     zones.zoneSection(root);
     texturePanel(root, tool);
+    paintPanel(root);
     $('groundState').textContent = free ? freeSizeWords(g) : tool ? groundShapeWords(g) : 'Made elsewhere: no handles here';
     $('groundSize').textContent = tool ? `${free ? freeSizeWords(g) : groundShapeWords(g)}. Its white handles size it as the snap setting says${g.shape === 'patch' ? '' : '; the one on top raises or lowers it'}.`
       : 'Numbers this tool doesn\'t draw (made elsewhere), so it has no handles here; the Build makes it as it is.';
@@ -428,8 +430,13 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
       // (the shift in the piece's frame, turned into the world's by its pose)
       const at = new THREE.Vector3(r.shift[0], r.shift[2], r.shift[1]).applyMatrix4(actorMatrix(s.location, s.rotation));
       const location = [at.x, at.z, at.y].map(v => Math.round(v * 1e4) / 1e4);
+      const after = { generated: { ...g, [key]: r.numbers, ...(r.blasts ? { blasts: r.blasts } : {}) }, location, rotation: s.rotation };
+      if (s.surfacePaint) {
+        after.surfacePaint = transformedPaint(s.surfacePaint, { shift: r.shift });
+        if (!validPaintRecords([after])) { flashHint('Moving the pivot would put the paint outside its limits.'); return null; }
+      }
       flashHint('Its pivot is at its low corner now: nothing moved · Ctrl+Z puts it back');
-      return { generated: { ...g, [key]: r.numbers, ...(r.blasts ? { blasts: r.blasts } : {}) }, location, rotation: s.rotation };
+      return after;
     });
   }
   for (const id of ['wallPivot', 'slabPivot', 'groundPivot']) $(id).onclick = e => { pivotToCorner(); e.currentTarget.blur(); };

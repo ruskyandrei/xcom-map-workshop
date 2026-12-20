@@ -46,6 +46,11 @@ nothing.
 
 ## 2. Write the change list
 
+The [paint operation](ground.md#paint-a-ground-patch) appends a stroke to a supported added
+patch or resets its paint. Read back the local bounds and check a point before and after.
+Review any change list with `mapmaker patch apply <key> <changes.json> --dry-run --json`
+without saving the working copy or consuming the operation name.
+
 `mapmaker patch apply --help` gives the list's form and every operation with its fields, read from the code. The list
 is tied to the project (`project`) and to the copy it was written against (`copy`: the sha256 and revision inspect
 gave); `operation` names it once and for all. `was` on a change says what its target holds now (as inspect shows it):

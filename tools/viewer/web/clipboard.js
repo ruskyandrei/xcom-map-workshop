@@ -26,7 +26,7 @@ import * as THREE from 'three';
 import { clonePiece } from './scene_pieces.js';
 import { LEVEL, PL, QUARTER, TILE } from './constants.js';
 import { isFloor } from './cover.js';
-import { CARRIED_KEY, CARRIED_TOLD, CARRIED_WORDS, carriedVolumes, packCarried, unpackCarried, volumeClip } from './carried_clip.js';
+import { CARRIED_KEY, CARRIED_TOLD, CARRIED_WORDS, carriedVolumes, keepPaintedCut, packCarried, unpackCarried, volumeClip } from './carried_clip.js';
 import { activeMapId, allRoots, boxesShown, builder, builderMode, buildingMeta, chooseToken, clipboard, copySerial, data, diagonalOn, effectRoots,
          geometryCache, groupIndex, hintTimer, library, libraryScope, lightsShown, nextChooseToken,
          modelsTab, nextCopySerial, ownSet, pickedEffect, pickedSpawn, pickedZone, pieces, placing, pointer, prefabTab, project, roots, setClipboard, setGhostDirty,
@@ -37,6 +37,7 @@ import { makeEffectMarker } from './effects_view.js';
 import { actorMatrix, placedPose } from './gizmo.js';
 import { makeMarker, paintMarker, valuesOf } from './lights_view.js';
 import { fromOf, isStream, MADE_KINDS, optionsOf, stateOfRoot } from './piece_records.js';
+import { paintFits } from './surface_paint.js';
 import { PATCH_HINTS } from './patch_rules.js';
 import { collectPieces } from './pieces.js';
 import { buildingKey, groupKey, memberKey, pruneGroups, targetKey, uuid } from './project.js';
@@ -136,7 +137,13 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
     return pruneGroups(new Map([...made.values()].map(g => [g.id, g])));
   }
   const mapChain = key => groupChain(groupIndex.get(key));
-  async function pasteSnapshot(clip, delta, step = null, { whole = false, first = null } = {}) {
+  async function pasteSnapshot(clip, delta, step = null, { whole = false, first = null, replace = [] } = {}) {
+    const incoming = clip.entries.map(e => e.state ?? e.source.added);
+    if (!paintFits(roots, incoming, { replace, kept: builderMode ? builder.kept : project?.carried?.added })) {
+      const why = 'The copy exceeds this document’s paint limit. Paste fewer painted patches.';
+      flashHint(why);
+      return Object.assign([], { lost: clip.entries.length, why, paintLimit: true });
+    }
     const serial = copySerial + 1;   // the paste's own number, for its prefab groups
     // (the parts of one actor are pasted as one copy; a made piece is one piece on its own, though a room's walls or a
     // look change's pieces share a donor actor: the user's quick Build of 19 November 2026 refused a room saved as one
@@ -283,6 +290,13 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
       return;
     }
     // (a copy: what the tab carries to another map or prefab, carryCopy)
+    if (cut && clip.entries.some(e => e.state?.surfacePaint)) {
+      clip.carried = keepPaintedCut(copyData(clip, volumeCopy()), rememberSession);
+      if (!clip.carried) {
+        flashHint('This tab cannot carry the whole painted selection. Save it as a prefab first. Nothing was cut.');
+        return;
+      }
+    }
     setClipboard({ ...clip, copied: true });
     const made = new Set(clip.volumes.map(v => v.building)).size;
     if (cut) deleteSelection(true);
@@ -360,7 +374,8 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
     for (const { source, matrix: placed, values, state } of parts) {
       // (a made piece of a prefab, its donor's source and its numbers: drawn from its made mesh once loaded, prefabClip)
       // (a placed model's source is its own, its box until its mesh is drawn: drawn from its mesh once loaded too)
-      const made = state?.generated && (!data.meshes[source.mesh]?.made || data.meshes[source.mesh]?.model) ? madeShape(source, state.generated) : null;
+      const made = state?.generated && (!data.meshes[source.mesh]?.made || data.meshes[source.mesh]?.model)
+        ? madeShape(source, state.generated, null, state.surfacePaint) : null;
       const drawn = made?.mesh && loaded(geometryCache, made.mesh) ? made : null, matrix = drawn ? unscaled(placed) : placed;
       if (source.isEffect) {
         const holder = new THREE.Group(), marker = makeEffectMarker(source);
@@ -583,6 +598,7 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
         ? await busy(`Placing ${clip.prefab ? clip.name : 'the copy'}: pieces made`, step => pasteSnapshot(clip, delta, step), { total: clip.entries.length, now: true })
         : await pasteSnapshot(clip, delta);
     } catch (error) { console.error(error); flashHint(`${clip.name ?? 'The copy'} could not be placed: ${error?.message ?? error}`); return; }
+    if (placed?.paintLimit) return;
     if (clip.libraryEntry) library.used(clip.libraryEntry);     // it heads the recently used pieces
     if (problem) banner(problem, [['Undo', () => gizmo.undo()]]);
     if (!keep && !placed?.lost) flashHint(`Placed ${clip.name} · Ctrl+V places another`);
@@ -690,14 +706,17 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
     if (!live && !boxes) { if (clipboard) forgetSession(CARRIED_KEY); return; }
     // (the copy brought here and not copied again: carried on as it came)
     if (live?.carried && !boxes) { rememberSession(CARRIED_KEY, live.carried); return; }
+    keepCopy(copyData(live, boxes));
+  }
+  function copyData(live, boxes) {
     // (the copy's records as a prefab's, its pivot in their space: prefab_place.js, run on the clip's own entries)
     const records = live ? prefabRecords({ clip: live }) : null, pivotEntry = live?.entries[live.pivotIndex], id = uuid();
     const name = live?.name ?? (boxes.length === 1 ? 'The floor box' : 'The floor boxes');
-    keepCopy({ id, name, words: live?.words ?? '',
+    return { id, name, words: live?.words ?? '',
       from: { map: activeMapId ?? data?.name ?? null, prefab: builderMode ? builder.doc?.id ?? null : null, project: project?.doc?.id ?? null },
       pivot: records ? live.pivot.map((v, k) => v - records.base[k]) : [0, 0, 0],
       pivotActor: records && pivotEntry ? records.names.get(pivotEntry.source.actor) ?? null : null,
-      pieces: records?.pieces, groups: records?.groups, buildings: records?.buildings, donors: records?.donors, left: records?.left, boxes });
+      pieces: records?.pieces, groups: records?.groups, buildings: records?.buildings, donors: records?.donors, left: records?.left, boxes };
   }
   // Ctrl+V with nothing copied in this page: the copy the tab carried from the last map or prefab, made into a clip
   // (prefab_place.js prefabClip, as a copy's: no group round it, held by its own pivot) and placed as any copy is. The

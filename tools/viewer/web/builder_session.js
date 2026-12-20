@@ -23,7 +23,7 @@ import { isStream, PIECE_FIELDS } from './piece_records.js';
 import { gridMove, nearestGridPose } from './poserule.js';
 import { PREFAB_GRID_LEVELS, PREFAB_GRID_TOP, PREFAB_MAX_Z, PREFAB_MIN_Z, PREFAB_TILES, measurePrefab, normalizePrefab,
          reconcilePrefab } from './prefab_document.js';
-import { api as prefabApi, newPrefab } from './prefabs.js';
+import { api as prefabApi, newPrefab, SCHEMA_VERSION as PREFAB_VERSION } from './prefabs.js';
 import { sizeOrNull, uuid } from './project.js';
 import { savedWhen } from './project_files.js';
 import { plural, short, text } from './dom_words.js';
@@ -73,7 +73,7 @@ export function createBuilderSession({ $, SESSION, actorPose, addRoots, addedObj
       donors.set(p.from.package.toLowerCase(), { package: p.from.package, ...(sha256 ? { sha256 } : {}) });
     }
     const used = new Set(lent.map(p => p.from.package.toLowerCase()));
-    return { ...builder.doc, pieces: reconciled.pieces, groups: reconciled.groups, buildings: state.buildings,
+    return { ...builder.doc, schemaVersion: PREFAB_VERSION, pieces: reconciled.pieces, groups: reconciled.groups, buildings: state.buildings,
       donors: [...donors].filter(([key]) => used.has(key)).map(([, d]) => d).sort((a, b) => a.package.localeCompare(b.package)) };
   }
   function builderKey() {

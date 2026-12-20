@@ -328,7 +328,8 @@ def run_mine(args):
         uses = [u['use'] for u in material_pictures.uses(record) if u['works']]
         found.append(dict(id=r['id'], name=record['name'], revision=record['revision'], repeat=record['repeat'],
                           mapping=record['mapping'], surface=record['surface'], uses=uses,
-                          zone=dict(asset=r['id'], revision=record['revision'])))
+                          zone=dict(asset=r['id'], revision=record['revision']),
+                          surfacePaint=dict(supported=False, reason='Picture materials cannot receive native ground strokes.')))
         lines.append('%-24s %-28s rev %-3d %gx%g %-5s %-9s %s' % (
             r['id'][:24], record['name'][:28], record['revision'], record['repeat'][0], record['repeat'][1],
             record['mapping'], record['surface'], ', '.join(uses)))

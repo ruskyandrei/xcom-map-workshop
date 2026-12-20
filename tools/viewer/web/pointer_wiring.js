@@ -9,7 +9,7 @@ import {
 } from './editor_state.js';
 
 export function createPointerWiring({
-  tactical, assignOwner, breakAt, controls, coverHandleNear, diagonalClick, effectAt, effectsShown, endCoverDrag, endLightDrag,
+  tactical, paint, assignOwner, breakAt, controls, coverHandleNear, diagonalClick, effectAt, effectsShown, endCoverDrag, endLightDrag,
   endPickDrag, endSizeDrag, endSunDrag, endTextureDrag, endVolumeDrag, endWallDrag, endWallDraw, exaltModelAt,
   flashHint, floorTileSelect, frame, frameEffect, gizmo, handlesNear, hoverCoverHandle, hoverDiagonal, hoverHandle,
   hoverSizeHandle, hoverSun, hoverTextureHandle, hoverVolumeHandle, hoverWallHandle, isLanding, lookPickAt,
@@ -26,13 +26,14 @@ export function createPointerWiring({
   // mapping fold is open, before them all (they show alone).
   const startHandleDrag = e => {
     if (tacticalOn || assetOpen) return;
-    if (!startTextureDrag(e) && !startVolumeDrag(e) && !startCoverDrag(e) && !startWallDrag(e) && !startSizeDrag(e) && !startPickDrag(e)) return;
+    if (!paint?.start(e) && !startTextureDrag(e) && !startVolumeDrag(e) && !startCoverDrag(e) && !startWallDrag(e) && !startSizeDrag(e) && !startPickDrag(e)) return;
     pointerStart = null; e.stopImmediatePropagation(); e.preventDefault();
   };
   renderer.domElement.addEventListener('pointerdown', startHandleDrag, { capture: true });
   const moveHandleDrag = e => {
     if (assetOpen) return;      // (the asset view's own handles: asset_view.js)
     if (tacticalOn) { if (!e.buttons) tactical.hover(e); return; }
+    if (paint?.move(e)) { e.stopImmediatePropagation(); return; }
     if (textureDrag) { if (e.pointerId === textureDrag.pointerId) moveTextureDrag(e); e.stopImmediatePropagation(); return; }
     if (volumeDrag) { if (e.pointerId === volumeDrag.pointerId) moveVolumeDrag(e); e.stopImmediatePropagation(); return; }
     if (coverDrag) { if (e.pointerId === coverDrag.pointerId) moveCoverDrag(e); e.stopImmediatePropagation(); return; }
@@ -51,6 +52,7 @@ export function createPointerWiring({
   };
   renderer.domElement.addEventListener('pointermove', moveHandleDrag, { capture: true });
   const finishHandleDrag = e => {
+    if (paint?.release(e)) { e.stopImmediatePropagation(); return; }
     if (textureDrag && e.pointerId === textureDrag.pointerId) { e.stopImmediatePropagation(); endTextureDrag(true); return; }
     if (pickDrag && e.pointerId === pickDrag.pointerId) { e.stopImmediatePropagation(); endPickDrag(true); return; }
     if (coverDrag && e.pointerId === coverDrag.pointerId) { e.stopImmediatePropagation(); endCoverDrag(true); return; }
@@ -62,6 +64,7 @@ export function createPointerWiring({
   };
   renderer.domElement.addEventListener('pointerup', finishHandleDrag, { capture: true });
   const cancelHandleDrag = () => {
+    paint?.cancel();
     endTextureDrag(false); endVolumeDrag(false); endCoverDrag(false); endWallDrag(false); endSizeDrag(false); endPickDrag(false);
     if (wallDrawing?.start) { wallDrawing.start = null; wallDrawing.pointerId = null; wallGhost.visible = false; wallHint(); }
   };

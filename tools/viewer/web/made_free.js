@@ -17,6 +17,7 @@
 // units; a piece's frame has x and y across, z up.
 import { GROUND_LOOKS, groundBox, groundLookOf, POINTS_VERSION } from './ground.js';
 import { mappingOrigin, reframed } from './made_mapping.js';
+import { paintedMesh } from './made_shells.js';
 import { bases, namedZones, trimsOf } from './made_materials.js';
 import { faceLooks, faceSections, ownMesh, tidySides, tidyTrims } from './wall_faces.js';
 import { blastQuery, madeRecord, SLAB_LOOKS, slabLookOf, spelledLook, WALL_LOOKS, wallSpec, wallTop } from './walls.js';
@@ -245,11 +246,13 @@ export function freeBounds(kind, n, ends = null) {
 }
 /** A free-form piece's mesh: { key, url, bounds, sections } (its blasts, a wall's or slab's, in its key and request; its
  *  pose, for a surface aligned to the world, and a wall's posts: freeNumbers). */
-export function freeMesh(kind, n, ends = null, blasts = null, pose = null, posts = null, zones = null) {
+export function freeMesh(kind, n, ends = null, blasts = null, pose = null, posts = null, zones = null, surfacePaint = null) {
   const [path, param] = ENDPOINT[kind], numbers = freeNumbers(kind, n, ends, pose, posts, zones), broken = kind === 'ground' ? { key: '', query: {} } : blastQuery(blasts);
   // (a wall's faces of other looks: their sections after its own, wall_faces.js)
   // (a ground shape's its look's slots, KB-148: a donor's top may be its third, generated.py with_recipe)
   const sections = kind === 'fracWall' ? faceSections(n) : kind === 'fracSlab' ? slabLookOf(n)?.sections ?? 2 : groundLookOf(n)?.sections ?? 1;
+  if (surfacePaint && kind === 'ground')
+    return { ...paintedMesh({ ...numbers, surfacePaint }), sections, bounds: freeBounds(kind, n, ends) };
   return { key: `made:${path}:${JSON.stringify(numbers)}${broken.key}`, sections, bounds: freeBounds(kind, n, ends),
            url: `/generated/${path}.glb?${new URLSearchParams({ [param]: JSON.stringify(numbers), ...broken.query })}` };
 }
@@ -257,14 +260,14 @@ export function freeMesh(kind, n, ends = null, blasts = null, pose = null, posts
  *  editor would not draw its numbers; `pose` where it stands (a surface aligned to the world: freeNumbers). A wall's
  *  faces of other looks are bound to their donors' materials (`faceTemplates`: a look's donor mesh -> its donor's
  *  template, editor_state.js's; one not read yet takes the wall's own first material until it is). */
-export function freeShape(template, generated, meshes, pose = null, faceTemplates = null, zones = null) {
+export function freeShape(template, generated, meshes, pose = null, faceTemplates = null, zones = null, surfacePaint = null) {
   const n = generated[KEY[generated.kind]];
   if (!toolFree(generated.kind, n)) return {};
-  const m = freeMesh(generated.kind, n, null, generated.blasts, pose, null, zones);
+  const m = freeMesh(generated.kind, n, null, generated.blasts, pose, null, zones, surfacePaint);
   const faces = generated.kind === 'fracWall'
     ? faceLooks(n).map(f => ({ offset: f.offset, sections: f.sections, template: faceTemplates?.get(f.look.mesh) ?? null })) : [];
   const shape = madeRecord(template, meshes, m.key, { noun: { fracWall: 'a wall', fracSlab: 'a slab', ground: 'ground' }[generated.kind],
-                                                      url: m.url, sections: m.sections, bounds: m.bounds, faces });
+                                                      url: m.url, post: m.post, sections: m.sections, bounds: m.bounds, faces });
   // (its look's own materials kept beside, for a zone that names none any more: made_handles.js applyWall)
   return { ...shape, materials: zoneMaterials(shape.materials, zones), lookMaterials: shape.materials };
 }

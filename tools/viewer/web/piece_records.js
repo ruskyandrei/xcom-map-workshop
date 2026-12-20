@@ -17,6 +17,7 @@
 // - durability: custom HP or 'indestructible'. Omitted to keep the donor's behaviour.
 // - generated: a piece made from numbers (a drawn wall, floor or roof, or ground shape: custom geometry plan); a made
 //   piece's own blasts are inside it (generated.blasts, generated.breaksFurther).
+// - surfacePaint: editable strokes local to this placement. The donor and copies own no part of them.
 // - blasts, breaksFurther: a copy of one of the map's fracturing pieces, broken (custom geometry editing plan, E6).
 // - hidesWithFloor: listed with its building's floor though it collides with nothing (F-148); a key of the state only
 //   when set, so the state of a piece without it reads as it always has.
@@ -48,7 +49,7 @@ export const sourceKey = o => targetKey({ package: o.sourcePackage, level: o.lay
  * any other is a newer editor's, carried as the file has it (the builder's document, prefabs.py `carried`). */
 export const PIECE_FIELDS = new Set(['actor', 'from', 'components', 'location', 'rotation', 'prefab', 'partner', 'tinted',
   'recipe', 'template', 'light', 'cover', 'ladder', 'id', 'flags', 'kind', 'effect', 'sound', 'generated', 'blasts', 'breaksFurther',
-  'hidesWithFloor', 'state', 'sizeBy', 'durability']);
+  'hidesWithFloor', 'state', 'sizeBy', 'durability', 'surfacePaint']);
 /** The kinds of piece made from numbers (one piece each). */
 export const MADE_KINDS = new Set(['fracWall', 'fracSlab', 'ground', 'shell', 'model']);
 
@@ -64,9 +65,10 @@ export const slabBreaks = (g, durability = null) => durability != null ? durabil
   : g?.breaksInBattle === true || (g?.breaksFurther === true && Boolean(g?.blasts?.length));
 
 export function pieceState({ tinted = false, flags = null, generated = null, blasts = null, breaksFurther = false,
-                             hidesWithFloor = false, state = null, sizeBy = null, durability = null } = {}) {
+                             hidesWithFloor = false, state = null, sizeBy = null, durability = null, surfacePaint = null } = {}) {
   const made = objectOrNull(generated), broken = !made && Array.isArray(blasts) && blasts.length > 0, size = made ? null : sizeOrNull(sizeBy);
   return { tinted: tinted === true, flags: objectOrNull(flags) ? { ...flags } : null, generated: made ? structuredClone(made) : null,
+           ...(surfacePaint ? { surfacePaint: structuredClone(surfacePaint) } : {}),
            blasts: broken ? cloneBlasts(blasts) : null, breaksFurther: broken && breaksFurther === true,
            ...(hidesWithFloor === true ? { hidesWithFloor: true } : {}),
            ...(durability != null ? { durability } : {}),
@@ -81,19 +83,21 @@ export function pieceState({ tinted = false, flags = null, generated = null, bla
 export const stateOfRoot = ({ source, flags = null, blasts = null, breaksFurther = false, hidesWithFloor = false, propState = null,
                               sizeBy = source?.sizeBy ?? null, durability = null }) => pieceState({
   tinted: Boolean(source?.added?.tinted || source?.provenance?.type === 'spawn'), flags,
-  generated: source?.added?.generated ?? null, blasts, breaksFurther, hidesWithFloor, state: propState, sizeBy, durability });
+  generated: source?.added?.generated ?? null, surfacePaint: source?.added?.surfacePaint,
+  blasts, breaksFurther, hidesWithFloor, state: propState, sizeBy, durability });
 
 /** A record's state: what a piece made from it holds (addedObject's options). A field it lacks gives the piece none. */
 export const stateOf = record => pieceState({ tinted: record?.tinted === true, flags: record?.flags ?? null,
   generated: record?.generated ?? null, blasts: record?.blasts ?? null, breaksFurther: record?.breaksFurther === true,
   hidesWithFloor: record?.hidesWithFloor === true, state: record?.state ?? null, sizeBy: record?.sizeBy ?? null,
-  durability: record?.durability ?? null });
+  durability: record?.durability ?? null, surfacePaint: record?.surfacePaint });
 
 /** A state as a record's fields: only those it has, in one spelling (and in the order a project has always written
  * them, so a state keyed before reads the same). */
 export function recordFields(state) {
   const s = pieceState(state ?? {});
   return { ...(s.tinted ? { tinted: true } : {}), ...(s.generated ? { generated: s.generated } : {}), ...(s.flags ? { flags: s.flags } : {}),
+           ...(s.surfacePaint ? { surfacePaint: s.surfacePaint } : {}),
            ...(s.blasts ? { blasts: s.blasts } : {}), ...(s.breaksFurther ? { breaksFurther: true } : {}),
            ...(s.hidesWithFloor ? { hidesWithFloor: true } : {}), ...(s.state ? { state: s.state } : {}),
            ...(s.durability != null ? { durability: s.durability } : {}),

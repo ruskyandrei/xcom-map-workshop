@@ -30,7 +30,7 @@ import { patchesDropped } from './clear_parts.js';
 import { levelOff } from './patch_rules.js';
 
 export function createCutaway({ $, cleanupGhostly, cleanupHidden, allBuildings, cutMaterials, editedKey, exaltPickedRoots, flashHint, gizmo, grid, helperMaterial,
-                                listingsNow, movedLandingActors, patchFill, patchLook, rayAt, refreshPickBox, segButton, select,
+                                listingsNow, movedLandingActors, painting, patchFill, patchLook, rayAt, refreshPickBox, segButton, select,
                                 slabTilesOf, touchShadows, viewport, world, zoneFootprint }) {
   const WHOLE_OVERHANG = 4 * TILE;    // four tiles
   // The Patches view's dimmed map: each material drawn plain and dark (its texture kept under a grey, its cut-outs and
@@ -186,6 +186,7 @@ export function createCutaway({ $, cleanupGhostly, cleanupHidden, allBuildings, 
     if (!$('grid').checked || !data) return [];
     if (placing) return placing.ghost.visible ? [placing.ghost.children[1]] : [];
     const picked = gizmo.selection().filter(root => root.visible && !root.userData.light && !root.userData.volume && !root.userData.effect);
+    if (picked.length === 1 && painting?.(picked[0])) return [];
     return picked.length ? picked : exaltPickedRoots();
   }
   // Regroup replaces the selection array, even for deferred wheel picks. Edits and floor changes

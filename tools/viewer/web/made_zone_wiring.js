@@ -17,6 +17,7 @@ import { data, roots, zoneAnswers } from './editor_state.js';
 import { isFree, zoneKey } from './made_free.js';
 import { assetOf, gameZone, namedZones, setZone, zoneLine } from './made_materials.js';
 import { inChunks } from './made_shells.js';
+import { PAINT_CHANGE, paintTarget } from './surface_paint.js';
 
 // the most paths one records request takes (material_index.py PATHS_MOST)
 const PATHS_MOST = 64;
@@ -129,6 +130,7 @@ export function createZoneWiring({ applyWall, wallState, madeShape, material, ma
     const next = setZone(g, zone, path === null ? null : gameZone(path, mapping));
     if (next.problem) return next;
     const before = wallState(root), after = { ...before, generated: next.generated };
+    if (before.surfacePaint && !paintTarget(next.generated)) return { problem: { code: 'surface-paint', words: PAINT_CHANGE } };
     setWall(root, after, before);
     await answerOf(next.generated);
     return next;

@@ -30,11 +30,11 @@ export function recordsByKey(state) {
 }
 
 /** Whether two records are the same for a piece's light: every value but UNLIT's, numbers within EPS, a value that is
- *  undefined as one left out. */
-export function sameRecord(a, b, top = true) {
-  if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) <= EPS;
+ *  undefined as one left out. Stroke coordinates and weights are authored directly and compare exactly. */
+export function sameRecord(a, b, top = true, epsilon = EPS) {
+  if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) <= epsilon;
   if (Array.isArray(a) || Array.isArray(b)) {
-    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, k) => sameRecord(v, b[k], false));
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, k) => sameRecord(v, b[k], false, epsilon));
   }
   if (a && b && typeof a === 'object' && typeof b === 'object') {
     const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
@@ -43,7 +43,7 @@ export function sameRecord(a, b, top = true) {
       // The editor omits a unit size when it reads the piece back, even if the Build recorded [1, 1, 1].
       if (top && k === 'sizeBy' && !sizeOrNull(a[k]) && !sizeOrNull(b[k])) continue;
       if (a[k] === undefined && b[k] === undefined) continue;
-      if (!sameRecord(a[k], b[k], false)) return false;
+      if (!sameRecord(a[k], b[k], false, top && k === 'surfacePaint' ? 0 : epsilon)) return false;
     }
     return true;
   }

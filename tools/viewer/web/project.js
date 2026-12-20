@@ -11,6 +11,7 @@ import { call } from './api.js';
 import { validLadder } from './ladder_path.js';
 import { modelProblem } from './asset_refs.js';
 import { zonesProblem } from './made_materials.js';
+import { paintOwner, validPaintRecords } from './surface_paint.js';
 
 // 2: pieces' flags (overrides[].flags, added[].flags; piece flags plan); 3: effects and sounds (the effects and sounds
 // plan, Part C: an override of an effect or a sound, and an added record with a `kind`); 4: the spawns plan's
@@ -39,7 +40,8 @@ import { zonesProblem } from './made_materials.js';
 // user's assets (an added piece's `generated` of kind 'model', asset_refs.js modelProblem; the asset library plan, 7.1).
 // 24 adds game materials named on a made piece's zones (made_materials.js zonesProblem: a free-form wall's face
 // entries in `sides` and `materials`; the asset library plan, 11.1).
-export const SCHEMA = 'xcom-map-workshop/project', SCHEMA_VERSION = 24;
+// 25 adds editable ground strokes beside a made piece's generated numbers.
+export const SCHEMA = 'xcom-map-workshop/project', SCHEMA_VERSION = 25;
 
 // Poses as saved: game units to 1/10000, rotators in native units (65536 a turn), whole where they are within 1/1000.
 export const tidyLocation = v => Number(v.toFixed(4)) + 0;
@@ -389,7 +391,7 @@ const validLevelValues = v => Boolean(v) && typeof v === 'object' && !Array.isAr
 // (area: a Long War patch level's rework area as the project has it, schema 19: alone with its target in a stream, never
 // with a pose, a delete or values; validArea)
 const AREA_ALONE = ['target', 'area'];
-export const validOverride = r => (r?.area !== undefined
+export const validOverride = r => r?.surfacePaint === undefined && (r?.area !== undefined
   ? isTarget(r.target) && r.target.level === 'stream' && validArea(r.area) && Object.keys(r).every(k => AREA_ALONE.includes(k))
   : validPieceOverride(r));
 const validPieceOverride = r => isTarget(r?.target) && validLight(r.light) && (r.flags === undefined || validFlags(r.flags))
@@ -452,6 +454,7 @@ const validAddedStream = e => isTarget(e.from) && e.from.level === 'stream'
   && (e.values === undefined || validLevelValues(e.values))
   && Object.keys(e).every(k => ['id', 'actor', 'kind', 'from', 'location', 'rotation', 'values', 'stage'].includes(k));
 export const validAdded = e => typeof e?.id === 'string' && typeof e.actor === 'string'
+  && paintOwner(e) && validPaintRecords([e])
   && validDurabilityOf(e)
   && (e.kind === 'noSpawn' ? validAddedVolume(e) : finite3(e.location) && finite3(e.rotation)
   && (['pod', 'meld'].includes(e.kind) ? validAddedSpawn(e) : ['radar', 'dropIn'].includes(e.kind) ? validAddedStream(e)

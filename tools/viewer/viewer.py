@@ -1024,14 +1024,22 @@ class Handler(SimpleHTTPRequestHandler):
     # a shape's numbers can pass the 65,536 bytes a request line may hold, so they go in the body) is its mesh.
     def handle_generated(self, method):
         split = urlsplit(self.path)
-        if split.path == '/generated/shell.glb':
+        # A long path can exceed the request line limit. Keep the ordinary ground GET for unpainted
+        # pieces and accept a single bounded ground request in the body for painted ones.
+        painted = split.path == '/generated/ground.glb' and method == 'POST'
+        if split.path == '/generated/shell.glb' or painted:
             if method != 'POST':
                 self.send_json(405, dict(error='Not allowed: a made shape is asked for by POST, its numbers the body.'))
                 return True
             self.body_read = False
             try:
                 body = self.body_json()
-                payload = self.generated_meshes.shell(body.get('shell') if isinstance(body, dict) else None)
+                if painted:
+                    if not isinstance(body, dict) or body.keys() != {'ground'} or not isinstance(body['ground'], dict):
+                        raise GeneratedError('Expected one ground record.')
+                    payload = self.generated_meshes.painted_ground(body['ground'])
+                else:
+                    payload = self.generated_meshes.shell(body.get('shell') if isinstance(body, dict) else None)
             except ProjectError as error:
                 self.send_json(error.status, dict(error=str(error)))
                 return True

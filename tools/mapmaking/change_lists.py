@@ -82,6 +82,10 @@ TARGET_FIELD = ('target', 'target', 'what the change acts on')
 DURABILITY = ('durability', 'durability', 'HP per fragment. Custom HP lets a held slab break')
 WAS = ('was', 'object', 'the values the target is expected to have now ({field: value}, as inspect shows them): found '
        'otherwise, the list is a conflict')
+STROKE_HELP = ('{"op":"paint","layer":"earth","paths":[[[48,96],[600,384]]],"size":[192,192]}. '
+               'Defaults are ellipse, [192,192] diameters, turn 0 degrees, strength 1, hardness 0.5. '
+               'Layers are earth and grass. For erase omit layer. Fill takes op and layer. '
+               'Reset takes just {"op":"reset"}.')
 
 
 class Operation:
@@ -268,6 +272,11 @@ OPERATIONS = {
                       'sides, mapping, shape, look, points, materials; a wall\'s fragments, smaller or larger pieces than its '
                       'look\'s); null takes one out. Held to the compiler\'s free form.',
                       [TARGET_FIELD, ('set', 'object', '{number: value or null}'), WAS], required=('target', 'set')),
+    'paint': Operation('P1', 'Paint the top of a patch in GroundForest.Materials.GroundForest_Dirt. '
+                       'The first stroke converts a tile-drawn version 2 patch to free-form version 5 at the same size. '
+                       'Use an added target or an earlier ground ref. Inspect local XY bounds with mapmaker paint inspect. '
+                       'Snap steps diameters and turns and moves relative to the first hit.',
+                       [TARGET_FIELD, ('stroke', 'object', STROKE_HELP), WAS], required=('target', 'stroke')),
     'material': Operation('7b', 'Name a game material on a zone of a made wall, floor, roof or ground shape, by its path, a '
                           'material made from pictures by {asset, revision} (mapmaker looks material --mine), or '
                           'none (null: the look\'s own again). A wall\'s zones: A and B (a face\'s surface, its band too '

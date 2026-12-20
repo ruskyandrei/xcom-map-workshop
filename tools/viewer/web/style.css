@@ -1388,6 +1388,24 @@ body.tactical .buildrail .buildfly { display: none; }
 .seg button:hover:not(:disabled) { background: #26323b; }
 .seg button.on { background: var(--accent-bg); color: var(--accent-text); }
 .seg button:disabled { opacity: .4; cursor: default; }
+#paintFold { padding-bottom: 2px; }
+#paintFold[open] { padding-bottom: 10px; }
+#paintMode button, #paintLayers button { flex: 1; }
+#paintLayers button { display: flex; align-items: center; gap: 7px; padding: 4px 6px; }
+#paintLayers button[aria-pressed=true], #paintMode .on { border-color: var(--accent); color: var(--accent-text); background: var(--accent-bg); }
+#paintMode .on { box-shadow: inset 0 0 0 1px var(--accent); }
+#paintLayers { margin-top: 6px; }
+#paintFold .paintfield:not(:has(#paintSize)) label::after { content: ' %'; color: var(--muted); }
+#paintFold .paintfield { grid-template-columns: 72px minmax(0, 1fr) 64px; }
+#paintFold input[type=number] { appearance: textfield; }
+#paintFold input::-webkit-inner-spin-button { appearance: none; }
+#paintLayers img { width: 38px; height: 28px; object-fit: cover; border-radius: 2px; }
+.paintfield { display: grid; align-items: center; gap: 8px; margin-top: 7px; font-size: 12px; }
+.paintfield input { width: 100%; min-width: 0; margin: 0; }
+.paintfield input[type=range] { accent-color: var(--accent); height: 16px; cursor: pointer; }
+.paintfield input[type=number] { background: var(--field); border: 1px solid var(--border); border-radius: 4px; color: inherit; padding: 4px; text-align: right; }
+.paintline { display: flex; justify-content: space-between; gap: 5px; padding-top: 4px; }
+#paintCost { color: var(--accent-text); }
 /* Beside the dock, never under it: it wraps to fit the room the dock leaves (the dock is about 600px wide). */
 #statsLine { right: 12px; bottom: 14px; max-width: calc(50% - 320px); padding: 5px 9px; color: #7f95a1; font-size: 11px; z-index: 2; }
 #statsLine span:not(:empty) ~ span:not(:empty)::before { content: " · "; }

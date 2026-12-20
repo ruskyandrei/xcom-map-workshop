@@ -72,6 +72,24 @@ class Server(unittest.TestCase):
         except HTTPError as error:
             return error.code, error.read()
 
+    def test_ground_paint_uses_the_body_and_rejects_invalid_paths(self):
+        base = self.serve()
+        piece = json.loads(Path(__file__).with_name('surface_paint_cases.json').read_bytes())['piece']
+        path = '/generated/ground.glb'
+        shape = dict(piece['generated']['ground'], surfacePaint=piece['surfacePaint'])
+
+        def post(body):
+            return self.status(base, path, {'Content-Type': 'application/json'}, 'POST', json.dumps(body).encode())
+
+        code, payload = post(dict(ground=shape))
+        self.assertEqual((code, payload[:4]), (200, b'glTF'))
+        self.assertEqual(post(dict(ground={}, other=True))[0], 400)
+        self.assertEqual(post(dict(ground=dict(shape, surfacePaint=None)))[0], 400)
+        shape['surfacePaint']['surfaces'][0]['strokes'][1]['paths'] = [[]]
+        code, payload = post(dict(ground=shape))
+        self.assertEqual(code, 400)
+        self.assertIn('path', json.loads(payload)['error'])
+
     def test_dispatch_order_and_first_answer(self):
         orders = {
             'GET': ('imports map families collision wave background_sound atmospheres sun_curve flights patch_actions '

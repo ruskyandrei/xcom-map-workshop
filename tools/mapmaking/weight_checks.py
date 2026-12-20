@@ -12,7 +12,7 @@ that mesh in the map the project is made on and in the maps its copies come from
 (no lightmap where the game's have one, much darker or brighter, other flags) is listed to judge. A quick build bakes no
 light: its pieces carry their sources' lighting, so the comparison is for a full build.
 
-`check size --forecast` estimates the saved project's models and picture materials as Build options does. It needs no
+`check size --forecast` estimates models and picture materials and counts painted ground geometry. It needs no
 build. A previous build supplies lighting only for unchanged placements. Without --forecast, `check size` reads the
 built package: its files, the lightmaps held inside the map (and what they would weigh at the
 size of what their pieces read), the meshes, textures and sounds held inside it, the largest by piece, and exports
@@ -416,6 +416,7 @@ def forecast_size(ws, key):
     import asset_store
     import asset_weight
     import made_model
+    from projects import ProjectError
     folder = map_runs.map_of(ws, key)
     doc, data = map_runs.saved_file(ws, None, folder.record()['id'])
     settings = ws.settings()
@@ -424,7 +425,7 @@ def forecast_size(ws, key):
     control = asset_weight.instance_bytes(settings.get('game')) if asset_weight.placements(doc) else None
     try:
         box = asset_weight.forecast_box(asset_store.AssetStore(settings['assets']), settings['cache'], doc, last, control)
-    except (made_model.ModelBuildError, ValueError, OSError) as error:
+    except (made_model.ModelBuildError, ProjectError, ValueError, OSError) as error:
         raise Stop(UNAVAILABLE, 'The asset forecast could not be made (%s)' % error,
                    next='mapmaker check project %s' % key) from None
     result = Result('check size', key)
@@ -432,6 +433,10 @@ def forecast_size(ws, key):
     result.data.update(forecast=box, inspected=dict(revision=result.revision, sha256=map_runs.sha256(data)))
     lines = ['Estimated assets for revision %s add %s on disk and %s in memory.' % (
         result.revision, mb(box['disk']), mb(box['memory']))]
+    paint = box.get('surfacePaint')
+    if paint:
+        lines.append('Painted ground on %(placements)d patch(es) uses %(vertices)d vertices and %(triangles)d triangles. '
+                     'Paint adds %(extraVertices)d vertices and %(extraTriangles)d triangles.' % paint)
     for row in box['assets']:
         lines.append('  %s %s - %s on disk, %s in memory' % (
             row['kind'], row['id'], mb(row['disk']), mb(row['memory'])))
@@ -734,7 +739,7 @@ def add_commands(commands):
     which = p.add_mutually_exclusive_group()
     which.add_argument('--build-run', metavar='<run>', help=project_checks.BUILD_RUN_HELP)
     which.add_argument('--forecast', action='store_true',
-                       help='estimate models and picture materials in the saved map before building (JSON data.forecast)')
+                       help='estimate models, picture materials and painted patch geometry before Build (JSON data.forecast)')
     commands.group('sources', 'The pieces a map copies from: resolved and measured')
     p = commands.leaf('lightest', run_lightest, 'For each piece the map copies, the lightest placing of it in the prepared '
                       'maps', group='sources', description=__doc__.split('\n\n')[4])

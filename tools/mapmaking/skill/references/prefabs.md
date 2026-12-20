@@ -98,6 +98,21 @@ p.save()                                               # into the workspace's li
   its body, an invisible floor on its roof and the engine itself in one locked group (see
   [cover audit](cover-audit.md#standing-on-vehicles-and-decks)); saved as a prefab it is pasted whole on any map.
 
+## Paint a prefab
+
+In a new prefab use the [ground example](ground.md#paint-a-ground-patch) with
+`plot = p.ground(look, 0, 0, 0, 768, 768)` and `p.paint(plot, road, snap='off')`.
+For a saved workspace prefab inspect its existing pieces so unrelated work survives.
+
+1. List actors with `mapmaker paint inspect "<name>" --prefab`. Then use
+   `mapmaker paint inspect "<name>" piece:<actor> --prefab --at 384 384 --json`.
+2. Use the same paint change list as for a map. Take `project`, revision and SHA-256 from this
+   prefab's `data.copy`, and use the exact `piece:<actor>` target. Only paint operations are allowed.
+3. Review `mapmaker paint apply "<name>" <changes.json> --prefab --dry-run --json`.
+   Then run `mapmaker paint apply "<name>" <changes.json> --prefab` and inspect the saved patch again.
+   An unsaved edit or a different revision blocks the write. Retry with the same operation name and
+   contents after a lost answer. The change stays in the workspace library.
+
 ## Testing a prefab
 
 Run these in order, and fix before going on:

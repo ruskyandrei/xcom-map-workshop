@@ -61,6 +61,69 @@ the game shows.
 - **Check the depth the player sees from the rim** of anything sunk or terraced: look at all the bends in one low
   view, number the decks, and leave room on each intermediate bench for a squad to change routes.
 
+## Paint a ground patch
+
+Use the patch look `GroundForest.Materials.GroundForest_Dirt` on `grassPlanes.grassPlaneFlat`.
+Two looks share the display name Ground Forest Dirt. Resolve by full path with
+`mapmaker looks ground GroundForest.Materials.GroundForest_Dirt`. The tested LWR blend has
+`earth` and `grass` on top. Leave its zone material alone. Starter planes, floors, other looks
+and picture materials do not accept these strokes. A stroke leaves floor and cover settings alone.
+
+On a patch drawn with tile Snap, inspection may show ground version 2. Its first effective
+stroke saves the same footprint and plate heights in free-form version 5. Check `upgrade` in
+the dry run. Inspection, a dry run and an empty reset leave the original patch untouched.
+
+For an 8 by 8 tile plot in a generator, choose the corner x, y and base height z by the rules above.
+Use `mapmaker api paint` for the signatures.
+
+```api
+d = ctx.doc
+look = ctx.sources.look('ground', 'GroundForest.Materials.GroundForest_Dirt')
+plot = d.ground(look, 'patch', x, y, z, 768, 768)
+road = dict(op='paint', layer='earth', size=[192, 192], hardness=0.4,
+            paths=[[[384, 0], [240, 192], [384, 384], [528, 576], [384, 768]]])
+estimate = d.paint(plot, road, snap='off', dry_run=True)
+result = d.paint(plot, road, snap='off')
+```
+
+- Paths use local patch X,Y in game units. One point is a dab. A stroke never gains strength
+  where it crosses itself. Two separate 0.5 strength strokes give 0.75. The ellipse size is
+  the two full diameters. Turn is in degrees. Strength and hardness run from 0 to 1.
+- Snap `off` keeps fractions. With `fine` or `tile` the first point stays fixed, offsets from it
+  and both diameters take the across step, and turn takes the angular step. Check the resolved
+  stroke and the affected bounds in the result. Bounds are conservative. The saved clip defaults
+  to the current patch bounds. To limit it further, supply `clip` with `bounds` [x0,y0,x1,y1].
+- Fill with `{"op":"fill","layer":"grass"}`. Erase restores the original through a fill.
+  Use the same paths with `"op":"erase"` and leave out layer. Use `{"op":"reset"}` to remove
+  every stroke while keeping the look and mapping.
+
+For a **saved map**, inspect the existing patch with
+`mapmaker paint inspect <key> added:<id> --at 384 384 --json`. Use the values in `data.copy`
+for the project id, SHA-256 and revision below. Use the target from `mapmaker inspect <key>`
+or `ref:<name>` for a ground patch made earlier in this change list.
+
+```changes
+{"format":"mapmaker-changes","version":1,"operation":"dirt-track","snap":"off",
+ "project":"00000000-0000-4000-8000-000000000001",
+ "copy":{"revision":1,"sha256":"0000000000000000000000000000000000000000000000000000000000000000"},
+ "changes":[{"op":"paint","target":"added:00000000-0000-4000-8000-000000000002",
+             "stroke":{"op":"paint","layer":"earth","size":[192,192],"hardness":0.4,
+                       "paths":[[[384,0],[240,192],[384,384],[528,576],[384,768]]]}}]}
+```
+
+Review `mapmaker patch apply <key> <changes.json> --dry-run --json`. Check the diff and
+`data.paint` for the bounds, stroke count and estimated geometry. Then use
+`mapmaker patch apply <key> <changes.json>` on the workspace copy. Retry the identical list
+after an interruption. A new operation name applies another stroke. For a saved prefab, follow
+[prefab painting](prefabs.md#paint-a-prefab).
+
+Read the centre back with `mapmaker paint inspect <key> added:<id> --at 384 384`. The path above
+gives red 0 there. A clean corner on the original grass gives 255. The colour rendered by the
+game also depends on the texture alpha. Check `mapmaker check project <key>` and
+`mapmaker check size <key> --forecast`, then `mapmaker build <key> --quick` and
+`mapmaker check build <key>`. Compare the visible stripe, margins and joins in the editor
+and built map. A stored brush sample alone cannot verify how the game draws a narrow path.
+
 ## A kept ship and laid ground
 
 - **Laid ground stops at a kept ship's glass floor.** `LSmallScout_River`'s small scout has a glass ring

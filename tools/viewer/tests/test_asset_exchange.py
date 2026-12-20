@@ -231,6 +231,16 @@ class Bundles(Exchange):
         record, files, _ = self.a.capture('model', 'crate')
         self.assertEqual(asset_transfers.bundle_of(record, files)[:4], b'PK\x03\x04')
 
+    def test_prefab_bundle_preserves_its_ground_paint(self):
+        piece = json.loads(Path(__file__).with_name('surface_paint_cases.json').read_bytes())['piece']
+        doc = prefab_doc()
+        doc['pieces'].append(piece)
+        self.a.import_model(sf.box_model(), name='Crate', asset_id='crate', file_name='crate.glb')
+        self.pa.save(PREFAB, doc, 0)
+        data, _ = asset_bundles.of_prefab(self.pa, self.a, PREFAB)
+        self.taken(self.bundle(data), self.b, self.pb)
+        self.assertEqual(self.pb.load(PREFAB)['pieces'][1], piece)
+
     def test_a_clean_second_library_takes_a_prefab_with_its_model_and_builds_it_alike(self):
         self.a.import_model(sf.box_model(), name='Crate', asset_id='crate', file_name='crate.glb')
         self.pa.save(PREFAB, prefab_doc(), 0)

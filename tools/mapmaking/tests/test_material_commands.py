@@ -80,6 +80,7 @@ class Materials(fx.Computer):
         code, answer = main_json('looks', 'material', '--mine', '--workspace', self.ws.root)
         self.assertEqual(code, 0, answer)
         self.assertEqual(answer['data']['materials'][0]['zone'], dict(asset='blue-dado', revision=2))
+        self.assertFalse(answer['data']['materials'][0]['surfacePaint']['supported'])
         self.assertFalse(self.user_assets.exists())
 
     def test_a_picture_the_reader_refuses_writes_nothing(self):

@@ -41,7 +41,7 @@ import { plural, short } from './dom_words.js';
 import { joinBusy } from './view_gizmo.js';
 import { faceLooks, faceSections } from './wall_faces.js';
 
-export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, controls, editChanged, flashHint, gizmo,
+export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, controls, editChanged, flashHint, gizmo, painting,
                                     gltfLoader, groundPanel, HANDLE_PICK, libraryTemplate, material, materialCache,
                                     materialKey, movedMatrix, partsOf,
                                     pickables, projector, rayAt, refreshHighlight, renderer, restingHint, sceneChanged,
@@ -79,7 +79,11 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
     return t.sources.find(s => short(s.actor) === look.actor) ?? t.sources[t.pivotIndex];
   }
   // ---- the wall as it is now, and changing it
-  const wallState = root => ({ generated: structuredClone(root.userData.source.added.generated), ...actorPose(root.userData.source, root.matrix) });
+  function wallState(root) {
+    const { source } = root.userData, { generated, surfacePaint } = source.added;
+    return { generated: structuredClone(generated), ...actorPose(source, root.matrix),
+             ...(generated.kind === 'ground' ? { surfacePaint: surfacePaint ?? null } : {}) };
+  }
   // A made floor against the game's tiles (F-147; floors.js slabFloorTiles: the tiles it is floor on, by their centres, and
   // those it covers in part), or null when it is pitched or rolled or the map has no tile grid; and a slab turned off
   // the quarter turns as the steps its cursor floors stand in (floors.js slabSteps, between z0 and z1), else null.
@@ -105,8 +109,8 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
     if (isFree(generated)) {
       // (a free-form piece: made_free.js's spelling and bounds, the same endpoints)
       const m = freeMesh(generated.kind, generated[{ fracWall: 'wall', fracSlab: 'slab', ground: 'ground' }[generated.kind]], ends, generated.blasts, pose,
-                         generated.kind === 'fracWall' ? posts : null, zoneAnswers.get(zoneKey(generated)) ?? null);
-      if (!data.meshes[m.key]) data.meshes[m.key] = { ...data.meshes[o.mesh], url: m.url, bounds: m.bounds };
+                         generated.kind === 'fracWall' ? posts : null, zoneAnswers.get(zoneKey(generated)) ?? null, o.added.surfacePaint);
+      if (!data.meshes[m.key]) data.meshes[m.key] = { ...data.meshes[o.mesh], url: m.url, post: m.post, bounds: m.bounds };
       return m.key;
     }
     if (generated.kind === 'ground') {
@@ -178,11 +182,38 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
     keys = zoneMaterials(keys, zones);
     return JSON.stringify(keys) === JSON.stringify(o.materials) ? null : keys;
   }
+  // Resolve the very same mesh as applyWall before accepting an expensive brush edit. A limit
+  // refusal leaves the last valid state and undo history intact.
+  async function preparePaint(root, state) {
+    const o = root.userData.source;
+    const key = madeMesh({ ...o, added: { ...o.added, surfacePaint: state.surfacePaint } }, state.generated, null, state);
+    track(geometryCache, key, () => gltfLoader.loadAsync(assetUrl(data.meshes[key].url)));
+    const meshes = data.meshes;
+    try {
+      await geometryCache.get(key);
+      return () => releasePaint(key, meshes);
+    } catch (error) {
+      releasePaint(key, meshes);
+      throw error;
+    }
+  }
+  // A discarded preview and a replaced stroke can each own a large path and a decoded mesh.
+  // A second placement can still be using either. Undo regenerates from the saved operations.
+  function releasePaint(key, meshes) {
+    if (meshes !== data?.meshes || !meshes[key]?.post?.ground) return;
+    if ([...roots.values()].some(r => r.userData.source.mesh === key || r.userData.drawnMesh === key)) return;
+    const base = geometryCache.get(key);
+    geometryCache.delete(key);
+    delete meshes[key];
+    base?.then(gltf => gltf.scene.traverse(o => o.geometry?.dispose()), () => {});
+  }
   // A state put on the wall's piece: its numbers, its pose, its mesh drawn anew once loaded (no undo step).
   async function applyWall(root, state) {
     state = { ...state, generated: versionedGround(state.generated) };
     const o = root.userData.source;
     o.added = { ...o.added, generated: structuredClone(state.generated) };
+    if (state.surfacePaint) o.added.surfacePaint = state.surfacePaint;
+    else if (state.surfacePaint === null) delete o.added.surfacePaint;
     gizmo.applyMatrices([root], [movedMatrix(o, state.location, state.rotation)]);
     root.updateMatrixWorld(true);
     const token = root.userData.wallToken = (root.userData.wallToken ?? 0) + 1;
@@ -232,6 +263,7 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
     // (the made mesh it drew before leaves the cache when no piece draws it: a drag passes through many, each a whole
     // wall's; undo asks the server again, which keeps its recent answers)
     root.userData.drawnMesh = key;
+    if (was !== key) releasePaint(was, data.meshes);
     if (was && was !== key && was.startsWith('made:') && ![...roots.values()].some(r => r.userData.source.mesh === was || r.userData.drawnMesh === was))
       geometryCache.delete(was);
     const gone = new Set(old);
@@ -507,7 +539,7 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
   }
   const wallHandlePoint = h => (h.kind === 'end' || h.kind === 'side' ? h.at.clone().addScaledVector(h.dir, camera.position.distanceTo(h.at) * 0.06) : h.at);
   // (a piece whose Texture mapping fold is open shows its surface's handles instead: made_mapping_wiring.js)
-  const texturing = root => texturePicked?.id === root?.userData.source.id;
+  const texturing = root => texturePicked?.id === root?.userData.source.id || painting?.(root);
   function updateWallHandles() {
     updatePostOutlines();
     const root = wallDrag?.root ?? handleWall();
@@ -780,7 +812,8 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
       const n = g[KIND_KEY[g.kind]];
       if (!Object.values(n?.mapping?.surfaces ?? {}).some(s => s?.world === true)) continue;
       const key = freeMesh(g.kind, n, r.userData.joins?.ends, g.blasts, actorPose(r.userData.source, r.matrix),
-                           g.kind === 'fracWall' ? r.userData.joins?.posts : null).key;
+                           g.kind === 'fracWall' ? r.userData.joins?.posts : null, zoneAnswers.get(zoneKey(g)) ?? null,
+                           r.userData.source.added.surfacePaint).key;
       if (key !== r.userData.source.mesh && key !== r.userData.failedMesh) applyWall(r, wallState(r));
     }
   }
@@ -793,7 +826,7 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
 
   return { applyWall, applyWallSoon, cancelPointDrag, changeWall, dropQueuedWall, endWallDrag, handleWall,
            hoverWallHandle, isMade, isMadeGround, isMadeSlab, isMadeWall, lookWall, madeRoot, madeWallRoot,
-           moveWallDrag, placePointGizmo, pointGizmo, refreshJoins, releaseRockPoint, rockCorners, seedPointsOf, setWall,
+           moveWallDrag, placePointGizmo, pointGizmo, preparePaint, refreshJoins, releaseRockPoint, rockCorners, seedPointsOf, setWall,
            slabStepsOf, slabTilesOf, startWallDrag, updateWallHandles, wallHandleNear, wallHandlePoint,
            wallHandlesNow, wallLookOf, wallPiecesWords, wallState, wallTemplate };
 }

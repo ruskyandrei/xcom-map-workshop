@@ -264,8 +264,8 @@ SCHEMA = 'xcom-map-workshop/project'
 # library plan, 7.1); a project of schema 22 builds as it did. 24 adds game materials named on a made piece's zones (a
 # free-form wall's face entries in `sides`, {base?, surface?, band?}, and `materials` on a wall, a slab and a ground
 # shape: tools/viewer/made_materials.py, made_zones.py; the asset library plan, 11.1); a project of schema 23 builds
-# as it did.
-SCHEMA_VERSION = 24
+# as it did. 25 adds optional surfacePaint beside generated on a free ground patch.
+SCHEMA_VERSION = 25
 READ_VERSIONS = tuple(range(1, SCHEMA_VERSION + 1))
 # The families whose pieces can come from another map (private/plans/done/cross-map-assets-implementation-plan.md): plain
 # scenery since EXP-37; destructible props, collectibles, fracturing pieces, doors (one actor: a leaf, or a door
@@ -856,6 +856,11 @@ class Compiler:
                        % (SCHEMA, ' or '.join(map(str, READ_VERSIONS)), d.get('schema'), d.get('schemaVersion')))
             return False
         import projects
+        try:
+            projects.check_paint(d, 'added', 25)
+        except projects.ProjectError as error:
+            self.error('surface-paint', str(error))
+            return False
         if not projects.valid_cleanup(d.get('exaltCleanup')):
             self.error('exalt-cleanup', 'Invalid EXALT cleanup mode or actor choices.')
         if d.get('mode') != 'edit':
@@ -1777,7 +1782,7 @@ class Compiler:
     def added(self):
         known = {'id', 'actor', 'from', 'components', 'location', 'rotation', 'prefab', 'partner', 'tinted', 'light',
                  'template', 'cover', 'flags', 'kind', 'effect', 'sound', 'generated', 'blasts', 'breaksFurther',
-                 'hidesWithFloor', 'state', 'sizeBy', 'ladder', 'durability'}
+                 'hidesWithFloor', 'state', 'sizeBy', 'ladder', 'durability', 'surfacePaint'}
         gated = {}      # an assembly's copies: id -> (assembly, [(source actor, record, where, parts, pose)])
         for k, rec in enumerate(self.doc.get('added') or []):
             where = dict(record='added[%d]' % k)

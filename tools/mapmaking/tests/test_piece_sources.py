@@ -495,6 +495,16 @@ class MaterialsCommand(fx.Computer):
         [warning] = [f for f in answer['findings'] if f['code'] == 'materials-stale']
         self.assertIn('1 map, Textures.tfc', warning['message'])
 
+    def test_native_surface_paint_support_keeps_the_original_colour(self):
+        self.ready = True
+        path = 'GroundForest.Materials.GroundForest_Dirt'
+        self.ENTRY = dict(self.ENTRY, path=path, paint='0000ff00')
+        code, answer, _ = self.run_looks('GroundForest')
+        self.assertEqual(code, 0, answer)
+        self.assertEqual(answer['data']['materials'][0]['paint'], '0000ff00')
+        self.assertEqual(answer['data']['surfacePaint'][path]['layers'], ['earth', 'grass'])
+        self.assertIn('original patch look', answer['summary'])
+
     def test_on_a_kind_of_made_piece_the_answer_says_it_is_offered(self):
         offered = dict(self.ENTRY, fitness=dict(use='fracturing', status='offered', evidence='measured', tiling='tiles',
                                                 repeat=dict(u=192.0, v=192.1), destroyed='Brick.Materials.Brick_Brown_Destroyed'))

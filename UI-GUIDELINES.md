@@ -47,6 +47,11 @@ for controls, a new style) writes the pattern here in the same commit.
     surface's mapping alone, its fields the exact values, and a note under its modes where the look makes a mapping act
     otherwise than it reads (a part of a larger texture, which a mapping repeats whole; a wall's side with no face):
     said, nothing disabled.
+  - A ground patch's **Paint** fold sits beside **Texture mapping**. Opening either closes the
+    other. While painting, hide the tile overlay and transform handles. Show a ring at the hit,
+    a dashed inner ring for hardness and a white diameter handle anchored at the last dab or
+    patch centre. Drag the handle or type the size under Snap. Label the temporary brush preview.
+    Release accepts one stroke after the mesh check. Esc cancels a stroke or exits when idle.
   - An invisible ladder (since 5 December 2026): a thin column up its climb, a spine with a chevron pointing up under
     each storey's line and an arrow at its foot along its facing, in a colour nothing else has (periwinkle); picked, its
     end tiles are marked as a ladder's are and one white handle on a stem at its top sizes its height. Its Animation

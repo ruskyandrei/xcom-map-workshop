@@ -33,6 +33,9 @@ sizes and at each smaller one), and writes nothing. Run it again without `--prev
 
 ## Naming it
 
+Picture materials replace a zone as a whole. [Ground paint](ground.md#paint-a-ground-patch)
+requires the original supported dirt and grass look without a replacement.
+
 On a zone, a material from pictures is `{'asset': <id>, 'revision': <n>}`; the Build takes the revision the
 workspace holds and notes a different one.
 

@@ -86,6 +86,8 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
    (`mapmaker looks material --scan`, about a minute). A made wall, floor or ground takes a look, and can name a
    game material by its path on a zone of it (a face, its band, the trim, a top): `mapmaker looks material brick
    --on wall` lists those the Build puts there ([materials by name](references/pieces.md#game-materials-by-name)).
+   For a dirt track through grass, use `mapmaker looks ground GroundForest.Materials.GroundForest_Dirt`
+   and [paint a patch](references/ground.md#paint-a-ground-patch) with `mapmaker api paint` or a change list.
    A wall's face can take its trims apart from what it shows (none, or another look's), and its body smaller or
    larger pieces ([trims and fragments](references/pieces.md#a-faces-trims-and-a-walls-fragments)).
    A material made from the user's own pictures goes on the same zones and on a model's slot:
