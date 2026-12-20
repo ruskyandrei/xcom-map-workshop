@@ -38,11 +38,19 @@ does not count. Keep the block if the visible mesh alone fails to provide the in
 
 ## Cover on a slope
 
-1. **Check the standing tile.** On a fresh build, use
-   `mapmaker cover why <key> 3 8 0 --hits --json` with each reachable tile beside the obstacle.
+1. **Check every adjacent tile.** On a fresh build, trace both flanks of each rock and both sides
+   of each barricade, including the tile just past each tip. Revisit every tile the audit excluded.
+   Run `mapmaker tactical tile <key> 3 8 0 --explain --json` at each position. In `data.result`,
+   check `levels`, `status`, `blockers`, `links` and `predictedLinks`. An occupied ramp tile can have
+   a floor and walking links. Identify what fills it before treating it as a solid obstruction.
+   Distinguish a through step from a legal stop and investigate any missing stop beside visible cover.
+   Run `mapmaker cover why <key> 3 8 0 --hits --json` on each candidate level.
    In `data.tiles` read the floor height, flags and the way pointing into the obstacle. The ramp bit
    (`0x4000`) skips the shield even when the hit would give cover. Check `stored` as well as `rule`.
    A taller rock or a forced cover block alone cannot fix that skip.
+   Keep an explicit list of expected faces, including tiles with no stop. Count a face as fixed only
+   when a reachable stop has a stored shield toward the intended obstacle. Report any remaining
+   exclusions and what physically blocks each one.
 2. **Keep the visible slope.** Try an invisible floor under the soldier's feet on the affected tile
    only. Fit each top just above the measured surface at that tile's centre. Leave the intervening
    slopes walkable. For example, if the floor is at 34.5 world units, try a top at 36.5. Use the
@@ -62,8 +70,13 @@ does not count. Keep the block if the visible mesh alone fails to provide the in
    adding 24 to both world coordinates of the tile's low corner and keeping the measured top.
    If the ramp flag clears but the sweep misses, check for buried collision. Adjust the prop only
    enough to match its visible height, keeping its base seated in the slope.
+   When only the sand fills the standing space, a small change to the slope can clear it. Move
+   shared corners together to keep the seam closed. Recheck nearby foot heights and diagonal
+   steps. Switching off Blocks walking for an entire bank can expose paths beneath it.
 4. **Check movement and sight.** Compare stops and return paths from each landing, including the tiles
-   just beyond the fix. Check [both directions on the slope](#sloping-roofs-and-ramps) and inspect
+   just beyond the fix. Recheck the same column one level down. Follow the links on the lower slope
+   both ways to rule out a second route beneath the new footing.
+   Check [both directions on the slope](#sloping-roofs-and-ramps) and inspect
    from the side for floating feet, visible ledges or a second floor. If the grade is too steep for a
    convincing stance, move the cover to a natural shoulder and repeat the checks.
 

@@ -78,6 +78,13 @@ Tactical fog of war and the atmosphere's height fog are separate.
 
 ## Judging light
 
+- **If identical pieces differ at a seam, check the last bake.** In Game look the editor can use
+  baked light on one piece and live light on the next. Changing a lamp can switch an entire
+  piece to live lighting if its bounds touch the lamp's old or new radius. Compare the same join
+  in Neutral and Game looks, then check it after a fresh `mapmaker build <key>` with lighting.
+  In View options verify which build is lighting the preview before changing the material.
+  The workspace bake stays in the workspace. After a transfer the user can bake the project
+  in their editor to update its Game look.
 - **A quick build is lit from where its pieces came from.** Use it for geometry, cutaways, cover, movement and sight,
   not for colour. Made walls, floors and ground in a quick build take one flat light from the nearest lit piece (even
   a deleted one), with no sun; only a baked build (Build with Bake the lighting) lights them, and shows rooms lit.
