@@ -12,11 +12,10 @@ Statuses:
 
 ## Open now
 
-- F-980 to F-983 (20 December, offline, stage T7's trial builds for the last game run), all fixed offline in stage
-  R8: a deck model drawn with its legs brought no cursor floors (F-980), the support check called a top on thin
-  posts floating (F-981), `check build` advised a flat model an argument `d.model` does not take (F-982), and
-  `mapmaker doctor` failed on the build queue's lock its own server holds (F-983). The trial itself waits for its game
-  run.
+- F-986 (20 December, [EXP-207](experiments/EXP-207-the-trial-map-in-the-game.md)). The trial passed the house
+  cutaway (F-984), deck picks and climb (F-985, F-986, verifying F-980) and material checks (F-987 to F-989).
+  A pick from six columns over read the ground on both storeys of a deck that picked correctly from nearby.
+  Why the readings differ is open. F-981 to F-983 were fixed offline in stage R8.
 - F-881 (20 December, [EXP-205](experiments/EXP-205-the-closing-test-map-in-the-game.md), the asset library's
   closing test map by day). It loads from its README's lines with its sky and ground (F-873), matches the editor's
   pictures at the kit's two angles (F-874), the arch is walked through and under with cover from both legs (F-875),
@@ -7449,8 +7448,8 @@ truck stop's convenience store window, a pane facing away from the sun).
 ## The branch review's model-file cases (the asset library review, stage R3)
 
 ### F-930 · The model reader made a part of each primitive, so a node drawn in several materials was several parts
-**Fixed** offline (20 December 2026; KB-169;
-[test_model_review_cases.py](../tools/bake/tests/test_model_review_cases.py) `PartsByNode`).
+**Verified for lighting** (20 December 2026, EXP-207, F-989). The other cases were checked offline
+([test_model_review_cases.py](../tools/bake/tests/test_model_review_cases.py) `PartsByNode`, KB-169).
 - glTF draws each material of a mesh as a primitive of it: Blender exports an object of several materials as one
   node whose mesh has a primitive a material. `model_file.read` began a part at each primitive it read, so a node
   of six materials was six parts of one name, where its notes say a part is an instance.
@@ -9362,11 +9361,11 @@ opens the Materials fold and redraws the panel in the same moment, once every an
 A trial map made through `mapmaker` as an agent would (a New map, its models made by a script, baked and compressed)
 to hold what the review's fixes left for the game: models hiding with their building's floor (KB-170's fix), decks
 bringing cursor floors (KB-172's fix), a node in several materials (F-930), a cut-out by vertex alpha and a normal map
-of strength 3. Read offline from its package; not played yet. The closing test map was rebuilt with the same code: its
+of strength 3. Read offline, then played after stage R8 (EXP-207). The closing test map was rebuilt with the same code. Its
 two packages are byte for byte the ones EXP-206 played (none of its models draws a node in several materials).
 
 ### F-980 · A deck model drawn with its legs brings no cursor floors: the Build breaks them under its whole box
-**Fixed** (20 December 2026, offline, not played; stage R8). Was open (stage T7's trial map; KB-204). KB-172, F-128.
+**Verified** (20 December 2026, EXP-207, F-985 and F-986). Stage R8, KB-204, KB-172, F-128.
 - **The rule now.** A deck model's cursor floors break under each of its tops, not under its box: a top is a tile the
   tile forecast makes a floor on the model (`model_tiles.tops`, from its whole collision at its pose on the map's
   tile grid), and its slab runs from the underside of the solid under it along the tile's middle line (a gap narrower
@@ -9399,7 +9398,8 @@ two packages are byte for byte the ones EXP-206 played (none of its models draws
   model, build the same packages, manifests and compiles on both, quick and baked (only the build log, the manifest
   with its folders and the code's hashes, differs: `compare --decoded` finds them the same). Stage T7's trial, built
   again: the deck drawn with its legs brings 0 to 166, 166 to 384 and 384 to 576, read back from its package, as the
-  plate on posts beside it; the compile no longer warns `ladder-climb` on its ladder. Not played.
+  plate on posts beside it. The compile no longer warns `ladder-climb` on its ladder. The two decks gave the same
+  readings in the game from the same relative position (F-986).
 - **What was seen.** On the trial map (the map's cursor floors breaking at 192 and 384), a model of a plate 168 to 184
   with four legs drawn in the same model to the ground, colliding and its Floor on, kept the map's floors over it
   (0 to 192, 192 to 384, 384 to 576, read back from the package's listed cursor volumes). Beside it a plate model 168
@@ -9493,6 +9493,50 @@ two packages are byte for byte the ones EXP-206 played (none of its models draws
   sharing violation (winerror 32) only.
 - **Recorded.** `test_workspace_doctor.Doctor.test_the_build_queue_lock_its_own_server_holds_is_not_unreadable`
   (Windows), an expected failure until the fix.
+
+## The trial map in the game (EXP-207)
+
+[EXP-207](experiments/EXP-207-the-trial-map-in-the-game.md) played stage R8's baked trial map on lab3.
+
+### F-984 · A sign asked to hide follows its floor as the crate beside it does
+**Verified** (20 December 2026, EXP-207). F-940, KB-170.
+- The upper floor's list held the sign H1 (`hides=True`) and crate H4. The other sign H2 was on no list. Neither
+  sign collides. Crate H3 was listed downstairs. With the house's `LastShownFloor` at 2 all four mesh components
+  read `HiddenGame=False`. The two signs and H4 stood upstairs, the floor blocking the view of H3.
+- With `LastShownFloor` at 1 only H1 and H4 read `HiddenGame=True`. H2 remained in the air above the ground
+  floor and H3 showed beside the soldier. `viewmode unlit` made the comparison readable in the dark interior.
+
+### F-985 · The cursor picks above and below a plate on separate posts and a soldier climbs onto it
+**Verified** (20 December 2026, EXP-207). KB-172, F-128, F-135.
+- Inside the pavilion's building volume the cursor read ground at z 64 with cutdowns 166 and 270 under two
+  plates on posts. Floor 1 read 248 and 352 with cutdown 384 on both. Those are the tops 184 and 288.
+- Both front tiles on the lower deck read 248. The soldier reached its top from two tiles away by the ladder,
+  rising 184. With him there the ground under the opposite corner still picked on floor 0.
+
+### F-986 · A deck with its legs in the model picks like a plate on posts from the same distance
+**Verified close up** (20 December 2026, EXP-207). F-980, KB-172, KB-204.
+- From (7, 22), `aim` reported the right tile (13, 20) but read the ground at 64 on both storeys. The cutdowns
+  were 192 and 384. From (13, 22) the same tile read 64 and 248, with cutdowns 166 and 384. These match both
+  the build's floor volumes and the plate on separate posts from the same offset (F-985).
+- The reason for the distant pick is open. Check a small deck from nearby before judging the cursor volumes.
+
+### F-987 · The game draws the openings cut by vertex alpha
+**Verified** (20 December 2026, EXP-207).
+- Six columns by four rows of alternating solid and open cells agreed with the built cut-out texture (0.502
+  coverage), the lower left solid. A few dark specks showed at the outside rim against the sky. The same planks
+  with no vertex colours were whole.
+
+### F-988 · Normal strength changes the relief visible on the panel
+**Verified** (20 December 2026, EXP-207).
+- Each grey panel shows 24 studs. At strength 3 each has stronger highlights and deeper shade than at 1, as
+  expected from the built textures (mean sine of the tilt 0.33 and 0.16 respectively).
+
+### F-989 · A shadow crosses a node's material boundary without a seam
+**Verified** (20 December 2026, EXP-207). F-930.
+- The block has one chart over three 64-unit bands on a single node. A diagonal shadow crossed the join between
+  the plain and lined bands without a break. There was no line or step of brightness at the join in either sun
+  or shade. The join between the lined and dotted bands was entirely shaded and showed no seam either.
+- A faint stripe ran down the middle of the lined band. The dots on the third band were faint in the shade.
 
 ## Fire
 
@@ -12088,7 +12132,7 @@ and 98 deleted, read offline with [built-map-size.py](evidence/built-map-size.py
   executable) was not tried.
 
 ### F-940 · A placed model is listed with its building's floor by its own box and collision, never its donor's
-**Fixed** (20 December 2026, offline, stage R4 of the asset library review; KB-170). F-87, F-148, KB-201, KB-202.
+**Verified in a new building** (20 December 2026, EXP-207, F-984). Stage R4, KB-170, F-87, F-148, KB-201, KB-202.
 - **What was seen** (the review): on URB_Bar a model in a building the project leaves as it is was on no floor's
   list, where a made shape of the same box was; a model that collides with nothing compiled the same with Hides with
   its building's floor ticked and not.
@@ -12111,7 +12155,7 @@ and 98 deleted, read offline with [built-map-size.py](evidence/built-map-size.py
   asked (`building-floor`). Projects without models build byte for byte as before (two builds of URB_Bar with made
   shapes, building edits and listed copies, at the base and the fix).
 - **Left.** Made shapes keep causes 3 and 4 (KB-201); the page's preview in an edited building follows the hint's
-  saved listing (KB-202, fixed by F-970). The game's cutaway of a model was not looked at.
+  saved listing (KB-202, fixed by F-970). The existing building cases were checked offline.
 
 ## Made shapes (made shells plan)
 

@@ -658,7 +658,3 @@ def _schema1_png(which):
     # (a stored deflate block, its zlib header and Adler-32 packed here: no compressor's choice is in the bytes)
     raw = b'\x78\x01\x01' + struct.pack('<HH', len(pixel), 0xFFFF ^ len(pixel)) + pixel + struct.pack('>I', zlib.adler32(pixel))
     return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 1, 1, 8, 2, 0, 0, 0)) + chunk(b'IDAT', raw) + chunk(b'IEND', b'')
-
-
-# ---------------------------------------------------------------- a map with materials (the material index's tests)
-
