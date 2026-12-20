@@ -22,7 +22,9 @@ The cause, read offline in the build as played: [F-885](../../research/findings-
 Checked: [`test_inside_light.py`](../../tools/bake/tests/test_inside_light.py)
 `test_an_inside_face_texel_the_buried_test_misses_takes_the_rule_too` (the Bar's open wall and a dark room's wall:
 every missed texel's written light is the rule's, worked out in the test; every inside-face sub-sample is in the
-shadow map's set; the test fails with the old gate), the other inside-light tests, `run_tests.py bake`; the closing
+shadow map's set; the test fails with the old gate), the other inside-light tests, `run_tests.py bake` (its
+[`test_sun_bake.py`](../../tools/bake/tests/test_sun_bake.py) reads a turned sun's shadow maps against the inside
+faces' rule now, every inside-face sub-sample traced through its piece as the pass traces it); the closing
 test map rebuilt baked in its workspace and read texel by texel (the low wall's 16 missed texels now lit by the rule
 where nothing else is in the way). Not seen in the game.
 
