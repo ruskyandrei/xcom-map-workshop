@@ -759,15 +759,15 @@ class BuiltEndToEnd(unittest.TestCase):
         for name in ('CB2_MP_Blank', 'URB_Bar'):
             if not (settings.game_cooked(game) / (name + '.upk')).is_file():
                 self.skipTest('requires the blank stage and Bar on the selected install')
-        if not fx.VENDOR.is_file() or workspace_server.port_taken(8793):
-            self.skipTest('requires installed viewer files and test port 8793')
+        if not fx.VENDOR.is_file() or workspace_server.port_taken(8794):
+            self.skipTest('requires installed viewer files and test port 8794')
         tmp = tempfile.TemporaryDirectory(prefix='model-workspace-')
         self.addCleanup(tmp.cleanup)
         self.home = Path(tmp.name)
         workspace.init(self.home / 'work')
         self.ws = workspace.Workspace(self.home / 'work')
         self.addCleanup(workspace_server.stop, self.ws, wait=600)
-        workspace_server.start(self.ws, ports=[8793])
+        workspace_server.start(self.ws, ports=[8794])
 
     def command(self, *args, code=0):
         got, result, err = sf.run_main(*args, '--workspace', self.ws.root)

@@ -16,6 +16,17 @@ from map_runs import read_json
 import asset_store
 import shared_fixtures as sf
 
+P = pf.PL
+
+
+def model_record(n, asset, at=(96, 96, 0), revision=1):
+    """A placed model as the editor saves one in a project (contracts section 26), on the Bar."""
+    return {'id': '00000000-0000-4000-8000-%012d' % (950 + n), 'actor': P + 'XComLevelActor_2_copy%d' % (950 + n),
+            'from': dict(package='URB_Bar', level='base', actor=P + 'XComLevelActor_2'),
+            'components': [P + 'XComLevelActor_2.StaticMeshComponent_0'], 'location': list(at), 'rotation': [0, 0, 0],
+            'prefab': None, 'partner': None,
+            'generated': {'kind': 'model', 'version': 1, 'model': {'asset': asset, 'revision': revision}}}
+
 
 class OfferFidelity(pf.Steps, pf.TwoEditors):
     @classmethod
@@ -171,6 +182,108 @@ class OfferFidelity(pf.Steps, pf.TwoEditors):
         code, settled = self.mm('asset', 'recover', aid, '--editor', self.editor_url, '--apply')
         self.assertEqual((code, settled['data']['transfers'][0]['action']), (0, 'finish'), settled)
 
+    # ---- KB-184: references sent as the user's revisions of the same content ----------------------------------------------
+    def bound(self, aid, material=None, wreck=None):
+        """The workspace's model `aid` saved again with each slot bound to `material` ({asset, revision}) and breaking
+        into `wreck` ({asset, revision})."""
+        record = self.ours().load('model', aid)
+        record = {k: v for k, v in record.items() if k != 'files'}
+        if material:
+            record['slots'] = [dict(s, material=dict(material)) for s in record['slots']]
+        if wreck:
+            record['breaks'] = dict(hitPoints=60, wreck=dict(wreck))
+        self.ours().save('model', aid, record, expected=self.ours().load('model', aid)['revision'])
+        return aid
+
+    def saved_again(self, kind, aid, **changes):
+        record = self.ours().load(kind, aid)
+        self.ours().save(kind, aid, dict({k: v for k, v in record.items() if k != 'files'}, **changes), expected=record['revision'])
+
+    def test_an_offer_names_the_users_revision_of_a_material_held_as_here(self):
+        aid, crate = 'tile-%s' % self.tag, 'crate-%s' % self.tag
+        sf.save_material(self.ours(), aid, surface='stone')
+        self.saved_again('material', aid, surface='brick')                  # revision 2 here
+        code, answer = self.offered(aid, '--type', 'material')              # their revision 1, the same content
+        self.assertEqual(code, 0, answer)
+        self.assertEqual(self.theirs().capture('material', aid)[0]['revision'], 1)
+        self.bound(self.mine(crate), material=dict(asset=aid, revision=2))
+        code, preview = self.offer(crate)
+        self.assertEqual(code, 0, preview)
+        said = [f for f in preview['findings'] if f['code'] == 'reference-as-theirs']
+        self.assertEqual(len(said), 1, preview['findings'])
+        self.assertIn('revision 1', said[0]['message'])
+        proposal = self.proposal_of(crate, preview['data']['proposal'])
+        self.assertEqual(proposal['record']['slots'][0]['material'], dict(asset=aid, revision=1))
+        code, answer = self.mm('asset', 'import', crate, '--editor', self.editor_url, '--proposal', preview['data']['proposal'],
+                               '--apply')
+        self.assertEqual(code, 0, answer)
+        held = self.theirs().capture('model', crate)
+        self.assertEqual([s['material'] for s in held[0]['slots']], [dict(asset=aid, revision=1)] * len(held[0]['slots']))
+        self.assertEqual(self.ours().load('model', crate)['slots'][0]['material'], dict(asset=aid, revision=2))   # (here: as it was)
+        # the two libraries hold the same model now: offered again it is the same, and each read of both says so
+        code, again = self.offer(crate)
+        self.assertEqual((code, again['data']['action']), (0, 'same'), again)
+        code, listed = self.mm('asset', 'list', '--editor', self.editor_url, crate)
+        self.assertIn('the same model', [r for r in listed['data']['models'] if r['id'] == crate][0]['here'])
+        code, fetched = self.mm('asset', 'fetch', crate, '--editor', self.editor_url)
+        self.assertEqual(code, 0, fetched)
+        self.assertIn('already', fetched['summary'])
+        key, _ = self.made_here('Crates %s' % self.tag, added=[model_record(1, crate, revision=2)])
+        code, answer = self.mm('needs', key, '--editor', self.editor_url)
+        row, = [r for r in answer['data']['needs'] if r['role'] == 'asset' and r['id'] == crate]
+        self.assertEqual((row['state'], row['offer'], row['next']), ('present', None, None), row)
+        code, answer = self.approved('publish', key, '--editor', self.editor_url)
+        self.assertEqual(code, 0, answer)
+
+    def test_an_offer_names_the_users_revision_of_a_wreck_held_as_here(self):
+        aid, wreck, crate = 'dust-%s' % self.tag, 'stump-%s' % self.tag, 'cask-%s' % self.tag
+        sf.save_material(self.ours(), aid, surface='stone')
+        self.saved_again('material', aid, surface='brick')                  # revision 2 here, 1 theirs
+        self.assertEqual(self.offered(aid, '--type', 'material')[0], 0)
+        self.bound(self.mine(wreck, size=(2.0, 0.5, 4.0)), material=dict(asset=aid, revision=2))     # revision 2 here
+        code, answer = self.offered(wreck)                                  # their revision 1, its slots naming theirs
+        self.assertEqual(code, 0, answer)
+        self.assertNotEqual(self.theirs().capture('model', wreck)[2], self.ours().capture('model', wreck)[2])
+        self.bound(self.mine(crate), material=dict(asset=aid, revision=2), wreck=dict(asset=wreck, revision=2))
+        code, preview = self.offer(crate)
+        self.assertEqual(code, 0, preview)
+        self.assertTrue(preview['data']['wreck']['same'], preview['data']['wreck'])
+        self.assertNotIn('wreck-not-offered', self.codes(preview))
+        self.assertEqual(sorted((f['message'].split()[3], f['code']) for f in preview['findings']
+                                if f['code'] == 'reference-as-theirs'), [(aid, 'reference-as-theirs'), (wreck, 'reference-as-theirs')])
+        code, answer = self.mm('asset', 'import', crate, '--editor', self.editor_url, '--proposal', preview['data']['proposal'],
+                               '--apply')
+        self.assertEqual(code, 0, answer)
+        held = self.theirs().load('model', crate)
+        self.assertEqual((held['breaks']['wreck'], held['slots'][0]['material']), (dict(asset=wreck, revision=1),
+                                                                                  dict(asset=aid, revision=1)))
+        code, again = self.offer(crate)
+        self.assertEqual((code, again['data']['action']), (0, 'same'), again)
+
+    def test_a_fetch_names_the_workspaces_revision_of_a_wreck_held_as_there(self):
+        wreck, cask = 'log-%s' % self.tag, 'barrel-%s' % self.tag
+        self.mine(wreck, size=(2.0, 0.5, 4.0))
+        self.assertEqual(self.offered(wreck)[0], 0)                          # revision 1 on both sides
+        for name in ('Log two', 'Log three'):                               # the user renames theirs twice: revision 3,
+            record = self.theirs().load('model', wreck)                     # the same content
+            self.theirs().save('model', wreck, dict({k: v for k, v in record.items() if k != 'files'}, name=name),
+                               expected=record['revision'])
+        self.assertEqual(self.theirs().capture('model', wreck)[2], self.ours().capture('model', wreck)[2])
+        self.users(cask)
+        record = self.theirs().load('model', cask)
+        self.theirs().save('model', cask, dict({k: v for k, v in record.items() if k != 'files'},
+                                               breaks=dict(hitPoints=60, wreck=dict(asset=wreck, revision=3))), expected=1)
+        code, answer = self.mm('asset', 'fetch', cask, '--editor', self.editor_url)
+        self.assertEqual(code, 0, answer)
+        self.assertIn('reference-as-ours', self.codes(answer))
+        self.assertEqual(self.ours().load('model', cask)['breaks']['wreck'], dict(asset=wreck, revision=1))
+        self.assertEqual(self.theirs().load('model', cask)['breaks']['wreck'], dict(asset=wreck, revision=3))   # (theirs as it was)
+        # the two are one model to every read of both
+        code, again = self.offer(cask)
+        self.assertEqual((code, again['data']['action']), (0, 'same'), again)
+        code, fetched = self.mm('asset', 'fetch', cask, '--editor', self.editor_url)
+        self.assertIn('already', fetched['summary'])
+
     # ---- KB-186: needs on a material the user saved since ------------------------------------------------------------------
     def wall_naming(self, aid, serial=7):
         """A made wall whose face A names the material `aid` (revision 1)."""
@@ -267,6 +380,27 @@ class ReviewFields(unittest.TestCase):
         self.assertEqual([d['field'] for d in found], ['name'])
         self.assertEqual(asset_store.content_digest('model', dict(record, name='Box'), files),
                          asset_store.content_digest('model', record, files))
+
+
+class References(unittest.TestCase):
+    """The references a record makes to other assets, found wherever its fields hold them (offer_references)."""
+
+    def test_a_models_slots_and_wreck_and_a_looks_zones_are_found_and_changed_in_place(self):
+        import offer_references
+        model = dict(name='Crate', origin=dict(material=dict(asset='not-a-reference', revision=1)),
+                     slots=[dict(name='Wood', material=dict(asset='oak', revision=2)), dict(name='Iron', material=dict(game='A.B.C'))],
+                     breaks=dict(hitPoints=60, wreck=dict(asset='stump', revision=3)))
+        found = offer_references.references(model)
+        self.assertEqual([(r['asset'], kind) for r, kind in found], [('oak', 'material'), ('stump', 'model')])
+        found[0][0]['revision'] = 1
+        self.assertEqual(model['slots'][0]['material'], dict(asset='oak', revision=1))
+        look = dict(choices=dict(look=dict(mesh='A.B.C', measure=1),
+                                 sides={'A': {'surface': {'material': {'asset': 'limewash', 'revision': 4}}}},
+                                 materials={'trim': {'material': {'game': 'URB_Bar.Materials.Bar_Trim'}},
+                                            'band': {'material': {'asset': 'Bad Id', 'revision': 1}}}))
+        self.assertEqual([(r['asset'], kind) for r, kind in offer_references.references(look)], [('limewash', 'material')])
+        # (a field of the record's bookkeeping holds none)
+        self.assertNotIn('not-a-reference', [r['asset'] for r, _ in found])
 
 
 if __name__ == '__main__':

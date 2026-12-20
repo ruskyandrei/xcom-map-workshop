@@ -29,6 +29,9 @@ the same model, or a newer revision of it. Everything is judged by content diges
 (two libraries' revision 3 may be other bytes): an offer adds a model the library lacks, writes a new revision over
 the user's revision N where the workspace's copy came from that very revision, and is refused, with nothing written,
 where the user's library holds another model of that id or saved theirs since (`--as <id>` offers it under another id).
+The references a record makes to other assets (its slots' materials, its wreck, a look's materials) are sent as the
+user's revisions of the same content, and a fetch keeps them as the workspace's (offer_references.py): each side's
+digest of the one model then differs, and every comparison here takes both (`Translation.same`, `unchanged_here`).
 
 An offer is written only as it was reviewed: the preview names its proposal (what would be written and what the user's
 library held) by a reference, and `--apply` sends it only with that reference while the library still holds what was
@@ -50,6 +53,8 @@ from editor_client import EditorError
 from map_runs import now, read_json, sha256, write_json
 import project_patch
 from project_patch import _canonical, _checked, _editor_record, _q, answering, connect, editor_arg
+import offer_references
+from offer_references import unchanged_here
 import workspace
 
 LINKS, TRANSFERS = 'asset-links', 'asset-transfers'
@@ -171,16 +176,18 @@ def tied(link, theirs_id, folder):
     return link['theirs']
 
 
-def here_words(ours, link, theirs_id, folder, digest):
-    """What the workspace holds of the user's model `theirs_id` (of content `digest`) under the same id, in words."""
+def here_words(ours, link, theirs_id, folder, digest, same=None):
+    """What the workspace holds of the user's model `theirs_id` (of content `digest`) under the same id, in words.
+    `same(ours, digest)`: whether the two are one model, its references read as each library numbers them
+    (offer_references.Translation.same; without it, by digest alone)."""
     if ours is None:
         return None
-    if ours[2] == digest:
+    if ours[2] == digest or (same is not None and same(ours, digest)):
         return 'the same model (revision %s here)' % ours[0]['revision']
     was = tied(link, theirs_id, folder)
     if was is None:
         return 'another model of its id'
-    if was.get('digest') == ours[2]:
+    if unchanged_here(link, was, ours[2]):
         return 'an older copy of it (revision %s, %s)' % (was.get('revision'), link.get('how'))
     return 'a copy of its revision %s, changed here since' % was.get('revision')
 
@@ -245,7 +252,14 @@ def run_editor_list(args, result):
     ws = workspace.current(args)
     client, identity, listing = connect_library(ws, args.editor, result, weight=True, words=args.words)
     store, folder = store_of(ws), listing.get('folder')
-    rows = []
+    rows, translation = [], []
+
+    def same(ours, digest):
+        # (the references a model makes judged against the whole library: a listing held to words may lack them)
+        if not translation:
+            whole = listing if not args.words else client.get('/assets/library.json', query={'weight': '0'}, timeout=300)
+            translation.append(offer_references.Translation(store, whole))
+        return translation[0].same('model', ours[0]['id'], digest, ours)
     for row in listing['models']:
         if row.get('state') != 'ok':
             result.warn(row.get('state') or 'unreadable', 'the user\'s model %s %s: %s' % (
@@ -254,7 +268,7 @@ def run_editor_list(args, result):
             rows.append(dict(row, here=None))
             continue
         ours = ours_of(store, row['id'])
-        here = here_words(ours, read_link(ws, row['id']), row['id'], folder, row.get('digest'))
+        here = here_words(ours, read_link(ws, row['id']), row['id'], folder, row.get('digest'), same)
         rows.append(dict(row, here=here))
         facts, weight = row.get('facts') or {}, row.get('weight') or {}
         tiles = facts.get('tiles') or ['?', '?']
@@ -313,6 +327,7 @@ def run_fetch(args, result):
             % ('asset' if kind == 'model' else kind))
     store = store_of(ws)
     ours, link = ours_of(store, aid, kind), read_link(ws, aid, kind)
+    translation = offer_references.Translation(store, listing)
     show = 'mapmaker asset show %s%s' % (aid, '' if kind == 'model' else ' --type %s' % kind)
     result.data.update(id=aid, kind=kind, source=theirs_id, revision=theirs['revision'], digest=theirs['digest'],
                        editor=client.base, library=listing.get('folder'), files=theirs['files'])
@@ -322,7 +337,8 @@ def run_fetch(args, result):
     expected = 0
     if ours is not None:
         was = tied(link, theirs_id, listing.get('folder'))
-        if ours[2] == theirs['digest']:
+        # (the same content, or the workspace's as an offer sends it: its references named as the user's revisions)
+        if ours[2] == theirs['digest'] or translation.same(kind, aid, theirs['digest'], ours):
             write_link(ws, aid, (link or {}).get('how') or 'same', dict(theirs, id=theirs_id), listing, client, identity, ours,
                        kind)
             result.revision = ours[0]['revision']
@@ -330,7 +346,7 @@ def run_fetch(args, result):
                               'copied.' % (kind, theirs_id, aid, theirs['digest'][:12]))
             result.next = show
             return result
-        if was is None or was.get('digest') != ours[2]:
+        if not unchanged_here(link, was, ours[2]):
             raise Stop(CONFLICT, 'the workspace has its own %s %s (%s): it is never written over, and nothing was copied'
                        % (kind, aid, 'changed here since it was taken from the user\'s library' if was else 'not one taken '
                           'from the user\'s library'), code='id-taken',
@@ -338,9 +354,18 @@ def run_fetch(args, result):
         expected = ours[0]['revision']
         result.note('replaces', 'the workspace\'s copy of the user\'s revision %s, unchanged here, is replaced by their '
                     'revision %s (the one before is kept as the store\'s previous revision)' % (was.get('revision'), theirs['revision']))
-    transfer = begin(ws, aid, 'fetch', source=theirs_id, revision=theirs['revision'], digest=theirs['digest'],
+    # (kept whole, but for its references to the assets the workspace holds as the user's library does under another
+    # revision, which name the workspace's: the store refuses a wreck named past its own revision, KB-184)
+    kept, swapped = translation.received(theirs['record'])
+    want = translation.digest(kind, kept) if swapped else theirs['digest']
+    for row in swapped:
+        result.note('reference-as-ours', 'it names %s %s at the user\'s revision %s, which the workspace holds as its '
+                    'revision %s (the same content, %s): the copy names that one' % (
+                        row['kind'], row['id'], row['theirs'], row['workspace'], row['digest'][:12]), where=row['id'])
+    transfer = begin(ws, aid, 'fetch', source=theirs_id, revision=theirs['revision'], digest=want,
                      expected=expected, editor=client.base, library=listing.get('folder'),
-                     **({'assetKind': kind} if kind != 'model' else {}))
+                     **({'assetKind': kind} if kind != 'model' else {}),
+                     **({'theirsDigest': theirs['digest']} if want != theirs['digest'] else {}))
     folder = _home(ws, transfer) / transfer['operation']
     files = {}
     for row in theirs['files']:
@@ -361,15 +386,15 @@ def run_fetch(args, result):
                    code='moved-while-read', next=again_line)
     mark(ws, transfer, 'read')
     try:
-        answer = store.adopt(kind, aid, theirs['record'], files, expected=expected)
+        answer = store.adopt(kind, aid, kept, files, expected=expected)
     except ProjectError as error:
         close(ws, transfer, 'not-made', why=error.message)
         raise Stop(CONFLICT if error.status == 409 else FAILED, 'the user\'s %s %s could not be kept in the workspace: %s. '
                    'Nothing was copied' % (kind, theirs_id, error.message), code=error.extra.get('code') or 'not-kept')
-    if answer['digest'] != theirs['digest']:
+    if answer['digest'] != want:
         close(ws, transfer, 'made', digest=answer['digest'])
         raise Stop(FAILED, 'the copy of %s reads back as another %s than the user\'s (%s, not %s)' % (
-            theirs_id, kind, answer['digest'][:12], theirs['digest'][:12]), code='not-as-sent')
+            theirs_id, kind, answer['digest'][:12], want[:12]), code='not-as-sent')
     ours = store.capture(kind, aid)
     write_link(ws, aid, 'fetched', dict(theirs, id=theirs_id), listing, client, identity, ours, kind)
     close(ws, transfer, 'made', revision=answer['revision'])
@@ -446,9 +471,10 @@ def material_pictures(record, files):
     return out
 
 
-def judge_offer(ours, theirs, link, target, folder, kind='model'):
+def judge_offer(ours, theirs, link, target, folder, kind='model', sent_digest=None):
     """(action, words) of an offer of the workspace's model (or material) `ours` as the user's `target`: add, revise or
-    same; or a Stop with its choices, nothing written (the module's notes)."""
+    same; or a Stop with its choices, nothing written (the module's notes). `sent_digest`: the digest of the record as
+    the offer sends it (its references named as the user's revisions: offer_references), the same model too."""
     if theirs is None:
         was = tied(link, target, folder)
         return 'add', ('a new %s of the user\'s library%s' % (kind,
@@ -457,7 +483,7 @@ def judge_offer(ours, theirs, link, target, folder, kind='model'):
         raise Stop(CONFLICT, 'the user\'s library has a %s %s that %s: it is never written over, and nothing was written'
                    % (kind, target, 'was saved by a newer editor' if theirs['state'] == 'newer' else 'can\'t be read'),
                    code='theirs-%s' % theirs['state'], next='offer it under another id: --as <new id>')
-    if theirs['digest'] == ours[2]:
+    if theirs['digest'] in (ours[2], sent_digest):
         return 'same', 'the user\'s library holds this very %s (revision %s)' % (kind, theirs['revision'])
     was = tied(link, target, folder)
     if was is not None and was.get('digest') == theirs['digest']:
@@ -476,14 +502,18 @@ def judge_offer(ours, theirs, link, target, folder, kind='model'):
                    'placements' if kind == 'model' else 'zones and slots naming it'))
 
 
-def review_of(ours, theirs, action, target, aid, listing, client):
-    """The review an --apply is bound to, and its reference."""
+def review_of(ours, theirs, action, target, aid, listing, client, swapped=(), sent_digest=None):
+    """The review an --apply is bound to, and its reference. `swapped`: the references the offer sends as the user's
+    revisions (offer_references.Translation.sent), kept with the digest of what is sent, so a dependency of theirs
+    saved again between the preview and the apply is another review."""
     review = dict(action=action, id=target, source=aid, library=listing.get('folder'),
                   workspace=dict(revision=ours[0]['revision'], digest=ours[2],
                                  files={n: e['sha256'] for n, e in sorted((ours[0].get('files') or {}).items())}),
                   theirs=None if theirs is None else dict(revision=theirs['revision'], digest=theirs['digest'],
                                                           drafts=theirs.get('drafts', 0)),
                   expected=theirs['revision'] if theirs else 0)
+    if swapped:
+        review['sent'] = dict(digest=sent_digest, references=list(swapped))
     return review, sha256(_canonical(review))[:16]
 
 
@@ -505,6 +535,8 @@ def changed_since(reviewed, review):
             else 'their model was saved again (revision %s, reviewed %s)' % (now_.get('revision'), was.get('revision'))))
     if was.get('drafts') != now_.get('drafts'):
         words.append('a page keeps unsaved changes of their model')
+    if reviewed.get('sent') != review.get('sent'):
+        words.append('an asset it names was saved again in the user\'s library (the revisions its references are sent as)')
     return '; '.join(words) or 'the proposal is another'
 
 
@@ -556,7 +588,12 @@ def run_offer(args, result):
     result.target = '%s%s' % (aid, ' as %s' % target if target != aid else '')
     theirs = theirs_of(client, target, kind)
     link = read_link(ws, aid, kind)
-    action, words = judge_offer(ours, theirs, link, target, folder, kind)
+    # (what is sent: its references to the assets the user's library holds as the workspace does named as their
+    # revisions, KB-184)
+    translation = offer_references.Translation(store, listing)
+    sent, swapped = translation.sent(kind, ours[0])
+    sent_digest = translation.digest(kind, sent) if swapped else ours[2]
+    action, words = judge_offer(ours, theirs, link, target, folder, kind, sent_digest)
     record, files, digest = ours
     hint = lambda *more: _hint(aid, client.base, target, *more, kind=kind)     # noqa: E731
     result.data.update(id=target, source=aid, kind=kind, action=action, revision=record['revision'], digest=digest,
@@ -575,19 +612,24 @@ def run_offer(args, result):
             'places' if kind == 'model' else 'names')
         return result
     mine = pictures_of(files['model.glb']) if kind == 'model' else [] if kind == 'look' else material_pictures(record, files)
-    fields = review_fields(kind, (theirs or {}).get('record'), record)
-    found = differs(theirs, record, mine, fields) if theirs else []
+    fields = review_fields(kind, (theirs or {}).get('record'), sent)
+    found = differs(theirs, sent, mine, fields) if theirs else []
     if kind == 'look':
         look_materials(store, client, record, result)
     for row in found:
         result.note('differs-' + row['field'], row['words'], where=row.get('name'))
+    for row in swapped:
+        result.note('reference-as-theirs', 'it names %s %s at revision %s here, and the user\'s library holds the same %s '
+                    'as its revision %s (%s): it is sent naming theirs' % (
+                        row['kind'], row['id'], row['workspace'], row['kind'], row['theirs'], row['digest'][:12]),
+                    where=row['id'])
     weight = (_weight(record, files, digest, ws, result) if kind == 'model' else None if kind == 'look'
               else _material_weight(record, files, result))
-    wreck = wreck_of_offer(store, client, record, result) if kind == 'model' else None
-    review, reference = review_of(ours, theirs, action, target, aid, listing, client)
+    wreck = wreck_of_offer(store, client, record, result, translation) if kind == 'model' else None
+    review, reference = review_of(ours, theirs, action, target, aid, listing, client, swapped, sent_digest)
     home = home_of(ws, aid, kind)
     proposal = dict(review, at=now(), editor=client.base, words=words, differs=found, weight=weight, kind=kind,
-                    record={k: record.get(k) for k in fields + ('origin',)})
+                    record={k: sent.get(k) for k in fields + ('origin',)})
     write_json(home / 'proposals' / ('%s.json' % reference), proposal)
     result.data.update(proposal=reference, review=review, differs=found, weight=weight, **({'wreck': wreck} if wreck else {}))
     result.keep(home / 'proposals' / ('%s.json' % reference), 'the proposal: what would be written')
@@ -597,7 +639,7 @@ def run_offer(args, result):
             'a placement adds' if kind == 'model' else 'a map naming it adds, once', _mb(weight['disk']), _mb(weight['memory']))
         if weight else '', '; %d change(s) to theirs' % len(found) if theirs else ''))
     if kind == 'look' and args.apply and args.proposal == reference:
-        return carry_out_look(ws, client, identity, listing, review, reference, ours, result)
+        return carry_out_look(ws, client, identity, listing, review, reference, ours, result, (sent, sent_digest))
     if not args.apply:
         result.summary = ('Would write %s %s to the user\'s asset library at %s: %s. Nothing was written. Only with the '
                           'user\'s yes for this %s, run the next line.' % (kind, target, client.base, words, kind))
@@ -612,7 +654,7 @@ def run_offer(args, result):
                        next=hint('--proposal') + ' (the preview names it)')
         raise Stop(CONFLICT, 'the offer is no longer the one reviewed (%s): nothing was written' % changed_since(reviewed, review),
                    code='changed-since-review', next=hint('--proposal') + ' (a new review)')
-    return carry_out_offer(ws, client, identity, listing, review, reference, ours, result, kind)
+    return carry_out_offer(ws, client, identity, listing, review, reference, ours, result, kind, (sent, sent_digest))
 
 
 def look_materials(store, client, record, result):
@@ -635,11 +677,12 @@ def look_materials(store, client, record, result):
                             else 'can\'t read', offer), material=mid, next=offer)
 
 
-def carry_out_look(ws, client, identity, listing, review, reference, ours, result):
+def carry_out_look(ws, client, identity, listing, review, reference, ours, result, sent=None):
     """A saved look's offer sent as reviewed: its record alone (a look keeps no file), written while the user's look
     is at the revision reviewed and no page keeps unsaved changes of it; read back; the link recorded. A lost answer is
-    read back before it is sent again."""
-    record, _, digest = ours
+    read back before it is sent again. `sent`: (the record as sent, its digest): its materials named as the user's
+    revisions (offer_references)."""
+    record, digest = sent or (ours[0], ours[2])
     aid, target, expected = review['source'], review['id'], review['expected']
     require = dict(revision=expected, drafts='none')
     body = dict(upload=None, record=record, expectedRevision=expected, require=require, proposal=reference)
@@ -679,7 +722,7 @@ def carry_out_look(ws, client, identity, listing, review, reference, ours, resul
     result.revision = there['revision']
     result.summary = ('Wrote look %s to the user\'s asset library (revision %s, %s)%s. The user finds it on the Open '
                       'window\'s Assets side (Looks) and under Yours in a made wall\'s look picker.' % (
-                          target, there['revision'], digest[:12], ' from the workspace\'s %s' % aid if target != aid else ''))
+                          target, there['revision'], ours[2][:12], ' from the workspace\'s %s' % aid if target != aid else ''))
     result.next = 'ask the user to give it to walls in their editor, or give it here: d.wall(ctx.assets.look(%r), ...)' % aid
     return result
 
@@ -696,29 +739,27 @@ def _material_weight(record, files, result):
         return None
 
 
-def wreck_of_offer(store, client, record, result):
+def wreck_of_offer(store, client, record, result, translation=None):
     """What an offer of a breaking model says of its wreck (asset_breaks.wreck_of), which it does not carry (an offer
     is one model): {id, workspace: revision or None, theirs: {state, revision, digest} or None, same}, said as a note,
     or a warning where the user's library lacks it or holds another model of its id (the model then breaks leaving
     nothing there, until the wreck is offered: mapmaker asset import <wreck> --editor --proposal). None for one that
-    leaves none."""
+    leaves none. The same wreck under another revision there is named as theirs (`translation`, offer_references:
+    its note `reference-as-theirs`)."""
     import asset_breaks
     wid = asset_breaks.wreck_of(record)
     if not wid:
         return None
     mine = ours_of(store, wid)
     theirs = theirs_of(client, wid)
-    same = bool(mine and theirs and theirs.get('state') == 'ok' and theirs.get('digest') == mine[2])
+    same = bool(mine and theirs and theirs.get('state') == 'ok' and (
+        theirs.get('digest') == mine[2] or (translation is not None and translation.same('model', wid, theirs.get('digest'),
+                                                                                         mine))))
     named = record['breaks']['wreck'].get('revision')
     out = dict(id=wid, named=named, workspace=mine[0]['revision'] if mine else None, same=same,
                theirs=None if theirs is None else {k: theirs.get(k) for k in ('state', 'revision', 'digest')})
     offer = 'mapmaker asset import %s %s --proposal' % (wid, editor_arg(client.base))
-    if same and isinstance(theirs.get('revision'), int) and isinstance(named, int) and named > theirs['revision']:
-        result.warn('wreck-revision', 'it leaves the model %s as its wreck, revision %s, and the user\'s library holds it '
-                    'at revision %s: their editor refuses a wreck named past its revision. Set it again on the workspace\'s '
-                    'model (mapmaker asset set %s --breaks wreck=%s) or offer the wreck first (%s)'
-                    % (wid, named, theirs['revision'], record['id'], wid, offer), wreck=wid)
-    elif same:
+    if same:
         result.note('wreck', 'it leaves the model %s as its wreck, which the user\'s library holds as it is here '
                     '(revision %s)' % (wid, theirs.get('revision')), wreck=wid)
     else:
@@ -788,15 +829,18 @@ def send_offer(client, target, token, record, expected, reference, result, kind=
         return answer
 
 
-def carry_out_offer(ws, client, identity, listing, review, reference, ours, result, kind='model'):
+def carry_out_offer(ws, client, identity, listing, review, reference, ours, result, kind='model', sent=None):
     """The offer sent as reviewed: kept before the first request, the bundle uploaded, the offer written, read back,
-    the link recorded, the transfer closed."""
-    record, files, digest = ours
+    the link recorded, the transfer closed. `sent`: (the record as sent, its digest): its references named as the
+    user's revisions (offer_references); the transfer keeps the digest the user's library is to hold."""
+    _, files, _ = ours
+    record, digest = sent or (ours[0], ours[2])
     aid, target, expected = review['source'], review['id'], review['expected']
     hint = lambda *more: _hint(aid, client.base, target, *more, kind=kind)     # noqa: E731
     transfer = begin(ws, aid, 'offer', target=target, expected=expected, digest=digest, proposal=reference,
                      editor=client.base, library=listing.get('folder'), upload=None,
-                     theirs=review['theirs'], **({'assetKind': kind} if kind != 'model' else {}))
+                     theirs=review['theirs'], **({'assetKind': kind} if kind != 'model' else {}),
+                     **({'workspaceDigest': ours[2]} if digest != ours[2] else {}))
     data = bundle_of(record, files)
     bundle = _home(ws, transfer) / transfer['operation'] / 'bundle.zip'
     bundle.write_bytes(data)
@@ -844,14 +888,14 @@ def carry_out_offer(ws, client, identity, listing, review, reference, ours, resu
     if kind == 'material':
         result.summary = ('Wrote material %s to the user\'s asset library (revision %s, %s)%s. A map whose zones name it, '
                           'or a model whose slot is bound to it, can be offered or published now.' % (
-                              target, there['revision'], digest[:12], ' from the workspace\'s %s' % aid if target != aid else ''))
+                              target, there['revision'], ours[2][:12], ' from the workspace\'s %s' % aid if target != aid else ''))
         result.next = ('point the zones and slots naming %s at %s, then mapmaker publish <key> --editor' % (aid, target)
                        if target != aid else 'mapmaker publish <key> --editor (a model bound to it: mapmaker asset import '
                                              '<model> --editor --proposal first)')
         return result
     result.summary = ('Wrote model %s to the user\'s asset library (revision %s, %s)%s. The user finds it on the Open '
                       'window\'s Assets side and in the Add panel\'s Models after a reload; a map that places it can be '
-                      'published or put now.' % (target, there['revision'], digest[:12],
+                      'published or put now.' % (target, there['revision'], ours[2][:12],
                                                  ' from the workspace\'s %s' % aid if target != aid else ''))
     result.next = ('point the map\'s placements of %s at %s (the generator\'s d.model, or a model-set change), then mapmaker '
                    'publish <key> --editor' % (aid, target) if target != aid else 'mapmaker publish <key> --editor')
@@ -867,7 +911,11 @@ def finish_offer(ws, client, identity, listing, transfer, there, ours, result):
     if target != aid:
         store = store_of(ws)
         if ours_of(store, target, kind) is None:
-            store.adopt(kind, target, there['record'], ours[1])
+            # (the user's saved record with the workspace's own content: its references as the workspace numbers them,
+            # where the offer sent them as the user's revisions; otherwise the user's record as it is)
+            copy = dict(there['record'], **{k: v for k, v in ours[0].items()
+                                            if k not in asset_store.BOOKKEEPING and k != 'files'})
+            store.adopt(kind, target, copy, ours[1])
             write_link(ws, target, 'offered', dict(there, id=target), listing, client, identity, store.capture(kind, target),
                        kind)
             result.note('copied-as', 'the workspace keeps the %s as %s too (the same content), so its maps can name it'
@@ -904,7 +952,8 @@ def recover_fetch(ws, store, transfer, apply, result):
             old = read_link(ws, transfer['id'], kind) or {}
             link = dict(old, kind=kind, id=transfer['id'], how='fetched', at=now(), library=transfer.get('library'),
                         editor=dict(url=transfer.get('editor')), workspace=dict(revision=held[0]['revision'], digest=held[2]),
-                        theirs=dict(id=transfer.get('source'), revision=transfer.get('revision'), digest=transfer.get('digest')))
+                        theirs=dict(id=transfer.get('source'), revision=transfer.get('revision'),
+                                    digest=transfer.get('theirsDigest') or transfer.get('digest')))
             write_json(link_path(ws, transfer['id'], kind), link)
             close(ws, transfer, 'made', revision=held[0]['revision'])
         return 'finish', words
@@ -1038,6 +1087,7 @@ def library_check(ws, client, document, theirs_doc=None, key=None):
     placed = {(r['kind'], r['id']) for r in project_needs.asset_requirements(theirs_doc)
               + project_needs.pictured_requirements(theirs_doc)} if theirs_doc else set()
     store = store_of(ws)
+    translation = offer_references.Translation(store, listing)
     problems, notes = [], []
     for row in rows:
         aid, kind = row['id'], row['kind']
@@ -1068,7 +1118,8 @@ def library_check(ws, client, document, theirs_doc=None, key=None):
             notes.append(('asset-unreadable-there', 'the user\'s %s %s %s: their editor builds it as it reads it' % (
                 kind, aid, 'was saved by a newer editor' if t.get('state') == 'newer' else 'can\'t be read')))
             continue
-        if o is None or o[2] == t.get('digest'):
+        # (the same content, or the workspace's as an offer sends it: its references named as the user's revisions)
+        if o is None or o[2] == t.get('digest') or translation.same(kind, aid, t.get('digest'), o):
             continue
         was = tied(link, aid, folder)
         offered_as = (link or {}).get('theirs', {}).get('id') if link and (link.get('theirs') or {}).get('id') != aid else None
@@ -1081,7 +1132,7 @@ def library_check(ws, client, document, theirs_doc=None, key=None):
         elif was is not None and was.get('digest') == t.get('digest'):
             problems.append((UNAVAILABLE, 'assets-older-in-library', 'the user\'s library holds %s %s at revision %s, older '
                              'than the workspace\'s (revision %s)' % (kind, aid, t.get('revision'), o[0]['revision']), offer))
-        elif was is not None and was.get('digest') == o[2]:
+        elif unchanged_here(link, was, o[2]):
             notes.append(('asset-newer-there', 'the user\'s library holds a newer revision of %s %s (%s) than the '
                           'workspace\'s copy: their Build takes theirs' % (kind, aid, t.get('revision'))))
         elif was is not None:
@@ -1127,6 +1178,7 @@ def needs_rows(ws, client, rows, url):
     theirs_by = dict(model={r['id']: r for r in listing.get('models') or []},
                      material={r['id']: r for r in listing.get('materials') or []})
     store, out = store_of(ws), {}
+    translation = offer_references.Translation(store, listing)
     for row in rows:
         aid, kind = row['id'], row.get('kind') or 'model'
         t, o, link = theirs_by[kind].get(aid), None, read_link(ws, aid, kind)
@@ -1144,14 +1196,16 @@ def needs_rows(ws, client, rows, url):
             seen['fetch'] = fetch
         elif t is None and o is not None:
             seen['offer'] = offer
-        elif t is not None and o is not None and t.get('digest') != o[2]:
+        elif (t is not None and o is not None and t.get('digest') != o[2]
+              and not translation.same(kind, aid, t.get('digest'), o)):
+            # (not the same content, nor the workspace's as an offer sends it: its references as the user's revisions)
             was = tied(link, aid, folder)
-            if was is not None and was.get('digest') == o[2]:
-                seen['fetch'] = fetch
-                seen['newer'] = True
-            elif was is not None and was.get('digest') == t.get('digest'):
+            if was is not None and was.get('digest') == t.get('digest'):
                 seen['offer'] = offer
                 seen['older'] = True
+            elif unchanged_here(link, was, o[2]):
+                seen['fetch'] = fetch
+                seen['newer'] = True
             else:
                 seen['other'] = True
         out[needs_key(row)] = seen

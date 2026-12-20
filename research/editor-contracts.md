@@ -2983,12 +2983,22 @@ digest); a write is behind the server's same-origin check and answered with `Cac
   a lost answer is read back before anything is sent again, and at most twice. Once the offer is sent, an outcome not
   known keeps `pending.json` (phase `sent`) for `asset recover`: an answer lost and its read back lost or refused
   (`unknown-outcome`), or an answer that came and a read back that did not (`not-read-back`); only a refusal, or a read
-  back showing the library as the offer found it with its upload gone, closes it as not made. Offered under `--as`,
-  the workspace keeps a copy under that id (adopted from the user's saved record). `asset recover [<id>] [--editor]
-  [--apply]`
-  settles a transfer cut short: a fetch whole in the workspace (recorded) or not (its half-copied files taken away); an
-  offer by what the user's library holds (as offered: recorded; as found: closed, its waiting upload let go by `DELETE
-  /assets/uploads/<upload>`; otherwise a stop, nothing written over). Nothing is sent again.
+  back showing the library as the offer found it with its upload gone, closes it as not made. Each library numbers
+  its own revisions: an offer sends each `{asset, revision}` a record names (a slot's or a look zone's `material`, a
+  model's `breaks.wreck`) as the user's revision wherever their library's current revision is the very asset the
+  workspace holds, by content digest, its own references read the same way
+  ([offer_references.py](../tools/mapmaking/offer_references.py); a note `reference-as-theirs` each, the review's
+  `sent {digest, references}`, the proposal's `record` as sent, the transfer's `digest` that of what is sent, with
+  `workspaceDigest` beside it), and a fetch keeps the user's record with those references named as the workspace's
+  revisions (`reference-as-ours`, the transfer's `theirsDigest` the user's). Every comparison of the two libraries
+  (the listing's `here`, fetch, the offer's `same`, `library_check`, `needs --editor`) takes the user's asset for the
+  workspace's when its digest is the workspace's own or that of the record as an offer would send it now, and a link's
+  `workspace.digest` says the workspace's copy is unchanged since it was tied. Offered under `--as`,
+  the workspace keeps a copy under that id (the user's saved record with the workspace's own content, its references
+  as the workspace numbers them). `asset recover [<id>] [--editor] [--apply]` settles a transfer cut short: a fetch
+  whole in the workspace (recorded) or not (its half-copied files taken away); an offer by what the user's library
+  holds (as offered: recorded; as found: closed, its waiting upload let go by `DELETE /assets/uploads/<upload>`;
+  otherwise a stop, nothing written over). Nothing is sent again.
 - **What a write may name.** `publish`, `put` and `prefab import` hold the models a document places to the listing
   (`asset_transfers.library_check`), by content digest: a model their library lacks (`assets-not-in-library`, the
   step `asset import <id> --editor --proposal`; or, when the workspace has none either, the step that brings its file
