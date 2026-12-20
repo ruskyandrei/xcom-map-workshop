@@ -3089,6 +3089,13 @@ digest); a write is behind the server's same-origin check and answered with `Cac
       alone where the model here is newer or can't be read; `uses` lists the saved prefabs and projects that place it,
       for what a replace changes.
     - A larger revision number never decides anything.
+    - **Content** is judged with each slot's material from pictures read as that material's content (the bundle's
+      where it carries it, else the library's) and the wreck's reference as the wreck's, for the library's models as
+      for the bundle's: a model bound here to a material of other pictures is neither `same` nor reused. A saved look
+      is judged the same way by the materials it names.
+    - **What the import relies on** (`same` or `reuse`) is never a library asset it may change: one whose id comes in
+      with other content, one naming a material from pictures that may be replaced so, or one leaving such a model as
+      its wreck. The incoming asset is then `add` (a duplicate of content is harmless) or a `conflict` of its own.
   - **A prefab's state:** `add`; `same` (the same content, its models' revisions aside, and each model it places
     `same` or reused at its own id); or `conflict` (`keep` takes a new id and "(imported)" after its name, `replace`
     takes its next revision).
