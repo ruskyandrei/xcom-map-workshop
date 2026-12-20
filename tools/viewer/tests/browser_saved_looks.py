@@ -30,7 +30,7 @@ SHOWN = """([id, g]) => { const r = viewer.roots.get(id);
 GONE = "id => !viewer.roots.get(id) || viewer.roots.get(id).userData.deleted"
 LISTING = "() => fetch('/assets/looks.json', { cache: 'no-store' }).then(r => r.json())"
 # (the wall's free-form numbers each wall keeps of its own: the listing's `left`)
-OWN = ('x0', 'x1', 'y0', 'y1', 'z0', 'z1', 'seed', 'openings', 'tall')
+OWN = ('x0', 'x1', 'y0', 'y1', 'z0', 'z1', 'seed', 'openings', 'tall', 'cap')
 
 
 def own(generated):
@@ -394,15 +394,20 @@ def check_saved_looks(ctx):
             return skip('saved-looks', 'the game\'s materials are not indexed or no install is set: the run gives the server the settings\' install',
                         whole=True)
         stamp = time.strftime('%H%M%S')
-        first, = bmp.paste(page, [bmp.WALL])
+        # The source and third walls have different joined caps. The second and fourth have none.
+        cap = dict(height=12, overhang=5, end=6)
+        own_cap = dict(height=8.5, overhang=1.25, start=3)
+        first, = bmp.paste(page, [dict(bmp.WALL, wall=dict(bmp.WALL['wall'], cap=cap))])
         short = dict(bmp.WALL, wall=dict(bmp.WALL['wall'], x1=192, seed=9, openings=[dict(x0=48, x1=144, z0=0, z1=200)]))
         second, = bmp.paste(page, [short], at=(0, 700, 400))
-        third, fourth = bmp.paste(page, [dict(bmp.WALL, wall=dict(bmp.WALL['wall'], seed=11)),
+        third, fourth = bmp.paste(page, [dict(bmp.WALL, wall=dict(bmp.WALL['wall'], seed=11, cap=own_cap)),
                                          dict(bmp.WALL, wall=dict(bmp.WALL['wall'], x0=480, x1=672, seed=12))], at=(0, 1400, 400))
         key(page, 'Escape')
         out['dressed'] = chosen = dress(page, first)
         dressed = page.evaluate(GENERATED, first)
         look, out['keeps'] = save_look(page, first, stamp)
+        assert dressed['wall']['cap'] == cap and 'cap' not in look['choices'], look['choices']
+        assert page.evaluate(GENERATED, third)['wall']['cap'] == own_cap
         out['faceCount'] = check_face_count(page, first)
         assert look['choices'].get('sides') == dressed['wall'].get('sides'), (look['choices'], dressed)
         second = check_one(page, second, dressed, look)

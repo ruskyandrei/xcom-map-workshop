@@ -1,7 +1,7 @@
 """Saved looks for the map maker (the asset library plan, 12.4 and 22; stage M6; contracts section 27j): a made wall's
 look kept in the workspace's assets, what it keeps and leaves in words, and a look given to walls by a generator or a
 change list. What a look keeps is the editor's one rule (tools/viewer/saved_looks.py): taken by exclusion, so every
-field of a wall's numbers but its size, place, gaps, break pattern and joins.
+field of a wall's numbers but its size, place, gaps, cap dimensions, break pattern and joins.
 
     mapmaker asset show <id> --type look        a saved look: its base look, faces, trims, body and mapping in words,
                                                 each material it names (a material from pictures: held here or not)
@@ -202,8 +202,8 @@ def wall_look(sources, look):
 
 
 def given(g, look, tag, notes):
-    """A made wall's request `g` given the saved look `look` (saved_looks.applied: its size, place, gaps and break
-    pattern its own), what does not fit added to `notes` as (code, words) and given as near as it can be."""
+    """A made wall's request `g` given the saved look `look` (saved_looks.applied: its size, place, gaps, cap and
+    break pattern its own), what does not fit added to `notes` as (code, words) and given as near as it can be."""
     try:
         out, said = saved_looks.applied(g, look['choices'])
     except saved_looks.LookError as error:

@@ -15,8 +15,8 @@ here. What a look keeps of a wall, in a record's `choices`:
     ...         any other field of the wall's numbers not in LEFT
 
 Materials stay references ({game: path} and {asset, revision}): a look copies no picture. What a wall keeps of its own
-(LEFT, and OWN outside its numbers): its place, its size, its gaps, its break pattern, its flags, its durability, its
-group and its name, and what the editor works out where it stands (its joins' ends and posts).
+(LEFT, and OWN outside its numbers): its place, its size, its cap, its gaps, its break pattern, its flags, its
+durability, its group and its name, and what the editor works out where it stands (its joins' ends and posts).
 
     LEFT                          {field of the wall's numbers: what of the wall it is}: never in a look
     OWN                           the record's and the request's fields outside the numbers: each wall's own
@@ -48,6 +48,7 @@ FREE_VERSION = made_materials.FREE_VERSION[KIND]
 LEFT = {
     'x0': 'its size', 'x1': 'its size', 'y0': 'its size', 'y1': 'its size', 'z0': 'its size', 'z1': 'its size',
     'tall': 'its size', 'storeys': 'its size', 'height': 'its size',
+    'cap': 'its joined cap dimensions',
     'openings': 'its gaps',
     'seed': 'its break pattern',
     'mappingOrigin': 'its place',
@@ -63,7 +64,7 @@ OWN = {
     'project': ('groups',),
 }
 LEAVES = ('its size, place, gaps and break pattern: those stay each wall\'s own',
-          'its flags, durability, group and name')
+          'its joined cap dimensions, flags, durability, group and name')
 DEFAULT_MESH = 'URB_Bar_FRAC.Meshes.URB_BarIntWallB_FRACTURED'     # walls.js WALL_LOOKS[0]: a wall naming no look
 LOOK_IDS = tuple(look['id'] for look in json.loads(
     (Path(__file__).resolve().parents[1] / 'bake' / 'wall_looks.json').read_text(encoding='utf-8'))['looks'])
@@ -288,7 +289,7 @@ def words(choices, names=None, looks_named=None):
     faces = surfaces.get('faces')
     keeps.append('Mapping: %s' % (_mapping_words(faces) if isinstance(faces, dict) else 'the faces as their looks have them'))
     known = {'look', 'plain', 'sides', 'materials', 'mapping', 'fragments'}
-    extra = sorted(k for k in choices if k not in known)
+    extra = sorted(k for k in choices if k not in known and k not in LEFT)
     if extra:
         keeps.append('Also: %s' % ', '.join(extra))
     return dict(keeps=keeps, leaves=list(LEAVES))
@@ -321,7 +322,9 @@ def check_choices(choices):
     what is wrong. A field of the wall's numbers this editor does not know is kept as data (a later stage's)."""
     if not isinstance(choices, dict):
         raise _bad('its choices are not a record of a wall\'s numbers.')
-    left = sorted(k for k in choices if k in LEFT)
+    # A look saved before cap was in LEFT can contain it. Keep the original record and digest
+    # readable. applied() ignores that field on the look, and choices_of() never writes it.
+    left = sorted(k for k in choices if k in LEFT and k != 'cap')
     if left:
         raise _bad('it keeps %s, which a look leaves to each wall (%s).' % (', '.join(left), LEFT[left[0]]))
     look = choices.get('look')

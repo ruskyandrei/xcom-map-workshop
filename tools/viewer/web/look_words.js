@@ -52,8 +52,9 @@ export const sameData = (a, b) => canonical(a) === canonical(b);
 export function showsLook(numbers, left, choices) {
   if (!numbers || !choices) return false;
   const keep = new Set(left ?? []);
-  const mine = Object.fromEntries(Object.entries(numbers).filter(([k]) => !keep.has(k)));
-  return sameData(mine, choices);
+  // Older looks could include the source wall's cap. Ignore wall-specific fields on both sides.
+  const finish = record => Object.fromEntries(Object.entries(record).filter(([k]) => !keep.has(k)));
+  return sameData(finish(numbers), finish(choices));
 }
 
 /** The picker's Looks side's chips (as the Materials side's: All, Game, Mine). */

@@ -43,6 +43,11 @@ class Agent(fx.Computer):
         return next(r for r in ef.copy_now(self.ws, self.id)[0]['added'] if r['id'] == wid)
 
     def test_a_walls_look_kept_shown_given_passed_on_and_taken(self):
+        import map_runs
+        document = ef.copy_now(self.ws, self.id)[0]
+        cap = dict(height=8.5, overhang=1.25, start=3)
+        next(r for r in document['added'] if r['id'] == WALL)['generated']['wall']['cap'] = cap
+        map_runs.write_json(ef.ws_file(self.ws, self.id), document)
         # a made wall dressed: face 2 another look's side, face 1's surface and its trims named
         code, answer = self.apply([dict(op='made', target='added:' + WALL, set=dict(sides={'B': {'look': {'mesh': PLASTER, 'measure': 1}, 'side': 'B'}})),
                                    dict(op='material', target='added:' + WALL, zone='A', material='Brick.Materials.Brick_Brown'),
@@ -62,11 +67,15 @@ class Agent(fx.Computer):
         dressed = self.wall()['generated']
         self.assertEqual(record['choices'], saved_looks.choices_of(dressed))
         self.assertNotIn('x1', record['choices'])
+        self.assertEqual(dressed['wall']['cap'], cap)
+        self.assertNotIn('cap', record['choices'])
         self.assertIn('d.wall(ctx.assets.look(\'brick-look\')', answer['next'])
         # shown in words
         code, answer = self.mm('asset', 'show', 'brick-look', '--type', 'look')
         self.assertEqual(code, 0, answer)
         self.assertEqual(answer['data']['left'], sorted(saved_looks.LEFT))
+        self.assertIn('cap', answer['data']['left'])
+        self.assertIn('joined cap dimensions', answer['summary'])
         self.assertTrue(answer['data']['keeps'][0].startswith('Face 1: BrickWall256, side A; its surface Brick_Brown'), answer['data']['keeps'])
         self.assertIn('Not kept: its size, place, gaps and break pattern', answer['summary'])
         code, answer = self.mm('asset', 'check', 'brick-look', '--type', 'look')
@@ -83,6 +92,7 @@ class Agent(fx.Computer):
         n = new['generated']['wall']
         self.assertEqual((n['x1'], n['look'], n['sides']), (192, {'mesh': BRICK, 'measure': 1}, dressed['wall']['sides']))
         self.assertEqual(new['generated']['wall']['materials'], dressed['wall']['materials'])
+        self.assertNotIn('cap', n)
         self.assertTrue(new['from']['actor'].endswith('XComLevelActor_31'), new['from'])
         self.assertEqual(self.wall()['generated'], dressed)          # (the wall it came from: the same numbers)
         self.assertIn('now in the look brick-look (revision 1)', answer['summary'] + ' '.join(f['message'] for f in answer['findings']))
@@ -143,6 +153,17 @@ class Generator(unittest.TestCase):
             kept['look:wall:%s' % mesh] = dict(base, name='look:wall:%s' % mesh, mesh=mesh)
         self.doc = map_doc.Doc(dict(sf.project_document('6c0a3f52-91d2-4b8e-9d55-2f3c1e7a0b11'), revision=3),
                                game_scene.Scene(sf.scene_data()), sources)
+
+    def test_d_wall_keeps_only_its_own_cap_when_using_an_older_saved_look(self):
+        choices = dict(look=dict(mesh=saved_looks.DEFAULT_MESH, measure=1), cap=dict(height=12, overhang=5, end=6))
+        self.store.save('look', 'masonry', dict(name='Masonry', tags=[], origin=dict(how='made'), licence=None,
+                                               credits=None, piece='wall', choices=choices), expected=0)
+        look = look_commands.saved(self.store, 'masonry')
+        self.doc.wall(look, 0, 0, 0, 0, 288)
+        self.assertNotIn('cap', self.doc.added[-1]['generated']['wall'])
+        own = dict(height=8.5, overhang=1.25, start=3)
+        self.doc.wall(look, 0, 400, 0, 0, 288, cap=own)
+        self.assertEqual(self.doc.added[-1]['generated']['wall']['cap'], own)
 
     def test_d_wall_takes_a_saved_look(self):
         thin = 'URB_TireMerchant_FRAC.Meshes.TireMerchantWallC_FRACTURED'

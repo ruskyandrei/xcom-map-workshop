@@ -54,6 +54,27 @@ class Choices(unittest.TestCase):
 
 
 class Applied(unittest.TestCase):
+    def test_joined_caps_belong_to_the_receiving_wall_but_the_trim_is_a_look_choice(self):
+        source_cap = dict(height=12, overhang=5, end=6)
+        source = dict(DRESSED, wall=dict(DRESSED['wall'], cap=source_cap))
+        choices = saved_looks.choices_of(source)
+        self.assertNotIn('cap', choices)
+        self.assertEqual(choices, saved_looks.choices_of(DRESSED))
+        # Early saved looks could carry a cap. They must still open and apply only the finish.
+        own = dict(height=8.5, overhang=1.25, start=3)
+        for look in (choices, dict(choices, cap=source_cap)):
+            saved_looks.check(dict(piece='wall', choices=look))
+            self.assertEqual(saved_looks.words(look), saved_looks.words(choices))
+            for target in (wall(), wall(cap=own)):
+                before = copy.deepcopy(target)
+                out, notes = saved_looks.applied(target, look)
+                self.assertEqual(notes, [])
+                self.assertEqual(out['wall'].get('cap'), target['wall'].get('cap'))
+                self.assertEqual(out['wall']['materials']['trim'], choices['materials']['trim'])
+                if 'cap' in target['wall']:
+                    out['wall']['cap']['height'] += 1
+                self.assertEqual(target, before)
+
     def test_the_whole_wall_takes_the_look_and_keeps_its_own(self):
         target = wall(x1=192, z1=200, seed=11, openings=[{'x0': 10, 'x1': 60, 'z0': 0, 'z1': 150}], tall='stretch',
                       sides={'A': 'B'}, materials={'inside': {'material': {'game': 'X.Y.Z'}}},

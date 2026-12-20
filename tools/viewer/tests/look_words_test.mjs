@@ -34,11 +34,17 @@ assert.deepEqual(shownLooks([row], [], 'Desert').length, 0);
 assert.match(savedTitle(row), /^Red brick \(yours: red-brick, revision 2\)\nFace 1/);
 
 // ---- In this map: a wall shows a look as saved when every field it does not keep of its own is the look's
-const left = ['x0', 'x1', 'y0', 'y1', 'z0', 'z1', 'tall', 'openings', 'seed', 'free', 'mappingOrigin'];
+const left = ['x0', 'x1', 'y0', 'y1', 'z0', 'z1', 'tall', 'openings', 'seed', 'free', 'mappingOrigin', 'cap'];
 const choices = { look: { mesh: 'A.B.C', measure: 1 }, sides: { A: { surface: { material: { asset: 'red-brick', revision: 2 } } } } };
 const wall = { free: 1, x0: 0, x1: 96, y0: -8, y1: 8, z0: -16, z1: 256, seed: 4, openings: [], sides: { A: { surface: { material: { revision: 2, asset: 'red-brick' } } } },
                look: { measure: 1, mesh: 'A.B.C' } };
 assert.equal(showsLook(wall, left, choices), true);
+const capped = { ...wall, cap: { height: 8.5, overhang: 1.25, start: 3 } };
+const older = { ...choices, cap: { height: 12, overhang: 5, end: 6 } };
+assert.equal(showsLook(capped, left, choices), true);
+assert.equal(showsLook(capped, left, older), true);
+assert.equal(showsLook(wall, left, older), true);
+assert.equal(showsLook({ ...capped, materials: { trim: { material: { game: 'X.Y.Z' } } } }, left, older), false);
 assert.equal(showsLook({ ...wall, materials: { trim: { material: { game: 'X.Y.Z' } } } }, left, choices), false);
 assert.equal(showsLook({ ...wall, look: { mesh: 'D.E.F', measure: 1 } }, left, choices), false);
 assert.equal(showsLook(null, left, choices), false);

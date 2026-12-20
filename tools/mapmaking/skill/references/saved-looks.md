@@ -2,9 +2,9 @@
 
 A saved look is a made wall's look kept as an asset: everything a wall shows (its base look, what each face shows,
 the materials named on its zones, its trims, its body and its mapping) without what each wall keeps of its own (its
-size, place, gaps, break pattern and joins). Give one look to many walls of a map or a prefab, so a building's walls
-match without naming each zone again. The user sees the same looks on the Open window's Assets side (Looks) and under
-Yours in a made wall's look picker.
+size, place, gaps, break pattern, joins and cap dimensions). Give one look to many walls of a map or a prefab
+so a building's walls match without naming each zone again. The user sees the same looks on the Open window's
+Assets side (Looks) and under Yours in a made wall's look picker.
 
 ## Keeping one
 
@@ -23,6 +23,10 @@ made from pictures is named by reference, and one the workspace lacks is warned 
 In a generator, the look stands in place of a wall look: the wall is made in the look's base look, then takes the
 look. `sides=` and `materials=` given beside it go over the look's.
 
+Each wall keeps its own [joined cap](pieces.md#a-cap-that-breaks-with-its-wall). A look can change
+the trim material on that cap. It never adds, resizes or removes the cap, even if saved from a
+capped wall. Use `cap=` on the wall itself to specify one in a generator.
+
 <!-- api -->
 ```python
 d = ctx.doc
@@ -34,8 +38,9 @@ d.wall(brick, x, y + 384, z, 90, 192)
 What does not fit is said by `mapmaker generate` as a warning and given as near as it can be: a face showing a side
 of another look that this wall is too thin for shows the wall's own side there, its zones kept.
 
-In a project, the change list's `apply-look` operation gives it to made walls; each keeps its size, place, gaps and
-break pattern, and a wall whose base look changes becomes a copy of the new base look's donor:
+In a project, the change list's `apply-look` operation gives the look to made walls. Each keeps its size, place,
+gaps, joined cap dimensions and break pattern. A wall whose base look changes becomes a copy of the new
+base look's donor.
 
 <!-- changes -->
 ```json

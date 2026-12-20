@@ -3769,6 +3769,7 @@ without a change to the rule:
 | Out: each wall's own | Fields |
 | --- | --- |
 | its size | `x0`, `x1`, `y0`, `y1`, `z0`, `z1`, `tall` (and an older form's `storeys`, `height`) |
+| its joined cap | `cap` (the dimensions of the cap, whose trim material follows the look) |
 | its gaps | `openings` |
 | its break pattern | `seed` |
 | its place | `mappingOrigin` (and the record's `location`, `rotation`) |
@@ -3787,6 +3788,8 @@ Materials stay references (`{game}`, `{asset, revision}`): a look copies no pict
 made wall's numbers are held to (the base look by `looks.check_look` or a look id, `sides`, the zones by
 made_materials.problem, `mapping` by uv_mapping.check); a field of the numbers this editor does not know is kept as
 data. A fixture of the record is kept in the tests (`tests/asset_fixtures/schema-1/looks/brick-low.json`).
+Earlier schema 1 looks may carry `cap`. The record remains readable and its digest is unchanged.
+The editor ignores that field when applying the look or matching walls to it.
 
 **Giving a look** (`saved_looks.applied(generated, choices)`): the wall's LEFT fields its own, every other field the
 look's (a field the wall had and the look has not is gone: the look sets the whole wall), the request's other fields
