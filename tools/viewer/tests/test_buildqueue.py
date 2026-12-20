@@ -570,6 +570,34 @@ class Queue(unittest.TestCase):
 
     # ------------------------------------------------------------------ settings
 
+    def test_resume_an_older_queue_pins_the_new_assets_folder_once(self):
+        hold = Hold()
+        self.queue.hooks['captured'] = hold
+        self.call('add', projects=[ID, OTHER])
+        self.assertTrue(hold.reached.wait(30))
+        self.die(self.queue)
+        hold.go.set()
+        self.ctx['assets'] = str(Path(self.temp.name) / 'assets')
+        self.queue = self.make_queue()
+        view = until(lambda: not self.queue.view()['recovering'] and self.queue.view(), what='the recovery')
+        self.assertTrue(view['canResume'])
+        self.assertIsNone(self.runner.job)
+        self.ctx['game'] = 'H'
+        self.assertTrue(self.queue.view()['contextChanged'])
+        with self.assertRaises(ProjectError):
+            self.call('resume')
+        self.ctx['game'] = 'G'
+        self.call('add', projects=[THIRD])
+        self.assertEqual(self.queue.q['context']['assets'], self.ctx['assets'])
+        self.ctx['assets'] += '-other'
+        self.assertFalse(self.queue.view()['canResume'])
+        with self.assertRaises(ProjectError):
+            self.call('resume')
+        self.ctx['assets'] = self.queue.q['context']['assets']
+        self.go.touch()
+        self.assertTrue(self.call('resume')[1]['resumed'])
+        self.assertEqual(self.settled()['counts']['built'], 3)
+
     def test_changed_settings_stop_the_queue_and_keep_it_from_resuming(self):
         hold = Hold()
         self.queue.hooks['intent'] = hold

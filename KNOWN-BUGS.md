@@ -159,15 +159,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Finding.** [F-727](research/findings-register.md), [F-735](research/findings-register.md),
   [F-737](research/findings-register.md).
 
-### KB-124 · A build queue saved by an older editor stops at its first build after the upgrade
-
-- **What happens.** After updating to an editor with the user's assets, a queue that was running stops before its
-  next build, saying the settings changed since it started.
-- **Since.** 18 December 2026 (stage L1b), on the asset library branch only.
-- **Workaround.** Clear the queue and queue the projects again.
-- **Cause.** The queue's saved context now holds the assets folder, which an older queue's lacks, so the two differ.
-- **Finding.** [F-480](research/findings-register.md).
-
 ### KB-108 · A model's see-through (glass) surfaces are built solid until their base is judged in the game
 
 - **What happens.** A model whose file has a see-through (blended) material is built with that slot solid on the

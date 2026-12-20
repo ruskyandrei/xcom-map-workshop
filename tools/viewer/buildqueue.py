@@ -575,15 +575,25 @@ class BuildQueue:
         return {k: (str(v) if isinstance(v, Path) else [str(x) for x in v] if isinstance(v, (list, tuple)) else v)
                 for k, v in context.items()}
 
+    def _saved_context(self, now):
+        """Queues predating asset libraries have no assets key. Compare every setting they did pin.
+        The first successful Add or Resume persists the new key, including an explicit None."""
+        saved = self.q['context']
+        if saved and 'assets' not in saved and 'assets' in now:
+            return dict(saved, assets=now['assets'])
+        return saved
+
     def _same_context(self):
         try:
             now = self._current_context()
         except ProjectError as error:
             raise problem(409, error.message, 'queue-context', queue=self._view())
-        if self.q['context'] and now != self.q['context']:
-            changed = ', '.join(k for k in sorted(set(now) | set(self.q['context'])) if now.get(k) != self.q['context'].get(k))
+        saved = self._saved_context(now)
+        if saved and now != saved:
+            changed = ', '.join(k for k in sorted(set(now) | set(saved)) if now.get(k) != saved.get(k))
             raise problem(409, f'The queue was started with other settings ({changed} changed since): clear it, then '
                                'queue the projects again.', 'context-changed', queue=self._view())
+        self.q['context'] = saved
 
     def _name(self, project_id):
         # (as the store last read the file: review finding 20)
@@ -948,7 +958,8 @@ class BuildQueue:
         state = q['state']
         settled_stop = state == 'stopped' and not self.recovering
         try:
-            changed = bool(q['context'] and self._current_context() != q['context'])
+            now = self._current_context() if q['context'] else None
+            changed = bool(now is not None and now != self._saved_context(now))
         except ProjectError:
             changed = bool(q['context'])
         return dict(available=True, queueId=q['queueId'], revision=q['revision'], state=state, reason=q.get('stopReason'),
