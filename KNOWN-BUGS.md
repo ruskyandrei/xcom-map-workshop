@@ -9,19 +9,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
-### KB-203 · Saved looks named Draft or Applied are listed but cannot be opened, renamed or deleted
-
-- **What happens.** A look saved as Draft or Applied is given the id `draft` or `applied` and is listed on the Assets
-  side, but reading it answers 404, and renaming or deleting it answers "Not allowed".
-- **Since.** The introduction of saved looks on the asset library branch (December 2026).
-- **Workaround.** Use another name when saving a look. For one saved so already, save the look again under another
-  name from a wall dressed in it.
-- **Cause.** [`look_writes.py`](tools/viewer/look_writes.py#L276) — `look_part` reserves `draft.json` and
-  `applied.json` for every method, though their own routes are a POST's alone (the same fault as KB-192's in the
-  material routes).
-- **Finding.** Stage R5 of the review fixes. A scratch server saved a look named Draft as `draft`, listed it, and
-  answered 404 to its GET and 405 to its PUT and DELETE.
-
 ### KB-202 · The cutaway preview can list a placed model on its hint's floor in an edited building
 
 - **What happens.** In one of the map's buildings that the project changes, the editor can draw a made shape or a

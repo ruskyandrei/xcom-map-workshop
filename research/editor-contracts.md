@@ -3768,7 +3768,7 @@ logged as an `asset` line with `assetKind: "look"`; the page keeps no rule of wh
 | Route | Answer |
 | --- | --- |
 | `GET /assets/looks.json?q=<words>` | `{version: 1, looks: [row], left: [field], folder, deleted}`: a row is the store's summary with `choices`, `base` (`{mesh, id, name, setting, catalogued, plain}`), `materials` (each zone's `{zone, game}` or `{zone, asset, revision, name, state: held\|missing}`), `keeps` (the words), `licence`, `credits`, `digest`, `drawn` (what its sample shows and is kept by: `asset_page.drawn_of` of its digest and the materials from pictures it names) and `favourite`; `left` the fields each wall keeps of its own |
-| `GET /assets/looks/<id>.json` | the row with its `record` and `leaves` |
+| `GET /assets/looks/<id>.json` | the row with its `record` and `leaves`. `draft.json` and `applied.json` are routes of their own for a POST alone: a GET, a PUT or a DELETE of them names the look whose id is `draft` or `applied`, as a name Draft or Applied gives (KB-203) |
 | `POST /assets/looks/draft.json {generated}` | what a look saved from this wall would keep: `{choices, base, materials, keeps, leaves, notes}`; nothing written. 400 `look-piece` for a piece that is no made wall, 422 `look-choices` for numbers the rule refuses |
 | `POST /assets/looks.json {name, tags?, setting?, licence?, credits?, generated}` | 201 `{kind: "look", id, name, revision, digest, notes}`: a material from pictures the library lacks is a note `look-material-missing` (the look keeps the reference), never a refusal |
 | `POST /assets/looks/applied.json {look, targets: [generated]}` | `{look: {id, revision, name, base, choices}, applied: [{generated, notes} \| {problem: {code, words}}]}`, one entry a target (at most 256) |

@@ -274,8 +274,10 @@ def given(store, body):
 
 
 def look_part(parts):
-    """The id of /assets/looks/<id>.json (`parts` after `assets`), or None."""
-    if len(parts) == 2 and parts[0] == 'looks' and parts[1].endswith('.json') and parts[1] not in ('draft.json', 'applied.json'):
+    """The id of /assets/looks/<id>.json (`parts` after `assets`), or None. `draft.json` and `applied.json` are routes
+    of their own for a POST alone, which `answer` takes first: for a GET, a PUT or a DELETE they name the look whose id
+    is `draft` or `applied`, as a name Draft or Applied gives (KB-203)."""
+    if len(parts) == 2 and parts[0] == 'looks' and parts[1].endswith('.json') and len(parts[1]) > len('.json'):
         return parts[1][:-5]
     return None
 
@@ -288,13 +290,13 @@ def answer(method, parts, query, store, json_body):
         return 200, listing(store, [w for w in ' '.join(query.get('q', [])).split() if w])
     if store is None:
         raise ProjectError(404, 'No assets folder is set: Settings name one.', code='missing')
-    aid = look_part(parts)
-    if method == 'GET' and aid:
-        return 200, one(store, aid)
     if method == 'POST' and parts == ['looks', 'draft.json']:
         return 200, draft(store, json_body())
     if method == 'POST' and parts == ['looks', 'applied.json']:
         return 200, given(store, json_body())
+    aid = look_part(parts)
+    if method == 'GET' and aid:
+        return 200, one(store, aid)
     if method == 'POST' and parts == ['looks.json']:
         return 201, save_new(store, json_body())
     if method == 'PUT' and aid:

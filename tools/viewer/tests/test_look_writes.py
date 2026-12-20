@@ -144,6 +144,27 @@ class Writes(unittest.TestCase):
         status, back = self.ask('POST', '/assets/restore', dict(kind='look', entry=row['entry']))
         self.assertEqual((status, back['id'], back['revision']), (200, 'red-brick-wall', 2))
 
+    def test_looks_named_as_the_routes_are_read_renamed_and_deleted(self):
+        """KB-203: a look saved as Draft or Applied (ids `draft` and `applied`) opens, is renamed and deleted as any other;
+        the draft and applied routes stay a POST's alone and save nothing."""
+        for name, aid in (('Draft', 'draft'), ('Applied', 'applied')):
+            with self.subTest(aid):
+                self.assertEqual(self.saved(name=name)['id'], aid)
+                status, read = self.ask('GET', f'/assets/looks/{aid}.json')
+                self.assertEqual((status, read.get('name'), read.get('record', {}).get('revision')), (200, name, 1), read)
+                status, renamed = self.ask('PUT', f'/assets/looks/{aid}.json', dict(expectedRevision=1, changes=dict(name=f'{name} 2')))
+                self.assertEqual((status, renamed.get('revision'), renamed.get('name')), (200, 2, f'{name} 2'), renamed)
+                status, gone = self.ask('DELETE', f'/assets/looks/{aid}.json?expectedRevision=2')
+                self.assertEqual((status, gone.get('id')), (200, aid), gone)
+        self.assertEqual(self.store.list('look'), [])
+        # (the draft and the look given to walls are still the POSTs': nothing saved by them)
+        self.saved()
+        status, draft = self.ask('POST', '/assets/looks/draft.json', dict(generated=DRESSED))
+        self.assertEqual((status, draft.get('choices')), (200, saved_looks.choices_of(DRESSED)), draft)
+        status, out = self.ask('POST', '/assets/looks/applied.json', dict(look='red-brick-wall', targets=[wall(x1=192)]))
+        self.assertEqual((status, len(out.get('applied') or [])), (200, 1), out)
+        self.assertEqual([r['id'] for r in self.store.list('look')], ['red-brick-wall'])
+
     def test_a_page_elsewhere_is_refused(self):
         status, _ = self.ask('POST', '/assets/looks.json', dict(name='X', generated=DRESSED), headers={'Origin': 'http://elsewhere.test'})
         self.assertEqual(status, 403)
