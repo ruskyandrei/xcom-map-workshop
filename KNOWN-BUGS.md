@@ -9,12 +9,12 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
-### KB-202 · The cutaway preview can list a placed model on its donor's floor in an edited building
+### KB-202 · The cutaway preview can list a placed model on its hint's floor in an edited building
 
 - **What happens.** In one of the map's buildings that the project changes, the editor can draw a made shape or a
-  placed model as hiding with the floor its donor's map lists the donor on, where the Build lists the model by its own
-  box (KB-170's fix). On URB_Bar the deck XComLevelActor_4 is saved on floor 2; a model placed on floor 1 with that
-  piece as its hint previews on floor 2.
+  placed model as hiding with the floor its map lists the record's `from` piece on, where the Build lists the model by
+  its own box (KB-170's fix). On URB_Bar the deck XComLevelActor_4 is saved on floor 2 where the rule gives floor 1: by
+  the page's code, a model on floor 1 whose `from` names it previews on floor 2 while the bar is changed.
 - **Since.** The introduction of placed models on the asset library branch (December 2026).
 - **Workaround.** Read the built lists with `mapmaker check build <key> --only floors`, or check the floor in a build.
 - **Cause.** [`floor_listings.js`](tools/viewer/web/floor_listings.js#L62) — `projectListings` carries the saved
