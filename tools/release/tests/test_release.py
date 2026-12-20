@@ -345,6 +345,18 @@ class ReleaseTests(unittest.TestCase):
             # a zip made for another version: its folder isn't the version's
             self.assertIn('missing: VERSION.txt', smoke_release.check_zip(make('9.9.8', good), '9.9.9', repo)[0])
 
+    def test_smoke_servers_use_separate_scratch_asset_libraries(self):
+        import smoke_release
+        from settings import load_settings
+        with tempfile.TemporaryDirectory() as tmp:
+            trial = Path(tmp)
+            for root in (trial, trial / 'edit'):
+                root.mkdir(exist_ok=True)
+                path = root / 'settings.json'
+                assets = smoke_release.trial_settings(path, root / 'cache', game=trial / 'game')
+                self.assertEqual(assets, root / 'assets')
+                self.assertEqual(load_settings(path)['assets'], assets)
+
     def test_the_smoke_tests_stand_in_editor_takes_a_free_test_port(self):
         import socket
         import smoke_release

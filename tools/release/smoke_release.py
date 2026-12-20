@@ -32,7 +32,8 @@ anything is published. Nothing is installed in the game and nothing outside dist
    settings file, in a workspace at dist/smoke-<v>/ws é (a short path with a space and a letter outside ASCII). Its
    exit statuses (--help 0, a wrong command 2, outside a workspace 4) and then, each with its --json answer's status
    checked: init <workspace> --game <the game the user's settings name>, doctor (its browser probe too, unless
-   --no-browser), skill update (nothing to do), server start and status, maps; unless --no-browser, prepare <map>,
+   --no-browser), skill update (nothing to do), import and check a box model, server start and status, maps.
+   Unless --no-browser, prepare <map>,
    new <map> "Smoke Yard" --key yard, generate yard <generator> (--generator, else a small one written here that
    imports a helper beside it), compile yard and build yard --quick; the workspace's own launcher; server stop.
    The workspace's server picks a free test port itself.
@@ -68,7 +69,9 @@ REPO = HERE.parent.parent
 sys.path.insert(0, str(REPO / 'tools' / 'viewer'))
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(REPO / 'tools' / 'mapmaking'))
+sys.path.insert(0, str(REPO / 'tools' / 'tests'))
 import browser_choice  # noqa: E402
+import shared_fixtures  # noqa: E402
 from version import NAME, VERSION  # noqa: E402
 from make_release import refused  # noqa: E402
 
@@ -90,6 +93,7 @@ def generate(ctx):
 SMOKE_PARTS = '''def lay_out(d):
     i, j = d.dimensions[0] // 2, d.dimensions[1] // 2
     d.cover('low', d.x(i), d.y(j), d.z(0), 96, 96, tag='smoke cover')
+    d.model('smoke-box', d.x(i + 2), d.y(j), d.z(0), tag='smoke model')
     d.light(d.x(i) + 48, d.y(j) + 48, d.z(0) + 192, [255, 214, 170], 1.0, 640, tag='smoke lamp')
 '''
 PYTHONS = ('python.exe', 'python3.exe', 'py.exe')
@@ -154,6 +158,24 @@ def check_zip(zip_path, version, repo=REPO):
 def get(url, timeout=10):
     with urllib.request.urlopen(url, timeout=timeout) as r:
         return r.status, r.read()
+
+
+def trial_settings(path, cache, game):
+    """A settings file alone still defaults to the user's Documents asset library."""
+    data = dict(cache=str(cache), assets=str(path.parent / 'assets'))
+    if game:
+        data['game'] = str(game)
+    path.write_text(json.dumps(data), encoding='utf-8', newline='\n')
+    return path.parent / 'assets'
+
+
+def check_trial_assets(base, expected, step):
+    """Verify both the unpacked server and the stand-in editor have empty private stores."""
+    data = json.loads(get(base + 'assets/library.json?weight=0')[1])
+    folder = data.get('folder')
+    isolated = bool(folder) and Path(folder).resolve() == expected.resolve()
+    step('scratch asset library', isolated and all(data.get(k) == [] for k in ('models', 'materials', 'looks')),
+         'empty and isolated' if isolated else 'unexpected asset folder')
 
 
 def wait_up(base, proc, seconds=60):
@@ -320,6 +342,11 @@ def mapmaker_steps(app, trial, env, game, map_id, generator, browser, step):
             'not the browser: %s' % '; '.join(f.get('message', '') for f in a.get('findings') or [] if f.get('level') != 'note')[:300]))
     run('skill update (nothing to do)', ['skill', 'update', '--json'],
         want=lambda a: set((a.get('data') or {}).get('actions') or {}) <= {'current'} or 'not up to date: %s' % (a.get('data') or {}).get('actions'))
+    model = trial / 'smoke-box.glb'
+    model.write_bytes(shared_fixtures.box_model(size=(0.8, 0.8, 1)))
+    if run('asset import', ['asset', 'import', model, '--json'],
+           want=lambda a: a['data']['id'] == 'smoke-box' or 'not the expected model'):
+        run('asset check', ['asset', 'check', 'smoke-box', '--json'])
     started = run('server start', ['server', 'start', '--json'], timeout=420,
                   want=lambda a: (a.get('data') or {}).get('url', 'not a url'))
     try:
@@ -450,7 +477,7 @@ def existing_project_steps(app, trial, env, taken, step):
     for folder in stores.values():
         folder.mkdir(parents=True, exist_ok=True)
     settings = home / 'editor settings.json'
-    settings.write_text(json.dumps(dict(game=str(game), cache=str(stores['cache']))), encoding='utf-8', newline='\n')
+    assets = trial_settings(settings, stores['cache'], game)
     base = 'http://127.0.0.1:%d/' % port
     url = base.rstrip('/')
     log = open(home / 'editor.log', 'wb')
@@ -464,6 +491,7 @@ def existing_project_steps(app, trial, env, taken, step):
              '' if up else 'no answer on %s' % base)
         if not up:
             return
+        check_trial_assets(base, assets, step)
         saved, picture = users_project(base)
         project_id = saved['id']
 
@@ -590,7 +618,7 @@ def main(argv=None):
     game = load_settings().get('game')
     cache = args.cache or trial / 'cache'
     settings = trial / 'settings.json'
-    settings.write_text(json.dumps(dict(cache=str(cache), **({'game': str(game)} if game else {}))), encoding='utf-8', newline='\n')
+    assets = trial_settings(settings, cache, game)
     try:
         install_root_steps(app, trial, scrubbed_env(os.environ, settings), step)
     except Exception as e:  # noqa: BLE001 - reported as a failed step
@@ -620,6 +648,7 @@ def main(argv=None):
         up = wait_up(base, proc)
         step('the release starts with its own Python', up, base if up else 'no answer on %s' % base)
         if up:
+            check_trial_assets(base, assets, step)
             setup_json = json.loads(get(base + 'setup.json?checks=0')[1])
             step('/setup.json', setup_json.get('version') == v and setup_json.get('name') == NAME,
                  '%s %s' % (setup_json.get('name'), setup_json.get('version')))
