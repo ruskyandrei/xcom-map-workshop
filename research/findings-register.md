@@ -645,6 +645,84 @@ The same module's prefab import already checks a proposal reference.
 
 ## Rendering
 
+### F-1014 · A 128 × 128 grid exhausted virtual memory at nine levels even without paint
+
+**Played** (20 December 2026, [EXP-220](experiments/EXP-220-terrain-costs.md), LWR).
+With 256 plain patches and again with 256 densely refined ones the game found three spawn
+locations then closed with a virtual memory error. At eight levels both reached the tactical
+intro completion marker. All four builds had 16,384 stops and 129,540 movement links. The
+[height warning](../tools/viewer/new_map.py) starts at 21 levels. F-394 and this result point
+to checking footprint together with height. No universal threshold follows. KB-76.
+
+### F-1013 · Indexing the same ground keeps triangle detail and cuts preview cost
+
+**Measured** (20 December 2026, [EXP-220](experiments/EXP-220-terrain-costs.md)).
+On a dense 8 × 8 patch, indexing identical records within each section cut 3,088 vertices
+to 561. All 1,032 triangles retained their attributes. Across 256 repeated patches the preview's
+geometry buffers fell from 97.00 to 21.96 MB with compact files and shared URLs, then to 8.55 MB
+with shared mesh keys. The last case reopened in 333 ms against 1,321 in the same series.
+The unoptimized Quick Build took 48.2 s against 14.0 for plain patches. Repeated content favours
+reuse. The game ran the original meshes. Live brush latency remains unmeasured.
+
+### F-1012 · Shared vertices alone miss a breakable floor seam
+
+**Measured** (20 December 2026, [EXP-219](experiments/EXP-219-wear-on-breakable-floors.md), offline).
+A 20 × 8 slab split at 16 tiles agreed at eight common points. One side had an extra point at
+Y 96, where a dab gave red 0 against red 255 interpolated by its neighbour. Adding one vertex
+and one triangle to the neighbour before sampling matched all nine points, keeping bounds,
+collision tree and fragment records. Compare the union of subdivisions in whole-slab coordinates.
+
+### F-1011 · Two painted breakable tops retained wear after blasts and a reload
+
+**Played** (20 December 2026, [EXP-219](experiments/EXP-219-wear-on-breakable-floors.md), LWR).
+Changing only top red in both mesh and final component data gave dark wood and clean tile stripes
+on Balcony Low and Pier AWH Floor Sub. Reverting 237 bytes restored the unpainted Quick exports.
+Four corresponding blasts on two pairs of raised floors produced matching visible breaks.
+The stripes stayed on the remaining tops, clear of the lower floor. Return to floor 1 after load
+to see the surviving pieces. Held and split floors have separate offline controls only.
+
+### F-1010 · Matching borders before compression still leaves differences at coarse mips
+
+**Measured and played** (20 December 2026, [EXP-218](experiments/EXP-218-baked-ground-pages.md), LWR).
+Two 512² DXT1 pages with eight-texel borders showed one continuous path. Independent compression
+gave different sampled edge colours from 64², up to 25.86 codes at 16². Shared boundary palettes
+and matching wrapped samples changed 55 blocks and matched the horizontal join at all ten levels.
+At 2² every texel changed. Check the loss away from the join too. Corners and mixed levels remain open.
+
+### F-1009 · A copied forest blend sampled three new pictures and two new normals
+
+**Played** (20 December 2026, [EXP-217](experiments/EXP-217-tiled-ground-layers.md), LWR).
+The original RockPlateaus_Ground and its unchanged copy looked alike. Changing named and compiled
+references for Dirt, Grass and Leaves brought in sand, striped plaster and sandstone on the same
+top. Sand retained rock relief until the Dirt normal also changed. With Rock_DifNrm off there is
+no separate grass normal. Check the active inputs and preserve the receiver's physical material.
+
+### F-1008 · Insetting the starter lightmap chart removed a dark join
+
+**Measured and played** (20 December 2026, [EXP-216](experiments/EXP-216-starter-ground-colours.md), LWR).
+The line on starter ground disappeared with lighting off. Insetting each end of the trial top's
+lightmap UV range by 2/62 lifted mean brightness along the join from 51.98 to 65.31 against 66.43
+nearby. Applied before relighting, the change let a single caster shade a four-block junction
+without repeating the shadow. This trial chart correction has not shipped. KB-208.
+
+### F-1007 · A starter road can retain the original actors and their stored routes
+
+**Measured and played** (20 December 2026, [EXP-216](experiments/EXP-216-starter-ground-colours.md), LWR).
+A separate refined top slot, common UV phase and colours on each component carried a crossroad
+through four starter blocks. A soldier crossed the joins. Both blank recipes, a partial edge and
+a grown layout kept the same owners and world data in the plain, assigned and painted cases.
+On 45 × 54, 18 stops lacked outgoing links even on unmodified ground. The predicted graph reached
+all 2,430. This repeats the bare case of F-872 and differs from losing all links on replacement.
+KB-209.
+
+### F-1006 · A native winding dirt track crossed made ground in both Build modes
+
+**Played** (20 December 2026, [EXP-215](experiments/EXP-215-native-ground-track.md), LWR).
+GroundForest.Materials.GroundForest_Dirt drew dirt through grass on three adjoining patches.
+The green control drew leaves. Red, UV0 phase and position matched at both edges on readback.
+The soldier crossed a join in the baked battle. The world data matched the plain twin within
+each mode. This tested a supplied field and the exact VP_Terrain_Sharp variant.
+
 ### F-1005 · Four corners miss a winding band across a made ground patch
 
 **Measured** (20 December 2026, [EXP-214](experiments/EXP-214-ground-paint-control.md), offline).

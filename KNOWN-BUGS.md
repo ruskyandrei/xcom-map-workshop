@@ -9,6 +9,30 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-209 · Some starter tiles have no stored route to the squad
+
+- **What happens.** `mapmaker check build` can report `start-cut-off` even for a bare New map.
+  The spawn check uses the saved routes before the battle rebuilds them. The rebuilt graph
+  reaches all the tested tiles.
+- **Since.** Recorded on the 26 × 34 blank in F-872 and reproduced on 45 × 54 in Workshop 0.11.1.
+- **Workaround.** Check the listed coordinates and keep critical starting positions clear of them.
+  Test deployment in battle. There is no verified fix in the editor.
+- **Cause.** Some original floors have empty outgoing link lists. Connecting newly built floors
+  leaves those untouched records in place.
+- **Finding.** [F-1007 and F-872](research/findings-register.md), [EXP-216](research/experiments/EXP-216-starter-ground-colours.md).
+
+### KB-208 · Dark lines across the ground on a New map
+
+- **What happens.** A straight dark line can run along a join between starter planes. It crosses
+  the grass and any change of colour. The floor is continuous.
+- **Since.** Seen on 20 December 2026 with Workshop 0.11.1 and LWR 3.00.01. The original blank
+  mesh already samples the edge of its lighting.
+- **Workaround.** There is no verified editor setting for the line. Changing the texture repeat
+  leaves the lightmap coordinates alone. The trial with an inset chart has not shipped.
+- **Cause.** The stock top's lightmap coordinates sample neighbouring dark texels. Insetting the
+  top's chart before lighting removed the line in a test package.
+- **Finding.** [F-1008](research/findings-register.md), [EXP-216](research/experiments/EXP-216-starter-ground-colours.md).
+
 ### KB-136 · A model that burned before it blew burns again after a load, as the game's own cars do
 
 - **What happens.** A model whose blast burns first (the car's, the large one) burns for a turn, then blows and leaves
@@ -52,16 +76,18 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Finding.** [F-426](research/findings-register.md#tiles-cover-and-placement) and
   [EXP-180](research/experiments/EXP-180-wildfire-roof-sight.md). The missing link is a prediction.
 
-### KB-76 · A battle on a tall grid can stop before the first turn
+### KB-76 · A battle on a large grid can stop before the first turn
 
 - **What happens.** On one 86 × 80 × 21 site both Scout missions closed during startup. The landed
   version reported that virtual memory had run out. The crash-site version reported a fatal error.
+  A 128 × 128 × 9 site also ran out of virtual memory with both plain and finely divided ground.
 - **Since.** Seen on 13 December 2026 in direct Long War Rebalance battles. Earlier builds are untested.
 - **Workaround.** Remove unused height levels. The landed version reached player control at 18, 19
-  and 20 levels. Keep space above the highest walkable roof. Map grid and Build now warn from 21.
+  and 20 levels. Both 128 × 128 trials reached battle at eight levels. Keep space above the highest
+  walkable roof. The warning from 21 levels misses the wider example.
 - **Cause.** The failure depends on the grid dimensions in this example. The engine limit is unknown.
-- **Finding.** [F-394](research/findings-register.md), [EXP-150](research/experiments/EXP-150-quarry-heights.md)
-  and [EXP-160](research/experiments/EXP-160-startup-grid.md).
+- **Finding.** [F-394 and F-1014](research/findings-register.md), [EXP-150](research/experiments/EXP-150-quarry-heights.md),
+  [EXP-160](research/experiments/EXP-160-startup-grid.md) and [EXP-220](research/experiments/EXP-220-terrain-costs.md).
 
 ### KB-1: A cover block grouped with a made wall keeps its cover when the wall is destroyed
 
