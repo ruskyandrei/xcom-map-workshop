@@ -393,24 +393,34 @@ def check_ground_paint(p, comp, mesh, item):
     Only the component's slot zero survives on this generated mesh. A material inherited solely
     from the donor mesh's section would disappear when that mesh is replaced.
     """
-    import material_facts
-    import material_programs
-    import shader_cache
     import surface_paint
     if not mesh or p.name(mesh) != surface_paint.MESH or item.get('materialSlots'):
         raise ValueError('Surface paint needs the original %s with no slot replacements.' % surface_paint.MESH)
     materials = p.effective(comp, 'Materials')
     slots = p.refs(materials) if materials else []
-    if (not slots or slots[0] <= 0 or p.name(slots[0]) != surface_paint.MATERIAL
-            or p.cls(slots[0]) != 'MaterialInstanceConstant'):
+    if not slots or slots[0] <= 0 or p.name(slots[0]) != surface_paint.MATERIAL:
         raise ValueError('Surface paint needs %s in component slot 0.' % surface_paint.MATERIAL)
-    mat = slots[0]
+    check_ground_material(p, slots[0])
+
+
+def check_ground_material(p, mat):
+    """The layered material that will actually be drawn after staging on either receiver."""
+    import material_facts
+    import material_programs
+    import shader_cache
+    import surface_paint
+    if (not mat or mat <= 0 or p.name(mat) != surface_paint.MATERIAL
+            or p.cls(mat) != 'MaterialInstanceConstant'):
+        raise ValueError('Surface paint needs the original %s instance.' % surface_paint.MATERIAL)
     how, base, switches, owner = material_programs.shader_key(p, mat)
     if (how != 'root' or switches or shader_cache.guid_text(base) != surface_paint.BASE_ID
             or p.name(owner) != surface_paint.ROOT or p.own(mat, 'Parent') != owner):
         raise ValueError('Surface paint needs the tested %s shader without switches.' % surface_paint.ROOT)
     if material_facts.parameters(p, mat)['textures'] != surface_paint.TEXTURES:
         raise ValueError('Surface paint needs the original GroundForest textures in the destination.')
+    physical = p.own(mat, 'PhysMaterial')
+    if not physical or p.name(physical) != 'PhysicalMaterials.PM_Grass':
+        raise ValueError('Surface paint needs the original GroundForest grass physical material.')
 
 
 # ---------------------------------------------------------------------------------------------------- columns
@@ -1400,16 +1410,16 @@ def simple_flags(item):
     return made_shell.collision_mode(item['generated']['shell']) != 'none'
 
 
-def _package(g, p, names):
+def _package(g, p, names, *, package=PACKAGE, bodies=True):
     """Our forced-export package (PACKAGE), its entry copied from one of the map's own, counting net objects for its
     meshes and their body setups, a GUID from its contents."""
     data = struct.pack('<i', -1) + _none(g)
-    index = g.add_export(cover_blocks.export_template(g, p, 'Package', outer=0), data, number=0, name_index=g.name(PACKAGE))
+    index = g.add_export(cover_blocks.export_template(g, p, 'Package', outer=0), data, number=0, name_index=g.name(package))
     e = g.entries[index - 1]
     if e.get('<I', 44) != 1:
         raise ValueError('the map\'s forced-export packages count net objects for more than one generation')
-    e.put('<I', 48, 2 * len(names) + 1)
-    e.data[52:68] = hashlib.md5(('%s|%s' % (PACKAGE, ','.join(names))).encode()).digest()
+    e.put('<I', 48, (2 if bodies else 1) * len(names) + 1)
+    e.data[52:68] = hashlib.md5(('%s|%s' % (package, ','.join(names))).encode()).digest()
     return index
 
 

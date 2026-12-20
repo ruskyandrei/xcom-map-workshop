@@ -7,6 +7,8 @@ import sys
 import unittest
 from unittest.mock import Mock, patch
 
+import numpy as np
+
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import fixtures  # noqa: E402,F401
@@ -14,6 +16,7 @@ import frac_walls  # noqa: E402
 import gen_mesh  # noqa: E402
 import ground  # noqa: E402
 import looks  # noqa: E402
+import paint_field  # noqa: E402
 import paint_mesh  # noqa: E402
 import surface_paint as paint  # noqa: E402
 
@@ -45,11 +48,12 @@ def native(out):
 class SurfaceReader(unittest.TestCase):
     def test_the_donor_binding_is_checked_again_after_staging(self):
         p = Mock()
-        p.name.side_effect = {1: paint.MESH, 2: paint.MATERIAL, 3: paint.ROOT, 4: 'Other.Holder'}.get
+        p.name.side_effect = {1: paint.MESH, 2: paint.MATERIAL, 3: paint.ROOT, 4: 'Other.Holder',
+                              5: 'PhysicalMaterials.PM_Grass'}.get
         p.cls.return_value = 'MaterialInstanceConstant'
         p.effective.return_value = b'Materials'
         p.refs.return_value = [2]
-        p.own.return_value = 3
+        p.own.side_effect = lambda i, field: 3 if field == 'Parent' else 5
         base = struct.pack('<4I', *(int(paint.BASE_ID[i:i + 8], 16) for i in range(0, 32, 8)))
         with patch('material_programs.shader_key', return_value=('root', base, [], 3)) as shader, \
                 patch('material_facts.parameters', return_value=dict(textures=paint.TEXTURES)) as parameters:
@@ -145,6 +149,32 @@ class SurfaceReader(unittest.TestCase):
 
 
 class SurfaceEvaluation(unittest.TestCase):
+    def test_grouped_samples_match_independent_point_queries(self):
+        rng = np.random.default_rng(164)
+        xy = rng.uniform(0, 768, (300, 2))
+        paths = [rng.uniform(0, 768, (37, 2)).tolist(), [[300, 300], [300, 300]], [[20, 410]]]
+        ops = [brush(paths=paths, size=[173.25, 30], turn=17.5, hardness=.724, strength=.612),
+               brush(size=[67, 192], layer='grass', hardness=1),
+               brush(op='erase', clip=dict(bounds=[40, 100, 675, 618]), strength=.3)]
+        data = paint.record(ops)
+        expected = [paint.red(data, x, y) for x, y in xy]
+        np.testing.assert_array_equal(paint_field.red(ops, xy), expected)
+        np.testing.assert_array_equal(paint_field.red(ops, xy[::-1]), expected[::-1])
+
+    def test_missing_starter_blocks_keep_their_shared_edges_and_count_toward_totals(self):
+        op = fill(clip=dict(bounds=[0, 0, 768, 768], excluded=[[100, 200, 300, 400]]))
+        data = paint.record([op])
+        with self.assertRaises(ValueError):
+            paint.validate(data, GENERATED)
+        paint.validate(data, GENERATED, starter=True)
+        xy = [(100, 300), (101, 300), (300, 350), (200, 400)]
+        self.assertEqual([paint.red(data, x, y) for x, y in xy], [0, 255, 0, 0])
+        self.assertEqual(paint_field.red([op], xy).tolist(), [0, 255, 0, 0])
+        piece = dict(generated=GENERATED, components=['Mesh'], surfacePaint=paint.record([fill()]))
+        doc = dict(added=[piece], starterSurface=dict(surfacePaint=data))
+        with patch.object(paint, 'MAX_STROKES', 1), self.assertRaises(ValueError):
+            paint.validate_document(doc, starter_generated=GENERATED)
+
     def test_repeated_samples_and_retracing_do_not_accumulate_strength(self):
         sparse = brush(strength=0.5, paths=[[[0, 100], [768, 100]]])
         dense = brush(strength=0.5, paths=[[[x, 100] for x in range(0, 769, 24)] + [[768, 100], [0, 100]]])
@@ -176,6 +206,41 @@ class SurfaceEvaluation(unittest.TestCase):
 
 
 class PaintedPatch(unittest.TestCase):
+    def test_dense_pointer_input_and_sparse_rows_on_larger_patches(self):
+        u = np.linspace(0, 1, 512)
+        for width, height in [(3751.13, 3498.04), (63 * 96, 63 * 96), (128 * 96, 128 * 96)]:
+            bounds = [0, 0, width, height]
+            operations = []
+            for j in range(6):
+                xy = np.column_stack((width * u, height * (.5 + .46 * np.sin(2 * np.pi * u + j * np.pi / 3.11))))
+                operations.append(brush(layer='earth' if j % 2 == 0 else 'grass', paths=[xy.tolist()],
+                                        clip=dict(bounds=bounds), size=[451.996] * 2, strength=.612, hardness=.724))
+            data = paint.record(operations)
+            shape = dict(RESOLVED, x1=width, y1=height, surfacePaint=data)
+            with self.subTest(width=width):
+                costs = paint_mesh.forecast(data, dict(GENERATED, ground=shape))
+                streams = ground.paint_arrays(shape)
+                self.assertLessEqual(costs['vertices'], paint_mesh.MAX_VERTICES)
+                self.assertEqual(len(streams['positions']), costs['vertices'])
+                self.assertEqual(len(streams['indices']), costs['triangles'] * 3)
+                self.assertEqual(len(data['surfaces'][0]['strokes'][-1]['paths'][0]), 512)
+                tri = streams['indices'].reshape(-1, 3)[:-8]
+                positions = streams['positions'][tri]
+                area = np.cross(positions[:, 1] - positions[:, 0], positions[:, 2] - positions[:, 0])[:, 2]
+                self.assertTrue((area < 0).all())
+                self.assertAlmostEqual(-area.sum(dtype=float) / (2 * width * height), 1, places=6)
+                # Every interior edge is shared by exactly two triangles. No hanging vertices.
+                edges = np.sort(np.stack((tri, np.roll(tri, -1, axis=1)), axis=2).reshape(-1, 2), axis=1)
+                pairs, uses = np.unique(edges.astype(np.int64) @ [65536, 1], return_counts=True)
+                self.assertLessEqual(uses.max(), 2)
+                rim = pairs[uses == 1]
+                p, q = streams['positions'][rim // 65536], streams['positions'][rim % 65536]
+                self.assertTrue((((p[:, 0] == q[:, 0]) & np.isin(p[:, 0], [0, np.float32(width)]))
+                                 | ((p[:, 1] == q[:, 1]) & np.isin(p[:, 1], [0, np.float32(height)]))).all())
+                for k in range(20, len(streams['positions']), max(1, costs['vertices'] // 12)):
+                    x, y, _ = streams['positions'][k]
+                    self.assertLessEqual(abs(int(streams['colours'][k, 2]) - paint.red(data, float(x), float(y))), 1)
+
     def test_readback_retains_original_collision_sides_and_protected_channels(self):
         data = paint.record([brush(paths=[[[0, 0], [768, 768]]])])
         base = ground.build(RESOLVED)
@@ -258,7 +323,8 @@ class PaintedPatch(unittest.TestCase):
     def test_large_work_or_ambiguous_geometry_fails_before_drawing(self):
         huge = brush(size=[0.01, 0.01], paths=[[[0, 0], [768, 768]]])
         near = fill(clip=dict(bounds=[0, 0, 768 - 1e-7, 768]))
-        long_path = brush(paths=[[[0, 0], [768, 768]] * 4000])
+        # Repeated full-patch crossings have no spatial locality.
+        long_path = brush(paths=[[[0, 0], [768, 768]] * 60000])
         for op, error in [(huge, 'vertices'), (long_path, 'evaluations'), (near, 'precision')]:
             data = paint.record([op])
             with self.subTest(reason=error), patch.object(ground.made_mesh, 'assemble', side_effect=AssertionError):

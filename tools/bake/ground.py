@@ -410,6 +410,13 @@ def dominant_colour(colours, template=None):
     return bytes.fromhex(measure_common.main_colour(colours, weights))
 
 
+def paint_arrays(shape):
+    """Preview the same indexed streams the native writer uses, without per-vertex Python objects."""
+    paint = paint_mesh.layout(shape['surfacePaint'], dict(kind='ground', version=3, ground=shape))
+    plain = {k: v for k, v in shape.items() if k != 'surfacePaint'}
+    return paint_mesh.arrays(build(plain), paint)
+
+
 def build(shape, template=None, colour=None):
     """The mesh of `shape` (gen_mesh's form, a plain static mesh) on the donor's decoded mesh `template`
     (default_template() when None), with dict(solids, lightmapRect, counts). `colour` (4 bytes): every vertex's colour,

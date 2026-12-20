@@ -26,6 +26,7 @@ PALETTE = dict(mode='native', material=dict(game=MATERIAL), recipe=dict(id='vp-t
 MAX_STROKES = 20_000
 MAX_POINTS = 200_000
 MAX_BYTES = 8 * 1024 * 1024
+MAX_EXCLUDED = 841
 MAX_UNIT = 1_000_000
 BRUSH_KEYS = {'op', 'shape', 'size', 'turn', 'strength', 'hardness', 'seed', 'paths', 'clip'}
 
@@ -75,7 +76,7 @@ def check_target(generated):
     return [x0, y0, x1, y1]
 
 
-def _stroke(stroke, remaining):
+def _stroke(stroke, remaining, starter):
     """Check the complete resolved operation and count points before any brush expansion."""
     op = stroke.get('op') if isinstance(stroke, dict) else None
     if op not in ('fill', 'paint', 'erase'):
@@ -86,11 +87,17 @@ def _stroke(stroke, remaining):
     if op != 'erase' and stroke['layer'] not in ('earth', 'grass'):
         raise ValueError('the layer must be earth or grass.')
     clip = stroke['clip']
-    if not (isinstance(clip, dict) and clip.keys() == {'bounds'} and _vector(clip['bounds'], 4)):
+    keys = {'bounds', 'excluded'} if starter and isinstance(clip, dict) and 'excluded' in clip else {'bounds'}
+    if not (isinstance(clip, dict) and clip.keys() == keys and _vector(clip['bounds'], 4)):
         raise ValueError('clip needs finite bounds [x0, y0, x1, y1].')
     x0, y0, x1, y1 = clip['bounds']
     if x0 >= x1 or y0 >= y1:
         raise ValueError('the clip bounds must enclose an area.')
+    if 'excluded' in clip:
+        excluded = clip['excluded']
+        if not (isinstance(excluded, list) and 1 <= len(excluded) <= MAX_EXCLUDED
+                and all(_vector(r, 4) and r[0] < r[2] and r[1] < r[3] for r in excluded)):
+            raise ValueError('use 1 to %d excluded starter block rectangles.' % MAX_EXCLUDED)
     if op == 'fill':
         return 0
     if stroke['shape'] != 'ellipse' or not _vector(stroke['size'], 2) or min(stroke['size']) < free_form.MIN_SIZE:
@@ -115,7 +122,7 @@ def _stroke(stroke, remaining):
     return total
 
 
-def _read(paint, generated, totals):
+def _read(paint, generated, totals, starter=False):
     check_target(generated)
     if not (isinstance(paint, dict) and paint.keys() == {'version', 'surfaces'} and type(paint['version']) is int
             and paint['version'] == 1 and isinstance(paint['surfaces'], list) and len(paint['surfaces']) == 1):
@@ -133,7 +140,7 @@ def _read(paint, generated, totals):
         raise ValueError('Surface paint exceeds %d strokes.' % MAX_STROKES)
     for i, stroke in enumerate(s['strokes']):
         try:
-            totals[1] += _stroke(stroke, MAX_POINTS - totals[1])
+            totals[1] += _stroke(stroke, MAX_POINTS - totals[1], starter)
         except ValueError as error:
             raise ValueError('Surface paint stroke %d: %s' % (i + 1, error)) from error
     # Every accepted string is one of the ASCII constants above.
@@ -142,16 +149,21 @@ def _read(paint, generated, totals):
         raise ValueError('Surface paint exceeds %d bytes.' % MAX_BYTES)
 
 
-def validate(paint, generated):
+def validate(paint, generated, starter=False):
     """Raise ValueError on malformed, incompatible or over-budget paint."""
-    _read(paint, generated, [0, 0, 0])
+    _read(paint, generated, [0, 0, 0], starter)
 
 
-def validate_document(doc):
+def validate_document(doc, starter_generated=None):
     """Check a project or prefab, including aggregate limits across all painted pieces."""
     if 'surfacePaint' in doc:
         raise ValueError('surfacePaint belongs on a ground patch beside generated.')
     totals = [0, 0, 0]
+    if starter_generated is not None:
+        starter = doc.get('starterSurface')
+        if not isinstance(starter, dict) or 'surfacePaint' not in starter:
+            raise ValueError('Missing starterSurface.surfacePaint.')
+        _read(starter['surfacePaint'], starter_generated, totals, starter=True)
     for field in ('added', 'pieces', 'overrides'):
         records = doc.get(field)
         if not isinstance(records, list):
@@ -242,7 +254,8 @@ def weights(paint, x, y):
     """Ordered weights at a point of a validated record. These are controls, before the shader's alpha masks."""
     def includes(stroke):
         x0, y0, x1, y1 = stroke['clip']['bounds']
-        return x0 <= x <= x1 and y0 <= y <= y1
+        return x0 <= x <= x1 and y0 <= y <= y1 and not any(
+            a < x < c and b < y < d for a, b, c, d in stroke['clip'].get('excluded', ()))
     return mix(filter(includes, paint['surfaces'][0]['strokes']), x, y)
 
 

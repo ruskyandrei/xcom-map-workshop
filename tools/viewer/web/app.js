@@ -242,7 +242,7 @@ function readLooks() {
 // its template, a record's template and an original's recipe pose; made before the gizmo, which is given baseMatrix
 // (nothing of it runs as the page loads but a few tables and vectors made).
 const { addedObject, addRoots, baseMatrix, boundsOf, boxOf, buildPieces, buildRoot, drawLook, loaded, madeShape, material,
-        materialCache, materialKey, movedBox, originalOf, partsOf, pick, pickAll, placeObjects, programFrame, rayAt, recipeOf, removeRoots,
+        materialCache, materialKey, movedBox, originalOf, paintVisible, partsOf, pick, pickAll, placeObjects, programFrame, rayAt, recipeOf, removeRoots,
         prepareShapes, previewMaterials, restoreGraphics, sourceBounds, templateFor, texture, track, unscaled, vertexBox } = createScenePieces({
   camera, content, gltfLoader, gridOrigin, pickables, renderer, textureLoader, texturePromises,
   lookChanged: () => { setTileKey(null); touchShadows(); refreshBaked(); if (builderMode) refreshBuilder(); },
@@ -1090,7 +1090,7 @@ const { cancelSizeDrag, endSizeDrag, hoverSizeHandle, moveSizeDrag, resetSize, s
         typedSize, updateSizeHandles } = createSizeTool({ $, alongLine, camera, editChanged, flashHint, gizmo, models, projector, renderer, restingHint, world });
 // The piece panel's sections of a made piece (made_panel.js): the Wall, Floor, Ground and Room sections, with the
 // openings and holes, and what their buttons do.
-const paint = createGroundPaint({ $, assetUrl, camera, controls, flashHint, gizmo, handleWall, pick, preparePaint,
+const paint = createGroundPaint({ $, assetUrl, camera, controls, flashHint, gizmo, handleWall, paintVisible, preparePaint,
                                   projector, rayAt, renderer, setWall, wallState, world });
 const { addWallOpening, deleteWallOpening, groundPanel, roomOfSelection, slabPanel,
         wallPanel } = createMadePanel({

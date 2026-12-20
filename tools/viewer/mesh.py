@@ -171,12 +171,23 @@ def glb_bytes(mesh):
     def attribute(data, fmt, component, kind, width, target):
         while len(blob) % 4: blob.append(0)
         offset = len(blob)
-        blob.extend(struct.pack(f"<{len(data)}{fmt}", *data))
+        # Generated terrain can already be a contiguous buffer in the target format. Passing
+        # hundreds of thousands of individual Python arguments through pack dominates the preview.
+        native = (isinstance(data, memoryview) and data.format == fmt and data.itemsize == 4
+                  and data.c_contiguous and getattr(data.obj, 'size', None) == len(data))
+        if native:
+            blob.extend(data.cast('B'))
+        else:
+            blob.extend(struct.pack(f"<{len(data)}{fmt}", *data))
         view=dict(buffer=0,byteOffset=offset,byteLength=len(blob)-offset)
         if target is not None:view['target']=target
         views.append(view)
         item = dict(bufferView=len(views)-1, componentType=component, count=len(data)//width, type=kind)
-        if kind == "VEC3":
+        if kind == "VEC3" and native:
+            array = data.obj.reshape(-1, 3)
+            item["min"] = array.min(axis=0).tolist()
+            item["max"] = array.max(axis=0).tolist()
+        elif kind == "VEC3":
             item["min"] = [min(data[k::3]) for k in range(3)]
             item["max"] = [max(data[k::3]) for k in range(3)]
         accessors.append(item)

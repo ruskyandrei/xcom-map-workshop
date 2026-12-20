@@ -35,9 +35,20 @@ export const shellUrl = shell => `${SHELL_URL}#${digest(stableJson(shell))}`;
 
 // A stroke list can be far too long for a query string. Keep the complete, stable mesh key
 // for sharing, and give only the loader's local address a short fragment.
+const paintKeys = new WeakMap();
 export function paintedMesh(ground) {
-  const json = stableJson(ground);
-  return { key: `made:ground:${json}`, url: `${PAINT_URL}#${digest(json)}`, post: { ground } };
+  const { surfacePaint, ...shape } = ground;
+  // A committed record is immutable. Rechecking the world mapping during a drag must
+  // not visit every pointer sample in that record for every scene change.
+  let cached = paintKeys.get(surfacePaint);
+  const geometry = stableJson(shape);
+  if (cached?.geometry !== geometry) {
+    const json = geometry + '|' + (cached?.paint ?? JSON.stringify(surfacePaint));
+    cached = { geometry, paint: cached?.paint ?? json.slice(geometry.length + 1),
+               key: `made:ground:${json}`, url: `${PAINT_URL}#${digest(json)}` };
+    paintKeys.set(surfacePaint, cached);
+  }
+  return { key: cached.key, url: cached.url, post: { ground } };
 }
 
 const ROT = turn => {

@@ -35,6 +35,7 @@ A made shape (kind 'shell': tools/bake/made_shell.py, the made shells plan) is a
 with {shell: <its numbers>} as the body (its numbers can pass what a request line holds), a section a skin in its
 skins' order."""
 from collections import OrderedDict
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -54,7 +55,7 @@ import made_blasts  # noqa: E402
 import made_shell  # noqa: E402
 import made_store  # noqa: E402
 import made_split  # noqa: E402
-from mesh import write_glb  # noqa: E402
+from mesh import glb_bytes, write_glb  # noqa: E402
 import wall_profile  # noqa: E402
 
 CACHE_SIZE = 32
@@ -371,6 +372,24 @@ def ground_numbers(text):
     return out
 
 
+def painted_glb(shape):
+    """The plain single-section path in viewer_mesh, preserving native UV and colour precision.
+    Keep the arrays packed through to the GLB writer. Index and attribute types stay identical."""
+    import numpy as np
+    m = ground_shapes.paint_arrays(shape)
+    def floats(values):
+        return memoryview(np.ascontiguousarray(values, dtype='<f4').reshape(-1))
+    normal = (m['normals'].astype(np.float64) - 127.5) / 127.5
+    tangent = (m['tangents'].astype(np.float64) - 127.5) / 127.5
+    tangent[:, 3] = -normal[:, 3]
+    indices = memoryview(np.ascontiguousarray(m['indices'], dtype='<u4').reshape(-1))
+    return glb_bytes(dict(positions=floats(m['positions'][:, [0, 2, 1]]),
+                          normals=floats(normal[:, [0, 2, 1]]), tangents=floats(tangent[:, [0, 2, 1, 3]]),
+                          uvs=[floats(m['uv'][:, j]) for j in range(2)],
+                          colors=floats(m['colours'][:, [2, 1, 0, 3]] / 255.0), indices=indices,
+                          sections=[dict(slot=0, first=0, count=len(indices))]))
+
+
 def viewer_mesh(built, gone=()):
     """frac_wall.build's mesh in the form mesh.write_glb writes (mesh.read_mesh's: the page's axes, x z y), every slot
     with triangles: an empty one gets a triangle of no area at the middle of the wall's box (inside it). `gone`: the
@@ -444,6 +463,7 @@ class Meshes:
         self.piece_kept = OrderedDict()     # (maker, a piece's numbers) -> its build (piece)
         self.lock = threading.Lock()
         self.shell_turn = threading.Lock()  # one made shape made at a time (shell)
+        self.painted = OrderedDict()       # byte-limited separately from the small shape cache
 
     def kept_mesh(self, key):
         """The mesh kept under `key` (quick or slow), now the most lately used of its kind; None where none is."""
@@ -522,14 +542,28 @@ class Meshes:
         return self.made(key, self.pieces(frac_slab.build, cut, blasts, slab=True), sections or SLAB_SLOTS, 'slab')
 
     def painted_ground(self, numbers):
-        """POST counterpart of ground. Validate before resolving the look or using a cached mesh."""
-        import surface_paint
-        surface_paint.validate(numbers.get('surfacePaint'), dict(kind='ground', version=3, ground=numbers))
-        return self.ground(json.dumps(numbers, separators=(',', ':')))
+        """POST carries the resolved path in the body. Cache by canonical content including mapping."""
+        if not isinstance(numbers, dict) or numbers.get('free') != 1 or 'surfacePaint' not in numbers:
+            raise GeneratedError('Expected a free ground piece with surfacePaint.')
+        key = hashlib.sha256(json.dumps(numbers, sort_keys=True, separators=(',', ':')).encode()).digest()
+        with self.lock:
+            if key in self.painted:
+                self.painted.move_to_end(key)
+                return self.painted[key]
+        shape = dict(numbers, look=donor_look('ground', numbers.get('look')))
+        built, _ = with_recipe('ground', shape)
+        payload = painted_glb(built)
+        with self.lock:
+            self.painted[key] = payload
+            while len(self.painted) > self.size or sum(map(len, self.painted.values())) > 64 * 1024 * 1024:
+                self.painted.popitem(last=False)
+        return payload
 
     def ground(self, text):
         """The GLB of the ground shape whose numbers are the JSON `text`."""
         shape = free_numbers('ground', text) if free_text(text) else ground_numbers(text)
+        if 'surfacePaint' in shape:
+            return self.painted_ground(shape)
         key = 'ground:' + json.dumps(shape, sort_keys=True)
         kept = self.kept_mesh(key)
         if kept is not None:

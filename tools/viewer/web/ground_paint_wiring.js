@@ -5,13 +5,19 @@ import { surfaceSteps } from './made_mapping.js';
 import { paintFits } from './surface_paint.js';
 import { addPoint, brushProblem, brushSize, newStroke, paintRequest, withStroke } from './ground_brush.js';
 import { groundBrushView } from './ground_brush_view.js';
+import { paintQueue } from './paint_queue.js';
 
-export function createGroundPaint({ $, assetUrl, camera, controls, flashHint, gizmo, handleWall, pick,
+export function createGroundPaint({ $, assetUrl, camera, controls, flashHint, gizmo, handleWall, paintVisible,
                                     preparePaint, projector, rayAt, renderer, setWall, wallState, world }) {
   const el = renderer.domElement, fold = $('paintFold'), view = groundBrushView(world, camera, projector);
   const brush = { mode: 'paint', layer: 'earth', size: 192, strength: 100, hardness: 50 };
-  let owner = null, problem = '', held = false, draft = null, pending = null, anchor = null, centre = null;
-  const busy = () => Boolean(draft || pending);
+  let owner = null, problem = '', held = false, draft = null, anchor = null, centre = null;
+  const queue = paintQueue(commit, count => {
+    if (!count && !draft) view.clear();
+    if (owner && owner === roots.get(selected)) panel(owner);
+  }, e => flashHint(`Paint unchanged. ${e.message}`));
+  const pending = () => queue.size() > 0;
+  const busy = () => Boolean(draft || pending());
   const active = root => Boolean(root && owner === root && fold.open && !problem && !tacticalOn && !assetOpen && !lookPicking);
   const current = () => active(owner) && handleWall() === owner ? owner : null;
   const strokes = root => root?.userData.source.added.surfacePaint?.surfaces[0].strokes ?? [];
@@ -32,7 +38,7 @@ export function createGroundPaint({ $, assetUrl, camera, controls, flashHint, gi
     }
     $('paintFill').disabled = busy() || brush.mode === 'erase';
     $('paintReset').disabled = busy() || !strokes(owner).length;
-    $('paintDone').disabled = Boolean(pending);
+    $('paintDone').disabled = pending();
   }
   function panel(root) {
     const { source: o, parts } = root.userData, g = o.added.generated.ground;
@@ -65,7 +71,8 @@ export function createGroundPaint({ $, assetUrl, camera, controls, flashHint, gi
     }
     $('paintCount').textContent = count === 1 ? '1 stroke' : `${count} strokes`;
     const triangles = (parts ?? []).reduce((n, p) => n + (p.geometry.index ?? p.geometry.attributes.position).count / 3, 0);
-    $('paintCost').textContent = pending ? 'Checking…' : count ? `+${Math.max(0, triangles - 10)} triangles` : '';
+    $('paintCost').textContent = draft?.stroke ? 'Brush preview' : pending() ? `Checking… ${queue.size()}`
+      : count ? `+${Math.max(0, triangles - 10)} triangles` : '';
     syncFields();
   }
 
@@ -103,9 +110,9 @@ export function createGroundPaint({ $, assetUrl, camera, controls, flashHint, gi
   $('paintDone').onclick = () => { fold.open = false; stop(); };
   $('paintFill').onclick = () => {
     const root = current();
-    if (root) commit(root, newStroke(root.userData.source.added.generated.ground, brush, true));
+    if (root) queue.push({ root, stroke: newStroke(root.userData.source.added.generated.ground, brush, true) });
   };
-  $('paintReset').onclick = () => { if (current()) commit(owner, null); };
+  $('paintReset').onclick = () => { if (current()) queue.push({ root: owner, stroke: null }); };
   fold.querySelectorAll('[data-mode], [data-layer]').forEach(b => {
     b.onclick = () => {
       if (b.dataset.layer) brush.layer = b.dataset.layer;
@@ -128,8 +135,8 @@ export function createGroundPaint({ $, assetUrl, camera, controls, flashHint, gi
 
   // Do not insert a stroke or clear redo while the generator can still refuse its output size.
   // A different selection, pose, edit, undo or document invalidates the waiting result.
-  async function commit(root, stroke) {
-    if (busy() || !root) return;
+  async function commit({ root, stroke }, valid) {
+    if (root !== current()) return;
     const before = wallState(root), previous = before.surfacePaint;
     const next = stroke ? withStroke(previous, stroke) : null;
     if (previous === next) return;
@@ -138,27 +145,23 @@ export function createGroundPaint({ $, assetUrl, camera, controls, flashHint, gi
       flashHint('This stroke exceeds the paint limit. Use a shorter path or reset paint.');
       return;
     }
-    const token = pending = { root, save: null };
-    panel(root);
     let releasePreview;
     try {
       if (next) releasePreview = await preparePaint(root, after);
-      if (pending !== token || current() !== root || JSON.stringify(before) !== JSON.stringify(wallState(root))) return;
+      if (!valid() || current() !== root || JSON.stringify(before) !== JSON.stringify(wallState(root))) return;
       setWall(root, after, before);
-      if (token.save) queueMicrotask(token.save);
-    } catch (e) {
-      if (pending === token) flashHint(`Paint unchanged. ${e.message}`);
     } finally {
       releasePreview?.();
-      if (pending === token) { pending = null; view.clear(); panel(root); }
     }
   }
 
   function point(root, x, y) {
-    const hit = pick(x, y);
-    if (hit?.object.userData.objectId !== root.userData.source.id) return null;
-    const p = root.worldToLocal(hit.point.clone()), g = paintRequest(root.userData.source.added.generated).ground;
-    if (Math.abs(p.y - g.z1) > 0.01 || Math.abs(hit.face?.normal.y ?? 0) < 0.999) return null;
+    const g = paintRequest(root.userData.source.added.generated).ground;
+    const ray = rayAt(x, y), local = ray.ray.clone().applyMatrix4(root.matrixWorld.clone().invert());
+    if (local.direction.y >= 0 || local.origin.y < g.z1) return null;
+    const p = local.at((g.z1 - local.origin.y) / local.direction.y, new THREE.Vector3());
+    if (p.x < g.x0 || p.x > g.x1 || p.z < g.y0 || p.z > g.y1) return null;
+    if (!paintVisible(ray, root, p.clone().applyMatrix4(root.matrixWorld))) return null;
     return [p.x, p.z];
   }
   function dab(hit) {
@@ -171,7 +174,6 @@ export function createGroundPaint({ $, assetUrl, camera, controls, flashHint, gi
     if (draft) return true;
     const root = current();
     if (!root || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return false;
-    if (pending) { flashHint('Finishing the previous stroke · Esc cancels'); return true; }
     const g = paintRequest(root.userData.source.added.generated).ground, size = view.near(root, e);
     const hit = point(root, e.clientX, e.clientY);
     if (!size && !hit) return true;
@@ -196,7 +198,7 @@ export function createGroundPaint({ $, assetUrl, camera, controls, flashHint, gi
   function move(e) {
     if (!draft) {
       const root = current();
-      if (root && !e.buttons && !pending)
+      if (root && !e.buttons)
         centre = view.near(root, e) ? anchor : point(root, e.clientX, e.clientY);
       return false;
     }
@@ -235,31 +237,31 @@ export function createGroundPaint({ $, assetUrl, camera, controls, flashHint, gi
     detach();
     if (stroke) {
       anchor = centre ?? anchor;
-      commit(root, stroke);
-      if (!pending) { view.clear(); panel(root); }
+      queue.push({ root, stroke });
     }
     return true;
   }
-  function cancel() {
+  function cancel(all = true) {
     if (!busy()) return;
     if (draft) { if (!draft.stroke) brush.size = draft.size; detach(); }
-    pending = null;
+    if (all) queue.cancel();
     view.clear();
     if (owner && owner === roots.get(selected)) panel(owner);
   }
-  el.addEventListener('lostpointercapture', e => { if (draft?.pointer === e.pointerId) cancel(); });
-  window.addEventListener('blur', cancel);
+  el.addEventListener('lostpointercapture', e => { if (draft?.pointer === e.pointerId) cancel(false); });
+  window.addEventListener('blur', () => { if (draft) cancel(false); });
   function key(e, name, save) {
     if (!fold.open) return false;
     if (name === 'escape') {
-      if (busy()) cancel();
+      if (draft) cancel(false);
+      else if (pending()) queue.cancel(false);
       else { fold.open = false; stop(); }
       return true;
     }
     if (!busy()) return false;
     if (['control', 'meta', 'shift', 'alt'].includes(name)) return true;
-    if (pending && (e.ctrlKey || e.metaKey) && name === 's') { pending.save = save; return true; }
-    if ((e.ctrlKey || e.metaKey) && name === 'z') { cancel(); return true; }
+    if (pending() && (e.ctrlKey || e.metaKey) && name === 's') { queue.onSaved(save); return true; }
+    if ((e.ctrlKey || e.metaKey) && name === 'z') { if (draft) cancel(false); else queue.cancel(false); return true; }
     if (e.ctrlKey || e.metaKey || ['delete', 'backspace', 'g', 'r', 'h', 'v'].includes(name)) { cancel(); return false; }
     return true;
   }

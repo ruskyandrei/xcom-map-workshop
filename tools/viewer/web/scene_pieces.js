@@ -111,6 +111,20 @@ export function createScenePieces({ assetUrl, builtModel, camera, content, cover
   };
   const pick = (clientX, clientY) => rayAt(clientX, clientY).intersectObjects(pickables).find(shownHit) ?? null;
   const pickAll = (clientX, clientY) => rayAt(clientX, clientY).intersectObjects(pickables).filter(shownHit);
+  // Test against the real visible scene up to a known point on a paintable plane. The selected
+  // patch needs no triangle walk: its subdivision changes only the colours on that plane.
+  function paintVisible(ray, root, point) {
+    if (!shownHit({ object: root.userData.parts[0], point })) return false;
+    ray.far = point.distanceTo(ray.ray.origin) - 0.01;
+    const hits = [];
+    for (const part of pickables) {
+      if (part.userData.objectId === root.userData.source.id) continue;
+      hits.length = 0;
+      ray.intersectObject(part, false, hits);
+      if (hits.some(shownHit)) return false;
+    }
+    return true;
+  }
   // A texture the export wrote as the game stores it (a DDS file of DXT or BC5 blocks with its mips) goes to the GPU
   // as it is, where the GPU has the extension its format needs (texture_file.js); elsewhere, and for the extensions
   // the address names as missing (?texfallback=, for the checks), the server's PNG of it (<file>.png).
@@ -829,6 +843,6 @@ gl_Position.z = gl_Position.w * 0.999999;`);
   }
 
   return { addedObject, addRoots, baseMatrix, boundsOf, boxOf, buildPieces, buildRoot, drawLook, loaded, madeShape, material, programFrame,
-           materialCache, materialKey, movedBox, originalOf, partsOf, pick, pickAll, placeObjects, PLAIN_MATERIAL, rayAt,
+           materialCache, materialKey, movedBox, originalOf, paintVisible, partsOf, pick, pickAll, placeObjects, PLAIN_MATERIAL, rayAt,
            prepareShapes, previewMaterials, recipeOf, removeRoots, restoreGraphics, sourceBounds, templateFor, texture, track, unscaled, vertexBox };
 }

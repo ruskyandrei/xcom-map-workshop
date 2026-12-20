@@ -8,11 +8,14 @@ edge. Either side of that edge can carry a different colour when the patch grows
 import math
 import struct
 
+import numpy as np
+
+import paint_field
+import paint_rows
 import surface_paint
 
 STANDARD_EDGE = 48
 MAX_VERTICES = 60_000
-MAX_WORK = 4_000_000  # upper bound on sampled points times path points
 
 
 def _f32(n):
@@ -84,7 +87,7 @@ def layout(paint, generated):
     bounds = surface_paint.check_target(generated)
     x, y = _Axis(bounds[0], bounds[2]), _Axis(bounds[1], bounds[3])
     strokes = []
-    points, centres = 0, False
+    centres = False
     for stroke in paint['surfaces'][0]['strokes']:
         box = surface_paint.affected(stroke, bounds)
         if not box or not stroke.get('strength', 1):
@@ -94,7 +97,6 @@ def layout(paint, generated):
             step = min(STANDARD_EDGE, min(stroke['size']) / 4)
             centres = True
         strokes.append(stroke)
-        points += max(1, sum(len(path) for path in stroke.get('paths', ())))
         a, b, c, d = stroke['clip']['bounds']
         x.include(a, c, box[0], box[2], step)
         y.include(b, d, box[1], box[3], step)
@@ -102,15 +104,34 @@ def layout(paint, generated):
     nx, ny = sum(map(len, xs)), sum(map(len, ys))
     cells = (nx - len(xs)) * (ny - len(ys))
     samples = nx * ny + (cells if centres else 0)
-    if samples + 16 > MAX_VERTICES:  # sixteen unchanged side vertices
+    # A large top with one common clip can leave strips away from the path coarse.
+    # Smaller tops retain the original regular indexing and inexpensive forecast.
+    large = max(bounds[2] - bounds[0], bounds[3] - bounds[1]) > 4096 and samples > 8192
+    sparse = centres and len(xs) == len(ys) == 1 and (large or samples + 16 > MAX_VERTICES)
+    if not sparse and samples + 16 > MAX_VERTICES:  # sixteen unchanged side vertices
         _too_many()
-    if samples * points > MAX_WORK:
-        raise ValueError('The painted patch exceeds %d point evaluations. Shorten the paths or use a wider brush.'
-                         % MAX_WORK)
     _precision(xs, centres)
     _precision(ys, centres)
     counts = dict(vertices=samples + 16, triangles=cells * (4 if centres else 2) + 8)
-    return xs, ys, strokes, centres, counts
+    sweeps = [paint_field.Sweep(s) for s in strokes]
+    if sparse:
+        xy, indices, _ = paint_rows.sparse(xs[0], ys[0], sweeps, MAX_VERTICES - 16, _too_many)
+        paint_field.preflight(sweeps, xy)
+        values = None
+        if len(xy) + 16 > MAX_VERTICES:
+            values = paint_field.red(strokes, xy, sweeps=sweeps)
+            xy, indices, values = paint_rows.compact(xy, indices, values, MAX_VERTICES - 16, _too_many)
+        counts = dict(vertices=len(xy) + 16, triangles=len(indices) // 3 + 8)
+        return xs, ys, strokes, centres, sweeps, (xy, indices, values), counts
+    grids = [(np.concatenate(xs), np.concatenate(ys))]
+    if centres:
+        grids.append((_midpoints(xs), _midpoints(ys)))
+    work = 0
+    for sweep in sweeps:
+        for gx, gy in grids:
+            work += int(sweep.spans(0, gx)[1] @ sweep.spans(1, gy)[1]) * sweep.group
+        paint_field.check_work(work)
+    return xs, ys, strokes, centres, sweeps, None, counts
 
 
 def forecast(paint, generated):
@@ -118,68 +139,103 @@ def forecast(paint, generated):
     return layout(paint, generated)[-1]
 
 
-def _clip(strokes, x, y):
-    """The clip edges are cuts in both directions. A point inside each region selects its strokes."""
-    for stroke in strokes:
-        x0, y0, x1, y1 = stroke['clip']['bounds']
-        if x0 <= x <= x1 and y0 <= y <= y1:
-            yield stroke
+def _midpoints(runs):
+    return np.concatenate([(np.asarray(r[1:]) + r[:-1]) / 2 for r in runs])
 
 
-def _draw(xs, ys, centres, vertex, indices):
-    """Index each grid point once. Winding is against the top's normal."""
-    last = None
-    for j, y in enumerate(ys):
-        row = [vertex(x, y) for x in xs]
-        if j:
-            for i in range(len(xs) - 1):
-                a, b, c, d = last[i], last[i + 1], row[i + 1], row[i]
-                if centres:
-                    m = vertex((xs[i] + xs[i + 1]) / 2, (ys[j - 1] + y) / 2)
-                    indices.extend((m, b, a, m, c, b, m, d, c, m, a, d))
-                else:
-                    indices.extend((a, c, b, a, d, c))
-        last = row
+def _grid(x, y, centres):
+    """Pack grid rows in the same order as the native fan. Share every internal edge."""
+    nx, ny = len(x), len(y)
+    rows = np.arange(nx * ny, dtype=np.int32).reshape(ny, nx)
+    if centres:
+        rows[1:] += (nx - 1) * np.arange(ny - 1, dtype=np.int32)[:, None]
+    points = np.empty((int(rows[-1, -1]) + 1 + (nx - 1 if centres else 0), 2))
+    points[rows, 0] = x
+    points[rows, 1] = np.asarray(y)[:, None]
+    a, b, c, d = rows[:-1, :-1], rows[:-1, 1:], rows[1:, 1:], rows[1:, :-1]
+    if centres:
+        m = d + nx
+        points[m] = (points[a] + points[c]) / 2
+        indices = np.stack((m, b, a, m, c, b, m, d, c, m, a, d), axis=-1)
+    else:
+        indices = np.stack((a, c, b, a, d, c), axis=-1)
+    return points, indices.ravel()
+
+
+def _top(xs, ys, centres):
+    if len(xs) == len(ys) == 1:
+        return *_grid(xs[0], ys[0], centres), None
+    points, indices, clips = [], [], []
+    offset = 0
+    for y in ys:
+        for x in xs:
+            xy, triangles = _grid(x, y, centres)
+            points.append(xy)
+            indices.append(triangles + offset)
+            clips.append(np.broadcast_to([(x[0] + x[-1]) / 2, (y[0] + y[-1]) / 2], xy.shape))
+            offset += len(xy)
+    return np.concatenate(points), np.concatenate(indices), np.concatenate(clips)
+
+
+def arrays(out, prepared):
+    """Sample, interpolate and pack native streams once for preview and Build. The four original
+    top corners and sixteen sides keep their old indices so the trace tree stays identical."""
+    xs, ys, strokes, centres, sweeps, sparse, counts = prepared
+    lod = out['mesh']['lods'][0]
+    if (len(lod['positions']) != 20 or len(lod['sections']) != 1 or lod['indices'][1][:6] != [0, 2, 1, 0, 3, 2]
+            or lod['colours'][0] != bytes.fromhex('0000ff00')):
+        raise ValueError('The ground mesh no longer matches the tested paint recipe.')
+    clips = values = None
+    if sparse is not None:
+        xy, top, values = sparse
+    else:
+        xy, top, clips = _top(xs, ys, centres)
+    x0, y0, x1, y1 = xs[0][0], ys[0][0], xs[-1][-1], ys[-1][-1]
+    x, y = xy.T
+    corners = ((x == x0) | (x == x1)) & ((y == y0) | (y == y1))
+    dest = np.empty(len(xy), dtype=np.uint16)
+    dest[corners] = [0, 1, 3, 2]
+    n = counts['vertices']
+    dest[~corners] = np.arange(20, n, dtype=np.uint16)
+    indices = np.concatenate((dest[top], np.asarray(lod['indices'][1][6:], dtype=np.uint16)))
+    assert len(indices) == counts['triangles'] * 3
+    positions = np.empty((n, 3), dtype=np.float32)
+    positions[:, 2] = lod['positions'][0][2]
+    positions[:20] = lod['positions']
+    positions[dest, :2] = xy
+    colours = np.zeros((n, 4), dtype=np.uint8)
+    colours[4:20] = np.frombuffer(b''.join(lod['colours'][4:20]), dtype=np.uint8).reshape(-1, 4)
+    colours[dest, 2] = values if values is not None else paint_field.red(strokes, xy, clips, sweeps)
+    tangent, normal, texcoords = zip(*lod['vertices'])
+
+    def packed(values):
+        stream = np.empty((n, 4), dtype=np.uint8)
+        stream[:20] = np.frombuffer(b''.join(values), dtype=np.uint8).reshape(-1, 4)
+        stream[20:] = stream[0]
+        return stream
+
+    # Both texture coordinates and the lightmap chart are affine over the patch.
+    uv = np.empty((n, 2, 2))
+    uv[:20] = texcoords
+    u = ((x[~corners] - x0) / (x1 - x0))[:, None, None]
+    v = ((y[~corners] - y0) / (y1 - y0))[:, None, None]
+    uv[20:] = uv[0] + u * (uv[1] - uv[0]) + v * (uv[3] - uv[0])
+    return dict(positions=positions, tangents=packed(tangent), normals=packed(normal), uv=uv, colours=colours,
+                indices=indices)
 
 
 def refine(out, prepared):
-    """Refine only the draw indices of a newly assembled ground patch. Keep its original trace triangles."""
-    xs, ys, strokes, centres, counts = prepared
+    """Adapt the shared packed streams to the mesh writer. Keep the original trace tree."""
     lod = out['mesh']['lods'][0]
-    positions, vertices, colours = (lod[k] for k in ('positions', 'vertices', 'colours'))
-    if (len(positions) != 20 or len(lod['sections']) != 1 or lod['indices'][1][:6] != [0, 2, 1, 0, 3, 2]
-            or colours[0] != bytes.fromhex('0000ff00')):
-        raise ValueError('The ground mesh no longer matches the tested paint recipe.')
-    x0, y0, x1, y1 = xs[0][0], ys[0][0], xs[-1][-1], ys[-1][-1]
-    corners = {(x0, y0): 0, (x1, y0): 1, (x1, y1): 2, (x0, y1): 3}
-    tangent, normal, uv0 = vertices[0]
-    uvx, uvy = vertices[1][2], vertices[3][2]
-    original = colours[0]
-    indices = []
-
-    def vertex(x, y):
-        red = surface_paint.channel(surface_paint.mix(active, x, y), original[2])
-        colour = original[:2] + bytes([red]) + original[3:]
-        corner = corners.get((x, y))
-        if corner is not None:
-            colours[corner] = colour
-            return corner
-        u, v = (x - x0) / (x1 - x0), (y - y0) / (y1 - y0)
-        # Both texture coordinates and the lightmap chart are affine over the patch.
-        uv = [tuple(a + u * (b - a) + v * (c - a) for a, b, c in zip(*axis)) for axis in zip(uv0, uvx, uvy)]
-        positions.append((_f32(x), _f32(y), positions[0][2]))
-        vertices.append((tangent, normal, uv))
-        colours.append(colour)
-        return len(positions) - 1
-
-    for yr in ys:
-        for xr in xs:
-            active = list(_clip(strokes, (xr[0] + xr[-1]) / 2, (yr[0] + yr[-1]) / 2))
-            _draw(xr, yr, centres, vertex, indices)
-    indices.extend(lod['indices'][1][6:])
-    n = len(positions)
-    assert n == counts['vertices'] and len(indices) == 3 * counts['triangles']
-    lod.update(positionHead=[12, n], vertexHead=n, colourHead=[4, n], colourArray=(4, n),
-               vertexCount=n, indices=(2, indices))
+    streams = arrays(out, prepared)
+    counts = prepared[-1]
+    n = counts['vertices']
+    positions = [tuple(p) for p in streams['positions'].tolist()]
+    colours = [bytes(c) for c in streams['colours']]
+    tangent, normal = lod['vertices'][0][:2]
+    vertices = lod['vertices'] + [(tangent, normal, [tuple(uv0), tuple(uv1)])
+                                 for uv0, uv1 in streams['uv'][20:].tolist()]
+    lod.update(positions=positions, colours=colours, vertices=vertices, positionHead=[12, n], vertexHead=n,
+               colourHead=[4, n], colourArray=(4, n), vertexCount=n, indices=(2, streams['indices'].tolist()))
     lod['sections'][0].update(maxVertex=n - 1, triangles=counts['triangles'])
     out['counts'].update(counts)
