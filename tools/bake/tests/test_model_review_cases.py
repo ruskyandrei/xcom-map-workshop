@@ -136,5 +136,81 @@ class PartsByNode(unittest.TestCase):
         self.assertEqual((model['parts'], model['part'].tolist()), (['Body', 'Lid'], [0] * 12 + [1] * 12))
 
 
+# ---------------------------------------------------------------- KB-173: backs on the detail level built
+def levels_model():
+    """A crate at two levels of detail, each in a material of its own: Wood for level 0, Sheet (double-sided) for
+    level 1."""
+    g = sf.Glb()
+    wood = g.material('Wood')
+    sheet = g.material('Sheet', extra=dict(doubleSided=True))
+    nodes = []
+    for name, m, size in (('Crate_LOD0', wood, (1.0, 1.0, 1.0)), ('Crate_LOD1', sheet, (1.0, 0.9, 1.0))):
+        pos, nrm, uv, idx = sf.box_arrays(size)
+        nodes.append(g.node(g.mesh(pos, idx, nrm, uv, m), name=name))
+    g.scene(nodes)
+    return g.data()
+
+
+class BacksOnTheLevelBuilt(unittest.TestCase):
+    def setUp(self):
+        sys.path.insert(0, str(HERE.parents[1] / 'viewer'))
+        import asset_pins
+        from asset_store import AssetStore
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.store = AssetStore(root / 'assets')
+        self.store.import_model(levels_model(), name='Crate', asset_id='crate', file_name='crate.glb')
+        self.capture = lambda: asset_pins.capture(self.store, dict(added=[dict(actor=PL + 'A', generated=dict(
+            kind='model', version=1, model=dict(asset='crate', revision=self.store.load('model', 'crate')['revision'])))]),
+            root / ('pins%d' % self.store.load('model', 'crate')['revision']))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def backs_on(self, *names):
+        rec = self.store.load('model', 'crate')
+        self.assertEqual(rec['detail'], dict(level=0))
+        for slot in rec['slots']:
+            slot['backs'] = slot['name'] in names
+        self.store.save('model', 'crate', {k: v for k, v in rec.items() if k not in (
+            'schema', 'schemaVersion', 'id', 'revision', 'savedAt', 'created', 'files')}, expected=rec['revision'])
+        return self.capture()
+
+    def request(self, pins):
+        """The compiler's request of a placement (model_edits.slot_plans' build.slots from the geometry's rows)."""
+        import asset_refs
+        import piece_flags
+        rec = pins.model('crate')['record']
+        geo = pins.geometry('crate')
+        g = dict(kind='model', version=1, model=dict(asset='crate', revision=rec['revision']))
+        digest = pins.row('model', 'crate')['digest']
+        key = made_model.variant_key(digest, asset_refs.scale_of(g), 'hulls', 0.2)
+        plans = [dict(base=r['base'], route=r['route'], built=r['built'], cutoff=r['cutoff'], backs=bool(r['backs']))
+                 for r in geo['materials']]
+        g['build'] = dict(digest=digest, cut=[0, 1], placement='A', collides=True, roles=piece_flags.model_roles(rec),
+                          box=made_model.local_box(geo, [1.0, 1.0, 1.0], 0.2, None, key), slots=plans)
+        return g, geo
+
+    def test_backs_on_a_slot_only_another_level_draws_build_the_level_chosen(self):
+        pins = self.backs_on('Sheet')
+        g, geo = self.request(pins)
+        self.assertEqual([p['backs'] for p in g['build']['slots']], [False, True])
+        self.assertFalse(geo['back'].any())             # (level 0 draws no Sheet: nothing to turn round)
+        _, name = model_writer.Models(pins).mesh(model_writer.check(g))
+        self.assertTrue(name)
+        self.assertEqual(geo['triangles'], 12)
+
+    def test_backs_on_the_level_built_are_built_and_a_plan_that_disagrees_still_refused(self):
+        pins = self.backs_on('Wood')
+        g, geo = self.request(pins)
+        self.assertEqual(int(geo['back'].sum()), 12)
+        model_writer.Models(pins).mesh(model_writer.check(g))
+        # (a plan with no backs where the geometry has them: compiled with another table of bases)
+        g['build']['slots'][0]['backs'] = False
+        with self.assertRaises(ValueError) as refused:
+            model_writer.Models(pins).mesh(g)
+        self.assertIn('compile it again', str(refused.exception))
+
+
 if __name__ == '__main__':
     unittest.main()

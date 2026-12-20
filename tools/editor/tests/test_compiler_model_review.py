@@ -1,6 +1,7 @@
 """The review's cases of a placed model in the compiler and an offline Build, each test under the known bug it holds
 fixed: a model whose own box is a hundred thousand units a side compiles at once, its tile forecast refused with the
-limit said in a note (KB-163). Every model is made by the test."""
+limit said in a note (KB-163); a model that asks for backs on a slot only another detail level draws compiles and
+builds the level chosen (KB-173). Every model is made by the test."""
 import shutil
 import sys
 import tempfile
@@ -27,6 +28,18 @@ def placed(name, asset='crate', revision=1, hint='XComLevelActor_2', **extra):
                **{'from': fx.target(hint)}, components=[PL + hint + '.StaticMeshComponent_0'])
     rec.update(extra)
     return rec
+
+
+def levels_model():
+    """A crate at two levels of detail, Wood for level 0 and Sheet (double-sided) for level 1."""
+    g = sf.Glb()
+    wood, sheet = g.material('Wood'), g.material('Sheet', extra=dict(doubleSided=True))
+    nodes = []
+    for name, m, size in (('Crate_LOD0', wood, (1.0, 1.0, 1.0)), ('Crate_LOD1', sheet, (1.0, 0.9, 1.0))):
+        pos, nrm, uv, idx = sf.box_arrays(size)
+        nodes.append(g.node(g.mesh(pos, idx, nrm, uv, m), name=name))
+    g.scene(nodes)
+    return g.data()
 
 
 class Review(unittest.TestCase):
@@ -57,6 +70,21 @@ class Review(unittest.TestCase):
         self.assertIn('Crate_copy1', note['message'])
         self.assertIn('131,072', note['message'])
         self.assertNotIn('cover-gap', fx.warned(report))
+
+    def test_backs_on_a_slot_only_another_level_draws_compile_and_build(self):
+        self.store.import_model(levels_model(), name='Crate', asset_id='crate', file_name='crate.glb')
+        record = self.store.load('model', 'crate')
+        self.assertEqual(record['detail'], dict(level=0))
+        slots = [dict(s, backs=s['name'] == 'Sheet') for s in record['slots']]
+        revision = self.saved('crate', slots=slots)
+        (spec, report), pins = self.compile([placed('Crate_copy1', revision=revision)])
+        self.assertTrue(report['ok'], report['errors'])
+        _, native = compiler.native_split(spec)
+        gen = next(c['generated'] for c in native['copies'] if (c.get('generated') or {}).get('kind') == 'model')
+        self.assertEqual([p['backs'] for p in gen['build']['slots']], [False, True])
+        built = sf.built_offline(spec, pins, self.root / 'cache')
+        self.assertEqual(len(built['meshes']), 1)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -123,6 +123,19 @@ def slot_plans(generated, record):
             for p in given]
 
 
+def backs_of(geo, plans):
+    """(the slots planned with backs that the geometry draws, the slots it has backs of): sets of slot indices, the
+    slot k's triangles those of the file's material geo['slots'][k] as asset_model.with_backs takes them. A slot planned
+    with backs that the detail level built draws none of has nothing to turn round, so it is no disagreement (KB-173)."""
+    import numpy as np
+    material = np.asarray(geo['material'])
+    back = np.asarray(geo['back'], bool) if geo.get('back') is not None else np.zeros(len(material), bool)
+    slots = list(geo.get('slots') or [])
+    planned = {k for k, p in enumerate(plans) if p['backs'] and k < len(slots) and (material[~back] == slots[k]).any()}
+    made = {k for k, s in enumerate(slots) if (material[back] == s).any()}
+    return planned, made
+
+
 def _stem(asset):
     return ''.join(c if c.isalnum() else '_' for c in str(asset)[:NAME_ID])
 
@@ -179,8 +192,8 @@ class Models:
             if generated['build'].get('offset'):
                 import model_wrecks
                 geo = model_wrecks.placed(geo, generated['build']['offset'], record)
-            plans = slot_plans(generated, record)
-            if any(p['backs'] for p in plans) != bool(geo.get('back') is not None and geo['back'].any()):
+            planned, made = backs_of(geo, slot_plans(generated, record))
+            if planned != made:
                 # (its backs as the compiler planned them and as its geometry is made: one table of bases, two answers)
                 raise ValueError('the model %s is planned with backs its geometry does not have, or the reverse: compile '
                                  'it again' % generated['model']['asset'])
