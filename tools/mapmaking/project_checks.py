@@ -894,6 +894,13 @@ def side_materials(mesh, side, w):
     return tuple(out) or ('(trim only)',)
 
 
+def picture_words(zone):
+    """A zone's material from pictures in words, by its id (made_materials.asset_of: one naming limewash is
+    'limewash (from pictures)'), so two of them on one face are told apart."""
+    asset = made_materials.asset_of(zone)
+    return '%s (from pictures)' % asset['asset'] if asset else 'a material from pictures'
+
+
 class Wall:
     def __init__(self, record, materials):
         self.rec = record
@@ -909,8 +916,7 @@ class Wall:
             self.faces[X] = (v['look']['mesh'], v['side']) if isinstance(v, dict) else ((w.get('look') or {}).get('mesh', 'default'), v)
             # (a face naming game materials shows them: its band's, then its surface's)
             zones = made_materials.face_zones(entry)
-            named[X] = tuple(made_materials.path_of(zones[k]) or 'a material from pictures'
-                             for k in ('band', 'surface') if k in zones)
+            named[X] = tuple(made_materials.path_of(zones[k]) or picture_words(zones[k]) for k in ('band', 'surface') if k in zones)
         self.mats = {X: named[X] or materials(*self.faces[X], w) for X in 'AB'}
 
     def world(self, lx, ly):
