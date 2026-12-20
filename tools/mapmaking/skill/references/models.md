@@ -136,7 +136,11 @@ boxes in `data.solids`, as `--solids` takes them) and what one
 placement at its pivot on a tile corner does to the tiles (`data.tiles`: the tiles it fills, the cover it gives each
 way, the tiles a side 32 to 56 units into its tile leaves without cover), from the Build's own tile rule; `mapmaker
 asset check <id>` warns of a closed passage and such a cover gap. A different place on the grid, a turn or a scale
-change the gaps: the compile and `mapmaker check project <key>` forecast each placement where it stands. A doorway the
+change the gaps: the compile and `mapmaker check project <key>` forecast each placement where it stands. A plant whose
+boxes fill it (a cactus, a shrub) is a cover piece: turn it by quarter turns, as [placement](placement.md) says of
+every cover piece, and get the natural scatter from where plants stand, not their turn; cacti turned 40 and 120
+degrees left tiles beside them with no cover (`mapmaker check cover <key>`: `side-no-cover`). A tree that collides by
+its trunk alone turns freely. A doorway the
 boxes close wants a finer cell (`mapmaker asset set <id> --cell 12`) or the file's own collision objects; a model that
 should be walked through, `--collision none`.
 
