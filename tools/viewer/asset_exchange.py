@@ -327,32 +327,58 @@ def _risky(here, incoming, risky_materials=frozenset()):
     return out
 
 
-def uses_of(ids, prefab_store=None, project_store=None, kind='model'):
+def uses_of(ids, prefab_store=None, project_store=None, kind='model', store=None):
     """{id: dict(prefabs: [{id, name, placements}], projects: [{id, name, placements}])} of the saved prefabs and
-    projects that place each of the models `ids` (or, kind 'material', whose made pieces name each of the materials:
-    `placements` the pieces): what a replace of one changes beyond what is open."""
+    projects (maps) that use each of the models `ids` (or, kind 'material', the materials from pictures `ids`):
+    what a replace of one changes beyond what is open. `placements` counts the pieces using it, each once: a placement
+    of the model, or of a model leaving it as its wreck; for a material, a made piece whose zones name it and a
+    placement of a model whose slots, or whose wreck's slots, are bound to it (KB-180). The models' records are the
+    library's (`store`; None: placements of the model itself and zones only)."""
     out = {i: dict(prefabs=[], projects=[]) for i in ids}
     if not ids:
         return out
-    for store, key in ((prefab_store, 'prefabs'), (project_store, 'projects')):
-        if store is None:
+    through = _users_of(ids, kind, store)
+    for documents, key in ((prefab_store, 'prefabs'), (project_store, 'projects')):
+        if documents is None:
             continue
         try:
-            rows = store.list()
+            rows = documents.list()
         except (ProjectError, OSError):
             continue
         for row in rows:
             if row.get('error') or not row.get('id'):
                 continue
             try:
-                document = store.load(row['id'])
+                document = documents.load(row['id'])
             except (ProjectError, OSError, ValueError):
                 continue
             records = list(document.get('pieces') or []) + list(document.get('added') or [])
             for aid in ids:
-                n = sum(1 for r in records if (aid in _materials_of(r) if kind == 'material' else _model_of(r) == aid))
+                n = sum(1 for r in records if _model_of(r) in through[aid] or (kind == 'material' and aid in _materials_of(r)))
                 if n:
                     out[aid][key].append(dict(id=row['id'], name=document.get('name'), placements=n))
+    return out
+
+
+def _users_of(ids, kind, store):
+    """{id: the models whose placement uses it}: a model itself and the models leaving it as their wreck; a material,
+    the models whose slots, or whose wreck's slots, are bound to it (the library's records)."""
+    import asset_breaks
+    records = {}
+    if store is not None:
+        for row in store.list('model'):
+            if row.get('state') == 'ok':
+                try:
+                    records[row['id']] = store.load('model', row['id'])
+                except ProjectError:
+                    pass
+    out = {}
+    for aid in ids:
+        if kind == 'material':
+            bound = {m for m, r in records.items() if aid in _named_by_slots(r)}
+            out[aid] = bound | {m for m, r in records.items() if asset_breaks.wreck_of(r) in bound}
+        else:
+            out[aid] = {aid} | {m for m, r in records.items() if asset_breaks.wreck_of(r) == aid}
     return out
 
 
@@ -457,7 +483,7 @@ def plan(checked, store, prefab_store=None, project_store=None):
         rows.append(row)
     conflicts = [r['id'] for r in rows if r['state'] == 'conflict']
     if conflicts:
-        uses = uses_of(conflicts, prefab_store, project_store)
+        uses = uses_of(conflicts, prefab_store, project_store, store=store)
         for r in rows:
             if r['state'] == 'conflict':
                 r['uses'] = uses[r['id']]
@@ -609,7 +635,7 @@ def _judge_materials(checked, store, prefab_store, project_store):
         rows.append(row)
     conflicts = [r['id'] for r in rows if r['state'] == 'conflict']
     if conflicts:
-        uses = uses_of(conflicts, prefab_store, project_store, kind='material')
+        uses = uses_of(conflicts, prefab_store, project_store, kind='material', store=store)
         for r in rows:
             if r['state'] == 'conflict':
                 r['uses'] = uses[r['id']]

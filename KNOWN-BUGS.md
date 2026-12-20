@@ -9,6 +9,20 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-195 · The replace note can miss what is open that uses a model only as its wreck
+
+- **What happens.** In the Import window, Replace on a conflicting model counts "placements in what is open" by the
+  model's own placements only. A map or prefab that is open, unsaved, and places a model leaving the conflicting one
+  as its wreck is not counted, so the note can say nothing open places it.
+- **Since.** The introduction of bundle replacement warnings on the asset library branch (December 2026).
+- **Workaround.** Save the open map or prefab before importing: the note's saved-work part counts placements through
+  wrecks and slots (KB-180's fix).
+- **Cause.** [`model_wiring.js`](tools/viewer/web/model_wiring.js#L356) — `placements(aid)` counts the open
+  document's placements whose request names `aid`; it does not follow the library's wreck references, as the server's
+  `asset_exchange.uses_of` now does for saved work.
+- **Finding.** Found while fixing KB-180 (stage R1 of the review fixes): read through the window's `placements`
+  callback (`map_menu.js`, `app.js`) to `model_wiring.js`.
+
 ### KB-194 · Build options can omit materials and misprice destroyed placements
 
 - **What happens.** A project with only picture materials on made pieces gets no forecast. A destroyed placement can

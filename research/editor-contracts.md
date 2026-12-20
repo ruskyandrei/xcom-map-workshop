@@ -3086,8 +3086,9 @@ digest); a write is behind the server's same-origin check and answered with `Cac
     - `reuse`: this library holds the same content under another id. The prefab is pointed there and nothing is
       written.
     - `conflict`: its id holds another model. `keepAs` is a free id; `choices` are `keep` and `replace`, or `keep`
-      alone where the model here is newer or can't be read; `uses` lists the saved prefabs and projects that place it,
-      for what a replace changes.
+      alone where the model here is newer or can't be read; `uses` lists the saved prefabs and projects that use it,
+      for what a replace changes: `placements` counts the pieces placing it or a model that leaves it as its wreck
+      (`asset_exchange.uses_of`, following the library's records).
     - A larger revision number never decides anything.
     - **Content** is judged with each slot's material from pictures read as that material's content (the bundle's
       where it carries it, else the library's) and the wreck's reference as the wreck's, for the library's models as
@@ -3368,8 +3369,8 @@ refuses the bundle, its code the reader's). A model's bundle carries the materia
 those its zones name and its models' slots name, each once (left out, they are named in `missing`). `GET
 /assets/bundles/material/<id>.json|.zip` exports one alone, as `mapmaker asset export <id> [--type material]` does.
 An import ([asset_exchange.py](../tools/viewer/asset_exchange.py)) judges each by content digest as a model is (the
-plan's `materials`: add, same, reuse, conflict with `keepAs` and `choices`, `uses` the saved projects and prefabs whose
-zones name it), writes them first, and points the bundle's models' slots and its prefab's zones at where each ended
+plan's `materials`: add, same, reuse, conflict with `keepAs` and `choices`, `uses` the saved projects and prefabs using
+it: pieces whose zones name it, and placements of models whose slots, or whose wreck's slots, are bound to it), writes them first, and points the bundle's models' slots and its prefab's zones at where each ended
 (its new id on keep both, its next revision on replace, the library's own where the same or reused). The Import
 window's rows and `seen` include them (`asset_exchange_words.judgedRows`).
 
