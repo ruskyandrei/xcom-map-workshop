@@ -595,9 +595,13 @@ def read(source, limits=None):
             'has_colors')
     out = dict({k: [] for k in keys}, parts=[], instances=[])
     dropped = 0
+    # (one part an instance, whatever materials its mesh's primitives draw in: a part's hull, light charts and detail
+    # level are the node's, KB-169)
+    part_of = {}
     for k, world, p, what, count in plan:
-        part = _part(f, k, world, out)
-        made, gone = _primitive(f, world, p, what, materials, part)
+        if k not in part_of:
+            part_of[k] = _part(f, k, world, out)
+        made, gone = _primitive(f, world, p, what, materials, part_of[k])
         dropped += gone
         if made is not None:
             for key in keys:

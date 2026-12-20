@@ -117,7 +117,8 @@ What a soldier walks into, stands on and takes cover behind is the model's colli
   that the model's triangles touch, filled inside and joined into boxes. A doorway or passage narrower than a few
   cells can be closed by them (`collision-closed`, a warning that says where); a hollow open through a gap is filled
   only where the flood can't reach (`collision-leak`, a note).
-- **A hull round each part** (`hulls`): one convex shape a part, which swallows a part's hollows and low steps.
+- **A hull round each part** (`hulls`): one convex shape a part (a node of the file, whatever materials it is drawn
+  in), which swallows a part's hollows and low steps.
 - **Boxes of its own** (`own`): boxes given for it, each where it was asked for.
   `mapmaker asset set <id> --solids <file.json>` (or `mapmaker asset import <file> --solids <file.json>`) reads them
   from a JSON list of

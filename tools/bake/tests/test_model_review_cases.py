@@ -108,5 +108,33 @@ class ForecastBound(unittest.TestCase):
         self.assertEqual(model_tiles.of_asset(rec, asset_model.geometry(rec, one_cube()))['counts']['filled'], 1)
 
 
+# ---------------------------------------------------------------- KB-169: one part and one hull a node
+class PartsByNode(unittest.TestCase):
+    def test_a_node_drawn_in_six_materials_is_one_part_with_one_hull(self):
+        model = model_file.read(faces_cube())
+        self.assertEqual(model['parts'], ['Cube'])
+        self.assertEqual(len(model['instances']), 1)
+        self.assertEqual(sorted(set(model['material'].tolist())), [0, 1, 2, 3, 4, 5])
+        geo = asset_model.geometry(record(), faces_cube())
+        pieces = geo['collision']['pieces']
+        self.assertEqual([(p['kind'], p['part'], len(p['points'])) for p in pieces], [('hull', 'Cube', 8)])
+        self.assertNotIn('collision-part-flat', [n['code'] for n in geo['collision']['notes']])
+        # (the same hull as the cube drawn in one primitive)
+        plain = asset_model.geometry(record(), one_cube())
+        self.assertTrue(np.allclose(np.sort(np.array(pieces[0]['points']), 0),
+                                    np.sort(np.array(plain['collision']['pieces'][0]['points']), 0)))
+
+    def test_each_instance_of_a_mesh_in_several_materials_is_a_part_of_its_own(self):
+        model = model_file.read(faces_cube(nodes=2))
+        self.assertEqual(model['parts'], ['Cube0', 'Cube1'])
+        geo = asset_model.geometry(record(), faces_cube(nodes=2))
+        self.assertEqual([p['part'] for p in geo['collision']['pieces']], ['Cube0', 'Cube1'])
+
+    def test_a_model_whose_nodes_draw_one_material_each_reads_as_before(self):
+        data = sf.parts_model([('Body', (2, 1, 2), (0, 0, 0)), ('Lid', (2, 0.2, 2), (0, 1, 0))])
+        model = model_file.read(data)
+        self.assertEqual((model['parts'], model['part'].tolist()), (['Body', 'Lid'], [0] * 12 + [1] * 12))
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -1,7 +1,8 @@
 """The review's cases of a model through the editor's routes, each test under the known bug it holds fixed: the
 Tiles route of a model whose own box is a hundred thousand units a side answers at once with the forecast refused
-(422, the limit said), unturned and turned, as the asset view shows a refusal (KB-163). Every model is made by the
-test, in a scratch assets folder."""
+(422, the limit said), unturned and turned, as the asset view shows a refusal (KB-163); a cube drawn in a material a
+face answers one hull for its node from the Collision route (KB-169). Every model is made by the test, in a scratch
+assets folder."""
 import shutil
 import sys
 import tempfile
@@ -16,6 +17,21 @@ import asset_page  # noqa: E402
 import shared_fixtures as sf  # noqa: E402
 from asset_store import AssetStore  # noqa: E402
 from projects import ProjectError  # noqa: E402
+
+
+def faces_cube():
+    """A .glb of one cube node whose mesh draws each face in a primitive and material of its own."""
+    g = sf.Glb()
+    mats = [g.material('Face%d' % k) for k in range(6)]
+    pos, nrm, uv, idx = sf.box_arrays((1.0, 1.0, 1.0))
+    prims = []
+    for k in range(6):
+        m = g.mesh(pos[4 * k:4 * k + 4], [i - 4 * k for i in idx[6 * k:6 * k + 6]], nrm[4 * k:4 * k + 4],
+                   uv[4 * k:4 * k + 4], mats[k])
+        prims.append(g.doc['meshes'][m]['primitives'][0])
+    g.doc['meshes'] = [dict(primitives=prims)]
+    g.scene([g.node(0, name='Cube')])
+    return g.data()
 
 
 class Routes(unittest.TestCase):
@@ -45,6 +61,14 @@ class Routes(unittest.TestCase):
         status, answer = asset_page.answer(['models', 'crate', 'tiles.json'], {}, self.store, self.cache)
         self.assertEqual(status, 200)
         self.assertGreater(answer['counts']['filled'], 0)
+
+    def test_a_node_in_six_materials_has_one_hull_from_the_collision_route(self):
+        self.store.import_model(faces_cube(), name='Cube', asset_id='cube', file_name='cube.glb')
+        status, answer = asset_page.answer(['models', 'cube', 'collision.json'], dict(mode=['hulls']), self.store,
+                                           self.cache)
+        self.assertEqual(status, 200)
+        self.assertEqual(len(answer['solids']), 1, answer)
+        self.assertFalse([n for n in answer['notes'] if 'has no hull' in n], answer['notes'])
 
 
 if __name__ == '__main__':

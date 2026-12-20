@@ -1,7 +1,8 @@
 """The review's cases of reading a model through mapmaker, each test under the known bug it holds fixed: a box of a
 model's own a hundred thousand units a side is saved, asset set and asset show answer at once with its tile forecast
-refused and the limit said, and the project check skips the placement's forecast saying why (KB-163). Every model and
-file is made by the test; the user's own asset library is never read or written."""
+refused and the limit said, and the project check skips the placement's forecast saying why (KB-163); a cube drawn in
+a material a face gives one hull for its node (KB-169). Every model and file is made by the test; the user's own
+asset library is never read or written."""
 import io
 import json
 import shutil
@@ -27,6 +28,22 @@ def main_json(*argv):
     finally:
         sys.stdout = real
     return code, json.loads(out.getvalue())
+
+
+def faces_cube():
+    """A .glb of one cube node whose mesh draws each face in a primitive and material of its own."""
+    from shared_fixtures import box_arrays
+    g = Glb()
+    mats = [g.material('Face%d' % k) for k in range(6)]
+    pos, nrm, uv, idx = box_arrays((1.0, 1.0, 1.0))
+    prims = []
+    for k in range(6):
+        m = g.mesh(pos[4 * k:4 * k + 4], [i - 4 * k for i in idx[6 * k:6 * k + 6]], nrm[4 * k:4 * k + 4],
+                   uv[4 * k:4 * k + 4], mats[k])
+        prims.append(g.doc['meshes'][m]['primitives'][0])
+    g.doc['meshes'] = [dict(primitives=prims)]
+    g.scene([g.node(0, name='Cube')])
+    return g.data()
 
 
 class Assets(fx.Computer):
@@ -58,6 +75,16 @@ class Assets(fx.Computer):
         self.assertIn('limit-forecast-tiles', [f['code'] for f in answer['findings']])
         self.assertNotIn('tiles', answer['data'])
         self.assertLess(time.perf_counter() - start, 30.0)
+
+    def test_a_node_in_six_materials_has_one_hull(self):
+        self.asset('import', self.model('Cube.glb', faces_cube()))
+        code, answer = self.asset('set', 'cube', '--collision', 'hulls')
+        self.assertEqual(code, 0, answer)
+        code, answer = self.asset('show', 'cube')
+        self.assertEqual(code, 0, answer)
+        self.assertEqual((answer['data']['collision']['mode'], answer['data']['collision']['pieces']), ('hulls', 1))
+        self.assertNotIn('collision-part-flat', [f['code'] for f in answer['findings']])
+        self.assertEqual(answer['data']['facts']['parts'], 1)
 
 
 class ProjectCheck(unittest.TestCase):
