@@ -82,6 +82,15 @@ So:
 
 A piece's look says nothing certain about its collision, cover or whether it breaks. Read it.
 
+- **Check each actor before copying it for cover.** The same mesh can have collision on in one place and off in
+  another. For an existing copy, `mapmaker inspect <key> --target <target> --json` gives its source in
+  `record.from`. Prepare that map and compare `mapmaker scene pieces <map> <mesh> --each`. In the JSON, read
+  `roles` and `collides` on each entry in `data.groups[].placings`. A source with Gives cover on and collision off
+  shows *No cover* (`coverWarning` is `no-collision`). The editor flags this with a yellow warning beside Flags.
+  Choose a matching actor with cover on and collision on, naming it as `<map>:<actor>`. Check scale, materials
+  and durability too. If you keep the non-colliding piece as cover, give it a [cover block](cover-audit.md#cover-blocks).
+  On the built map, check every exposed side with `mapmaker cover why <key> <i> <j> <level>`. Look for the
+  expected grade and the actor or block supplying it in the direction of the piece.
 - **Some scenery collides with nothing and gives no cover:** snowy pines, snow drifts, corn, the train yard's
   locomotive, some picnic tables and car wrecks (`RustedCarB` gives nothing, `RustedCarA` gives low cover all round).
   Such a piece needs a cover block of its footprint (see [cover audit](cover-audit.md#cover-blocks)), or it is

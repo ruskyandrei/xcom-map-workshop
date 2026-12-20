@@ -987,20 +987,39 @@ def check_flags_scenery_floor(browser, url, open_viewer):
     # (a limit of several rows is said once, under them)
     under = lambda: page.locator('#flagsTargets').inner_text()                   # noqa: E731
     # where the map has it, outside the grid the project keeps: the Build leaves it as it is, Floor off
-    assert floor() is False and 'the Build' not in why() and 'collides with nothing, so no trace meets it' in under(), \
+    assert floor() is False and 'the Build' not in why() and 'collides with nothing, so no trace meets it' in why() + under(), \
         (found, page.evaluate(FLAG_ROWS), why(), under())
+    # The warning follows the checked role, even with Flags folded. Undo leaves the map as found.
+    warning = page.locator('#flagsCoverWarning')
+    cover_tick = flag_row(page, 'Gives cover')
+    original = cover_tick.is_checked()
+    for ticked in (original, not original):
+        if ticked != original:
+            cover_tick.click()
+        assert warning.is_visible() == ticked
+        assert page.locator('#flagsRows use[href="#i-warn"]').count() == int(ticked)
+        if ticked:
+            assert 'cover block' in page.evaluate(FLAG_WHY, 'Gives cover')
+            page.evaluate("document.getElementById('flagsBox').open = false")
+            assert warning.is_visible() and warning.inner_text().strip() == 'No cover'
+            page.evaluate("document.getElementById('flagsBox').open = true")
+    page.evaluate('document.activeElement?.blur?.()')
+    page.keyboard.press('Control+z')
+    assert cover_tick.is_checked() == original and warning.is_visible() == original
     # moved into the grid (the reported body): a moved piece there, which the Build gives collision (F-100), so units
     # stand on it: Floor on, and the row says why
     page.evaluate("async d => { const T = await import('three'); viewer.gizmo.moveBy(new T.Matrix4().makeTranslation(d[0], 0, d[1])); }",
                   found['move'])
     page.evaluate('id => viewer.select(id)', found['id'])
     assert floor() is True and 'the Build gives it collision as low scenery' in why(), why()
+    assert not warning.is_visible()
     assert page.evaluate(MOVED_FLAGS, found['actor']) is None
     depth = page.evaluate('viewer.gizmo.undoDepth()')
     # turned off: kept in the project, the row off and saying it keeps no collision, one undo step
     flag_row(page, 'Floor').click()
     assert page.evaluate(MOVED_FLAGS, found['actor']) == dict(floor=False), page.evaluate(MOVED_FLAGS, found['actor'])
     assert floor() is False and 'keeps so: units walk through it' in why(), why()
+    assert warning.is_visible() == original
     assert page.evaluate('viewer.gizmo.undoDepth()') == depth + 1
     # on again: the request goes, the Build's floor being the piece's own
     flag_row(page, 'Floor').click()
@@ -1010,6 +1029,7 @@ def check_flags_scenery_floor(browser, url, open_viewer):
     flag_row(page, 'Gives cover').click()
     assert page.evaluate(MOVED_FLAGS, found['actor']) == dict(cover=not cover) and floor() is True
     assert 'no trace meets it' not in (page.evaluate(FLAG_WHY, 'Gives cover') or '') + under(), under()
+    assert not warning.is_visible()
     page.evaluate('document.activeElement?.blur?.()')
     for _ in range(3):
         page.keyboard.press('Control+z')

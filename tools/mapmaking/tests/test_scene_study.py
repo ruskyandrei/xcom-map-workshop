@@ -112,6 +112,25 @@ class Pieces(Study):
         # a kind in any case, part of a word
         self.assertEqual([g['name'] for g in self.ok('pieces', sf.MAP, '--kind', 'BACKD')['data']['groups']], ['LampPost'])
 
+    def test_no_cover_on_one_placing_of_a_mesh_with_collision_off(self):
+        data = sf.study_scene()
+        crates = [o['pieceFlags'] for o in data['objects'] if o['mesh'] == '1' and not o.get('hidden')]
+        crates[1]['collides'] = False
+        crates[2]['collides'] = False
+        crates[2]['roles']['cover'] = 'off'
+        del crates[3]['collides']
+        sf.write_scene(self.ws.cache, data)
+        self.assertIn('flags vary', self.ok('pieces', sf.MAP, 'crate')['summary'])
+        answer = self.ok('pieces', sf.MAP, 'crate', '--each')
+        self.assertEqual(answer['summary'].count('No cover'), 1)
+        self.assertIn('XComDestructibleActor_11  [No cover', answer['summary'])
+        rows = answer['data']['groups'][0]['placings']
+        self.assertEqual([p['collides'] for p in rows], [True, False, False, None])
+        self.assertEqual([p.get('coverWarning') for p in rows], [None, 'no-collision', None, None])
+        found = self.ok('find', sf.MAP, 'crate')['data']['placings']
+        self.assertEqual([p['actor'] for p in found if p.get('coverWarning')], ['XComDestructibleActor_11'])
+        self.assertEqual(self.ok('plan', sf.MAP)['data']['levels'][0]['rows'][2][2:4], 'o.')
+
     def test_a_kind_that_matches_nothing_names_the_kinds(self):
         a = self.ok('pieces', sf.MAP, '--kind', 'vehicle')
         self.assertEqual(a['data']['found'], 0)

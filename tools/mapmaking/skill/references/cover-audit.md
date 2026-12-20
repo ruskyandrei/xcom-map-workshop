@@ -101,8 +101,10 @@ check can run before the battle restores a ladder link.
    - *a piece with cover switched off in its own map* (`no hit` on every side though it stands on its tiles): read
      its flags and set the copy's as the game's ordinary ones have them (cover and walking on), or copy an ordinary
      one;
-   - *a piece that collides with nothing* (a backdrop piece, a plain `StaticMeshActor`): it needs a cover block or a
-     Blocker, grouped with it where it can break;
+   - *a piece that collides with nothing:* even with Gives cover on, the piece itself gives none. For cover,
+     [choose a matching actor with collision](pieces.md#what-a-piece-does-in-battle) or fit a low or high
+     [cover block](#cover-blocks) to its occupied tiles. Check for an existing block first. Pair the block with a
+     breakable prop using Break together so it goes when the prop breaks. A Blocker stops movement only.
    - *a thin piece off a tile line, or a long one ending inside a row:* move it along its length onto the rows;
    - *a piece meant to give no cover* (a thin lamp post, a sign on a pole: `no hit` on its sides, the cover sweep
      passing it): place it with its cover off, `flags={'cover': False}` on `d.piece`, `d.like` or `d.at_tile`. The
