@@ -38,7 +38,8 @@ install's URB_Bar, reads the written map's listed cursor volumes over a legged d
 
 Agent use: nothing new to call. A generator places a deck as before, `d.model(..., flags={'floor': True})`, with its
 legs drawn in the model or as models of their own. `mapmaker compile <key>` lists a note `model-deck` for each deck in
-its kept compile report, with its tops and where the cursor's floors break. A Build's `manifest.json` lists the
-floors it made under `nativeCopies.madeCursors`, each with its box and floor number. The shipped skill's models page
+its kept compile report, with its tops and where the cursor's floors break. The Build makes its cursor floors from
+the same tops (its fixture's `nativeCopies.madeCursors`, in the work folder it removes on publishing; the package's
+`manifest.json` lists none), so the note is what an agent reads. The shipped skill's models page
 already says that a colliding model with its Floor on gives the cursor a floor on its top, which is now true of a
 deck drawn with its legs, so its words stay. KB-204 keeps its other half, the support check (F-981).

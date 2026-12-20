@@ -2340,7 +2340,7 @@ A model of the user's assets (section 24) stands in a map or a prefab as a made 
   standing in a building floor of the map or of one of the project's own buildings (F-982), is warned of
   (`building-floor`): it stays drawn when that floor hides.
   One that collides with its Floor on is a deck (`made_cursors.is_deck`): the compiler's cursor floors and the
-  Build's (`build_slabs`, the manifest's `nativeCopies.madeCursors`) break under each of its tops (KB-172, F-980).
+  Build's (`build_slabs`, its fixture's `nativeCopies.madeCursors`) break under each of its tops (KB-172, F-980).
   Its tops are the tiles the forecast makes a floor on it ([model_tiles.py](../tools/bake/model_tiles.py) `tops`, from
   its whole collision at its pose on the map's tile grid), each from the underside of the solid under it along the
   tile's middle line (a gap narrower than 150 taken as solid) to its top, over the tile cut to its collision's box,
