@@ -55,11 +55,19 @@ on another shape. The scene before the edit leaves it out; the scene after has i
 
 A piece lit from nothing (a foreign or a fresh copy) that is a fracturing mesh with inside faces (its interior
 section, lightmap_texels.inside_triangles: the faces a break shows, buried in the piece till then) has them lit as the
-game's bake lights a fracturing piece's (F-830): the texels of them that lie buried take the direct light of its
-lightmap's lights as though the piece itself were not there (shadows.Passing: the piece's own triangles let the
-shadow rays through, every other piece's stop them), and no bounce, of which the game's bake gives them next to none;
-its shadow map of the dominant light the same (shadowmaps.fresh_shadow_map). Before, they were left out as buried
-texels are, and drew black at a break (KB-146).
+game's bake lights a fracturing piece's (F-830): their texels take the direct light of its lightmap's lights as
+though the piece itself were not there (shadows.Passing: the piece's own triangles let the shadow rays through, every
+other piece's stop them), and no bounce, of which the game's bake gives them next to none; its shadow map of the
+dominant light the same (shadowmaps.fresh_shadow_map). Before, they were left out as buried texels are, and drew black
+at a break (KB-146). The rule holds for every texel of them, buried or not (F-884): one the buried test misses (where
+a floor plate or ground passes through the wall's foot, its rays meet that surface's front) was traced through its
+own wall to black; it keeps its place among the piece's texels (its bounce gather as before) and takes the rule's
+light.
+
+A piece lit from nothing also lights the texels a triangle owning no texel centre reads (lightmap_texels.reach,
+F-886): a chart narrower than a texel (a model's bevel, a sliver of a wall's inside) otherwise read the black of the
+unwritten texels round it wherever the dilation did not reach them. They take its direct light and the bounce spread
+from the piece's own gather points, and gather none themselves, so no other texel changes.
 
 Neither scene has a caster the persistent level does not list, which the game never spawns (`unlisted_casters`): a
 piece of another map staged in this one, the source of a foreign copy or the donor of a made piece whose look is
@@ -731,6 +739,16 @@ def smooth_indirect(scene, geo, gidx, gathered, idx=None):
     return bounce.smooth(world[gidx], frames[gidx, 2], gathered, tw, tn, sigma=sigma), sigma
 
 
+def smooth_to(scene, geo, gidx, gathered, other):
+    """The bounce gathered at the texels `gidx` of `geo` spread to the texels of `other` (dict of world, frames), with
+    the filter's width geo's texels give: (n, 3, 3)."""
+    world, frames = geo['world'], geo['frames']
+    if not len(other['world']):
+        return np.zeros((0, 3, 3))
+    return bounce.smooth(world[gidx], frames[gidx, 2], gathered, other['world'], other['frames'][:, 2],
+                         sigma=scene.stride * texel_size(geo))
+
+
 def model_coefficients(scene, lights, geo):
     """Our light at the texels of `geo`: (n, 3 basis, 3 colour) coefficients and gather statistics. Without a Scene,
     the listed `lights` unshadowed; with one, those the scene keeps, shadowed, with its area lights and bounce."""
@@ -878,7 +896,7 @@ def prepare_component(p, path, scene=None, checker=None, after=None, source=None
         # the source where it stands, with the lights its lightmap listed in the original bake, as they were
         active_before = [l for l in scene.listed(scene.original_guids(source, src_guids)) if l['enabled']] \
             if scene is not None else [l for l in component_lights(p, src_guids) if l['enabled']]
-    buried, opened, inner = 0, None, None
+    buried, opened, inner, open_inside, reached, reached_inside = 0, None, None, None, None, 0
     if fresh:
         # a texel buried where the copy stands is left out, and takes its neighbours' light by the dilation
         inside = bounce.buried_texels(after.occluder, geo['world'], geo['frames'], after.level_scale)
@@ -888,9 +906,19 @@ def prepare_component(p, path, scene=None, checker=None, after=None, source=None
         # but one of a fracturing piece's inside faces (buried in the piece till a break shows it) is lit as the
         # game's bake lights them: direct light as though the piece were not there, no bounce (F-830); kept apart
         faces = lightmap_texels.inside_triangles(p, ci, mesh)
-        if faces is not None and (inside & faces[geo['triangle']]).any():
-            pick = inside & faces[geo['triangle']]
+        on_faces = faces[geo['triangle']] if faces is not None else np.zeros(len(inside), bool)
+        if (inside & on_faces).any():
+            pick = inside & on_faces
             inner = {k: geo[k][pick] for k in TEXEL_KEYS}
+        # and one the buried test misses (F-884) the same, in its place among the others
+        if (on_faces & ~inside).any():
+            open_inside = np.flatnonzero(on_faces[~inside])
+        reached = reached_texels(mesh, matrix, fields, size, geo, after, faces)
+        if reached.get('inner') is not None:
+            reached_inside = len(reached['inner']['world'])
+            inner = reached['inner'] if inner is None else {
+                k: np.concatenate([inner[k], reached['inner'][k]]) for k in TEXEL_KEYS}
+        reached = reached.get('outer')
         geo = dict(geo, **{k: geo[k][~inside] for k in TEXEL_KEYS})
         geo_b = geo
     elif scene is not None and source is not None:
@@ -940,11 +968,35 @@ def prepare_component(p, path, scene=None, checker=None, after=None, source=None
     return dict(path=path, source=source, fresh=bool(fresh), mode=mode, checker=checker, ci=ci, lm=lm, fields=fields,
                 textures=(nac_tex, dmc_tex), size=size, lights=lights, unmatched=unmatched, active=active,
                 active_before=active_before, mesh=dict(mesh=mesh['mesh'], channel=mesh['channel']), geo=geo,
-                geo_b=geo_b, buried=buried, opened=opened, tidx=tidx, gidx=gidx, whole=len(tidx) == n, inner=inner)
+                geo_b=geo_b, buried=buried, opened=opened, tidx=tidx, gidx=gidx, whole=len(tidx) == n, inner=inner,
+                open_inside=open_inside, reached=reached, reached_inside=reached_inside)
 
 
 # a piece's texels' arrays (lightmap_texels.rasterise's, less the rectangle)
 TEXEL_KEYS = ('px', 'py', 'world', 'frames', 'triangle')
+
+
+def reached_texels(mesh, matrix, fields, size, geo, after, faces):
+    """A fresh piece's texels that a triangle owning none of `geo` (its rasterised texels, the buried ones among them)
+    reads (lightmap_texels.reach, F-886), less the buried ones: dict(inner=those on its inside faces, lit by their
+    rule; outer=the others), each None where there are none."""
+    more = lightmap_texels.reach(mesh, matrix, fields, size, geo)
+    if not len(more['world']):
+        return {}
+    on = faces[more['triangle']] if faces is not None else np.zeros(len(more['world']), bool)
+    out = {}
+    if on.any():
+        out['inner'] = {k: more[k][on] for k in TEXEL_KEYS}
+    keep = ~on & ~bounce.buried_texels(after.occluder, more['world'], more['frames'], after.level_scale)
+    if keep.any():
+        out['outer'] = {k: more[k][keep] for k in TEXEL_KEYS}
+    return out
+
+
+def split_band(count, band):
+    """The indices 0..count-1 of band (k, n) of them; all without a band."""
+    idx = np.arange(count)
+    return idx if band is None else np.array_split(idx, band[1])[band[0]]
 
 
 def band_of(work, band=None):
@@ -973,15 +1025,23 @@ def compute_component(work, scene=None, after=None, band=None):
         out[key + '_direct'] = direct_coefficients(sc, lights, geo, tidx)
         if gathers(sc):
             out[key + '_gathered'] = gather_coefficients(sc, geo, gidx)
+    passing = shadows.Passing(after.occluder, [work['ci']]) if (
+        work.get('inner') is not None or work.get('open_inside') is not None) else None
     if work.get('inner') is not None:
         # the inside faces' buried texels (a fresh piece's): the direct light that reaches them through their own
         # piece, its share of them a band's as the others are (F-830)
         inner = work['inner']
-        iidx = np.arange(len(inner['world']))
-        if band is not None:
-            iidx = np.array_split(iidx, band[1])[band[0]]
-        out['inner_direct'] = direct_coefficients(after, work['active'], inner, iidx,
-                                                  occluder=shadows.Passing(after.occluder, [work['ci']]))
+        out['inner_direct'] = direct_coefficients(after, work['active'], inner,
+                                                  split_band(len(inner['world']), band), occluder=passing)
+    if work.get('open_inside') is not None:
+        # the inside faces' texels the buried test missed, among the band's own (F-884)
+        out['open_direct'] = direct_coefficients(after, work['active'], work['geo'],
+                                                 np.intersect1d(tidx, work['open_inside']), occluder=passing)
+    if work.get('reached') is not None:
+        # the texels a triangle owning none reads (F-886): their direct light, as the others'
+        reached = work['reached']
+        out['reached_direct'] = direct_coefficients(after, work['active'], reached,
+                                                    split_band(len(reached['world']), band))
     return out
 
 
@@ -1061,12 +1121,29 @@ def assemble_component(p, work, parts, scene=None, after=None, exact=False):
         return coef, gather_stats(sc, gidx, sigma, indirect, coef)
 
     coef, stats = total('first', main, geo if fresh else geo_b)
+    open_inside = work.get('open_inside')
+    if open_inside is not None:
+        # the inside faces' texels the buried test missed take the rule's light in place of their own trace through
+        # their piece; they stay gather points of the others, as before (F-884)
+        coef = coef.copy()
+        coef[open_inside] = parts['open_direct']
+    reached = work.get('reached')
+    reached_light = None
+    if reached is not None:
+        # the texels a triangle owning none reads: their direct light and the bounce spread from the piece's own
+        # gather points (F-886)
+        reached_light = parts['reached_direct']
+        if gathers(main):
+            reached_light = reached_light + smooth_to(main, geo, gidx, parts['first_gathered'], reached)
     inner = work.get('inner')
     if inner is not None:
         # the inside faces' buried texels after the others, with the direct light alone (compute_component): the
         # bounce is spread to the others only, and the game's bake gives them next to none (F-830)
         geo = dict(geo, **{k: np.concatenate([geo[k], inner[k]]) for k in TEXEL_KEYS})
         coef = np.concatenate([coef, parts['inner_direct']])
+    if reached is not None:
+        geo = dict(geo, **{k: np.concatenate([geo[k], reached[k]]) for k in TEXEL_KEYS})
+        coef = np.concatenate([coef, reached_light])
     world = geo['world']
     x0, y0, x1, y1 = geo['rect']
     h, w = y1 - y0, x1 - x0
@@ -1142,7 +1219,12 @@ def assemble_component(p, work, parts, scene=None, after=None, exact=False):
                               opened=0 if opened is None else int(opened.sum()),
                               keptOriginal=int(rest.sum()), ours=int(ours.sum()),
                               **({} if whole else {'inReach': int(len(tidx))}),
-                              **({} if inner is None else {'insideFaces': int(len(inner['world']))})),
+                              **({} if inner is None and open_inside is None else {'insideFaces': int(
+                                  (0 if inner is None else len(inner['world'])) - work.get('reached_inside', 0) +
+                                  (0 if open_inside is None else len(open_inside)))}),
+                              **({} if reached is None and not work.get('reached_inside') else {'reached': int(
+                                  (0 if reached is None else len(reached['world'])) +
+                                  work.get('reached_inside', 0))})),
                   checker=checker,
                   lights=dict(guids=len(lm['lightGuids']), matched=len(lights), unmatched=work['unmatched'],
                               disabled=len(lights) - len(active),

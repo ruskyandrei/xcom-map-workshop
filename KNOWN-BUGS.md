@@ -13,14 +13,18 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 - **What happens.** On the closing test map a blast at the low sandstone wall (72 high, under a tree's crown) broke
   it through; the two pieces left keep their stone and coping outside, but both faces where the wall was cut draw
-  pure black in the game, and stay black after a load. A taller plaster wall's larger cut face on the same map reads
-  very dark olive, nearly black.
+  pure black in the game, and stay black after a load. (The taller plaster wall's very dark olive cut face there is
+  lit: the inside faces' material is a dark brown, F-887.)
 - **Since.** Seen on 20 December 2026 (EXP-205), on the asset library branch's baked build; EXP-200 had seen made
   walls' cut faces dark but textured where they turn from the sun.
-- **Workaround.** None known: look at a made wall's break in the game before publishing a map that relies on it.
-- **Cause.** Not read: either the tree's shadow over faces turned from the sun, or the bake leaving the low wall's
-  inside faces with no light (its height is no storey's; F-831's relight).
-- **Finding.** [F-881](research/findings-register.md).
+- **Workaround.** Lay a low wall's coping as its own trims (a plaster look's, or a material on its trims) rather than
+  as a made wall on top of it. For the faces turned from the sun, turn the map's height fog on (`d.fog(bEnabled=True)`;
+  the New map's is off): on a game map with its fog on they drew dark grey (F-837); not yet seen on a New map.
+- **Cause.** Read offline (F-885): the bake gives a cut face no light where the game's rule gives none: turned from the
+  sun, or with another piece in the sun's way (the coping, a made wall of its own); the New map has no fog to lift
+  it. One cut-face texel in ten was traced through its own wall: fixed on the asset library branch (F-884), not yet
+  seen in the game.
+- **Finding.** [F-881](research/findings-register.md), [F-885](research/findings-register.md).
 
 ### KB-157 · No mapmaker command forecasts what a map's own assets will weigh before its build
 

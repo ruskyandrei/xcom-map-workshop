@@ -467,20 +467,14 @@ def relight_shadow_map(p, ci, sm, light, before, after, level_scale=1.0, transit
     return dict(texture=sm['texture'], x0=x0, y0=y0, values=values, mask=mask, original=original, report=report)
 
 
-def inside_samples(p, ci, mesh, geo, occluder, level_scale=1.0):
+def inside_samples(p, ci, mesh, geo):
     """Which sub-samples of `geo` (sub_samples', normals only) lie on the component's inside faces
-    (lightmap_texels.inside_triangles) and are buried there (bounce.buried_texels, round their normals): a bool mask,
-    or None where there are none."""
-    import bounce
+    (lightmap_texels.inside_triangles), buried there or not (F-884: one the buried test missed was traced through its
+    own piece): a bool mask, or None where there are none."""
     faces = lightmap_texels.inside_triangles(p, ci, mesh)
     if faces is None:
         return None
     on = faces[geo['triangle']]
-    if not on.any():
-        return None
-    idx = np.flatnonzero(on)
-    normals = geo['normals'][idx]
-    on[idx] = bounce.buried_texels(occluder, geo['world'][idx], bounce.tangent_frames(normals), level_scale)
     return on if on.any() else None
 
 
@@ -488,7 +482,7 @@ def fresh_shadow_map(p, ci, sm, light, after, level_scale=1.0, transition=TRANSI
     """The whole field of one shadow map, from nothing: for a piece brought from another map, whose texture holds
     its home map's field (relight.py --foreign-copy), a made one, and every piece when the sun turned (sun_bake).
     `after` is the occluder of the scene after the edit, with its triangles' owners. A fracturing piece's inside faces
-    buried in it see the light through the piece (inside_samples, shadows.Passing; F-830), those turned to it. Returns
+    see the light through the piece (inside_samples, shadows.Passing; F-830, F-884), those turned to it. Returns
     relight_shadow_map's dict; every covered texel is written, and the uncovered ones within 2 texels take their
     nearest covered texel's value. `charts`: a placed model's, its field searched within each chart alone (the module's
     notes)."""
@@ -501,9 +495,9 @@ def fresh_shadow_map(p, ci, sm, light, after, level_scale=1.0, transition=TRANSI
     mesh = lightmap_texels.component_mesh(p, ci)
     geo = sub_samples(p, ci, sm, size, normals_only=True, mesh=mesh)
     seen = lit(after, light['toLight'], geo, level_scale)
-    inner = inside_samples(p, ci, mesh, geo, after, level_scale)
+    inner = inside_samples(p, ci, mesh, geo)
     if inner is not None:
-        # the inside faces' sub-samples buried in the piece see the light through it, as the game's bake has them
+        # the inside faces' sub-samples see the light through their piece, as the game's bake has them
         # (F-830): a sill a break opens in the sun is lit. Those turned from the light too, as the game's are (their
         # surface takes none of it, and each lies against its neighbour's face turned the other way, whose field it
         # would otherwise pull to the edge's)

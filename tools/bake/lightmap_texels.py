@@ -7,6 +7,12 @@ and the texels whose centres fall inside it take the interpolated position, norm
 to world space by the actor's and the component's transforms (as the viewer's exporter builds them). The frame is
 made orthonormal per texel: binormal = (normal x tangent) * sign, the UE3 convention EXP-18 confirmed on UDK's
 template floor (tangent +X, sign -1, binormal -Y).
+
+`reach` gives the texels a triangle owning no texel centre reads (D2, F-886): the game reads a lightmap bilinearly,
+so a point of a chart narrower than a texel takes the texels whose centres lie within one texel of it on each axis.
+Where no triangle owns those texels, a fresh piece's relight wrote nothing there (black beyond the dilation's reach):
+`reach` hands each such texel to the nearest of those triangles, at its point nearest the texel's centre. The texels
+`rasterise` gives are never among them, and nothing of them changes.
 """
 from pathlib import Path
 import sys
@@ -179,22 +185,20 @@ def _raster_triangles(uv, triangles, rect):
     return owner, np.stack(weights(owner[iy, ix], ix + x0, iy + y0), 1)
 
 
-def rasterise(mesh, matrix, lightmap, size, *, normals_only=False):
-    """Texels of the atlas (size = [width, height]) whose centres lie on the mesh, inside the component's rectangle.
-
-    Returns dict(px, py (atlas texel coordinates), world (n, 3), frames (n, 3, 3) rows tangent/binormal/normal,
-    triangle (n,) the mesh triangle each texel lies on, rect (x0, y0, x1, y1) the rectangle's texel bounds,
-    half-open). Shadow rays need only the surface normals (normals_only returns normals in place of frames)."""
+def _texel_space(mesh, lightmap, size):
+    """Each vertex's lightmap coordinates in atlas texels, texel centres at whole numbers, and the rectangle."""
     if mesh['uv'] is None:
         raise ValueError(f'{mesh["mesh"]} has no UV channel {mesh["channel"]}')
     width, height = size
     (sx, sy), (bx, by) = lightmap['coordinateScale'], lightmap['coordinateBias']
-    x0, y0, x1, y1 = rect_bounds(lightmap, width, height)
-    # texel centres sit at integer coordinates in this space
+    rect = rect_bounds(lightmap, width, height)
     px_uv = np.stack([(bx + sx * mesh['uv'][:, 0]) * width - 0.5, (by + sy * mesh['uv'][:, 1]) * height - 0.5], 1)
-    owner, w = _raster_triangles(px_uv, mesh['triangles'], (x0, y0, x1, y1))
-    iy, ix = np.nonzero(owner >= 0)
-    tri = mesh['triangles'][owner[iy, ix]]
+    return px_uv, rect
+
+
+def _texels(mesh, matrix, owner, w, px, py, rect, normals_only):
+    """rasterise's dict for the texels (px, py) lying on triangles `owner` at barycentric weights `w`."""
+    tri = mesh['triangles'][owner]
 
     def interp(attr):
         return np.einsum('nk,nkd->nd', w, attr[tri])
@@ -206,14 +210,124 @@ def rasterise(mesh, matrix, lightmap, size, *, normals_only=False):
     n = interp(mesh['normals']) @ normal_m.T
     n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
     if normals_only:
-        return dict(px=ix + x0, py=iy + y0, world=world, normals=n, triangle=owner[iy, ix], rect=(x0, y0, x1, y1))
+        return dict(px=px, py=py, world=world, normals=n, triangle=owner, rect=rect)
     t = interp(mesh['tangents']) @ m3.T
     sign = mesh['signs'][tri[:, 0]] * handed
     t -= (t * n).sum(1, keepdims=True) * n
     t /= np.maximum(np.linalg.norm(t, axis=1, keepdims=True), 1e-12)
     b = np.cross(n, t) * sign[:, None]
-    return dict(px=ix + x0, py=iy + y0, world=world, frames=np.stack([t, b, n], 1), triangle=owner[iy, ix],
-                rect=(x0, y0, x1, y1))
+    return dict(px=px, py=py, world=world, frames=np.stack([t, b, n], 1), triangle=owner, rect=rect)
+
+
+def rasterise(mesh, matrix, lightmap, size, *, normals_only=False):
+    """Texels of the atlas (size = [width, height]) whose centres lie on the mesh, inside the component's rectangle.
+
+    Returns dict(px, py (atlas texel coordinates), world (n, 3), frames (n, 3, 3) rows tangent/binormal/normal,
+    triangle (n,) the mesh triangle each texel lies on, rect (x0, y0, x1, y1) the rectangle's texel bounds,
+    half-open). Shadow rays need only the surface normals (normals_only returns normals in place of frames)."""
+    px_uv, (x0, y0, x1, y1) = _texel_space(mesh, lightmap, size)
+    owner, w = _raster_triangles(px_uv, mesh['triangles'], (x0, y0, x1, y1))
+    iy, ix = np.nonzero(owner >= 0)
+    return _texels(mesh, matrix, owner[iy, ix], w, ix + x0, iy + y0, (x0, y0, x1, y1), normals_only)
+
+
+REACH = 1.0         # texels: a bilinear read of a point takes the texels whose centres lie closer than this on each axis
+
+
+def _nearest_points(q, a, b, c):
+    """Each 2-D triangle's (a, b, c: (m, 2)) point nearest q (m, 2): its barycentric weights (m, 3) of a, b, c and the
+    distance (m,). A triangle of no area (a segment, a point) is taken through its edges."""
+    def on_segment(p0, p1):
+        d = p1 - p0
+        dd = (d * d).sum(1)
+        t = np.clip(((q - p0) * d).sum(1) / np.where(dd > 1e-18, dd, 1.0), 0.0, 1.0)
+        t = np.where(dd > 1e-18, t, 0.0)
+        return t, np.linalg.norm(p0 + d * t[:, None] - q, axis=1)
+    m = len(q)
+    best_w = np.zeros((m, 3))
+    best_d = np.full(m, np.inf)
+    for k, (p0, p1) in enumerate(((a, b), (b, c), (c, a))):
+        t, d = on_segment(p0, p1)
+        w = np.zeros((m, 3))
+        w[:, k], w[:, (k + 1) % 3] = 1.0 - t, t
+        take = d < best_d
+        best_w[take], best_d[take] = w[take], d[take]
+    # inside the triangle: its own weights, at no distance
+    e0, e1 = a - c, b - c
+    det = e1[:, 1] * e0[:, 0] - e1[:, 0] * e0[:, 1]
+    ok = np.abs(det) > 1e-12
+    dq = q - c
+    safe = np.where(ok, det, 1.0)
+    wa = (e1[:, 1] * dq[:, 0] - e1[:, 0] * dq[:, 1]) / safe
+    wb = (e0[:, 0] * dq[:, 1] - e0[:, 1] * dq[:, 0]) / safe
+    inside = ok & (wa >= 0) & (wb >= 0) & (wa + wb <= 1)
+    best_w[inside] = np.stack([wa, wb, 1 - wa - wb], 1)[inside]
+    best_d[inside] = 0.0
+    return best_w, best_d
+
+
+def _square_meets(q, a, b, c, half):
+    """Whether each 2-D triangle meets the open square of half side `half` round q (separating axes: the square's
+    two and the triangle's edge normals; an edge of no length gives none)."""
+    tri = np.stack([a, b, c], 1)                                    # (m, 3, 2)
+    meets = np.ones(len(q), bool)
+    for axis in (0, 1):
+        lo, hi = tri[:, :, axis].min(1), tri[:, :, axis].max(1)
+        meets &= (hi > q[:, axis] - half) & (lo < q[:, axis] + half)
+    for p0, p1 in ((a, b), (b, c), (c, a)):
+        n = np.stack([p0[:, 1] - p1[:, 1], p1[:, 0] - p0[:, 0]], 1)
+        has = np.linalg.norm(n, axis=1) > 1e-12
+        proj = np.einsum('mkd,md->mk', tri, n)
+        r = half * np.abs(n).sum(1)
+        centre = (q * n).sum(1)
+        meets &= ~has | ((proj.max(1) > centre - r) & (proj.min(1) < centre + r))
+    return meets
+
+
+def reach(mesh, matrix, lightmap, size, geo, *, normals_only=False):
+    """The texels of the rectangle that `geo` (rasterise's, of the same mesh and lightmap) leaves to no triangle and
+    that a triangle owning none of geo's reads (the module's notes): each given to the nearest such triangle (the later
+    of two as near, as rasterise's rule), at its point nearest the texel's centre. A dict as rasterise's (no texel of
+    `geo` among them), empty where there are none."""
+    px_uv, (x0, y0, x1, y1) = _texel_space(mesh, lightmap, size)
+    tris = mesh['triangles']
+    owned = np.zeros(len(tris), bool)
+    owned[np.asarray(geo['triangle'], np.int64)] = True
+    taken = np.zeros((y1 - y0, x1 - x0), bool)
+    taken[np.asarray(geo['py']) - y0, np.asarray(geo['px']) - x0] = True
+    lone = np.flatnonzero(~owned)
+    empty = _texels(mesh, matrix, np.zeros(0, np.int64), np.zeros((0, 3)), np.zeros(0, np.int64), np.zeros(0, np.int64),
+                    (x0, y0, x1, y1), normals_only)
+    if not len(lone):
+        return empty
+    pa, pb, pc = (px_uv[tris[lone, k]] for k in range(3))
+    lo = np.minimum(np.minimum(pa, pb), pc)
+    hi = np.maximum(np.maximum(pa, pb), pc)
+    # the texel centres strictly within REACH of the triangle's box, inside the rectangle
+    first = np.maximum(np.floor(lo - REACH) + 1, [x0, y0]).astype(np.int64)
+    last = np.minimum(np.ceil(hi + REACH) - 1, [x1 - 1, y1 - 1]).astype(np.int64)
+    span = np.maximum(last - first + 1, 0)
+    counts = span[:, 0] * span[:, 1]
+    if not counts.sum():
+        return empty
+    which = np.repeat(np.arange(len(lone)), counts)
+    k = np.arange(counts.sum()) - np.repeat(np.cumsum(counts) - counts, counts)
+    row, col = np.divmod(k, span[which, 0])
+    gx, gy = col + first[which, 0], row + first[which, 1]
+    free = ~taken[gy - y0, gx - x0]
+    which, gx, gy = which[free], gx[free], gy[free]
+    q = np.stack([gx, gy], 1).astype(np.float64)
+    meets = _square_meets(q, pa[which], pb[which], pc[which], REACH)
+    which, gx, gy, q = which[meets], gx[meets], gy[meets], q[meets]
+    if not len(which):
+        return empty
+    w, d = _nearest_points(q, pa[which], pb[which], pc[which])
+    # each texel to its nearest triangle, the later of two as near
+    texel = (gy - y0) * (x1 - x0) + (gx - x0)
+    order = np.lexsort((-lone[which], d, texel))
+    keep = order[np.r_[True, texel[order][1:] != texel[order][:-1]]]
+    keep = keep[np.lexsort((gx[keep], gy[keep]))]                  # raster order, as rasterise's
+    return _texels(mesh, matrix, lone[which[keep]], w[keep], gx[keep], gy[keep], (x0, y0, x1, y1), normals_only)
 
 
 def dilate(values, mask, passes=4):

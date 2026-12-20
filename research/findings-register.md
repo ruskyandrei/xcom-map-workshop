@@ -17,8 +17,10 @@ Statuses:
   pictures at the kit's two angles (F-874), the arch is walked through and under with cover from both legs (F-875),
   the trunks collide from boxes written by hand and the crowns are walked under (F-876), the cover is the offline
   read's (F-877), the five models' light is clean at their chart edges (F-878), the materials from pictures read as
-  made (F-879, F-880) and a load keeps it all (F-882). Left: the low wall's cut faces draw black (F-881, KB-158); the
-  plaster's and the sand's normal maps' direction; the arch's corner line; plain Enemy Within and the quick build.
+  made (F-879, F-880) and a load keeps it all (F-882). Left: the low wall's cut faces draw black (F-881, KB-158),
+  read offline in F-885 (its coping laid on it shades them, by the game's rule; F-884 fixed what was the Build's);
+  the arch's corner line, a light chart under a texel wide (F-886, fixed offline); both not yet seen in the game; the
+  plaster's and the sand's normal maps' direction; plain Enemy Within and the quick build.
 - F-857, F-859, F-861 (19 December, [EXP-203](experiments/EXP-203-wall-trims-fragments-and-inside-by-day.md), stage
   M3b's made walls by day). Per-face trims, Trims None, the Fragments presets, the inside zone's own mapping and a
   mitred corner drew, broke, gave cover and saved as built (F-852 to F-858, F-860); the band's end returns are fixed
@@ -8861,6 +8863,9 @@ made from pictures, built baked) in one hidden run on lab3 with a quicksave and 
 - One thin black line runs down the arch's west leg's front outer corner, from under its impost moulding to its
   plinth, and a short dark crack sits at that leg's top inner corner; whether it is a light chart seam or the
   passage's dark seen past the corner was not told.
+- **Read offline (F-886):** a light chart seam, the bake's. The line is the leg's corner toward the passage (the
+  front-inner one: the pictures' yaw puts +x on the right), a bevel strip under a texel wide that owned no texel and
+  read the unwritten black round it; fixed offline, not yet seen in the game.
 
 ### F-879 · Materials from pictures on a whole map: the band fitted once at its zone, the plaster's colour, hard ground edges
 **Verified** (20 December 2026, [EXP-205](experiments/EXP-205-the-closing-test-map-in-the-game.md)). F-855.
@@ -8897,6 +8902,12 @@ F-831, F-837.
   turn from the sun make the black, or the bake of the low wall's inside faces (its height is no storey's) lights
   them with nothing (F-831's relight).
 - The save keeps both breaks: tile 10, 10 and tile 17, 12 open floors after it (F-882).
+- **Read offline (F-885):** not the tree, the height or the materials. The cut faces hold no light in the low wall's
+  lightmap (85% of their texels exactly 0): those turned from the sun take none by the game's rule, and the coping,
+  a made wall of its own laid on the low wall, shades most of those turned to it (another piece shades a break's
+  faces in the game's bake). 10% of them were traced through the wall itself, the Build's part, fixed (F-884). The
+  New map has no height fog to lift a texel with no light (F-887). The plaster wall's very dark olive face is its
+  cut face turned to the sun, lit: the inside faces' material is a dark brown (F-887).
 
 ### F-882 · A quicksave and a load keep the closing test map, its breaks and every unit
 **Verified** (20 December 2026, [EXP-205](experiments/EXP-205-the-closing-test-map-in-the-game.md)).
@@ -8919,6 +8930,72 @@ F-831, F-837.
   the battle only); `console UIToggleVisibility` again shows them. The list opened on an old Ironman game's tab, as
   F-485 says; `key Q` reached the run's quicksave.
 - `console set XGUnit m_iMovesActionsPerformed 0` gives no move back to a soldier out of Tab's round.
+
+### F-884 · Inside-face texels the buried test missed were traced to the light through their own wall
+**Fixed** (20 December 2026, offline, stage D2; KB-158 in part). F-831.
+- F-831's rule (direct light through the piece's own triangles, no bounce) reached only the inside-face texels that
+  `bounce.buried_texels` counts buried (over half of 16 rays from the texel meeting back faces). The others took the
+  faces' path: traced to each light with their own wall in the way, and a bounce. A ray meets an inside face and its
+  neighbour fragment's, which lie against each other, as either; a ground or floor through the wall's foot, or a piece
+  the wall runs into, meets it from the front.
+- In the closing test map's build as played: the low wall's inside faces had 16 of their 160 texels missed (at its
+  foot), the plaster wall's 88 of 766 (where the arch, the ground skins, the floor plates and the west wall stand in
+  the rays' way), the sandstone wall's 59 of 664. Each read 0 where the wall stood between it and the sun.
+- **Fix.** `relight.prepare_component` gives every inside-face texel of a piece lit from nothing the rule's light (the
+  missed ones over the faces' result in `assemble_component`, the gather points unchanged), and
+  `shadowmaps.inside_samples` traces every inside-face sub-sample of the sun's shadow map the same way. The record's
+  `texels.insideFaces` counts every inside-face texel (the low wall 160, was 144; the plaster wall 766, was 678).
+- Checked: `test_inside_light` (the Bar's open wall and a dark room's wall: each missed texel's written light is the
+  rule's, the test failing with the old gate), the closing test map rebuilt (F-885). Not seen in the game.
+
+### F-885 · The low wall's black cut faces: the game's rule, the coping laid on it, and no fog
+**Read offline** (20 December 2026, stage D2: the closing test map's build as played, read texel by texel, its grown
+map traced with the relight's scenes; a trial on a New map, built baked). KB-158, F-881, F-830.
+- **Not the tree, the height or the materials.** Every made wall's inside faces draw the game's fracturing interior
+  material (the same on all 21 walls). The acacia stands in the way of none of the low wall's cut-face texels.
+- **In the lightmap.** The low wall's cut faces face along the wall (±y, the sun's turn to them ±0.16 to 0.38), 160
+  texels, 85% exactly 0. The 80 turned from the sun take none by the game's rule (F-830: no bounce). Of the 80 turned
+  to it, the coping stops 39 (a made wall of its own laid on the low wall: another piece, which the rule's rays do not
+  pass), the ground 16 (below it), and 25 see the sky. 16 were F-884's.
+- **The trial** (a New map at the closing map's hour, five walls of the game's CROWN look on the same ground, nothing
+  named, built baked): the sun-turned cut faces read 0 in 73% of their texels on a low wall with a coping laid on it,
+  17% and 21% on low walls without one (along y and along x; those at their foot under the ground), 1% and 3% on
+  walls of a storey. Turned from the sun: 93 to 100% everywhere.
+- **The closing test map rebuilt** with F-884's fix: the low wall's sun-turned cut faces still 0 in 69% (the coping),
+  its turned-away ones 100%; the plaster wall's sun-turned 25% (the arch, F-887), the sandstone wall's 6%.
+- **So:** the black is the game's rule on this wall: a separate piece over it, and no light at all on faces turned
+  from the sun, which the New map has nothing to lift (F-887). A coping drawn as the wall's own trims breaks with it
+  and does not shade it. Not seen in the game after the fix.
+
+### F-886 · A sliver of a model's light chart under a texel wide read the black round it: the arch's corner line
+**Fixed** (20 December 2026, offline, stage D2). F-878, F-821.
+- **Where.** The line EXP-205 saw is on the arch's west leg's corner toward the passage (the pictures' left and right
+  follow the game's left-handed axes: +x on the right looking toward -y): a bevel strip of the corner, 26 to 136 high,
+  whose chart in the model's light atlas is 0.33 texel wide. The leg is one closed surface (no open or shared edge):
+  no gap to see through.
+- **Cause.** A texel belongs to the triangle that holds its centre. The strip held none, so no texel was lit for it,
+  and the texels it reads (bilinearly, the two columns either side of it) lay over four texels from any lit one,
+  beyond the dilation's reach: 0, black. The east leg's same strip held 17 texels and drew lit. Over the closing
+  test map's pieces turned to the sun, 1,542 such triangles read black at their middle (the models' fine parts most).
+- **Fix.** `lightmap_texels.reach`: for each triangle owning no texel, the texel centres within one texel of it (whose
+  square meets it) that no triangle holds, each given to its nearest such triangle. A piece lit from nothing
+  (`relight.prepare_component`, `reached_texels`) lights them with direct light and the bounce of the gather points
+  round them (`smooth_to`); those on inside faces take the inside rule. The record counts them (`texels.reached`).
+- **Read back after the rebuild:** the strip's texels 3.9 to 4.6 (the faces either side 4.9 and 2.1); black triangles
+  1,542 down to 146 (the rest in shade, or between the crown's layers). Not seen in the game.
+
+### F-887 · The plaster wall's dark cut face was lit; the New map has no height fog
+**Read offline** (20 December 2026, stage D2, against EXP-205's and EXP-200's pictures). F-881, F-837, F-838.
+- **The plaster wall's break.** Its fragments read from the mesh, against the pictures from above: the large piece
+  left hanging shows its cut face toward the hole facing +x and up (the sun's turn to it 0.85), whose texels hold
+  6.2 to 6.4, full sun. It reads RGB 43 to 57: the interior material lit, as EXP-200's sunlit sills (36 to 56) and the
+  game's own wall's cut top in the sun (53, 40, 26). The piece against the arch's leg shows its cut face turned from
+  the sun (0 in the lightmap, by the rule); the beige the run saw there is not that face's colour (the material
+  lit is dark brown): not told offline.
+- **The New map's height fog is off.** Its `WorldInfo`'s `XComHeightFog` has no `bEnabled` (the truck stop's is on),
+  so the hour's fog colours `settings time` writes there draw nothing in the game, and a texel the bake leaves at 0
+  draws (0, 0, 4) where the truck stop's fog lifted a turned-away cut face to about 22 (F-837). The sky light lights
+  no static piece (F-182).
 
 ## Fire
 
