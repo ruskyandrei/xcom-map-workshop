@@ -12,6 +12,10 @@ Statuses:
 
 ## Open now
 
+- F-980 to F-983 (20 December, offline, stage T7's trial builds for the last game run). A deck model drawn with its
+  legs brings no cursor floors (F-980, KB-204), and the support check calls a top on thin posts floating (F-981,
+  KB-204); `check build` advises a flat model an argument `d.model` does not take (F-982); `mapmaker doctor` fails on
+  the build queue's lock its own server holds (F-983, KB-205). The trial itself waits for its game run.
 - F-881 (20 December, [EXP-205](experiments/EXP-205-the-closing-test-map-in-the-game.md), the asset library's
   closing test map by day). It loads from its README's lines with its sky and ground (F-873), matches the editor's
   pictures at the kit's two angles (F-874), the arch is walked through and under with cover from both legs (F-875),
@@ -9283,6 +9287,66 @@ opened shut itself. Now a fold is drawn as the panel shows it where that differs
 model's panel (`asset_view.js` `fold`, `panelFor`); a model opened again starts with its folds as before. A check
 opens the Materials fold and redraws the panel in the same moment, once every answer has come
 (`browser_material_view.py` `check_slot`): the fold drawn shut every time without the change.
+
+## The trial builds for the last game run (stage T7)
+
+A trial map made through `mapmaker` as an agent would (a New map, its models made by a script, baked and compressed)
+to hold what the review's fixes left for the game: models hiding with their building's floor (KB-170's fix), decks
+bringing cursor floors (KB-172's fix), a node in several materials (F-930), a cut-out by vertex alpha and a normal map
+of strength 3. Read offline from its package; not played yet. The closing test map was rebuilt with the same code: its
+two packages are byte for byte the ones EXP-206 played (none of its models draws a node in several materials).
+
+### F-980 · A deck model drawn with its legs brings no cursor floors: the Build breaks them under its whole box
+**Open** (20 December 2026, offline, stage T7's trial map; KB-204). KB-172, F-128.
+- **What was seen.** On the trial map (the map's cursor floors breaking at 192 and 384), a model of a plate 168 to 184
+  with four legs drawn in the same model to the ground, colliding and its Floor on, kept the map's floors over it
+  (0 to 192, 192 to 384, 384 to 576, read back from the package's listed cursor volumes). Beside it a plate model 168
+  to 184 on four post models brought its own (0 to 166, 166 to 384, 384 to 576), and one at 272 to 288 brought 0 to
+  270 and 270 to 384.
+- **Cause.** `made_cursors.build_slabs` takes a deck model's whole box as its slab, and a slab's break, 2 under its
+  underside, is here -2: within half a storey of the column's bottom, so `_moves` leaves it out. The same for any
+  deck model whose box reaches near the ground (a solid block, a stepped platform). The compiler counts the same box:
+  its `ladder-climb` warning said the ladder to that deck's top "may not climb", where `check play` walked it (8 moves,
+  by the ladder).
+- **What the game should show** (by F-88's rule, not played): the cursor of the storey 0 to 192 looks down from 192
+  and stops on the top at 184, as does the next; the ground under the deck can't be picked. The skill's models page
+  says any colliding model with its Floor on gives the cursor a floor on its top.
+- **Recorded.** `test_made_cursors.BuildSlabs.test_a_deck_model_drawn_with_its_legs_brings_floors_under_its_top`,
+  marked as an expected failure until the fix.
+
+### F-981 · `check project` calls a top held by thin posts floating
+**Open** (20 December 2026, offline, stage T7's trial map; KB-204).
+- **What was seen.** The two plates on posts of F-980 (each 192 square, on four post models 12 square under its
+  corners, their tops at its underside) gave `check project` two `floats` errors ("nothing under it for 166 units"), so
+  it FAILED; `check build`, `check cover` and `check play` (both tops reached by their ladders) were ok.
+- **Cause.** `project_checks.check_support` takes a box as support only where it alone covers a fifth of the
+  footprint; each post covers 0.4%. A piece copied with its support from a source map passes another way
+  (`support-source`), a model none.
+- **Recorded.** `test_placed_models.Checks.test_a_top_on_thin_posts_stands`, an expected failure until the fix.
+
+### F-982 · `check build`'s advice for a flat model not listed names an argument `d.model` does not take
+**Open** (20 December 2026, offline, stage T7's trial map). KB-170, F-940.
+- **What was seen.** For the trial's sign that collides with nothing and was placed on a building's upper floor not
+  asked to hide (the fix's control), `check build` warned `flat-not-listed` and advised "in a generator:
+  extra={'hidesWithFloor': True}". `Doc.model` and `Prefab.model` take `hides=True` and no `extra=`; the skill's models
+  page says `hides=True`. Followed as written, the generator stops on an unexpected argument.
+- **Beside it.** The compile said nothing of that sign: its `building-floor` warning is for a building of the map
+  alone (`Compiler.model_floors`), and the trial's building was the project's own. `check build` is where it shows.
+- **Recorded.** `test_build_checks.FloorLists.test_a_flat_model_not_listed_is_told_its_own_argument`, an expected
+  failure until the fix. Stage T7 had two known-bug ids and gave them to KB-204 and KB-205: this one has none yet.
+
+### F-983 · `mapmaker doctor` fails while the workspace's own server runs: the build queue's lock reads as unreadable
+**Open** (20 December 2026, offline, stage T7's trial workspace; KB-205).
+- **What was seen.** With the workspace's test server running, `mapmaker doctor` answered FAILED: "[unreadable] 1
+  file(s) or folder(s) of the workspace can't be read by this session", the file
+  `<workspace>\.mapmaker\builds\.work\build-queue.lock` (PermissionError: Permission denied), with its advice to check
+  the agent's sandbox first.
+- **Cause.** The server holds `build-queue.lock` with a byte lock (`publication.FileLock`: on Windows
+  `msvcrt.locking` on its first byte). Another handle, in the same process or another, opens the file and fails to read
+  that byte with errno 13 and no `winerror` (read in a scratch script). `workspace_doctor.file_access` passes over a
+  sharing violation (winerror 32) only.
+- **Recorded.** `test_workspace_doctor.Doctor.test_the_build_queue_lock_its_own_server_holds_is_not_unreadable`
+  (Windows), an expected failure until the fix.
 
 ## Fire
 
