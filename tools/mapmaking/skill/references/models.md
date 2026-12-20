@@ -174,6 +174,9 @@ def generate(ctx):
   build: two placements at one scale share one. A model made at the wrong size is fixed in its source file and
   imported again, not by scaling every placement.
 - **Its flags** (`flags={'cover': False}`, `{'floor': True}`) go over the asset's own roles.
+- **In a building** it hides with the floor it stands in, listed by its own box as a made shape is, where it
+  collides; `hides=True` lists one whose collision is `none` too (a rug, a sign on a wall).
+  `mapmaker check build <key> --only floors` reads the built floor lists.
 - **It breaks in battle as its asset says** (below), or stays whole where its asset does. `durability=` (`'default'`,
   `'indestructible'` or 1 to 2147483647 HP) goes over the asset's hit points for that placement; on a model whose
   asset stays whole it does nothing, and the compile and `mapmaker check` warn of it.

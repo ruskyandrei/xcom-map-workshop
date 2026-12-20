@@ -9,6 +9,35 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-202 · The cutaway preview can list a placed model on its donor's floor in an edited building
+
+- **What happens.** In one of the map's buildings that the project changes, the editor can draw a made shape or a
+  placed model as hiding with the floor its donor's map lists the donor on, where the Build lists the model by its own
+  box (KB-170's fix). On URB_Bar the deck XComLevelActor_4 is saved on floor 2; a model placed on floor 1 with that
+  piece as its hint previews on floor 2.
+- **Since.** The introduction of placed models on the asset library branch (December 2026).
+- **Workaround.** Read the built lists with `mapmaker check build <key> --only floors`, or check the floor in a build.
+- **Cause.** [`floor_listings.js`](tools/viewer/web/floor_listings.js#L62) — `projectListings` carries the saved
+  listing of `originalOf(o)`, the record's `from` hint, for a made piece in a changed map building, as the Build did
+  for models before KB-170 and still does for made shapes (KB-201).
+- **Finding.** [F-940](research/findings-register.md). Read from the page's code against the Build's `buildings.edit`.
+
+### KB-201 · A made shape can be listed with its building's floor by its donor
+
+- **What happens.** A made shape in one of the map's buildings that the project changes can be listed on the floor its
+  donor's map lists the donor on, not the one its own box stands in. A made shape whose collision mode is `none` and
+  that is set to hide with its floor is listed by its donor's box: it can hide with a building it stands outside.
+- **Since.** The introduction of made shapes (December 2026); placed models were fixed by KB-170's fix.
+- **Workaround.** Check `mapmaker check build <key> --only floors` and move the shape's floor boxes, or give the shape
+  collision.
+- **Cause.** [`native_copy.py`](tools/bake/native_copy.py#L4127) — `edit_buildings` gives a shape's candidate its own
+  box and collision but not `made`, so `buildings.edit` carries its donor's saved listing, and its `forced_pieces`
+  give `list_forced` no box, so its donor's mesh at the shape's pose is used. Fixing it changes the bytes of projects
+  with made shapes.
+- **Finding.** [F-940](research/findings-register.md). On URB_Bar, a plate on XComLevelActor_4 at z 220 to 236 in the
+  edited bar was listed on floor 2, not floor 1. A plate with no collision at x 1100 to 1164 was listed in
+  XComBuildingVolume_8, whose floor starts at x 1444.
+
 ### KB-194 · Build options can omit materials and misprice destroyed placements
 
 - **What happens.** A project with only picture materials on made pieces gets no forecast. A destroyed placement can

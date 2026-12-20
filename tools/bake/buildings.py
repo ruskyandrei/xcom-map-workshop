@@ -265,6 +265,12 @@ def rule(p, source, box, floors, forced=False, collides=None):
     return floor_listing.listing(floor_listing.touched(box, floors, slack=SLACK), mask)
 
 
+def listed_class(p, piece):
+    """A candidate's class, which LISTED is held to: its own where the Build made it another than its source's (`cls`:
+    a placed model's copy of a StaticMeshActor is an XComLevelActor, native_copy.models), else its source's."""
+    return piece.get('cls') or p.cls(piece['source'])
+
+
 def members(p, floors, pieces, meshes=None, carry=None):
     """Each floor's entries by the game editor's rule: [[(piece, CutdownFloor)]] for `floors` ([[box]]) and the
     candidates `pieces` ([dict(actor: the export a floor is to name, source, location, rotation, label)]); and the
@@ -275,7 +281,7 @@ def members(p, floors, pieces, meshes=None, carry=None):
     carry = carry or {}
     out, unread = [[] for _ in floors], []
     for piece in pieces:
-        if p.cls(piece['source']) not in LISTED:
+        if listed_class(p, piece) not in LISTED:
             continue
         box = piece_box(p, piece, meshes)
         c = carry.get(piece.get('label'))
@@ -578,11 +584,14 @@ def edit(g, p, edits, pieces, gone=(), copies=None):
         sources = {c['source'] for c in pieces}
         for piece in pieces:
             source = piece['source']
-            if p.cls(source) not in LISTED:
+            if listed_class(p, piece) not in LISTED:
                 continue
-            mine = saved.get(source, [])
-            before = piece_box(p, dict(source=source), meshes)
+            # (a placed model is not its donor, `made`: neither its donor's listing nor its donor's box is its own, so the
+            # rule lists it by its own box alone; KB-170)
+            made = bool(piece.get('made'))
+            mine = [] if made else saved.get(source, [])
             after = piece_box(p, piece, meshes)
+            before = after if made else piece_box(p, dict(source=source), meshes)
             if before is None or after is None:
                 # no box to put through the rule: what the map saved, carried, where its floors are still there
                 entries = [(fmap.get(k), fmap.get(cut) if cut else 0, x) for k, cut, x in mine]
@@ -594,9 +603,9 @@ def edit(g, p, edits, pieces, gone=(), copies=None):
             old_rule = rule(p, source, before, old_boxes, bool(piece.get('forced')))
             new_rule = rule(p, source, after, new_floors, bool(piece.get('forced')), piece.get('collides'))
             entries, kept = carried([(k, cut) for k, cut, _ in mine], old_rule, new_rule, fmap)
-            if piece.get('forced') and not mine:
-                # (a piece listed with its floor though it collides with nothing, F-148: the map saved no listing of it
-                # to carry, so the rule's answer)
+            if (piece.get('forced') or made) and not mine:
+                # (a piece listed with its floor though it collides with nothing, F-148, or a placed model: the map saved
+                # no listing of it to carry, so the rule's answer)
                 entries, kept = sorted(new_rule), False
             if not entries:
                 continue

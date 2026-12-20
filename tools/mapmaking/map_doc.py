@@ -270,11 +270,13 @@ class Doc:
             box = report.get('box')
         return self._made(donor, g, x, y, z, deg, tag, flags=flags, box=box)
 
-    def model(self, asset, x, y, z, deg=0, scale=None, tag=None, flags=None, durability=None, state=None):
+    def model(self, asset, x, y, z, deg=0, scale=None, tag=None, flags=None, durability=None, state=None, hides=False):
         """A model of the workspace's assets (`mapmaker asset list`; `mapmaker asset import <file.glb>` brings one in):
         the asset of id `asset`, its pivot at (x, y, z), turned `deg` about the vertical as `piece` turns. `scale`
         [sx, sy, sz] is the placement's own on the asset's size, each 0.01 to 100 across, a negative one mirroring that
-        axis (left out: the asset's size alone). `flags` as `piece` takes them, over the asset's own roles. Checked
+        axis (left out: the asset's size alone). `flags` as `piece` takes them, over the asset's own roles. A model
+        standing in a building floor hides with it where it collides; `hides=True` (the record's hidesWithFloor)
+        lists one that collides with nothing too, by its own box. Checked
         first by the compiler's own rule and against the workspace's assets: ValueError with the reason (an unknown id
         names the ids the workspace has). The record names the asset's current revision; the copy it is built on is the
         compiler's choice at each compile (its `from` is only a hint). It breaks in battle as its asset says (`mapmaker
@@ -303,6 +305,7 @@ class Doc:
                 raise ValueError('%s: %s' % (tag or asset, problem))
             record['state'] = state
         if flags: record['flags'] = dict(flags)
+        if hides: record['hidesWithFloor'] = True
         record.update(durability_field(durability))
         self.added.append(record)
         self.tags[record['actor']] = tag or asset
