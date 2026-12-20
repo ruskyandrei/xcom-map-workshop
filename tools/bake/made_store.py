@@ -53,7 +53,8 @@ SOURCES = ('dxt1.py', 'frac_slab.py', 'frac_wall.py', 'free_form.py', 'gen_mesh.
            'made_shell.py', 'made_shell_land.py', 'made_shell_loft.py',
            'made_shell_opening.py', 'made_shell_plate.py', 'made_shell_profile.py',
            'made_shell_rough.py', 'made_shell_skin.py', 'made_shell_surface.py', 'made_shell_sweep.py', 'made_shell_turn.py', 'made_store.py', 'outline.py', 'slab_cells.py',
-           'uv_mapping.py', 'wall_fragments.py', 'wall_profile.py', 'slab_looks.json', 'wall_looks.json', 'looks/paint.json')
+           'uv_mapping.py', 'wall_cap.py', 'wall_fragments.py', 'wall_profile.py',
+           'slab_looks.json', 'wall_looks.json', 'looks/paint.json')
 HERE = Path(__file__).resolve().parent
 _DIGEST = {}
 _LOCK = threading.Lock()
