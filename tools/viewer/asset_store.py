@@ -686,10 +686,12 @@ class AssetStore:
                 answer['notes'] = notes
             return answer
 
-    def _slot_materials(self, record, also=()):
+    def _slot_materials(self, record, also=(), notes=None):
         """Each slot's library material (`material` {asset, revision}) one this store holds, at that revision or an
         earlier one (a later revision is the next Build's to take): refused with the slot and the ids it has, else.
-        `also`: the materials written in the same change (commit_many), which count as held."""
+        `also`: the materials written in the same change (commit_many), which count as held. `notes` (a bundle's
+        import, commit_many): a material the store lacks is said there instead (code slot-material-missing: the slot
+        is drawn in its file's own material until it is imported, as the import's preview says), not refused."""
         for k, slot in enumerate(record.get('slots') or []):
             ref = slot.get('material') if isinstance(slot, dict) else None
             if not isinstance(ref, dict) or 'asset' not in ref or asset_refs.reference_problem(ref, 'material'):
@@ -700,6 +702,11 @@ class AssetStore:
                 have = self._read_record(self.record_path('material', ref['asset']))
             except ProjectError:
                 have = None
+            if have is None and notes is not None:
+                notes.append(dict(code='slot-material-missing', slot=k + 1, material=ref['asset'], words=(
+                    f'its slot {k + 1} names the material {ref["asset"]}, which the assets do not hold: a Build draws '
+                    f'the slot in its file\'s own material until a material {ref["asset"]} is imported')))
+                continue
             if have is None:
                 raise ProjectError(422, f'Its slot {k + 1} names the material {ref["asset"]}, which the assets do not '
                                    f'hold: import it, or name one of theirs.', code='slot-material',
@@ -805,7 +812,8 @@ class AssetStore:
         saved by its own store once every asset is in, as the last write. A failure at any step
         (another save meanwhile, a staging or a swap refused, the prefab refused) leaves every asset as it was; a stop
         part way (the program ended) is settled whole by the next recovery (publication.swap_many). Answers
-        dict(assets=[the save answers], prefab=the prefab's save answer or None). `look` (a bundle's saved look, stage
+        dict(assets=[the save answers, each with its `notes` as save's: a wreck or a slot's material the store lacks,
+        said, never refused], prefab=the prefab's save answer or None). `look` (a bundle's saved look, stage
         M6: dict(id, record, expected, digest?)) is the last write instead of a prefab, after the materials it names."""
         if look is not None and prefab is not None:
             raise ProjectError(400, 'A change writes a prefab or a look last, not both.')
@@ -866,10 +874,11 @@ class AssetStore:
                             n: e['sha256'] for n, e in current['files'].items()}) != digest):
                         raise ProjectError(409, f'The {kind} {asset_id} was saved since (revision {revision}).',
                                            code='conflict', kind=kind, id=asset_id, revision=revision)
+                    said = []
                     if kind == 'model':
-                        self._slot_materials(record, also={a for k, a, *_ in prepared if k == 'material'})
-                        asset_breaks.references(self, asset_id, record,
-                                                also={a: r for k, a, r, *_ in prepared if k == 'model'})
+                        self._slot_materials(record, also={a for k, a, *_ in prepared if k == 'material'}, notes=said)
+                        said += asset_breaks.references(self, asset_id, record,
+                                                        also={a: r for k, a, r, *_ in prepared if k == 'model'})
                     stamp = now()
                     document = {k: v for k, v in record.items() if k not in ('schema', 'schemaVersion', 'id', 'revision',
                                                                               'savedAt', 'created', 'files')}
@@ -885,7 +894,7 @@ class AssetStore:
                     self.kind_folder(kind).mkdir(parents=True, exist_ok=True)
                     out.append(dict(kind=kind, id=asset_id, revision=document['revision'], savedAt=document['savedAt'],
                                     digest=content_digest(kind, document, {n: e['sha256'] for n, e in document['files'].items()}),
-                                    files=document['files']))
+                                    files=document['files'], **({'notes': said} if said else {})))
                 saved = {}
                 after, then, roots = None, None, [self.root]
                 if look is not None:

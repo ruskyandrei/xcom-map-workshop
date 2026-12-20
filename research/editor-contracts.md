@@ -3100,7 +3100,10 @@ digest); a write is behind the server's same-origin check and answered with `Cac
     `same` or reused at its own id); or `conflict` (`keep` takes a new id and "(imported)" after its name, `replace`
     takes its next revision).
   - `missing` names a model the prefab places that the bundle lacks, and a library material a slot binds (not carried
-    yet).
+    yet). The import does what its words say: a slot, a zone or a look naming a material the bundle does not carry
+    takes the library's own at the library's revision where it holds one; where it holds none, the slot keeps naming
+    it and is drawn in its file's own material until a material of that id is imported (`commit_many` notes it,
+    `slot-material-missing`, instead of refusing it as an ordinary save does).
   - **`POST /assets/bundles/<upload>/import {choices {key: keep | replace}, seen {key: {state, revision, digest,
     reuse}}}`**:
     - `seen` is `asset_exchange.seen_of(plan)`: each row's state, the revision and content digest of the asset of its
@@ -3119,7 +3122,8 @@ digest); a write is behind the server's same-origin check and answered with `Cac
       - A stop part way is settled whole by the next `recover()`. It keeps the change if the journal is committed, or
         if it is placed and the prefab landed at its revision with its digest; otherwise it rolls the change back.
     - The answer is `{imported [{kind, id, source, revision?, name?, action: add | same | reuse | kept both |
-      replaced}], written, missing, prefab?}`. Each write is logged as `asset` `do: bundle import`.
+      replaced, notes?}], written, missing, prefab?}`. A written row's `notes` are its write's (`{code, words}`: a
+      wreck or a slot's material the library lacks). Each write is logged as `asset` `do: bundle import`.
 - **A prefab's file alone** (`POST /prefabs/import`) now answers `missingModels`: the models it places that the
   library lacks.
 - **A bug report** ([asset_report.py](../tools/viewer/asset_report.py), bug_report.py):

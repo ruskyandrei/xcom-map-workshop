@@ -692,7 +692,10 @@ def resolve(checked, judged, store, prefab_store, choices, seen):
     # (materials from pictures first: a model's slot (a wreck's too) and the prefab's zones are pointed where each
     # ends up)
     by_material = {m['id']: m for m in checked.get('materials') or []}
-    final_material = {}
+    # (one the bundle names without carrying it: the library's own where it holds one, at its revision, which the plan's
+    # `missing` says they take; one it lacks stays named, drawn in the slot's file's own material until it is imported)
+    named = _named_materials(checked) - set(by_material)
+    final_material = {aid: (aid, row['revision']) for aid, row in _held_rows(store, 'material').items() if aid in named}
     for r in judged.get('materials') or []:
         m = by_material[r['id']]
         final_material[r['id']] = _settle(r, choices.get(r['key']), items, outcome,
@@ -768,6 +771,25 @@ def resolve(checked, judged, store, prefab_store, choices, seen):
     elif p is not None:
         outcome.append(dict(kind='prefab', id=p['id'], source=p['id'], name=p['name'], action='same'))
     return items, prefab, outcome, look
+
+
+def _named_materials(checked):
+    """The materials from pictures a checked bundle's models' slots (wrecks' too), its prefab's zones and its looks
+    name, by id."""
+    import saved_looks
+    out = set()
+    for m in checked['models']:
+        out |= _named_by_slots(m['record'])
+    if checked.get('prefab'):
+        out |= set(asset_bundles.material_ids(checked['prefab']['document']))
+    for look in checked.get('looks') or []:
+        out |= set(saved_looks.assets_of(look['record'].get('choices')))
+    return out
+
+
+def _held_rows(store, kind):
+    """{id: listing row} of the store's assets of `kind` that read."""
+    return {r['id']: r for r in store.list(kind) if r.get('state') == 'ok'}
 
 
 def _settle(r, choice, items, outcome, item):
@@ -853,6 +875,12 @@ def import_bundle(store, prefab_store, project_store, token, body, boundary=None
     editor_log.write('job', job='bundle import', state='done', upload=token, written=written,
                      seconds=round(time.perf_counter() - began, 2))
     out = dict(imported=outcome, written=written, missing=judged['missing'])
+    # (what each write said: a slot's material or a wreck the library lacks, drawn in the file's own or leaving nothing
+    # until it is imported)
+    said = {(a['kind'], a['id']): a['notes'] for a in answer.get('assets') or [] if a.get('notes')}
+    for row in outcome:
+        if (row['kind'], row['id']) in said and row['action'] in ('add', 'kept both', 'replaced'):
+            row['notes'] = said[(row['kind'], row['id'])]
     if answer.get('prefab'):
         out['prefab'] = dict(answer['prefab'], id=prefab['id'])
     if answer.get('notes'):
