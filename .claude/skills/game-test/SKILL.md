@@ -166,7 +166,9 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
 - The combat log is in the game log (`Combat Log Message`): moves, shots, damage, turns.
 - Look at every shot you take (Read the PNG). To photograph a place: `console ViewLocation <x> <y> <z>`, wait 4, shot,
   `console RemoveLookAt`. Never leave a look-at up: it hides the cursor and no path is built, and `aim` then refuses
-  a near tile as "too far to point at" (EXP-196: "84 tiles away" for one 19 off; F-749).
+  a near tile as "too far to point at" (EXP-196: "84 tiles away" for one 19 off; F-749). `RemoveLookAt` alone
+  leaves the camera where the look-at put it, and `aim` fails the same way ("61 tiles away" for one 17 off): `key TAB`
+  round to the active soldier again (6 with six soldiers) before the next `aim` (EXP-206, F-907).
 - `console ToggleFOW` lifts the fog; `key E` / `key Q` turn the camera, `key G` / `key T` pull it back and in.
   A loaded save brings the fog back: toggle it again.
 - A camera change among `aim`'s own steps (`SetOverheadCameraParameters`) sends the view away from the cursor: set
