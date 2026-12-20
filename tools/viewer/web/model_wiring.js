@@ -330,19 +330,31 @@ export function createModelWiring({ buildRoot, flashHint, gizmo, gltfLoader, loa
     const wanted = new Map(records.map(r => [`${r.generated.model.asset}|${scaleText(scaleOf(r.generated))}`, r.generated]));
     await Promise.all([...wanted.values()].map(g => meshFor(g)));
   }
-  /** An asset read again (saved, imported or restored since; the asset view, the Assets side): its entry, and every
-   *  placement of it drawn again in its record's mesh at its scale (a box while that comes). */
+  /** An asset read again (saved, imported, reimported, deleted or restored since; the asset view, the Assets side): its
+   *  entry, and every placement of it drawn again in its record's mesh at its scale (a box while that comes; a missing
+   *  one's box where it is gone), taking what its template takes of the record with it (followRecord). */
   async function refreshAsset(aid) {
     asked.delete(aid); entries.delete(aid);
     const entry = await readModel(aid);
     for (const root of [...roots.values()]) {
       const o = root.userData.source;
       if (root.userData.deleted || !isModel(o) || o.added.generated.model.asset !== aid) continue;
+      const followed = followRecord(o);
       const shape = modelShape(o, o.added.generated);
       // (a slot's material named anew: a bound material saved since, asset_page.py's slots)
       if (shape.mesh && (shape.mesh !== o.mesh || String(shape.materials) !== String(o.materials ?? ''))) void swap(root, shape);
+      else if (followed) { sceneChanged(); if (selected === o.id) select(o.id, false, true); }
     }
     return entry;
+  }
+  /** A placement's template brought up to its asset's record as read now, as modelSource makes one: its break, flags and
+   *  collision (its `model`), whether it collides and the flags it is planned on, which its Durability, Flags and Model
+   *  sections and the floors read (KB-188). Whether any changed. */
+  function followRecord(o) {
+    const fresh = modelSource(o.added);
+    const was = JSON.stringify([o.model ?? null, o.collides, o.pieceFlags ?? null]);
+    o.model = fresh.model; o.collides = fresh.collides; o.pieceFlags = fresh.pieceFlags;
+    return JSON.stringify([o.model, o.collides, o.pieceFlags]) !== was;
   }
   /** A material from pictures saved (the material view): every model read whose slot is bound to it read again, and
    *  its placements drawn in it as it is now. */

@@ -579,6 +579,8 @@ const { assetImport, assetWindow, makeMapBrowser, mapLabel, refreshMapList, rend
   // the Assets side's cards and opening (made further down: called through, since they are not made yet while this runs)
   assets: { pictureOf: m => modelsTab.pictureOf(m), placements: id => models.placements(id), projectId: () => project?.doc.id ?? null,
             open: id => assetView.open(id), imported: () => { modelsTab?.refresh(); savedLooks.changed(); }, reimported: id => assetView.reimported(id),
+            // (a model deleted or restored from its card: every placement of it drawn again, KB-187)
+            changed: (kind, id) => { if (kind === 'model') void models.refreshAsset(id); },
             // (the materials made from pictures: a card's sample, opening one, pictures made into one, the open project's
             // made pieces naming one: material_view.js and material_cards.js, made further down)
             materialPicture: row => materialCards.pictureOf(row), openMaterial: id => materialView.open(id),

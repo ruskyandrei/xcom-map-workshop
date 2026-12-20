@@ -17,7 +17,8 @@
 // createAssetLibraryWindow takes its elements and what it needs as one argument object: the import window (importer),
 // a model's picture (pictureOf), the open document's placements of a model (placements(id)), the open project's id
 // (projectId(): a card's weight takes a placement's light from its last build), opening a model (onOpen(id)), the hint
-// line and the counts painted elsewhere (onCounts(n)); for materials `materials`: { pictureOf(row), open(id),
+// line and the counts painted elsewhere (onCounts(n)), what follows a card's delete or restore of an asset (onChanged(kind,
+// id): its placements drawn again, KB-187); for materials `materials`: { pictureOf(row), open(id),
 // pictures(files), here(id) }; for saved looks `looks`: { pictureOf(row), open(id), here(row, left) }. Its own state is
 // the listings, the deleted ones and the choice.
 import { bundleAddress, deleteLook, deleteMaterial, deleteModel, deletedModels, duplicateLook, duplicateMaterial, duplicateModel, exportSummary,
@@ -42,7 +43,7 @@ export async function exportAsset(kind, id, models = true) {
 }
 
 export function createAssetLibraryWindow({ els, importer, pictureOf, placements, projectId, onOpen, hint, onCounts = () => {},
-                                           materials: mats = null, looks: lk = null }) {
+                                           onChanged = () => {}, materials: mats = null, looks: lk = null }) {
   let models = [], materials = [], deleted = [], loaded = false, error = null, chosen = null, chip = 'all', order = 'saved', busy = null, lastFocus = null;
   // (the saved looks, stage M6, and the fields each wall keeps of its own, the listing's `left`: In this map's)
   let looks = [], left = null;
@@ -264,6 +265,8 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
         await deleteModel(m.id, m.revision);
         const here = placements(m.id);
         hint(`Deleted ${m.name ?? m.id}: it waits under Deleted${here ? `; its ${plural(here, 'placement')} here are drawn as missing boxes` : ''}`);
+        // (its placements drawn so now, as the document opened again draws them: KB-187)
+        onChanged('model', m.id);
       }
     } catch (e) { fail('Not deleted', e); }
     await refresh();
@@ -273,6 +276,7 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
       const back = await restoreModel(d.entry, d.kind ?? 'model');
       hint(`Restored ${back.name ?? back.id}`); chip = 'all';
       if (d.kind === 'look') lk?.changed?.();
+      onChanged(d.kind ?? 'model', back.id);
       await refresh(keyOf({ ...back, kind: d.kind ?? 'model' }));
     } catch (e) { fail('Not restored', e); }
   }

@@ -973,8 +973,9 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     const shadowKey = casters.join('|');
     if (shadowKey !== modelShadowKey) { modelShadowKey = shadowKey; stageLight.askShadows(); }
   }
-  /** A model reimported (the Import window): read again where it is the one open, the view keeping its place. */
-  function reimported(aid) { if (state?.aid === aid) void reopen(aid); }
+  /** A model reimported (the Import window, from the view or from its card): read again where it is the one open, the
+   *  view keeping its place; either way every placement of it drawn in the new mesh (reopen's refreshAsset, KB-187). */
+  function reimported(aid) { if (state?.aid === aid) void reopen(aid); else void models.refreshAsset(aid); }
   /** The frame drawn: the map's local lights off (their scenery is not here), the Bake preview's light lent while it
    *  lights the model, and the Source look over the view or left of Compare's divider. */
   function draw(drawFrame) {
