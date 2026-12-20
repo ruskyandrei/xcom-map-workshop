@@ -9,22 +9,40 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-161 · A coping laid as its own made wall stays in the air when the wall under it breaks
+
+- **What happens.** On the control trial a blast broke a low wall away over three tiles; the coping laid on it as a
+  made wall of its own kept a segment whole at its height over the hole, with nothing under it. A made wall's own
+  upper part can also stay hanging over a hole broken under it (the closing test map's plaster wall).
+- **Since.** Seen on 20 December 2026 (EXP-206; the hanging plaster in EXP-205 and EXP-206), on the asset library
+  branch's baked builds.
+- **Workaround.** Lay a coping as the wall's own trims (a look's, or a material on its trims), so it breaks with the
+  wall.
+- **Cause.** The game drops nothing a break leaves without support, and the coping is a separate piece that the blast
+  did not break there.
+- **Finding.** [F-906](research/findings-register.md).
+
 ### KB-158 · A made wall's break can show pure black cut faces
 
-- **What happens.** On the closing test map a blast at the low sandstone wall (72 high, under a tree's crown) broke
-  it through; the two pieces left keep their stone and coping outside, but both faces where the wall was cut draw
-  pure black in the game, and stay black after a load. (The taller plaster wall's very dark olive cut face there is
-  lit: the inside faces' material is a dark brown, F-887.)
-- **Since.** Seen on 20 December 2026 (EXP-205), on the asset library branch's baked build; EXP-200 had seen made
-  walls' cut faces dark but textured where they turn from the sun.
-- **Workaround.** Lay a low wall's coping as its own trims (a plaster look's, or a material on its trims) rather than
-  as a made wall on top of it. For the faces turned from the sun, turn the map's height fog on (`d.fog(bEnabled=True)`;
-  the New map's is off): on a game map with its fog on they drew dark grey (F-837); not yet seen on a New map.
-- **Cause.** Read offline (F-885): the bake gives a cut face no light where the game's rule gives none: turned from the
-  sun, or with another piece in the sun's way (the coping, a made wall of its own); the New map has no fog to lift
-  it. One cut-face texel in ten was traced through its own wall: fixed on the asset library branch (F-884), not yet
-  seen in the game.
-- **Finding.** [F-881](research/findings-register.md), [F-885](research/findings-register.md).
+- **What happens.** On a New map a blast through a made wall can leave cut faces that draw pure black (0, 0, 4): on
+  the closing test map, both cut faces of the low sandstone wall (72 high, a plaster coping laid on it as a made
+  wall of its own), before and after a load, and again after the bake's fix for texels traced through their own
+  wall (EXP-206). Black are the cut faces turned from the sun (toward -x or -y on these maps), and those turned to it
+  where another piece stands in the sun's way. A cut face in the sun is lit: the interior material's dark olive brown
+  (the plaster wall's, about 48, 46, 33; a low wall's along x, 37, 35, 27).
+- **Since.** Seen on 20 December 2026 (EXP-205, EXP-206), on the asset library branch's baked builds; EXP-200 had
+  seen made walls' cut faces dark but textured where they turn from the sun, on a game map with its height fog on.
+- **Workaround.** Turning the map's height fog on (`d.fog(bEnabled=True)`; the New map's is off) lifts the black
+  only to a flat dark grey, about (15, 14, 14), with no texture showing (the control trial, EXP-206, F-904), and it
+  tints the horizon and the ground beyond the map olive-yellow. Laying a low wall's coping as its own trims rather
+  than as a made wall on top was not seen: on the trial both low walls along y lost their whole far part, so no
+  sun-turned face was left to compare (F-905). A coping laid as a made wall can also stay in the air (KB-161).
+- **Cause.** The bake gives a cut face no light where the game's rule gives none: turned from the sun, or with
+  another piece in the sun's way (the coping); the New map has no fog to lift it (F-885, seen as read in F-902). The
+  bake's fix for texels traced through their own wall (F-884) changes nothing that shows here.
+- **Finding.** [F-881](research/findings-register.md), [F-885](research/findings-register.md),
+  [F-902](research/findings-register.md), [F-904](research/findings-register.md),
+  [F-905](research/findings-register.md).
 
 ### KB-157 · No mapmaker command forecasts what a map's own assets will weigh before its build
 

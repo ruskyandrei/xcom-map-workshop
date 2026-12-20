@@ -17,10 +17,12 @@ Statuses:
   pictures at the kit's two angles (F-874), the arch is walked through and under with cover from both legs (F-875),
   the trunks collide from boxes written by hand and the crowns are walked under (F-876), the cover is the offline
   read's (F-877), the five models' light is clean at their chart edges (F-878), the materials from pictures read as
-  made (F-879, F-880) and a load keeps it all (F-882). Left: the low wall's cut faces draw black (F-881, KB-158),
-  read offline in F-885 (its coping laid on it shades them, by the game's rule; F-884 fixed what was the Build's);
-  the arch's corner line, a light chart under a texel wide (F-886, fixed offline); both not yet seen in the game; the
-  plaster's and the sand's normal maps' direction; plain Enemy Within and the quick build.
+  made (F-879, F-880) and a load keeps it all (F-882). [EXP-206](experiments/EXP-206-the-closing-maps-breaks-and-the-arch-after-d2.md)
+  saw the D2 rebuild: the arch's corner line is gone (F-886 verified, F-900), the plaster wall's dark face is its lit
+  cut face (F-903). Left: the low wall's cut faces still draw black, as F-885 read (F-881, F-902, KB-158); a height fog
+  lifts such faces only to a flat (15, 14, 14) (F-904); the control trial's sun-turned faces of two walls could not be
+  read (F-905); a coping laid as its own made wall hangs in the air after the wall under it breaks (F-906, KB-161);
+  the plaster's and the sand's normal maps' direction; plain Enemy Within and the quick build.
 - F-857, F-859, F-861 (19 December, [EXP-203](experiments/EXP-203-wall-trims-fragments-and-inside-by-day.md), stage
   M3b's made walls by day). Per-face trims, Trims None, the Fragments presets, the inside zone's own mapping and a
   mitred corner drew, broke, gave cover and saved as built (F-852 to F-858, F-860); the band's end returns are fixed
@@ -8866,6 +8868,8 @@ made from pictures, built baked) in one hidden run on lab3 with a quicksave and 
 - **Read offline (F-886):** a light chart seam, the bake's. The line is the leg's corner toward the passage (the
   front-inner one: the pictures' yaw puts +x on the right), a bevel strip under a texel wide that owned no texel and
   read the unwritten black round it; fixed offline, not yet seen in the game.
+- **Seen after the fix** ([EXP-206](experiments/EXP-206-the-closing-maps-breaks-and-the-arch-after-d2.md)): the line
+  and the crack are gone from both cameras (F-900).
 
 ### F-879 · Materials from pictures on a whole map: the band fitted once at its zone, the plaster's colour, hard ground edges
 **Verified** (20 December 2026, [EXP-205](experiments/EXP-205-the-closing-test-map-in-the-game.md)). F-855.
@@ -8887,8 +8891,9 @@ made from pictures, built baked) in one hidden run on lab3 with a quicksave and 
   tried.
 
 ### F-881 · A made wall's break on the closing test map: black cut faces on the low wall, the plaster's upper part left hanging
-**Open** (20 December 2026, [EXP-205](experiments/EXP-205-the-closing-test-map-in-the-game.md)); KB-158. F-781,
-F-831, F-837.
+**Open** (20 December 2026, [EXP-205](experiments/EXP-205-the-closing-test-map-in-the-game.md); seen again after
+stage D2 in [EXP-206](experiments/EXP-206-the-closing-maps-breaks-and-the-arch-after-d2.md): F-902 to F-906); KB-158.
+F-781, F-831, F-837.
 - `ExplodeIt 96 0 35` at the low wall (72 high, sandstone with a plaster coping, under the acacia's crown): it broke
   through about two tiles wide. The two pieces left keep their blocks and coping on their outer faces, but **both cut
   faces draw pure black** (RGB 0, 0, 4), with or without blood decals on them, before and after a load. The ground
@@ -8932,7 +8937,9 @@ F-831, F-837.
 - `console set XGUnit m_iMovesActionsPerformed 0` gives no move back to a soldier out of Tab's round.
 
 ### F-884 · Inside-face texels the buried test missed were traced to the light through their own wall
-**Fixed** (20 December 2026, offline, stage D2; KB-158 in part). F-831.
+**Fixed** (20 December 2026, offline, stage D2; KB-158 in part; in the game,
+[EXP-206](experiments/EXP-206-the-closing-maps-breaks-and-the-arch-after-d2.md), the low wall's cut faces it reached
+still draw black as F-885 read, so nothing of it shows there: F-902). F-831.
 - F-831's rule (direct light through the piece's own triangles, no bounce) reached only the inside-face texels that
   `bounce.buried_texels` counts buried (over half of 16 rays from the texel meeting back faces). The others took the
   faces' path: traced to each light with their own wall in the way, and a bounce. A ray meets an inside face and its
@@ -8949,8 +8956,11 @@ F-831, F-837.
   rule's, the test failing with the old gate), the closing test map rebuilt (F-885). Not seen in the game.
 
 ### F-885 · The low wall's black cut faces: the game's rule, the coping laid on it, and no fog
-**Read offline** (20 December 2026, stage D2: the closing test map's build as played, read texel by texel, its grown
-map traced with the relight's scenes; a trial on a New map, built baked). KB-158, F-881, F-830.
+**Seen as read** (20 December 2026, stage D2: the closing test map's build as played, read texel by texel, its grown
+map traced with the relight's scenes; a trial on a New map, built baked; in the game
+[EXP-206](experiments/EXP-206-the-closing-maps-breaks-and-the-arch-after-d2.md): the rebuilt low wall's two cut faces
+pure black, no lit strip, F-902; the trial's sun-turned faces of the low walls along y not read, F-905). KB-158,
+F-881, F-830.
 - **Not the tree, the height or the materials.** Every made wall's inside faces draw the game's fracturing interior
   material (the same on all 21 walls). The acacia stands in the way of none of the low wall's cut-face texels.
 - **In the lightmap.** The low wall's cut faces face along the wall (±y, the sun's turn to them ±0.16 to 0.38), 160
@@ -8968,7 +8978,9 @@ map traced with the relight's scenes; a trial on a New map, built baked). KB-158
   and does not shade it. Not seen in the game after the fix.
 
 ### F-886 · A sliver of a model's light chart under a texel wide read the black round it: the arch's corner line
-**Fixed** (20 December 2026, offline, stage D2). F-878, F-821.
+**Verified** (20 December 2026, offline, stage D2; in the game
+[EXP-206](experiments/EXP-206-the-closing-maps-breaks-and-the-arch-after-d2.md): the arch's corner line gone, and the
+sandstone wall's crown line with it, F-900). F-878, F-821.
 - **Where.** The line EXP-205 saw is on the arch's west leg's corner toward the passage (the pictures' left and right
   follow the game's left-handed axes: +x on the right looking toward -y): a bevel strip of the corner, 26 to 136 high,
   whose chart in the model's light atlas is 0.33 texel wide. The leg is one closed surface (no open or shared edge):
@@ -8985,7 +8997,10 @@ map traced with the relight's scenes; a trial on a New map, built baked). KB-158
   1,542 down to 146 (the rest in shade, or between the crown's layers). Not seen in the game.
 
 ### F-887 · The plaster wall's dark cut face was lit; the New map has no height fog
-**Read offline** (20 December 2026, stage D2, against EXP-205's and EXP-200's pictures). F-881, F-837, F-838.
+**Seen in the game** (20 December 2026, stage D2, against EXP-205's and EXP-200's pictures; in
+[EXP-206](experiments/EXP-206-the-closing-maps-breaks-and-the-arch-after-d2.md): the large piece's cut face lit dark
+olive, the other piece's black and its beige its face toward the yard, F-903; a New map with its height fog on lifts
+a texel at 0 only to a flat dark grey, F-904). F-881, F-837, F-838.
 - **The plaster wall's break.** Its fragments read from the mesh, against the pictures from above: the large piece
   left hanging shows its cut face toward the hole facing +x and up (the sun's turn to it 0.85), whose texels hold
   6.2 to 6.4, full sun. It reads RGB 43 to 57: the interior material lit, as EXP-200's sunlit sills (36 to 56) and the
@@ -8996,6 +9011,94 @@ map traced with the relight's scenes; a trial on a New map, built baked). KB-158
   so the hour's fog colours `settings time` writes there draw nothing in the game, and a texel the bake leaves at 0
   draws (0, 0, 4) where the truck stop's fog lifted a turned-away cut face to about 22 (F-837). The sky light lights
   no static piece (F-182).
+
+## The closing test map after stage D2 (EXP-206)
+
+The closing test map rebuilt with stage D2's two bake fixes, and the control trial (five walls of the game's CROWN
+look on a New map with its height fog on), each in one short hidden session on lab3, no saving:
+[EXP-206](experiments/EXP-206-the-closing-maps-breaks-and-the-arch-after-d2.md).
+
+### F-900 · The arch's corner line and the crown lines are gone in the game
+**Verified** (20 December 2026, [EXP-206](experiments/EXP-206-the-closing-maps-breaks-and-the-arch-after-d2.md)).
+F-886, F-878.
+- The arch's west leg, its corner toward the passage, at fov 15 from the yard's south-east (yaw 90) and from the south
+  (yaw 120): no black line from the impost moulding to the plinth and no crack at its top; from the south-east the
+  corner is a clean edge between the yard face (about 110 to 130) and the passage face (155 to 177).
+- From the south a strip about 12 pixels wide at the leg's right edge reads dark brown (63 to 78, 43 to 62, 27 to 46);
+  at fov 5 it is the passage face's far part in a soft shadow, darkening smoothly toward its edge, the corner itself
+  lit and textured: not a line.
+- At EXP-205's courtyard camera (distance 814) the thin black line along the sandstone wall's crown and the dark
+  brown band under its lip (about 86, 59, 35) are gone too, the band now lit cream (about 175, 160, 130); the line
+  under the plaster north wall's crown is lighter. The dark gap where the plaster wall's top meets the arch's side
+  stays (also in the editor's picture).
+- Otherwise the four angle pictures at EXP-205's numbers match its four (about 1% of pixels differ by over 30 of 255:
+  the units, and these lines). The acacia's leaves and the tall cactus's spines read green and pale yellow, none
+  black, in the pictures taken (no close-up compared).
+
+### F-901 · The sun on the closing test map and the trial stands on the +x, +y side
+**Seen** (20 December 2026, [EXP-206](experiments/EXP-206-the-closing-maps-breaks-and-the-arch-after-d2.md)). F-874,
+F-883.
+- Looking toward -y (game yaw 120, +x on the right), shadows run up and to the left from their casters: toward -x
+  and -y (the tall cactus's and the palm's on the closing map; the trial's walls from above). So a cut face turned
+  toward +y or +x is turned to the sun, as D2's read takes it; EXP-205's line "toward -x and +y" (F-874, its note)
+  had the y the other way.
+
+### F-902 · The rebuilt low wall's cut faces still draw pure black, as read
+**Verified** (20 December 2026, [EXP-206](experiments/EXP-206-the-closing-maps-breaks-and-the-arch-after-d2.md)).
+F-885, F-884, F-881, KB-158.
+- `ExplodeIt 96 0 35` from 18, 12 broke the low wall through about two tiles, as in EXP-205. The south piece's cut
+  face toward -y (from the sun) and its broken top, and the north piece's toward +y (to the sun, under its coping):
+  pure black, (0, 0, 4) at their middles; no lit strip on either (every sample 0 to 6). The ground where the wall
+  stood about (15 to 22, 10 to 16, 9 to 14).
+
+### F-903 · The plaster wall's dark face is its lit cut face; the beige is the other piece's face toward the yard
+**Verified** (20 December 2026, [EXP-206](experiments/EXP-206-the-closing-maps-breaks-and-the-arch-after-d2.md)).
+F-887, F-881.
+- `ExplodeIt 96 0 35` at 10, 11 broke the wall between the palm and the arch from its foot up, its upper part left
+  hanging in two pieces as in EXP-205.
+- The large piece's cut face toward the hole (+x and up): the interior material lit, a textured dark olive brown,
+  (48, 46, 33) at its middle, (47, 44, 32) lower down.
+- The piece against the arch's leg: its cut face toward the hole (-x, from the sun) black, (0, 0, 4); the beige EXP-205
+  read there is its face toward the yard, plaster in shade (about 108 to 128, 92 to 113, 74 to 96), under its crown.
+
+### F-904 · A New map's height fog lifts an unlit cut face only to a flat dark grey; it tints the horizon olive
+**Seen** (20 December 2026, [EXP-206](experiments/EXP-206-the-closing-maps-breaks-and-the-arch-after-d2.md), the
+control trial: the closing map's hour, its height fog on). F-887, F-837, KB-158.
+- The cut faces turned from the sun, broken tops and the ground where the walls stood read a flat (14 to 18, 13 to
+  16, 13 to 15), no texture of the material showing, where the closing map without fog reads (0, 0, 4): lifted, just
+  over 10. EXP-200's truck stop lifted such a face to about 22 with its texture showing.
+- The rest of the picture: the grass inside the map reads the same near and far at the play camera (57 to 71, 60 to
+  80, 44 to 50), no haze over the play area; the flat border beyond the map olive-yellow (about 127, 131, 90); the sky
+  clear blue at the top (174, 204, 233) fading to a yellow-olive band at the horizon (168, 177, 162). The closing map
+  without fog shows a pale blue haze there.
+
+### F-905 · The control trial: one sun-turned cut face read, two walls left none
+**Seen** (20 December 2026, [EXP-206](experiments/EXP-206-the-closing-maps-breaks-and-the-arch-after-d2.md)). F-885.
+- W3 (a low wall along x, blast from 11, 19): its east three columns broke away whole; the west piece's cut face toward
+  +x (to the sun) is the interior material lit, textured dark olive brown (37, 35, 27). No piece is left with a face
+  turned from the sun.
+- W2 (a low wall along y with no coping, blast from 15, 12) and W1 (the same with a coping laid on it, from 18, 12):
+  each lost its whole north part; only the south end (row 13) stands, with its cut face toward -y (from the sun): W2's
+  (17, 14, 14), W1's broken top (14, 13, 13). No face toward +y was left on either, so the read's W2-against-W1 test
+  (the coping's shade) was not seen. A blast nearer a wall's end, leaving a piece either side, would settle it.
+
+### F-906 · A coping laid as its own made wall stays in the air when the wall under it breaks
+**Open** (20 December 2026, [EXP-206](experiments/EXP-206-the-closing-maps-breaks-and-the-arch-after-d2.md), the
+control trial's W1); KB-161. F-881, KB-154.
+- The low wall under it broke away over three tiles; the coping's north segment stayed whole at its height over the
+  hole with nothing under it (seen from the +x side, from the south and from above), its broken end toward +y dim
+  (29, 27, 22). The ground's baked shadow of the wall stays under it.
+- The same kind as the plaster wall's upper part left hanging over its hole (F-881, F-903), here a separate piece:
+  the game drops nothing a break leaves unsupported.
+
+### F-907 · Hidden runs: after a picture's look-at the camera stays put; the notes' tile 10, 12 holds the tall cactus
+**Seen** (20 December 2026, [EXP-206](experiments/EXP-206-the-closing-maps-breaks-and-the-arch-after-d2.md)). F-765,
+F-749.
+- After `ViewLocation` pictures and `RemoveLookAt` the camera stayed on the place pictured; the next `aim` failed
+  ("61 tiles away, too far to point at" for a tile 17 off). `key TAB 6` (round to the same soldier) brought the camera
+  back and the same `aim` worked.
+- `TeleportToCursor` onto 10, 12 of the closing test map (the tall cactus's tile) did nothing and logged nothing; the
+  blast at 10, 11 was aimed from a soldier 8 tiles off instead.
 
 ## Fire
 
