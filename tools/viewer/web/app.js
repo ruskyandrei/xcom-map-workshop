@@ -612,9 +612,10 @@ const { followBuild, followQueueForProject, landHere, openBuild, openPrefabTest,
   // (made with the Spawns and Landing zones views, further down: called through, since they are not made yet while
   // this runs)
   setZones: (next, words) => setZones(next, words), showSpawn: (actor, stream) => showSpawn(actor, stream),
-  // (what the user's assets add: the open document's model placements, and the asset view made further down)
-  modelDocument: () => ({ added: [...roots.values()].filter(r => !r.userData.deleted && isModel(r.userData.source))
-    .map(r => ({ id: r.userData.source.id, generated: r.userData.source.added.generated })) }),
+  // (what the user's assets add: the open document's records as the Build reads them, those it carries for a map the
+  // install lacks too, and its map (KB-194); and the asset view made further down)
+  weightRecords: () => (builderMode ? { pieces: builderDocument().pieces }
+    : { added: [...editState().added, ...(project?.carried?.added ?? [])], map: activeMapId }),
   openAsset: id => assetView.open(id) });
 // The game install and the editor's checks (setup.js): a first run asks for the install before anything else.
 const setupDialog = createSetupDialog({

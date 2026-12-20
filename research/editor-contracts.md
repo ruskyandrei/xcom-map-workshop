@@ -2916,7 +2916,14 @@ through [model_forecast.py](../tools/mapmaking/model_forecast.py)):
   the asset's `wreckOffset` at its scale, its light the last package's where it was built broken there the same (its
   model row's `builtBroken.offset`); nothing of its whole model, nothing played, and nothing at all where the asset
   leaves nothing. A breaking whole model's wreck is counted as its swap (`_W<n>`, under the offset), a mesh apart from
-  the wreck's own variant.
+  the wreck's own variant. The materials from pictures counted are those its made pieces' zones name and those the
+  slots of the models the Build makes name: its whole placements', their breaks' wrecks' and the wrecks' of those built
+  broken, never a model built broken alone (KB-194). The Build options window sends the document on screen as the
+  Build reads it ([weight_request.js](../tools/viewer/web/weight_request.js)): `{added: [{id, generated, state?}],
+  source: {map}}` of a map's project (every model placement and made piece, those carried for a map the install lacks
+  too, each with its record's own `id`, the Build's placement id by which the last package's light is found) or
+  `{pieces}` of a prefab, and asks only where it places a model or a made piece names a material from pictures.
+  `mapmaker check size` does not forecast: it reads the built package's measured `assetWeight`.
 - **One asset** (`asset_box`; `GET /assets/models/<id>/weight.json?project=<id>`): `{id, name, disk, memory, bytes,
   disks (on disk by kind, as `bytes` is memory by kind), meshes, textures, density, light: {disk, memory} | null, limit}`, `light` a placement's in the project's last
   package where it holds one of this content.

@@ -271,6 +271,18 @@ def check_build(page):
     measured = page.locator('#buildResultWeight').inner_text()
     assert 'measured in the built map' in measured and NAME in measured and 'of the map' in measured, measured
     page.locator('#buildClose').click()
+    # Build options again: the forecast asked of the document as the Build reads it (its records' own ids, the map),
+    # so the unchanged placement's light is the build's just made (KB-194)
+    with page.expect_response(lambda r: r.url.endswith('/assets/weight') and r.request.method == 'POST', timeout=120000) as answer:
+        key(page, 'Control+b')
+    sent, box = answer.value.request.post_data_json, answer.value.json()
+    record = next(r for r in page.evaluate('() => viewer.editState().added') if r.get('generated', {}).get('kind') == 'model')
+    assert [r['id'] for r in sent['document']['added'] if r['generated']['kind'] == 'model'] == [record['id']], sent
+    assert sent['document'].get('source') == dict(map='URB_Bar'), sent['document'].get('source')
+    assert box['light']['known'] == 1 and box['light']['left'] == 0, box['light']
+    page.wait_for_selector('#buildWeight:not([hidden])', timeout=120000)
+    page.locator('#buildOptionsCancel').click()
+    page.wait_for_selector('#buildOptions', state='hidden', timeout=20000)
 
 
 # the placement of a model on the map (its piece's id), and what it is drawn as and what its panels say of it

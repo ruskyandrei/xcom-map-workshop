@@ -123,20 +123,21 @@ def card(record, files, cache=None, digest=None):
                           sum(e['disk'] for e in rows) / 1048576.0, sum(e['bytes'] for e in rows) / 1048576.0))
 
 
-def named(document, store=None, extra=()):
+def named(document, store=None, extra=(), models=None):
     """{material id: [where]} of the materials from pictures a document names: its made pieces' zones and the slots of
     the models it places and of `extra` models (their wrecks: asset_weight._breaking), read from the store where
-    given."""
+    given. `models`: the models the Build makes of the document in place of those it places (asset_weight.forecast_box:
+    a placement built broken is its asset's wreck alone, so its whole model's slots name nothing for it, KB-194)."""
     import made_materials
     out = {aid: ['zones'] for aid in made_materials.document_assets(document)}
     if store is not None:
         import asset_refs
         seen, ids = set(), []
-        for rec in list((document or {}).get('added') or []) + list((document or {}).get('pieces') or []):
+        for rec in list((document or {}).get('added') or []) + list((document or {}).get('pieces') or []) if models is None else ():
             g = rec.get('generated') if isinstance(rec, dict) else None
             if isinstance(g, dict) and g.get('kind') == 'model' and not asset_refs.model_problem(g):
                 ids.append(g['model']['asset'])
-        for aid in ids + list(extra):
+        for aid in ids + list(extra) + list(models or ()):
             if aid in seen:
                 continue
             seen.add(aid)
@@ -151,11 +152,11 @@ def named(document, store=None, extra=()):
     return out
 
 
-def rows(store, cache, document, extra=()):
-    """(box rows, missing ids) of the materials a document names (the module's notes); `extra`, named's."""
+def rows(store, cache, document, extra=(), models=None):
+    """(box rows, missing ids) of the materials a document names (the module's notes); `extra` and `models`, named's."""
     from projects import ProjectError
     out, missing = [], []
-    for aid, where in sorted(named(document, store, extra).items()):
+    for aid, where in sorted(named(document, store, extra, models).items()):
         try:
             if store is None:
                 raise ProjectError(404, 'no assets folder', code='missing')
