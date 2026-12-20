@@ -1019,7 +1019,7 @@ const { applyWall, applyWallSoon, cancelPointDrag, changeWall, dropQueuedWall, e
   sceneChanged, select, showPop, track, volumeHint, world,
   // (made further down: called through, since they are not made yet while this runs)
   groundPanel: root => groundPanel(root), slabPanel: root => slabPanel(root), startWallDraw: e => startWallDraw(e),
-  wallPanel: root => wallPanel(root) });
+  wallPanel: root => wallPanel(root), zoneAnswer: g => zones.zoneAnswer(g) });
 // The game materials made pieces name on their zones (made_zone_wiring.js): asked of the server as they are drawn.
 const zones = createZoneWiring({ applyWall: (root, state) => applyWall(root, state), wallState: root => wallState(root),
                                  madeShape, material, materialCache, materialKey, track });
@@ -1064,7 +1064,7 @@ const { endTextureDrag, hoverTextureHandle, moveTextureDrag, pickSurface, showFa
         textureHandleNear, textureHandleScreens, texturePanel, textureSurfaceAt, updateTextureHandles } = createMadeMapping({
   $, applyWall, applyWallSoon, camera, changeWall, dropQueuedWall, editChanged, flashHint, gizmo, handleWall, pick,
   projector, rayAt, renderer, restingHint, setWall, showPop, volumeHint, wallState, world,
-  zoneAnswer: g => zones.zoneAnswer(g), wantZones: (g, fresh) => zones.wantZones(g, fresh) });
+  wantZones: (g, fresh) => zones.wantZones(g, fresh) });
 // The Mirror command (mirror.js, the size tool plan): what is picked reflected across the gizmo's pivot plane, one undo
 // step; the Place fold's Mirror buttons and Alt+X, Alt+Y and Alt+Z start it (Shift: a mirrored copy).
 const { mirror } = createMirror({

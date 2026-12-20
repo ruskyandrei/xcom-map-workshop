@@ -219,12 +219,12 @@ export function createZoneRows({ $, changeWallFaces, flashHint, gizmo, lookTarge
     b.textContent = r.newer ? `Update to revision ${r.newer}` : '';
     b.title = r.newer ? `The asset library holds revision ${r.newer} of ${rowName(r)}; this names revision ${r.asset.revision}. A Build takes the library's either way: Update writes it here (one undo step)` : '';
   }
-  async function updateZone(zone) {
+  function updateZone(zone) {
     const root = shown?.root;
     if (!root) return;
     const r = rowsOf(root).find(x => x.zone === zone);
     if (!r?.asset || !r.newer) return;
-    await setZoneOn(targetsOf(root, shown.room), zone, { asset: r.asset.asset, revision: r.newer });
+    setZoneOn(targetsOf(root, shown.room), zone, { asset: r.asset.asset, revision: r.newer });
   }
   function warnOn(el, r) {
     const warn = el.querySelector('.zonewarn');
@@ -371,8 +371,8 @@ export function createZoneRows({ $, changeWallFaces, flashHint, gizmo, lookTarge
   const targetsOf = (root, room = null) => room ?? lookTargets(root, KEY[root.userData.source.added.generated.kind]);
   /** The zone `zone` of the pieces `targets` set to the game material `path` (null: the look's own back; {asset,
    *  revision}: one of the user's materials from pictures), one undo step (an older piece put into the free form
-   *  first), each drawn in it at once (its answer read first). False where one can't take it (said). */
-  async function setZoneOn(targets, zone, path) {
+   *  first). Only the drawing waits for the material. False where one can't take it (said). */
+  function setZoneOn(targets, zone, path) {
     const changes = targets.map(r => {
       const before = wallState(r), g = freeRequest(before.generated);
       return { r, before, next: withZoneMaterial(g, zone, path) };
@@ -381,7 +381,6 @@ export function createZoneRows({ $, changeWallFaces, flashHint, gizmo, lookTarge
     if (bad) { flashHint(`It can't take it: ${bad.next.problem.words}`); return false; }
     const real = changes.filter(c => JSON.stringify(c.next.generated) !== JSON.stringify(c.before.generated));
     if (!real.length) return true;
-    await Promise.all(real.map(c => zones.zoneAnswer(c.next.generated)));
     for (const c of real) setWall(c.r, { ...c.before, generated: c.next.generated }, c.before);
     gizmo.joinLast(real.length);
     const named = path && typeof path === 'object' ? `${names.get(`asset:${path.asset}`) ?? path.asset} (revision ${path.revision})` : path ? nameOf(path) : null;
@@ -390,11 +389,11 @@ export function createZoneRows({ $, changeWallFaces, flashHint, gizmo, lookTarge
     return true;
   }
   /** Reset a row: its zone the look's own again (a face's surface: its band too), one undo step. */
-  async function resetZone(zone) {
+  function resetZone(zone) {
     const root = shown?.root;
     if (!root) return;
     const targets = targetsOf(root, shown.room);
-    if (!zone.endsWith('.surface')) { await setZoneOn(targets, zone, null); return; }
+    if (!zone.endsWith('.surface')) { setZoneOn(targets, zone, null); return; }
     const X = zone[0];
     const changes = targets.map(r => {
       const before = wallState(r);
@@ -403,7 +402,6 @@ export function createZoneRows({ $, changeWallFaces, flashHint, gizmo, lookTarge
       return { r, before, g };
     }).filter(c => JSON.stringify(c.g) !== JSON.stringify(c.before.generated));
     if (!changes.length) return;
-    await Promise.all(changes.map(c => zones.zoneAnswer(c.g)));
     for (const c of changes) setWall(c.r, { ...c.before, generated: c.g }, c.before);
     gizmo.joinLast(changes.length);
     flashHint(`Face ${X === 'A' ? 1 : 2} in its look's own surface and band again · Ctrl+Z puts it back`);

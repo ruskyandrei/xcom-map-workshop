@@ -2216,7 +2216,9 @@ made_materials.js `LATER` into `ZONES` switches its row on). A floor or roof: "T
 underside under a fold; a ground shape: "Top and sides". A row's Choose… opens the picker on its Materials side (a
 band's and the trims' with no Looks side), its reset icon gives the look's own back; a choice or a reset is one undo
 step on the piece and the pieces a look change takes (made_looks_wiring.js `lookTargets`; a room's rows: its walls),
-set once the server's answer for the new zones is had. A row's warning repeats the server's row (`zone_rows.js
+recorded immediately, including changes to the zone's texture mapping. Saving and undoing work while the server
+reads the new materials. The drawing waits for the slots, and a later edit invalidates the pending draw.
+A row's warning repeats the server's row (`zone_rows.js
 warnOf`: refused, unknown, missing, empty, lost, left, and a zone sharing slots). A row clicked is picked
 (`editor_state.zoneActive`): the Texture mapping fold then shows and sets that zone's own mapping (its Original the
 mapping the Build gives its material: the answer's `slotMapping` or `surfaces`), its handles in the view the same under

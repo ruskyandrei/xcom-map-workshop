@@ -45,7 +45,7 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
                                     gltfLoader, groundPanel, HANDLE_PICK, libraryTemplate, material, materialCache,
                                     materialKey, movedMatrix, partsOf,
                                     pickables, projector, rayAt, refreshHighlight, renderer, restingHint, sceneChanged,
-                                    select, showPop, slabPanel, startWallDraw, track, volumeHint, wallPanel, world }) {
+                                    select, showPop, slabPanel, startWallDraw, track, volumeHint, wallPanel, world, zoneAnswer }) {
   // ---- made walls (custom geometry plan, stage M1; walls.js is the pure part). The Build menu's Wall draws a wall
   // (made_drawing.js): press on the ground at one end, drag along a tile line, release (Shift keeps drawing, Esc
   // stops). The wall is an added copy of the look's donor (a fracturing wall of the game's, this map's own or brought
@@ -183,11 +183,18 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
     state = { ...state, generated: versionedGround(state.generated) };
     const o = root.userData.source;
     o.added = { ...o.added, generated: structuredClone(state.generated) };
-    const key = madeMesh(o, state.generated, root.userData.joins?.ends, state, root.userData.joins?.posts), was = root.userData.drawnMesh ?? o.mesh;
-    o.mesh = key;
     gizmo.applyMatrices([root], [movedMatrix(o, state.location, state.rotation)]);
     root.updateMatrixWorld(true);
     const token = root.userData.wallToken = (root.userData.wallToken ?? 0) + 1;
+    // Commit the edit and pose immediately. Only the drawing depends on the server's material slots.
+    // A later edit or Undo invalidates this draw just as it does a pending mesh load.
+    const zones = isFree(state.generated) && zoneKey(state.generated);
+    if (zones && !zoneAnswers.has(zones)) {
+      await zoneAnswer(state.generated);
+      if (root.userData.wallToken !== token || root.userData.deleted) return;
+    }
+    const key = madeMesh(o, state.generated, root.userData.joins?.ends, state, root.userData.joins?.posts), was = root.userData.drawnMesh ?? o.mesh;
+    o.mesh = key;
     track(geometryCache, key, () => gltfLoader.loadAsync(assetUrl(data.meshes[key].url)));
     let base;
     try { base = await geometryCache.get(key); }

@@ -129,8 +129,8 @@ export function createZoneWiring({ applyWall, wallState, madeShape, material, ma
     const next = setZone(g, zone, path === null ? null : gameZone(path, mapping));
     if (next.problem) return next;
     const before = wallState(root), after = { ...before, generated: next.generated };
-    await answerOf(next.generated);
     setWall(root, after, before);
+    await answerOf(next.generated);
     return next;
   }
   /** The test hook's read: what piece `id`'s zone names, its row as the server lowered it, and the material id drawn in
@@ -144,8 +144,6 @@ export function createZoneWiring({ applyWall, wallState, madeShape, material, ma
                                                                name: data.materials[root.userData.source.materials?.[s]]?.name ?? null })),
              line: zoneLine(g, answer) };
   }
-  // (the zone rows' too, zone_rows_wiring.js: a piece's answer read before a choice is set, so it is drawn in it at
-  // once; a card's material's record for its sample)
   /** One of the user's materials saved again: every made piece naming it asked of the server anew and drawn again, so
    *  it draws the library's revision and its rows can offer "Update to revision n" (zone_rows.js newerOf). */
   function materialSaved(aid) {

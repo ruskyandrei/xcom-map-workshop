@@ -67,11 +67,10 @@ function zoneSurface(kind, zone) {
   return { role, side: X ? ZONE_SIDE[X] : null };
 }
 
-// (`zoneAnswer(generated)`: a piece's zones' answer, made_zone_wiring.js, asked before a zone's mapping is set;
-// `wantZones(generated, fresh)`: asked again after a handle's drag)
+// (`wantZones(generated, fresh)`: asked again after a handle's drag)
 export function createMadeMapping({ $, applyWall, applyWallSoon, camera, changeWall, dropQueuedWall, editChanged,
                                     flashHint, gizmo, handleWall, pick, projector, rayAt, renderer, restingHint,
-                                    setWall, showPop, volumeHint, wallState, world, zoneAnswer = () => Promise.resolve(null),
+                                    setWall, showPop, volumeHint, wallState, world,
                                     wantZones = () => {} }) {
   const fold = $('texFold');
   let surface = null;     // { id, role, side }: the surface the fold shows (a click, Tab, or the piece's first)
@@ -197,7 +196,8 @@ export function createMadeMapping({ $, applyWall, applyWallSoon, camera, changeW
       const r = withZoneMapping(g, z.zone, surfaceMapping(next, p.at.role));
       if (r.problem) { flashHint(`It can't take it: ${r.problem.words}`); return false; }
       const after = { ...before, generated: r.generated };
-      zoneAnswer(r.generated).then(() => { setWall(p.root, after, before); refresh(p.root); });
+      setWall(p.root, after, before);
+      refresh(p.root);
       return true;
     }
     changeWall(st => {

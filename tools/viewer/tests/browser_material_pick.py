@@ -57,11 +57,40 @@ def open_materials(page, opener, both=True):
 
 def choose_card(page, pid, zone, pick=lambda c: True):
     """The first offered card `pick` takes, clicked: its path, once the zone names it."""
+    from playwright.sync_api import TimeoutError as PlaywrightTimeout
     cards = page.evaluate(STATE)['materials']['cards']
     card = next(c for c in cards if not c['disabled'] and pick(c))
     page.locator(f'.lookpicker .matcard[data-path="{card["path"]}"]').click()
-    page.wait_for_function(f"a => ({ENTRY})(a) === a[2]", arg=[pid, zone, card['path']], timeout=30000)
+    try:
+        page.wait_for_function(f"a => ({ENTRY})(a) === a[2]", arg=[pid, zone, card['path']], timeout=30000)
+    except PlaywrightTimeout as error:
+        actual = page.evaluate(ENTRY, [pid, zone])
+        picker = page.evaluate("() => viewer.lookPickerState()?.side")
+        raise AssertionError(f"{pid} {zone}: chose {card['path']}, got {actual}, picker {picker}") from error
     return card['path']
+
+
+def choose_while_loading(page, wall, depth):
+    """Even while the server is reading the material, the choice is saved and undoable."""
+    path = next(c['path'] for c in page.evaluate(STATE)['materials']['cards'] if not c['disabled'] and c['kind'] == 'brick')
+    route = '**/materials/zones.json'
+    held = []
+    page.route(route, lambda request: held.append(request), times=1)
+    try:
+        with page.expect_request(route):
+            page.locator(f'.lookpicker .matcard[data-path="{path}"]').click()
+        assert page.evaluate(ENTRY, [wall, 'A.surface']) == path, 'material choice missing until the server answers'
+        assert held and page.evaluate("path => JSON.stringify(viewer.editState().added[0].generated).includes(JSON.stringify(path))", path), \
+            'the save record must include the choice before the material is drawn'
+        assert page.evaluate('viewer.gizmo.undoDepth()') == depth + 1
+        key(page, 'Control+z')
+        assert page.evaluate(ENTRY, [wall, 'A.surface']) is None
+        key(page, 'Control+y')
+        assert page.evaluate(ENTRY, [wall, 'A.surface']) == path
+    finally:
+        for request in held:
+            request.continue_()
+    return path
 
 
 def row(page, zone):
@@ -93,7 +122,7 @@ def check_material_pick(browser, url, open_viewer_=open_viewer):
     page.wait_for_function(f"{STATE}.materials.cards.some(c => c.picture === 'shown')", timeout=90000)
     out['groups'] = m['groups'][:4]
     depth = page.evaluate('viewer.gizmo.undoDepth()')
-    brick = choose_card(page, wall, 'A.surface', lambda c: c['kind'] == 'brick')
+    brick = choose_while_loading(page, wall, depth)
     page.wait_for_function(f"a => ({DRAWN})(a).length && ({DRAWN})(a).every(n => n === a[2])", arg=[wall, 'A.surface', brick], timeout=30000)
     assert page.evaluate('viewer.gizmo.undoDepth()') == depth + 1
     page.wait_for_function("() => viewer.zoneRowsState().some(r => r.zone === 'A.surface' && r.chip)", timeout=10000)
