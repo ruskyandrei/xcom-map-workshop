@@ -15,7 +15,7 @@ Statuses:
 - F-986 (20 December, [EXP-207](experiments/EXP-207-the-trial-map-in-the-game.md)). The trial passed the house
   cutaway (F-984), deck picks and climb (F-985, F-986, verifying F-980) and material checks (F-987 to F-989).
   A pick from six columns over read the ground on both storeys of a deck that picked correctly from nearby.
-  Why the readings differ is open. F-981 to F-983 were fixed offline in stage R8.
+  EXP-208 traced this to the hidden camera's aim (F-993). F-981 to F-983 were fixed offline in stage R8.
 - F-881 (20 December, [EXP-205](experiments/EXP-205-the-closing-test-map-in-the-game.md), the asset library's
   closing test map by day). It loads from its README's lines with its sky and ground (F-873), matches the editor's
   pictures at the kit's two angles (F-874), the arch is walked through and under with cover from both legs (F-875),
@@ -9518,7 +9518,19 @@ two packages are byte for byte the ones EXP-206 played (none of its models draws
 - From (7, 22), `aim` reported the right tile (13, 20) but read the ground at 64 on both storeys. The cutdowns
   were 192 and 384. From (13, 22) the same tile read 64 and 248, with cutdowns 166 and 384. These match both
   the build's floor volumes and the plate on separate posts from the same offset (F-985).
-- The reason for the distant pick is open. Check a small deck from nearby before judging the cursor volumes.
+- Resolved in EXP-208. The mouse ray struck grass on the correct tile (F-993).
+
+### F-993 · A distant mouse ray can miss the deck on the right tile
+**Verified** (20 December 2026, [EXP-208](experiments/EXP-208-distant-deck-picks.md), lab3, F-986).
+- From (7, 22) to (13, 20) the corner ray hit ground at (-814, 654, 1) with floor 1 requested.
+  Both storeys read 64. Raising the camera and correcting by the HUD's `CachedHitLocation` before tile snapping
+  gave (-817, 626, 185) on the same deck, cursor 248 on floor 1 and 64 on floor 0. The package and soldier
+  stayed fixed.
+
+### F-994 · Cutdown alone cannot identify the surface under the cursor
+**Measured** (20 December 2026, EXP-208, lab3). Two ground picks at (-810.65, 621.43, 0.99) gave cursor
+(-817, 623, 64) on floor 0 with cutdowns 192 then 166. The reason for that difference remains open.
+Compare the HUD hit and cursor height.
 
 ### F-987 · The game draws the openings cut by vertex alpha
 **Verified** (20 December 2026, EXP-207).

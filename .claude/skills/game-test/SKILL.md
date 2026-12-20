@@ -220,8 +220,10 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
   the map's highest (URB_Bar: 3, `m_iMaxFloor`): there it picks whatever is highest under the cursor, a roof or a
   platform 640 up alike. A `--floor` stays for later aims that give none: after an upper floor's, give `--floor 0`
   on every aim (EXP-191's next teleport landed on a truck's roof; F-492).
-  For a small deck, aim from two tiles away. From six columns over, EXP-207's `aim` reported the right tile but
-  picked the ground twice (F-986). For dark cutaways, compare `viewmode unlit` shots and restore `viewmode lit`.
+  For distant decks `aim` and `goto` raise the camera and centre the mouse ray by the HUD hit (EXP-208, F-993).
+  Check the cursor z on each storey. For a doubtful pick add `"console getall XComHUD CachedHitLocation"` to
+  `aim`'s steps. The cutdown alone can vary at the same ground hit (F-994). For dark cutaways, compare
+  `viewmode unlit` shots and restore `viewmode lit`.
 - **Put a soldier somewhere at once**: `aim <out> <x> <y> "console TeleportToCursor"`, then `key TAB` round to him
   again (his paths are stale until he is reselected). A teleport that reveals a pod leaves the camera on the pod,
   and the next `goto` or `aim` fails ("The cursor lands on ..."): `key TAB` round to him once more to bring the

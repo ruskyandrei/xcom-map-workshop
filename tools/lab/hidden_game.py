@@ -46,8 +46,9 @@ the game there and does the steps (its header lists them: wait, waitlog, console
                                                      console command that works at the cursor: DropSectoid,
                                                      TeleportToCursor), the camera put back
   Both turn the camera straight down on the active soldier with a field of view and a yaw that put the picture's
-  top left corner, where the game's mouse stands, over the tile; goto then runs the game's own right-click
-  functions. --floor <n> first sets the storey the cursor picks on (the mouse wheel's count): 0 is the ground and
+  top left corner, where the game's mouse stands, over the tile. For a distant tile they raise the camera and
+  use the HUD's hit before snapping to centre the ray. goto then runs the game's own right-click functions.
+  --floor <n> first sets the storey the cursor picks on (the mouse wheel's count): 0 is the ground and
   the inside of a building with its roof cut away, a roof or an upper storey needs a higher one (URB_Bar's roof: 3),
   and a move there takes the ladder or stairs by itself. A tile nobody can stand on (a table, a counter) gives no
   path and goto says he did not move; after a move the game goes on to the next soldier, and one without moves left
@@ -453,14 +454,25 @@ VECTOR = re.compile(r'\(X=(-?[\d.]+),Y=(-?[\d.]+),Z=(-?[\d.]+)\)')
 TILE = 96
 
 
-def aim_camera(unit, target):
-    """(field of view, yaw) that put the picture's top left corner over `target`, looking down at `unit` (x, y)."""
+def aim_view(unit, target, *, pull_back=True):
+    """Field of view, distance and yaw that put the picture's top left corner over the target."""
     dx, dy = target[0] - unit[0], target[1] - unit[1]
     reach = math.hypot(dx, dy)
     if reach < TILE / 2: raise RunError('The target is the tile the soldier stands on')
-    fov = 2 * math.degrees(math.atan(reach / AIM_REACH))
-    if fov > 150: raise RunError(f'The target is {reach / TILE:.0f} tiles away, too far to point at')
-    return fov, (math.degrees(math.atan2(dy, dx)) - AIM_ANGLE) % 360
+    if reach > AIM_REACH * math.tan(math.radians(75)):  # the old 150 degree field-of-view limit
+        raise RunError(f'The target is {reach / TILE:.0f} tiles away, too far to point at')
+    # At the normal distance a ray aimed six tiles away shifts nearly a tile sideways in one storey.
+    # Pull back and narrow the lens together, up to the distance tested in EXP-208. A pick within
+    # two tiles keeps its usual camera.
+    distance = round(AIM_DISTANCE * min(4, max(1, reach / (2 * TILE)))) if pull_back else AIM_DISTANCE
+    fov = 2 * math.degrees(math.atan(reach * AIM_DISTANCE / (AIM_REACH * distance)))
+    return fov, distance, (math.degrees(math.atan2(dy, dx)) - AIM_ANGLE) % 360
+
+
+def aim_camera(unit, target):
+    """Field of view and yaw for the fixed-distance camera, used to aim a grenade."""
+    fov, _, yaw = aim_view(unit, target, pull_back=False)
+    return fov, yaw
 
 
 def ask(out, log, steps, wait=120):
@@ -493,25 +505,39 @@ def on_tile(a, b):
     return abs(a[0] - b[0]) < TILE / 2 and abs(a[1] - b[1]) < TILE / 2
 
 
+def aim_hit(lines, cursor):
+    """The mouse ray's hit before the game snaps it to a tile. Ignore a stale or missing HUD answer."""
+    hit = next(iter(vectors(lines, 'CachedHitLocation').values()), None)
+    return hit if hit and on_tile(hit, cursor) else cursor
+
+
 def aim(out, log, target, echo=print):
     """Puts the game's 3D cursor on the tile of `target` (x, y in world units) and leaves the camera so; returns the
-    cursor's place. The cursor is read back and the aim corrected, up to three times: a roof or a prop under the
+    cursor's place. The cursor is read back and the aim corrected, up to five times: a roof or a prop under the
     corner moves the tile it picks."""
     name, unit = active_unit(out, log)
     point = target
-    for _ in range(6):
-        fov, yaw = aim_camera(unit, point)
-        ask(out, log, [f'console SetOverheadCameraParameters {fov:.2f} {AIM_DISTANCE} {AIM_PITCH} | SetCameraYaw {yaw:.2f}'])
+    centred = False
+    for attempt in range(6):
+        fov, distance, yaw = aim_view(unit, point)
+        ask(out, log, [f'console SetOverheadCameraParameters {fov:.2f} {distance} {AIM_PITCH} | SetCameraYaw {yaw:.2f}'])
         cursor = None
         for _ in range(10):         # the camera turns over a second or two: wait until the cursor stays
-            lines = ask(out, log, ['wait 1', 'console getall XCom3DCursor Location'])
+            lines = ask(out, log, ['wait 1', 'console getall XCom3DCursor Location | getall XComHUD CachedHitLocation'])
             before, cursor = cursor, next(iter(vectors(lines).values()), None)
             if cursor is None: raise RunError('The cursor\'s place did not come back')
             if before and math.dist(before, cursor) < 1: break
+        hit = aim_hit(lines, cursor)
         if on_tile(cursor, target):
+            # The right tile's edge can be ground beside a raised deck. Centre the ray once before accepting it.
+            at_edge = max(abs(hit[i] - cursor[i]) for i in (0, 1)) > TILE / 4
+            if not centred and attempt < 5 and distance > AIM_DISTANCE and at_edge:
+                point = (point[0] + cursor[0] - hit[0], point[1] + cursor[1] - hit[1])
+                centred = True
+                continue
             echo(f'{name} at {unit[0]:.0f},{unit[1]:.0f}; cursor on {cursor[0]:.0f},{cursor[1]:.0f},{cursor[2]:.0f}')
             return name, unit, cursor
-        point = (point[0] + target[0] - cursor[0], point[1] + target[1] - cursor[1])
+        point = (point[0] + target[0] - hit[0], point[1] + target[1] - hit[1])
     ask(out, log, ['console ' + PLAY_CAMERA])
     raise RunError(f'The cursor lands on {cursor[0]:.0f},{cursor[1]:.0f}, not on {target[0]:.0f},{target[1]:.0f}')
 
@@ -608,7 +634,8 @@ def session_command(argv):
         ap.add_argument('y', type=float)
         if verb == 'aim': ap.add_argument('steps', nargs='*', help='steps to do while the cursor is there')
         ap.add_argument('--floor', type=int, help='the storey to pick on first: 0 the ground and the inside of a '
-                        'building, higher ones the storeys and roofs above (it stays set)')
+                        'building, higher ones the storeys and roofs above (it stays set). For a distant deck '
+                        'the camera pulls back. Check the reported cursor height before assuming a floor was hit.')
     ap.add_argument('--game', help='the lab copy: its copy\'s name (lab, lab3) or its folder (default: the one the run '
                     'wrote into <out>\\game.txt, else the folder Steam runs when it is a lab copy)')
     ap.add_argument('--wait', type=int, default=300 if verb == 'send' else 40, help='seconds to wait')

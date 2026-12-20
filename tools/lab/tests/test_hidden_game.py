@@ -177,6 +177,53 @@ class Pointing(unittest.TestCase):
     def test_own_tile_refused(self):
         with self.assertRaisesRegex(RunError, 'stands on'): hidden_game.aim_camera((0, 0), (10, 10))
 
+    def test_pullback_keeps_the_target_and_limits_reach(self):
+        unit = (0, 0)
+        for target in ((-96, 0), (192, 0), (576, -192), (0, 1920)):
+            fov, distance, yaw = hidden_game.aim_view(unit, target)
+            dx, dy = self.corner(fov, yaw)
+            self.assertAlmostEqual(dx * distance / hidden_game.AIM_DISTANCE, target[0])
+            self.assertAlmostEqual(dy * distance / hidden_game.AIM_DISTANCE, target[1])
+            if abs(target[0]) + abs(target[1]) <= 192:
+                self.assertEqual(distance, hidden_game.AIM_DISTANCE)
+            self.assertLessEqual(distance, 5024)
+        with self.assertRaisesRegex(RunError, 'too far'):
+            hidden_game.aim_view(unit, (6000, 0))
+
+    def test_distant_deck_pick_uses_the_hit_and_centres_the_last_ray(self):
+        """Replay EXP-208's upper pick through aim. Whole-tile corrections missed the deck."""
+        from unittest import mock
+        hits = iter([((-721, 719, 64), (-767.414490, 680.036377, 0.986328)),
+                     ((-817, 623, 248), (-841.074219, 621.079041, 184.986328)),
+                     ((-817, 623, 248), (-817.230896, 625.507813, 184.986572))])
+        views = []
+
+        def read(out, log, steps):
+            if steps[0].startswith('console SetOverheadCameraParameters'):
+                views.append(steps[0])
+                cursor, hit = next(hits)
+                reply[:] = ['0) Cursor World.Cursor_0.Location = (X=%s,Y=%s,Z=%s)' % cursor,
+                            '0) HUD World.HUD_0.CachedHitLocation = (X=%s,Y=%s,Z=%s)' % hit]
+                return []
+            self.assertIn('getall XComHUD CachedHitLocation', steps[-1])
+            return reply
+
+        reply = []
+        unit = ('XGUnit_2', (-1393.024048, 815.023193, 67.177635))
+        with mock.patch.object(hidden_game, 'active_unit', return_value=unit), mock.patch.object(hidden_game, 'ask', read):
+            _, _, cursor = hidden_game.aim(None, None, (-817, 623), echo=lambda _: None)
+        self.assertEqual(cursor, (-817, 623, 248))
+        self.assertEqual(views, [
+            'console SetOverheadCameraParameters 15.19 3972 -89 | SetCameraYaw 269.56',
+            'console SetOverheadCameraParameters 15.19 3810 -89 | SetCameraYaw 262.68',
+            'console SetOverheadCameraParameters 15.19 3948 -89 | SetCameraYaw 263.82'])
+
+    def test_missing_or_stale_hud_hit_uses_snapped_cursor(self):
+        cursor = (-817, 623, 64)
+        self.assertEqual(hidden_game.aim_hit([], cursor), cursor)
+        stale = ['0) HUD World.HUD_0.CachedHitLocation = (X=-721,Y=623,Z=0)']
+        self.assertEqual(hidden_game.aim_hit(stale, cursor), cursor)
+
 
 class Answers(unittest.TestCase):
     LOG = ("[0134.67] Log: 2) XGUnit URB_Bar.TheWorld:PersistentLevel.XGUnit_2.Location = (X=1582.961426,Y=911.033325,Z=67.178223)\n"
