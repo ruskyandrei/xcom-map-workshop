@@ -208,6 +208,10 @@ nothing or another model of the workspace as its wreck where it stood, with an e
   burns a turn before it explodes. `mapmaker asset show <id>` says each preset's state (`data.breakPresets`: name,
   label, offered, words); a name the editor does not offer is kept in the record and built without it, and the compile
   says so (`break-preset-waits`).
+- **Fire after loading a save.** Car and Large burn first by default. If the model burns before
+  exploding, loading a later save can restart the fire and looping sound. The game may replay blast damage.
+  Check for `model-burn-replay` with `mapmaker asset check <id>`. To avoid the returning fire use
+  `mapmaker asset set <id> --burns-first off`. The model then explodes when it breaks.
 - A file can hold the model and its wreck together: its top-level objects named `<name>_wreck` or `<name>_destroyed`
   (any case) beside the others. `mapmaker asset import <file>` then makes both, written together: the model from the
   others, breaking at 90 hit points and leaving the wreck, and its wreck (`<id>-wreck`, named "<name> wreck") from those,

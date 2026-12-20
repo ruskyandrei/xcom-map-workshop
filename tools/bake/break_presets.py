@@ -288,6 +288,10 @@ def names(kind, only_offered=False):
     return [n for n in table if not only_offered or offered(kind, n)]
 
 
+BURN_REPLAY = ('If it burns before exploding, loading a save after the blast can restart the fire and its looping '
+               'sound and replay blast damage. Turn off Burns first to prevent the fire from returning.')
+
+
 def burns(blast, burns_first=None):
     """Whether the blast `blast` burns a turn first: the record's `burnsFirst` where it says, else its preset's own."""
     if not blast or blast not in BLASTS:

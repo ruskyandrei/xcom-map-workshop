@@ -295,6 +295,8 @@ def describe(record, names=None, page=False):
     if b.get('blast') and break_presets.known('blast', b['blast']) and (not page or break_presets.offered('blast', b['blast'])):
         burns = break_presets.burns(b['blast'], b.get('burnsFirst'))
         lines.append('It burns a turn first, then explodes.' if burns else 'It explodes as it breaks, with no burning first.')
+        if burns and break_presets.offered('blast', b['blast']):
+            lines.append(break_presets.BURN_REPLAY)
         lines.append('Its blast hurts soldiers and aliens and breaks what stands in reach: keep it away from where the '
                      'squad starts and from objectives.')
     if b.get('bakedShadow') == 'none':

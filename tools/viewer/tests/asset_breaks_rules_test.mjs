@@ -113,14 +113,15 @@ for (const w of [leftOutWords('effect', { label: 'Dust' }, true), leftOutWords('
 assert.equal(tilesWords(96), '1 tile');
 assert.equal(tilesWords(165), '1.7 tiles');
 assert.equal(tilesWords(195), '2 tiles');
-assert.equal(blastWarning(rows[1], true), 'It blasts when it breaks, burning a turn first: soldiers and pieces within 1.7 tiles of each of its 2 blasts take 6 damage, as far as 3 tiles from its middle. It hurts the squad as much as the aliens.');
+const replay = ' Loading a save after the blast can restart the fire and sound and replay damage. Turn off Burns first to avoid the fire.';
+assert.equal(blastWarning(rows[1], true), 'It blasts when it breaks, burning a turn first: soldiers and pieces within 1.7 tiles of each of its 2 blasts take 6 damage, as far as 3 tiles from its middle. It hurts the squad as much as the aliens.' + replay);
 assert.match(blastWarning({ radius: 96, damage: 3, reach: 96, blasts: [{ radius: 96, damage: 3, offset: [0, 0, 0] }] }, false), /^It blasts when it breaks: soldiers and pieces within 1 tile take 3 damage\./);
 // (a row on a model, the server's: its reach in the compile warning's own words; a burning turn the preset lacks said)
 const onModel = { name: 'small', onModel: true, burns: false, radius: 250, damage: 3, reach: 250, blasts: [{ radius: 250, damage: 3, offset: [0, 0, 0] }],
                   words: 'Small: a generator\'s blast of radius 250 (2.6 tiles), 3 damage, reaching 2.6 tiles from its middle, 48 to 92 units beyond its sides' };
 assert.equal(blastWarning(onModel, false), `It blasts when it breaks: ${onModel.words}. It hurts the squad as much as the aliens.`);
-assert.equal(blastWarning(onModel, true), `It blasts when it breaks, burning a turn first: ${onModel.words}. It hurts the squad as much as the aliens.`);
-assert.equal(blastWarning({ ...onModel, burns: true }, true), `It blasts when it breaks: ${onModel.words}. It hurts the squad as much as the aliens.`);
+assert.equal(blastWarning(onModel, true), `It blasts when it breaks, burning a turn first: ${onModel.words}. It hurts the squad as much as the aliens.${replay}`);
+assert.equal(blastWarning({ ...onModel, burns: true }, true), `It blasts when it breaks: ${onModel.words}. It hurts the squad as much as the aliens.${replay}`);
 
 // ---- the rings and the tiles whose middles they reach (the stage's tiles: the pivot on a tile corner)
 const rings = ringsOf(rows[1]);

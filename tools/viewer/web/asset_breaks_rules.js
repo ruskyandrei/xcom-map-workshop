@@ -171,11 +171,12 @@ export function leftOutWords(kind, chosen, others) {
  *  reach in the words the compile's warning says it in (its `words`); a preset's own row in its radius. */
 export function blastWarning(row, burns) {
   if (!row?.blasts) return '';
-  if (row.onModel && row.words) return `It blasts when it breaks${burns && !row.burns ? ', burning a turn first' : ''}: ${row.words}. It hurts the squad as much as the aliens.`;
+  const replay = burns ? ' Loading a save after the blast can restart the fire and sound and replay damage. Turn off Burns first to avoid the fire.' : '';
+  if (row.onModel && row.words) return `It blasts when it breaks${burns && !row.burns ? ', burning a turn first' : ''}: ${row.words}. It hurts the squad as much as the aliens.${replay}`;
   const several = row.blasts.length > 1, radius = tilesWords(row.radius);
   const where = several ? `within ${radius} of each of its ${row.blasts.length} blasts take ${row.damage} damage, as far as ${tilesWords(row.reach)} from its middle`
     : `within ${radius} take ${row.damage} damage`;
-  return `It blasts when it breaks${burns ? ', burning a turn first' : ''}: soldiers and pieces ${where}. It hurts the squad as much as the aliens.`;
+  return `It blasts when it breaks${burns ? ', burning a turn first' : ''}: soldiers and pieces ${where}. It hurts the squad as much as the aliens.${replay}`;
 }
 /** A blast's rings in the actor's frame from its pivot (game axes): [{ at: [x, y], radius }]. */
 export const ringsOf = row => (row?.blasts ?? []).map(b => ({ at: [b.offset[0], b.offset[1]], radius: b.radius }));

@@ -250,6 +250,8 @@ def check(result, store, record, geo=None):
             collision = record.get('collision') or {}
             f = model_breaks.footprint(geo, (1.0, 1.0, 1.0), collision.get('mode', 'none'), collision.get('cell'))
         far, damage = break_presets.reach(b['blast'], f)
+        if break_presets.offered('blast', b['blast']) and break_presets.burns(b['blast'], b.get('burnsFirst')):
+            result.warn('model-burn-replay', break_presets.BURN_REPLAY + ' Use --burns-first off.')
         result.warn('model-blast', 'it explodes as it breaks (%s), hurting soldiers and aliens and breaking what stands in '
                     'reach. Keep it away from where the squad starts and from objectives (mapmaker check says where one '
                     'stands too near)' % break_presets.words('blast', b['blast'], f),

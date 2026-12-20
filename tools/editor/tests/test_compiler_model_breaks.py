@@ -68,6 +68,12 @@ class BreakingModels(unittest.TestCase):
         return {label: gen['build'].get('breaks') for label, gen in zip(copy['labels'], copy.get('generated') or [])
                 if gen and gen.get('kind') == 'model'}
 
+    def test_burn_replay_warning_only_for_a_placement_that_can_burn(self):
+        self.breaks(hitPoints=90, blast='car')
+        _, report = self.compile([placed('Crate_copy1'), placed('Crate_copy2', durability=1),
+                                  placed('Crate_copy3', durability='indestructible')])
+        self.assertEqual(fx.warned(report).count('model-burn-replay'), 1, report['warnings'])
+
     def test_a_breaking_model_carries_its_request_and_its_wreck_is_captured(self):
         self.breaks(hitPoints=120, wreck=dict(asset='crate-wreck', revision=1),
                     wreckOffset=dict(move=[10, 0, 0], turn=90), blast='car', burnsFirst=False)
@@ -96,6 +102,7 @@ class BreakingModels(unittest.TestCase):
         self.assertEqual(fx.noted(report).count('model-wreck-tiles'), 3)
         # (the blast is warned of with its reach; the report's row and note say how it breaks)
         self.assertIn('model-blast', fx.warned(report))
+        self.assertNotIn('model-burn-replay', fx.warned(report))
         model = next(r for r in report['models'] if r['actor'] == 'Crate_copy1')
         self.assertEqual(model['breaks'], dict(health=120, invincible=False, wreck='crate-wreck', effect=None, blast='car',
                                                burnsFirst=False, cuts=1, bakedShadow='kept'))

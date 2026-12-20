@@ -29,6 +29,16 @@ class Commands(fx.Computer):
     def asset(self, *argv):
         return main_json('asset', *argv, '--workspace', self.ws.root)
 
+    def test_blast_replay_warning_tracks_defaults_and_explicit_burning(self):
+        for name, switch, expected in [('car', [], True), ('car', ['--burns-first', 'off'], False),
+                                       ('small', [], False), ('small', ['--burns-first', 'on'], True)]:
+            code, answer = self.asset('set', 'crate', '--breaks', 'nothing', '--blast', name, *switch)
+            self.assertEqual(code, 0, answer)
+            for verb in ('check', 'show'):
+                code, answer = self.asset(verb, 'crate')
+                self.assertEqual(code, 0, answer)
+                self.assertEqual('restart the fire' in str(answer['findings']), expected, (name, switch, verb))
+
     def test_an_agent_makes_a_model_break_and_reads_it_back(self):
         code, answer = self.asset('set', 'crate', '--breaks', 'wreck=crate-wreck', '--hit-points', '60', '--blast', 'car',
                                   '--burns-first', 'off', '--wreck-offset', 'move=0,0,4', '--preview')

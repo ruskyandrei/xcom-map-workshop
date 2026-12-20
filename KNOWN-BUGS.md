@@ -75,7 +75,9 @@ line, and its finding in the [findings register](research/findings-register.md) 
   behaviour: its cars are built the same way and go through the same load, so a car that burned and blew relights
   too. It is left as the game has it.
 - **Since.** 19 December 2026 (the asset library's stage B1 trial, EXP-198), on the asset library branch only.
-- **Workaround.** Give it hit points low enough that one hit destroys it (at 1 HP it never burns first).
+- **Workaround.** Turn off **Burns first** or use `mapmaker asset set <id> --burns-first off` before building.
+  This avoids the returning fire. The game can still replay blast damage. The asset panel and
+  `model-burn-replay` warning flag the risk without changing the chosen preset.
 - **Cause.** The game's load replays every action a destructible prop had started, its damaged state's fire as well
   as its destroyed state's blast, and nothing of the game's stops the fire on a prop in its last state. Read from the
   game's script, and seen in EXP-201: the map's own taxi, burnt and blown beside such a model, relit after the same

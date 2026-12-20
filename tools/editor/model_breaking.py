@@ -99,6 +99,8 @@ class ModelBreaks:
             if f is not None and break_presets.BLASTS[first['blast']].get('edge') is not None:
                 first['footprint'] = f
             far, damage = break_presets.reach(first['blast'], f)
+            if not invincible and health > 1 and break_presets.burns(first['blast'], first.get('burnsFirst')):
+                self.c.warn('model-burn-replay', '%s: %s' % (short(out), break_presets.BURN_REPLAY), **where)
             self.c.warn('model-blast', '%s blasts when it breaks: %s. It hurts units and breaks what stands in reach: '
                         'keep it away from the squad\'s start and the objectives' % (
                             short(out), break_presets.words('blast', first['blast'], f)), reach=round(far, 1),
