@@ -19,7 +19,8 @@ picture sent in the edit and in what Save sends; a row with no upload refused), 
 viewer suite's `test_material_writes` `test_a_picture_replaced_or_added_is_saved_with_its_bytes` on a real server (a
 64-pixel colour picture replacing a 128-pixel one saved with its bytes, a normal map added, the three kept-with-nothing
 cases refused, a gone upload named), whose refusals failed before. The `material-view` browser check now drops a
-smaller colour picture and a first shine picture on a saved material's slots and reads the saved record back.
+smaller colour picture and a first shine picture on a saved material's slots and reads the saved record back. The
+findings register's F-950 records the server's quiet half.
 
 Agent use: no `mapmaker` command sends these routes (an agent makes a material from pictures with `mapmaker asset new
 material`, which goes through `material_assets` directly), so no agent behaviour changes; the routes' refusals are in

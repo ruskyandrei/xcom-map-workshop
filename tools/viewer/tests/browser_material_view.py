@@ -142,8 +142,9 @@ def check_batches(page, stamp):
     page.wait_for_timeout(500)
     assert page.evaluate('window.__pictures.sent') == [] and not page.evaluate('viewer.materialView.isOpen'), (words, page.evaluate('window.__pictures'))
     close_banner(page)
-    # (the reading refused once by the server: what was sent for it let go)
-    page.route('**/assets/materials/reading.json', lambda route: route.fulfill(status=500, json={'error': 'The reading failed in the check.'}))
+    # (the reading refused once by the server: what was sent for it let go; a refusal, as the smoke counts an answer of
+    # 500 or more as the server's fault)
+    page.route('**/assets/materials/reading.json', lambda route: route.fulfill(status=422, json={'error': 'The reading failed in the check.'}))
     try:
         drop(page, [[f'Smoke{stamp}_failed_BaseColor.png', 'brick', 32, 32], [f'Smoke{stamp}_failed_NormalGL.png', 'normal', 32, 32]])
         page.wait_for_function("() => /could not be read/.test(document.getElementById('projectBanner')?.textContent ?? '')", timeout=60000)

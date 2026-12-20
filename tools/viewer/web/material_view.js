@@ -596,8 +596,9 @@ export function createMaterialView({ $, frame, camera, controls, renderer, viewp
     lookBefore = null;
   }
   window.addEventListener('beforeunload', e => { if (doc && dirtyOf(doc.base, doc.edit)) e.preventDefault(); });
-  // (the page left with a material open: what it sent let go, as Close lets it go)
-  window.addEventListener('pagehide', () => { if (doc) letGo(doc.uploads, true); });
+  // (the page left with a material open: what it sent let go, as Close lets it go; not when it only goes into the
+  // back-forward cache, from which it can come back with the material still open)
+  window.addEventListener('pagehide', e => { if (doc && !e.persisted) letGo(doc.uploads, true); });
 
   // ---- the repeat's dot dragged: the repeat sized under the Snap setting
   function startDrag(e) {

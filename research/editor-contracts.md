@@ -3536,8 +3536,8 @@ check; each an `asset` line of the editor log):
   `{upload, bytes, fileName}`, kept as `.workshop/pictures/<token>.pic` (asset_writes' pile `pictures`, 24 waiting at
   most: a 409 `busy` with its `limit` and a remedy) until the draft naming it is saved or let go; `DELETE
   /assets/pictures/<token>` lets one go. The page lets go every picture it sent that no document keeps: a failed
-  batch's, one no role takes, one refused, a closed or replaced document's, and the open one's as the page goes
-  (KB-191).
+  batch's, one no role takes, one refused, a closed or replaced document's, and the open one's as the page goes (not
+  into the back-forward cache) (KB-191).
 - `POST /assets/materials/reading.json {uploads}` the reading of pictures given together, at most 12 of them
   (`material_writes.READING_MOST`, the page's `PICTURES_AT_ONCE`: the page refuses more dropped at once before sending
   any, and more sent is a 400 `limit-pictures` with `limit` and `found`), by
