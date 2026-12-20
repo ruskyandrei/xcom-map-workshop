@@ -9247,6 +9247,23 @@ materials (`bound_of`). Each is now by the slot's place, and a change names its 
 taken only where no other slot has it. The Build was never wrong: it reads the record's slots in order
 (`model_slots.rows`). A later change that looks a slot up should take its place or its source, never its name.
 
+## The asset library review's fixes: what the stages left (stage R7)
+
+### F-970 · The cutaway lists a placed model as the Build does only with its donor's cutout flag too
+**Fixed** (20 December 2026, offline, KB-202; the page's side of F-940). Two causes, not one:
+- **The hint's listing.** In one of the map's buildings that the project changes, `floor_listings.js`
+  `projectListings` carried the saved listing of the record's `from`, a hint, to the model. Seen headless on URB_Bar's
+  export: a model saved at -1000, 600, 220 (floor 1 of the bar alone) with `from` the deck XComLevelActor_4 (362 to
+  397, saved on floor 2) was listed on floor 1 with the bar as the map has it and on floor 2 once the bar was changed.
+  It now takes the rule's answer by its own box and collision there, as `buildings.edit` gives a `made` candidate.
+- **The cutout flag.** A model's copy is its donor's actor with its component, cloned, so it keeps the donor's
+  `bCutoutMask`, and the Build's rule (`buildings.rule`, `list_made_walls`) lists a model spanning floors on its
+  lowest, cut down to its highest, where its donor's mesh component has the flag (6 of URB_Bar's 260 plain pieces
+  do). The page's template said `cutout: false` for every model; it now takes its donor's (`model_wiring.js`
+  modelSource, from the donor the page chooses by the Build's own rule).
+- **Left.** Made shapes are listed by their donor's saved listing in the Build and the page alike (KB-201). The game's
+  cutaway of a model was not looked at, nor a model on a cutout donor in the game.
+
 ## Fire
 
 ### F-13: How map cars catch fire and explode
@@ -11864,7 +11881,7 @@ and 98 deleted, read offline with [built-map-size.py](evidence/built-map-size.py
   asked (`building-floor`). Projects without models build byte for byte as before (two builds of URB_Bar with made
   shapes, building edits and listed copies, at the base and the fix).
 - **Left.** Made shapes keep causes 3 and 4 (KB-201); the page's preview in an edited building follows the hint's
-  saved listing (KB-202). The game's cutaway of a model was not looked at.
+  saved listing (KB-202, fixed by F-970). The game's cutaway of a model was not looked at.
 
 ## Made shapes (made shells plan)
 

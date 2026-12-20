@@ -24,19 +24,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Finding.** Found while fixing KB-195 (stage R7 of the review fixes), reading the window's rows: the plan's material
   rows carry `uses` (KB-180's fix), which no part of the page shows.
 
-### KB-202 · The cutaway preview can list a placed model on its hint's floor in an edited building
-
-- **What happens.** In one of the map's buildings that the project changes, the editor can draw a made shape or a
-  placed model as hiding with the floor its map lists the record's `from` piece on, where the Build lists the model by
-  its own box (KB-170's fix). On URB_Bar the deck XComLevelActor_4 is saved on floor 2 where the rule gives floor 1: by
-  the page's code, a model on floor 1 whose `from` names it previews on floor 2 while the bar is changed.
-- **Since.** The introduction of placed models on the asset library branch (December 2026).
-- **Workaround.** Read the built lists with `mapmaker check build <key> --only floors`, or check the floor in a build.
-- **Cause.** [`floor_listings.js`](tools/viewer/web/floor_listings.js#L62) — `projectListings` carries the saved
-  listing of `originalOf(o)`, the record's `from` hint, for a made piece in a changed map building, as the Build did
-  for models before KB-170 and still does for made shapes (KB-201).
-- **Finding.** [F-940](research/findings-register.md). Read from the page's code against the Build's `buildings.edit`.
-
 ### KB-201 · A made shape can be listed with its building's floor by its donor
 
 - **What happens.** A made shape in one of the map's buildings that the project changes can be listed on the floor its

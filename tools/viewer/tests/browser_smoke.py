@@ -203,7 +203,8 @@ CHECKS = (
           'Drop to Surface on a ramp, with End and Align, on a map and in the prefab builder', when=ON_BAR, full=False),
     Check('models', lambda c: __import__('browser_models').check_models(c),
           'a model of the user\'s assets placed from the Models tab on the Bar and in the builder, sized, mirrored, saved '
-          'and opened again; a missing one kept as its box', needs=('projects',), when=ON_BAR, full=False),
+          'and opened again; a missing one kept as its box; one on the bar\'s deck in the cutaway by its own box', needs=('projects',),
+          when=ON_BAR, full=False),
     Check('assets', lambda c: __import__('browser_assets').check_assets(c),
           'the user\'s asset library: a model imported on the Assets side, opened in the asset view, sized and its pivot '
           'moved by handles, saved, placed, built with what it adds shown; a refused file; delete and restore; a reimport '

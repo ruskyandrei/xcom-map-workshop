@@ -30,7 +30,7 @@ const placed = (id, asset, deleted = false) => roots.set(id, { userData: { delet
 placed('p1', 'cart'); placed('p2', 'cart'); placed('p3', 'lamp'); placed('p4', 'cart', true);
 roots.set('plain', { userData: { source: { id: 'plain', mesh: 'Bar_Table' } } });
 
-const wiring = createModelWiring({ flashHint() {}, loaded: () => false, track() {}, sceneChanged() {}, select() {} });
+const wiring = createModelWiring({ flashHint() {}, loaded: () => false, track() {}, sceneChanged() {}, select() {}, materialKey: (_, id) => [id, null] });
 await wiring.readModels(['cart', 'lamp']);
 
 // its own placements: a deleted one and a plain piece not counted; the wreck placed nowhere of its own
@@ -49,4 +49,14 @@ RECORDS.barrel = { id: 'barrel', name: 'Barrel', breaks: { hitPoints: 5, wreck: 
 assert.equal(wiring.usesHere('cart-wreck'), 2);
 await wiring.readModels(['barrel']);
 assert.equal(wiring.usesHere('cart-wreck'), 3);
+
+// A model's template takes its donor's cutout flag: the Build's copy keeps the donor's component, cloned with it, so a
+// floor lists it on its lowest floor cut down to its highest, as the game cuts it (KB-202); a plain donor, none.
+const piece = (actor, more = {}) => ({ actor, layer: 'base', sourcePackage: 'MAP', actorClass: 'XComLevelActor', mesh: `${actor}_mesh`,
+                                       component: `${actor}.StaticMeshComponent_0`, lightmap: true, ...more });
+setData({ materials: {}, textures: {}, meshes: {}, name: 'MAP', objects: [piece('Plate'), piece('Grille', { cutout: true })] });
+const hinted = actor => wiring.modelSource({ generated: { kind: 'model', version: 1, model: { asset: 'unread', revision: 1 } },
+                                            from: { package: 'MAP', level: 'base', actor } });
+assert.deepEqual([hinted('Grille').actor, hinted('Grille').cutout], ['Grille', true]);
+assert.deepEqual([hinted('Plate').actor, hinted('Plate').cutout], ['Plate', false]);
 console.log('model_wiring_test: ok');

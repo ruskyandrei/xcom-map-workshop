@@ -2333,7 +2333,10 @@ A model of the user's assets (section 24) stands in a map or a prefab as a made 
   or loot, and its flags are its roles (below) with its own over them. It is listed in a building floor as a made shape
   of the structure role is (KB-170): by that box and its asset's collision, never its donor's box, collision or saved
   listing, in the map's buildings left as they are (`list_made_walls`), made and edited; with `hidesWithFloor: true`
-  (section 15, carried to each of its copies) though it collides with nothing. One that neither collides nor is asked,
+  (section 15, carried to each of its copies) though it collides with nothing. Its copy keeps its donor's component,
+  and so its cutout flag: a floor lists it by that flag (on its lowest floor, cut down to its highest). The editor's
+  cutaway lists it the same way (`floor_listings.js`; its template's `cutout` its donor's, `model_wiring.js`
+  modelSource; KB-202). One that neither collides nor is asked,
   standing in a building floor of the map, is warned of (`building-floor`): it stays drawn when that floor hides.
   One that collides with its Floor on is a deck (`made_cursors.is_deck`): the compiler's cursor floors and the
   Build's (`build_slabs`, the manifest's `nativeCopies.madeCursors`) break under it over its box (KB-172).

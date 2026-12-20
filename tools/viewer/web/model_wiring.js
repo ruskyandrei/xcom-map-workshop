@@ -295,7 +295,9 @@ export function createModelWiring({ buildRoot, flashHint, gizmo, gltfLoader, loa
       mesh: boxMesh(`loading:${aid}`, box, { loading: null, asset: aid, name: model.name }), materials: [LOADING],
       location: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1], matrix: [...IDENTITY], tint: [1, 1, 1, 1],
       componentTransform: AXES.map(r => [...r]), prefab: null, partner: null, referencedBy: [], breaks: [], destruction: null,
-      environment: false, cutout: false, hidden: false, floors: [], areaLights: [],
+      // (its copy keeps its donor's component and so its cutout flag, cloned with it, native_copy: a floor lists it and
+      // the cutaway cuts it by that flag, as the Build lists it; KB-202)
+      environment: false, cutout: Boolean(lend?.cutout), hidden: false, floors: [], areaLights: [],
       // (what the Build makes of it: a level piece whose flags are its roles, collision as its asset's mode)
       pieceFlags: lend?.pieceFlags ?? { family: 'level', raw: {}, collides: model.collision.mode !== 'none', bodySetup: true },
       collides: model.collision.mode !== 'none', model };

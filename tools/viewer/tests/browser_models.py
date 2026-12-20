@@ -4,8 +4,10 @@ a row puts it on the pointer and a click places it, twice; both draw in its own 
 sized (its scale, never sizeBy) and mirrored (a factor's sign), undone and redone, moved; Select all of a kind takes
 both; the project saved and opened again keeps each pose and number and draws both in their meshes. A model whose
 asset is missing opens as its dashed box, is picked, says so, is refused by Drop to surface, and is saved with its
-reference. In the builder: the model placed, sized, the prefab saved and opened again; the prefab placed on the Bar
-draws it from its asset.
+reference. A model saved standing on floor 1 of the bar, its `from` naming the deck the map saves on floor 2, listed
+in the cutaway on floor 1 by its own box, with the bar as the map has it and while the project changes it (KB-202). In
+the builder: the model placed, sized, the prefab saved and opened again; the prefab placed on the Bar draws it from
+its asset.
 
 A placed model's baked light (stage L3a, check_light): two placements on the Bar, one sized and mirrored, saved; live
 light and why before any Build (the Game look off, then no baked Build); a made-up baked Build of the project (the
@@ -29,6 +31,7 @@ from browser_walls import key
 HERE = Path(__file__).resolve().parent
 FIXTURE, NAME, MISSING = 'smoke-crate', 'Smoke crate', 'smoke-missing'
 PL = 'TheWorld.PersistentLevel.'
+DECK = PL + 'XComLevelActor_4'      # (the Bar's deck: its map saves it on the bar's floor 2, where the rule gives 1)
 LIGHT_BUILD = 'ModelLightSmoke-20261218-120000-0a1b2c3d'
 # a part's mark at its first vertex (baked_light.js: 4 live, 5 to 7 a Build's lightmap)
 MARK = "id => viewer.roots.get(id).userData.parts[0].geometry.attributes.bakedScale0?.getW(0) ?? null"
@@ -173,6 +176,49 @@ def check_saved(browser, page, errors, first, second):
     kept = gone.evaluate("id => fetch(`/projects/${id}/project.json`).then(r => r.json())", pid)
     assert MISSING in [a['generated']['model']['asset'] for a in kept['added'] if (a.get('generated') or {}).get('kind') == 'model']
     gone.close()
+
+
+def check_cutaway(browser, page, errors, pid):
+    """KB-202, on the Bar: a model saved standing on floor 1 of the bar (XComBuildingVolume_0) alone, its record's
+    `from` naming the deck XComLevelActor_4, which the map saves on floor 2 where the rule gives floor 1. The cutaway
+    lists it on floor 1 by its own box, with the bar as the map has it and while the project changes the bar, as the
+    Build does (tools/bake/tests/test_model_floors.py's EditDeck): never the deck's listing carried."""
+    if page.evaluate('viewer.data.name') != 'URB_Bar':
+        return skip('models', 'a model on the bar\'s deck in the cutaway: URB_Bar only')
+    deck = page.evaluate(f"""() => {{ const o = [...viewer.roots.values()].map(r => r.userData.source)
+      .find(o => o.actor === '{DECK}' && !o.added); return o && {{ id: o.id, component: o.component, floors: o.floors }}; }}""")
+    bar = page.evaluate(f"() => viewer.data.buildings.find(b => (b.name ?? b.actor) === '{PL}XComBuildingVolume_0')?.id")
+    if not deck or [(l['building'], l['floor']) for l in deck['floors']] != [(bar, 2)]:
+        return skip('models', 'a model on the bar\'s deck in the cutaway: the deck is not saved on the bar\'s floor 2 in this export')
+    status = page.evaluate("""async ([pid, asset, deck, component]) => {
+      const doc = await (await fetch(`/projects/${pid}/project.json`)).json();
+      doc.added.push({ id: crypto.randomUUID(), actor: `${deck}_copy1`, from: { package: 'URB_Bar', level: 'base', actor: deck },
+                       components: [component], location: [-1000, 600, 220], rotation: [0, 0, 0], prefab: null, partner: null,
+                       generated: { kind: 'model', version: 1, model: { asset, revision: 1 } } });
+      return (await fetch(`/projects/${pid}/project.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ expectedRevision: doc.revision, document: doc }) })).status;
+    }""", [pid, FIXTURE, DECK, deck['component']])
+    assert status == 200, status
+    again = open_viewer(browser, project_url(page, pid), errors, expected=(404,))
+    try:
+        wait_drawn(again)
+        model = again.evaluate(f"() => ({MODELS})().find(id => viewer.modelOf(id).from?.actor === '{DECK}')")
+        assert model, again.evaluate(MODELS)
+        listed = lambda: sorted((l['building'], l['floor'], l['cutdownFloor']) for l in again.evaluate('id => viewer.listingsNow(id)', model))  # noqa: E731
+        # (the bar as the map has it: by the model's own box, floors.js madeShapeListings)
+        assert listed() == [(bar, 1, 0)], listed()
+        # the bar changed (its top floor's first box a tile longer): the project's listing, still floor 1
+        again.evaluate('viewer.setVolumesShown(true)')
+        top = again.evaluate(f"""() => [...viewer.volumeRoots.values()].filter(r => r.userData.volume.building === 'map:PersistentLevel.XComBuildingVolume_0'
+          && !r.userData.deleted).sort((a, b) => b.userData.volume.floor - a.userData.volume.floor).map(r => [r.userData.source.id, viewer.volumeBox(r)])[0]""")
+        again.evaluate('([id, b]) => viewer.putVolume(id, [b[0], b[1], b[2], b[3] + 96, b[4], b[5]])', top)
+        assert again.evaluate('viewer.mapEdits()')['changed'] == ['map:PersistentLevel.XComBuildingVolume_0'], again.evaluate('viewer.mapEdits()')
+        assert listed() == [('project:map:PersistentLevel.XComBuildingVolume_0', 1, 0)], listed()
+        key(again, 'Control+z')
+        again.evaluate('viewer.setVolumesShown(false)')
+        assert listed() == [(bar, 1, 0)], listed()
+    finally:
+        again.close()
 
 
 def light_of(page, piece):
@@ -413,6 +459,7 @@ def check_models(ctx):
     try:
         first, second = check_map(page, errors)
         check_saved(ctx.browser, page, errors, first, second)
+        check_cutaway(ctx.browser, page, errors, page.evaluate('viewer.project().id'))
         check_builder(ctx.browser, page, errors)
         check_light(ctx.browser, page, errors)
         assert not errors, errors
