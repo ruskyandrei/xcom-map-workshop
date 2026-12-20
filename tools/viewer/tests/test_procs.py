@@ -61,6 +61,7 @@ class Contained(unittest.TestCase):
     def test_a_natural_exit_drains_at_once(self):
         c = procs.launch([sys.executable, '-c', 'print("done")'], stdout=subprocess.PIPE, text=True)
         self.addCleanup(c.close)
+        self.addCleanup(c.proc.stdout.close)
         self.assertEqual(c.proc.stdout.read().strip(), 'done')
         c.proc.wait()
         self.assertTrue(c.drain(10))

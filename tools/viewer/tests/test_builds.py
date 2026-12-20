@@ -54,12 +54,15 @@ class Builds(unittest.TestCase):
         self.fail('no grandchild')
 
     def wait(self, project_id, state, timeout=20):
-        end = time.time() + timeout
-        while time.time() < end:
-            s = self.runner.status(project_id)
-            if s['state'] == state: return s
-            time.sleep(0.05)
-        self.fail(f'no {state}: {self.runner.status(project_id)}')
+        # Opening the previous manifest every 50 ms can contend with the writer's directory
+        # rename on Windows. Check status after the actual build and package swap have ended.
+        attempt = self.runner.attempt
+        self.assertEqual(attempt.job['project'], project_id)
+        finished = attempt.done.wait(timeout)
+        status = self.runner.status(project_id)
+        self.assertTrue(finished, f'no completion: {status}')
+        self.assertEqual(status['state'], state, status)
+        return status
 
     def wait_stage(self, project_id, stage, timeout=20):
         end = time.time() + timeout
