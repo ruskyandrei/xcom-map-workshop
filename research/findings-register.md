@@ -3387,6 +3387,17 @@ What was read afterwards:
 
 ## Tiles, cover and placement
 
+### F-430 · Mirrored shots can cross a roof edge at different levels
+
+**Verified in battle** on the mirrored Wildfire build (20 December 2026,
+[EXP-182](experiments/EXP-182-mirrored-roof-sight.md)). The west soldier had
+no target while the Sectoid could see the soldier. The reflected east pair had
+mutual visibility. A second east shot disappeared one row either way.
+Both patterns are also present in the original package's predictions.
+The [ray walk](../tools/bake/tile_sight.py) can change the order of horizontal
+and vertical crossings when X reverses. The wall-to-roof comparison in F-425
+checked each side against its own original. Check across sides as well.
+
 ### F-429 · A grown strip could claim floors without heights in a saved build
 
 **Fixed** (19 December 2026, [EXP-181](experiments/EXP-181-ramp-sight.md#grown-grids)).

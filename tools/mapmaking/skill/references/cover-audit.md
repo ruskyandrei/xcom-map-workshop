@@ -64,6 +64,13 @@ both directions. Compare shots through the roof with the original map. Keep a cl
 shot as a control. Change the top of the strip that misses a sight check first. Lifting the
 whole row can block sight along the slope and take away a step.
 
+For a mirrored slope, compare each side with its original **and** compare the two sides
+with each other. Match the actual floor levels and lean options. Hold the target still
+and move the viewer one row in each direction. At a corner the game can cross the
+horizontal edge before the vertical one on one side and after it on the other.
+Check the tile nearer the wall and an uphill shot before adjusting a strip. Those
+shots may use the same edges as the one you want to open.
+
 On a quick build, compare a straight and a diagonal step uphill and downhill with the original.
 Check the route cost and first step. A long detour can reach the same tile. Run
 `mapmaker check build <key>` and check every ladder in both directions. A long cover block
