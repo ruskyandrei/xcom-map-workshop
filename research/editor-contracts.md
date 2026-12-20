@@ -3135,7 +3135,9 @@ digest); a write is behind the server's same-origin check and answered with `Cac
     - `conflict`: its id holds another model. `keepAs` is a free id; `choices` are `keep` and `replace`, or `keep`
       alone where the model here is newer or can't be read; `uses` lists the saved prefabs and projects that use it,
       for what a replace changes: `placements` counts the pieces placing it or a model that leaves it as its wreck
-      (`asset_exchange.uses_of`, following the library's records).
+      (`asset_exchange.uses_of`, following the library's records). The Import window's Replace adds the placements
+      in what is open that use it by the same rule (`model_wiring.js` `usesHere`, on the page records it has read of
+      the placed models: `asset_breaks_rules.js` `usesOf`, both held to `break_cases.json`'s `uses`, KB-195).
     - A larger revision number never decides anything.
     - **Content** is judged with each slot's material from pictures read as that material's content (the bundle's
       where it carries it, else the library's) and the wreck's reference as the wreck's, for the library's models as

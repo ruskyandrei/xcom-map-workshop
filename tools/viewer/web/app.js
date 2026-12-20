@@ -577,7 +577,8 @@ const { choosePrefab, drawPrefabPictures, prefabClip, prefabPlacementProblem, pr
 const { assetImport, assetWindow, makeMapBrowser, mapLabel, refreshMapList, renderMapMenu, showOpen } = createMapMenu({
   $, dirty, flashHint, goTo, recoverPrefabSources, saveProject, showPop, showPrefabDialog,
   // the Assets side's cards and opening (made further down: called through, since they are not made yet while this runs)
-  assets: { pictureOf: m => modelsTab.pictureOf(m), placements: id => models.placements(id), projectId: () => project?.doc.id ?? null,
+  assets: { pictureOf: m => modelsTab.pictureOf(m), placements: id => models.placements(id), usesHere: id => models.usesHere(id),
+            projectId: () => project?.doc.id ?? null,
             open: id => assetView.open(id), imported: () => { modelsTab?.refresh(); savedLooks.changed(); }, reimported: id => assetView.reimported(id),
             // (a model deleted or restored from its card: every placement of it drawn again, KB-187; why one can't be
             // opened now, with no map or prefab open nor opening, KB-193)

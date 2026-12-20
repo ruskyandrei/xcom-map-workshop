@@ -1,5 +1,5 @@
 {
-  "about": "A model that breaks, held alike on the page (web/asset_breaks_rules.js: asset_breaks_rules_test.mjs) and the server (asset_breaks.py check, tools/bake/model_wrecks.py placed: test_asset_break_page.py). hitPoints: what is typed and the number the page takes (null: refused; where the text is a number, the store refuses it too). offsets: a point of a wreck (its own frame) where it stands against the model under the offset, the record's wreckOffset as written. presets: with only `played` switched on in break_presets.OFFERED, the presets of a kind (`names`, in the table's order) the Breaking section lists (`listed`), whether it shows the kind's row at all (`rowShown`: not while none is offered and the record names none) and the name the record holds that it keeps in sight as left out by the Build (`leftOut`).",
+  "about": "A model that breaks, held alike on the page (web/asset_breaks_rules.js: asset_breaks_rules_test.mjs) and the server (asset_breaks.py check, tools/bake/model_wrecks.py placed: test_asset_break_page.py). hitPoints: what is typed and the number the page takes (null: refused; where the text is a number, the store refuses it too). offsets: a point of a wreck (its own frame) where it stands against the model under the offset, the record's wreckOffset as written. presets: with only `played` switched on in break_presets.OFFERED, the presets of a kind (`names`, in the table's order) the Breaking section lists (`listed`), whether it shows the kind's row at all (`rowShown`: not while none is offered and the record names none) and the name the record holds that it keeps in sight as left out by the Build (`leftOut`). uses: the placements (`placed`, each its asset's id) that use a model, its own and those of a model whose record (`records`) leaves it as its wreck, counted (`counts`) by the page for what is open (asset_breaks_rules.js usesOf: model_wiring_test.mjs too) and by the server for saved work (asset_exchange.users_among: test_bundle_replace_uses.py).",
   "hitPoints": [
     ["90", 90], ["1", 1], [" 40 ", 40], ["2147483647", 2147483647], ["007", 7],
     ["0", null], ["-3", null], ["2147483648", null], ["12.5", null], ["", null], ["abc", null]
@@ -18,5 +18,16 @@
     { "kind": "blast", "names": ["small", "car", "large"], "played": ["car"], "chosen": null, "listed": ["car"], "rowShown": true, "leftOut": null },
     { "kind": "blast", "names": ["small", "car", "large"], "played": ["car"], "chosen": "large", "listed": ["car"], "rowShown": true, "leftOut": "large" },
     { "kind": "blast", "names": ["small", "car", "large"], "played": ["small", "car", "large"], "chosen": "car", "listed": ["small", "car", "large"], "rowShown": true, "leftOut": null }
-  ]
+  ],
+  "uses": {
+    "records": {
+      "cart": { "breaks": { "hitPoints": 20, "wreck": { "asset": "cart-wreck", "revision": 1 } } },
+      "barrel": { "breaks": { "hitPoints": 5, "wreck": { "asset": "cart-wreck", "revision": 2 } } },
+      "lamp": { "breaks": { "hitPoints": 8 } },
+      "crate": {},
+      "cart-wreck": {}
+    },
+    "placed": ["cart", "cart", "barrel", "lamp", "crate", "crate", "unread"],
+    "counts": { "cart-wreck": 3, "cart": 2, "barrel": 1, "lamp": 1, "crate": 2, "unread": 1, "nothing": 0 }
+  }
 }

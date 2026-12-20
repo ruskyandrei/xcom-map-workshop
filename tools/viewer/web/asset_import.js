@@ -18,7 +18,8 @@
 //
 // createAssetImport takes its elements and what it tells as one argument object: onImported({id, name, revision}) after
 // a model's import, onBundle(answer) after a bundle's, onReimported({id, revision}) after a reimport, and placements(id),
-// how many times what is open places a model (a replace's words). Its own state is the job under way: its kind, file,
+// how many placements in what is open use a model, its own and those of a model leaving it as its wreck (a replace's
+// words: model_wiring.js usesHere). Its own state is the job under way: its kind, file,
 // upload (and its abort), its token, the check and, for a bundle, the choices.
 import { checkBundle, checkUpload, dropUpload, importBundle, importUpload, reimportCheck, reimportModel, uploadModel } from './asset_api.js';
 import { foundNote, foundRows, mb, refusalWords } from './asset_words.js';

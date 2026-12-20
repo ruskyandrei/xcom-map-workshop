@@ -208,7 +208,7 @@ CHECKS = (
           'the user\'s asset library: a model imported on the Assets side, opened in the asset view, sized and its pivot '
           'moved by handles, saved, placed, built with what it adds shown; a refused file; delete and restore; a reimport '
           'previewed and saved, the Tiles view drawn and redrawn, a bundle exported and imported into a second library '
-          '(--second-port), a conflict kept as both',
+          '(--second-port), Replace counting an unsaved placement that leaves it as its wreck, a conflict kept as both',
           needs=('projects',), when=ON_BAR, full=False),
     Check('asset-light', lambda c: __import__('browser_assets').check_asset_light(c),
           'the asset view\'s light and looks (stage L3b): Source look and Compare\'s divider, Game camera, the Lightmap '

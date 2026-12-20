@@ -361,9 +361,7 @@ def uses_of(ids, prefab_store=None, project_store=None, kind='model', store=None
 
 
 def _users_of(ids, kind, store):
-    """{id: the models whose placement uses it}: a model itself and the models leaving it as their wreck; a material,
-    the models whose slots, or whose wreck's slots, are bound to it (the library's records)."""
-    import asset_breaks
+    """users_among of the library's model records (`store`'s, those it can read)."""
     records = {}
     if store is not None:
         for row in store.list('model'):
@@ -372,6 +370,14 @@ def _users_of(ids, kind, store):
                     records[row['id']] = store.load('model', row['id'])
                 except ProjectError:
                     pass
+    return users_among(ids, kind, records)
+
+
+def users_among(ids, kind, records):
+    """{id: the models whose placement uses it} among `records` ({model id: record}): a model itself and the models
+    leaving it as their wreck; a material, the models whose slots, or whose wreck's slots, are bound to it. The page
+    counts what is open by the same rule for a model (asset_breaks_rules.js usesOf: break_cases.json `uses`)."""
+    import asset_breaks
     out = {}
     for aid in ids:
         if kind == 'material':

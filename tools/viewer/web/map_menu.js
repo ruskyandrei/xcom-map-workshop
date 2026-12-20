@@ -68,7 +68,8 @@ export function createMapMenu({ $, assets, dirty, flashHint, goTo, haveMap, reco
       assets.reimported(saved.id);
       assetWindow.changed(saved.id);
     },
-    placements: id => assets.placements(id) });
+    // (a replace's words count the placements using a model, through the wrecks they leave: KB-195)
+    placements: id => assets.usesHere(id) });
   const assetWindow = createAssetLibraryWindow({
     els: { root: $('openAssetDialog'), form: $('openAssetForm'), filter: $('openAssetFilter'), order: $('openAssetOrder'),
            chips: $('openAssetChips'), note: $('openAssetNote'), place: $('openAssetPlace'), cards: $('openAssetCards'), drop: $('openAssetDrop'),

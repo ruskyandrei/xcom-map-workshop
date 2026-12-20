@@ -19,6 +19,7 @@
 // records read and the roots waiting for their mesh.
 import * as THREE from 'three';
 import { call } from './api.js';
+import { usesOf } from './asset_breaks_rules.js';
 import { builderMode, chooseToken, clipboard, data, geometryCache, libraryScope, nextChooseToken, pieces, roots, selected,
          setClipboard } from './editor_state.js';
 import { movedMatrix } from './gizmo.js';
@@ -364,9 +365,15 @@ export function createModelWiring({ buildRoot, flashHint, gizmo, gltfLoader, loa
   }
   /** The listing of the user's models (the Add panel's Models scope). */
   const listing = (words = '') => call('GET', `/assets/models.json${words ? `?q=${encodeURIComponent(words)}` : ''}`);
+  /** The asset id of each placed model in what is open now, a placement an entry. */
+  const placedAssets = () => [...roots.values()].filter(r => !r.userData.deleted && isModel(r.userData.source))
+    .map(r => r.userData.source.added.generated.model.asset);
   /** How many times this map places the asset `aid` now. */
-  const placements = aid => [...roots.values()].filter(r => !r.userData.deleted && isModel(r.userData.source)
-    && r.userData.source.added.generated.model.asset === aid).length;
+  const placements = aid => placedAssets().filter(id => id === aid).length;
+  /** How many placements in what is open use the asset `aid`: placing it, or placing a model whose record, as the page
+   *  has read it (every placement's is read as it is drawn), leaves it as its wreck. The Import window's Replace counts
+   *  these, as the server counts saved work (asset_breaks_rules.js usesOf, KB-195). */
+  const usesHere = aid => usesOf(placedAssets(), aid, recordOf);
   /** A model at scale one ready to draw (its record, mesh and materials read): { parts (a clip's entries), box (its
    *  box, the view's axes), name }, or null where it can't be read. The Models tab's picture and its placing. */
   async function picture(aid) {
@@ -400,5 +407,5 @@ export function createModelWiring({ buildRoot, flashHint, gizmo, gltfLoader, loa
   }
 
   return { applyModel, builtModel, chooseModel, donorWhy, entryOf, listing, meshFor, meshReady, modelShape, modelSource, modelsOf,
-           materialSaved, picture, placements, readAhead, readModels, recordOf, refreshAsset, solidsOf };
+           materialSaved, picture, placements, readAhead, readModels, recordOf, refreshAsset, solidsOf, usesHere };
 }

@@ -9,6 +9,21 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-207 · A material's Replace in the Import window says nothing of what it changes
+
+- **What happens.** In the Import window, a bundle's material from pictures in conflict with one of the library
+  offers Keep both and Replace yours, but Replace shows no note of the maps and prefabs that use the material, saved or
+  open, as a model's Replace does: the user is not told what takes the new pictures.
+- **Since.** The introduction of materials in bundles on the asset library branch (December 2026).
+- **Workaround.** `mapmaker asset import <bundle.zip> --preview` gives each conflict's `uses` (the saved projects and
+  prefabs, counted through zones, slots and wrecks' slots); or choose Keep both.
+- **Cause.** [`asset_import.js`](tools/viewer/web/asset_import.js#L214) — `bundleFound` adds the replace note to a
+  model's row alone, `asset_exchange_words.replaceWords` is worded for a model, and the page keeps no count of what is
+  open that uses a material through placed models' slots or their wrecks' slots (a wreck's record is read only when it
+  is drawn).
+- **Finding.** Found while fixing KB-195 (stage R7 of the review fixes), reading the window's rows: the plan's material
+  rows carry `uses` (KB-180's fix), which no part of the page shows.
+
 ### KB-202 · The cutaway preview can list a placed model on its hint's floor in an edited building
 
 - **What happens.** In one of the map's buildings that the project changes, the editor can draw a made shape or a
@@ -37,20 +52,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Finding.** [F-940](research/findings-register.md). On URB_Bar, a plate on XComLevelActor_4 at z 220 to 236 in the
   edited bar was listed on floor 2, not floor 1. A plate with no collision at x 1100 to 1164 was listed in
   XComBuildingVolume_8, whose floor starts at x 1444.
-
-### KB-195 · The replace note can miss what is open that uses a model only as its wreck
-
-- **What happens.** In the Import window, Replace on a conflicting model counts "placements in what is open" by the
-  model's own placements only. A map or prefab that is open, unsaved, and places a model leaving the conflicting one
-  as its wreck is not counted, so the note can say nothing open places it.
-- **Since.** The introduction of bundle replacement warnings on the asset library branch (December 2026).
-- **Workaround.** Save the open map or prefab before importing: the note's saved-work part counts placements through
-  wrecks and slots (KB-180's fix).
-- **Cause.** [`model_wiring.js`](tools/viewer/web/model_wiring.js#L356) — `placements(aid)` counts the open
-  document's placements whose request names `aid`; it does not follow the library's wreck references, as the server's
-  `asset_exchange.uses_of` now does for saved work.
-- **Finding.** Found while fixing KB-180 (stage R1 of the review fixes): read through the window's `placements`
-  callback (`map_menu.js`, `app.js`) to `model_wiring.js`.
 
 ### KB-161 · A coping laid as its own made wall stays in the air when the wall under it breaks
 
