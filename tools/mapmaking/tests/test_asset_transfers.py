@@ -442,15 +442,15 @@ class AcceptedOffer(unittest.TestCase):
             self.skipTest('requires Enemy Within or Long War Rebalance (%s)' % why)
         if not (settings.game_cooked(game) / 'CB2_MP_Blank.upk').is_file():
             self.skipTest('requires the blank stage on the selected install')
-        if not fx.VENDOR.is_file() or any(workspace_server.port_taken(p) for p in (8790, 8791)):
-            self.skipTest('requires installed viewer files and test ports 8790 and 8791')
+        if not fx.VENDOR.is_file() or any(workspace_server.port_taken(p) for p in (8794, 8795)):
+            self.skipTest('requires installed viewer files and test ports 8794 and 8795')
         tmp = tempfile.TemporaryDirectory(prefix='asset-offer-')
         self.addCleanup(tmp.cleanup)
         self.home = Path(tmp.name)
         for name in ('work', 'user'):
             workspace.init(self.home / name)
         self.ws, self.user = workspace.Workspace(self.home / 'work'), workspace.Workspace(self.home / 'user')
-        for ws, port in ((self.ws, 8790), (self.user, 8791)):
+        for ws, port in ((self.ws, 8794), (self.user, 8795)):
             self.addCleanup(workspace_server.stop, ws, wait=600)
             workspace_server.start(ws, ports=[port])
         self.url = workspace_server.read_record(self.user)['url']

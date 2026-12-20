@@ -8710,6 +8710,40 @@ F-773.
 - The pods stood among the cases, not at the east edge the trial notes say they were moved to (as in EXP-194, EXP-198
   and EXP-201).
 
+## An agent's offers to the user's library (the asset library review, stage R2)
+
+### F-920 · Once an offer is sent, every read that fails leaves its outcome unknown
+**Fixed** (20 December 2026, KB-183; the map maker's offers, `asset_transfers.py`, against two scratch editors and a
+proxy losing what a test named).
+- KB-183's case was one of four. After an offer's answer was lost, the read of the user's library could fail, and so
+  could the question of whether its upload still waited: each failure escaped as an editor error, which the offer took
+  for one made before anything was sent, so it said nothing was written and closed the transfer, though the editor had
+  written the model.
+- An offer answered as written whose read after failed escaped as a bare "no answer", its transfer kept but not said.
+  A saved look's offer, which keeps no transfer, ended the same way with no word of its outcome.
+- The rule now: after the offer's request is sent, only a refusal by the editor, or a read showing the library as the
+  offer found it with its upload no longer waiting, ends it as not made. Every other way ends as `unknown-outcome` or
+  `not-read-back`, the transfer kept for `asset recover`, which settles it from the library's record; a look's points
+  to a fresh preview, which finds the look written as `same`.
+
+### F-921 · Two libraries' one model has two digests once its references are numbered by each
+**Fixed** (20 December 2026, KB-184; the map maker's offers and fetches, two scratch editors).
+- Each library numbers its own revisions: a material that is the workspace's revision 2 arrives in the user's library
+  as their revision 1, and their store refuses a slot or a wreck named past its own revision. So an offer must send
+  each `{asset, revision}` reference as the user's revision of the same content (matched by content digest, the
+  asset's own references read the same way: a wreck whose slots name a material).
+- The content digest covers the revisions a record names, so what is sent then has another digest than the
+  workspace's. Every place that judged the two libraries by digest equality (the offer's `same`, the listing's
+  `here`, fetch, publish's library check, needs) took the one model for two and asked for it again; and a link's
+  `theirs.digest` no longer said that the workspace's copy was unchanged (its own digest is now kept beside it, the
+  link's `workspace.digest`).
+- The way back too: a fetch kept the user's record whole, and the workspace's store refused a wreck named past its
+  own revision (the user saved their wreck twice without changing it: their revision 3 of the workspace's revision
+  1). A fetch now names the workspace's revision there. Slots' materials are not refused by a fetch's store, but are
+  named the same way.
+- Nothing on the editor's side changed: it saves what it is sent and says its digest, which the map maker works out
+  before sending (`offer_references.Translation.digest`).
+
 ## The defects pass before the closing check (stage D1)
 
 Stage D1 of the asset library plan: the defects the stages and game runs left, traced and fixed offline.

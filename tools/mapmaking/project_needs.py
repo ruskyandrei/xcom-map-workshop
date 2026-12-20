@@ -32,9 +32,10 @@ what the workspace's assets hold of it (editor_reads.observe_assets: {state ('ok
 revision, digest, reason}): present when the workspace holds it in a state a Build takes (the Build takes its current
 revision, the record's being the last seen), else missing or unavailable with what makes it present. Asked of the
 user's editor too (asset_transfers.needs_rows: {state, revision, digest, fetch?, offer?, newer?, older?, other?}), a
-model the workspace lacks and the user's library holds is fetched (`asset fetch <id> --editor`), and one the user's
-library lacks, or holds at an older revision than the workspace's, adds `offer`: the `asset import <id> --editor
---proposal` line publish and put wait for (the workspace's own checks and builds do not).
+model or a material the workspace lacks, or holds an older copy of, and the user's library holds is fetched (`asset
+fetch <id> --editor`, a material's with `--type material`), and one the user's library lacks, or holds at an older
+revision than the workspace's, adds `offer`: the `asset import <id> --editor --proposal` line publish and put wait for
+(the workspace's own checks and builds do not).
 
 A normal judged row adds origin ('game' or 'imported': a map the user brought into the editor, which keeps its own package
 name and companion files), have (the hash the workspace holds it at, or None), state, why (words), next (the command
@@ -267,9 +268,10 @@ def judge_asset(row, seen, theirs=None):
         blocked = ('the zones of the %d piece(s) naming %s, which a build leaves to their look\'s own material '
                    '(custom-material-missing)' % (row['records'], row['id']))
         state = (seen or {}).get('state', 'missing')
-        if state == 'missing':
+        if state == 'missing' and not (theirs or {}).get('fetch'):
             out.update(state=MISSING, blocked=blocked, why='the workspace has no material %s (its records name revision '
-                       '%s)' % (row['id'], row['revision']),
+                       '%s)%s' % (row['id'], row['revision'], '' if theirs is None else '; the user\'s library %s' % (
+                           'has none of it' if theirs.get('state') == 'none' else 'could not say')),
                        next='mapmaker asset new material %s --colour <the colour picture> ... (the pictures the user has)'
                        % row['id'])
             return out
@@ -284,7 +286,8 @@ def judge_asset(row, seen, theirs=None):
                                              '; its records name revision %s, and a Build takes the one held' % row['revision']
                                              if seen.get('revision') != row['revision'] else '', there))
         if (theirs or {}).get('newer'):
-            out['next'] = theirs['fetch']
+            # (theirs is a newer revision of the workspace's copy: asset fetch copies it, a model's or a material's)
+            out['next'] = theirs.get('fetch')
         return out
     if state == 'missing':
         fetch = (theirs or {}).get('fetch')

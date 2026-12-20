@@ -25,7 +25,7 @@ class Assets:
     def __init__(self, root, cache=None):
         self.root, self.cache = root, cache
         self._store = None
-        self._models = {}       # asset id -> dict(record, digest, facts) or the ValueError it gave
+        self._models = {}       # asset id -> dict(record, digest, facts, geometry) or the ValueError it gave
 
     @classmethod
     def of(cls, ws):
@@ -47,8 +47,10 @@ class Assets:
             return []
 
     def model(self, asset_id):
-        """dict(record, digest, facts (asset_model.facts: its box, size, tiles, triangles, slots)) of the folder's
-        model, read once; ValueError naming the ids the folder holds where it has no such model or can't read it."""
+        """dict(record, digest, facts (asset_model.facts: its box, size, tiles, triangles, slots), geometry) of the
+        folder's model, read once, all four of one capture (the store's: one revision's record and bytes, read under
+        its lock, and their digest); ValueError naming the ids the folder holds where it has no such model or can't
+        read it."""
         if asset_id not in self._models:
             self._models[asset_id] = self._read(asset_id)
         got = self._models[asset_id]
@@ -73,7 +75,7 @@ class Assets:
             return ValueError('the workspace\'s model %s can\'t be read: %s' % (asset_id, error.message))
         except (OSError, KeyError, ValueError) as error:
             return ValueError('the workspace\'s model %s can\'t be read: %s' % (asset_id, error))
-        return dict(record=record, digest=digest, facts=asset_model.facts(geo))
+        return dict(record=record, digest=digest, facts=asset_model.facts(geo), geometry=geo)
 
     def look(self, asset_id):
         """A saved look of the folder (mapmaker asset list --type look; mapmaker asset new look keeps one) for a
@@ -84,13 +86,10 @@ class Assets:
         return look_commands.saved(self.store, asset_id)
 
     def geometry(self, asset_id):
-        """The folder's model's geometry (asset_model.cached, its collision with it), or ValueError as model's."""
-        import asset_model
-        got = self.model(asset_id)
-        if 'geometry' not in got:
-            _, files, digest = self.store.capture('model', asset_id)
-            got['geometry'] = asset_model.cached(self.cache, digest, got['record'], files['model.glb'])[0]
-        return got['geometry']
+        """The folder's model's geometry (asset_model.cached, its collision with it), or ValueError as model's: made
+        with its record from the same capture (a second capture could be a revision saved since, and the cache would
+        keep this record's geometry under that revision's digest)."""
+        return self.model(asset_id)['geometry']
 
     def request(self, asset_id, scale=None, revision=None):
         """A placed model's `generated` naming the asset at `revision` (default: its current one), checked by the

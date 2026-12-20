@@ -2982,8 +2982,10 @@ digest); a write is behind the server's same-origin check and answered with `Cac
   `origin`, `licence`, `credits`) is the agent's; `id`, `revision`, `created` and `savedAt` the store's. The log's
   `asset` line: `{do: offer, by: agent, assetKind: model, id, name, revision, expected, proposal, bytes}`.
 - **The map maker's side** ([asset_transfers.py](../tools/mapmaking/asset_transfers.py)): `asset list --editor` reads
-  the listing; `asset fetch <id> --editor [--as <id>]` reads `files.json` and each file by its hash, reads `files.json`
-  again (a save meanwhile stops it, `moved-while-read`), and keeps the user's record whole in the workspace
+  the listing; `asset fetch <id> --editor [--as <id>] [--type material]` reads `files.json` and each file by its hash
+  (a material from pictures through `/assets/materials/<id>/files.json` and `file`, its link
+  `asset-links/material-<id>.json`, its transfer under `asset-transfers/material-<id>`), reads `files.json` again (a
+  save meanwhile stops it, `moved-while-read`), and keeps the user's record whole in the workspace
   (`AssetStore.adopt`: its revision, dates and origin kept, so the content digest is theirs); `asset import <id>
   --editor [--as <id>] [--proposal [<reference>]] [--apply]` judges the offer by content digest and the workspace's
   link to the user's model (`.mapmaker/asset-links/model-<id>.json`: `{kind, id, how: fetched|offered|same, theirs {id,
@@ -2993,15 +2995,32 @@ digest); a write is behind the server's same-origin check and answered with `Cac
   saved theirs since), `theirs-newer`, `theirs-unreadable`, `draft`; each refusal names `--as <new id>`. The preview
   writes the proposal (`.mapmaker/asset-transfers/model-<id>/proposals/<reference>.json`: `{action, id, source,
   library, workspace {revision, digest, files}, theirs {revision, digest, drafts} | null, expected, at, editor, words,
-  differs [{field, theirs, ours, words}], weight {disk, memory}, record}`); the reference is the first 16 hex of the
+  differs [{field, theirs, ours, words}], weight {disk, memory}, record}`, `differs` and `record` over the fields
+  `asset_transfers.review_fields` gives: those that name the asset (`name`, `tags`, `licence`, `credits`, a look's
+  `setting`) and every field of either record its content digest covers, so a change to `breaks` or a material's
+  `roughness` is said and kept; `record` adds `origin`); the reference is the first 16 hex of the
   SHA-256 of the canonical review (`action, id, source, library, workspace, theirs, expected`). `--apply` reads the
   library again and sends only when the review is the same (`changed-since-review` says what moved), keeping
   `pending.json` before the first request, the bundle beside it, and requiring `{revision: expected, drafts: "none"}`;
-  a lost answer is read back before anything is sent again, and at most twice. Offered under `--as`, the workspace
-  keeps a copy under that id (adopted from the user's saved record). `asset recover [<id>] [--editor] [--apply]`
-  settles a transfer cut short: a fetch whole in the workspace (recorded) or not (its half-copied files taken away); an
-  offer by what the user's library holds (as offered: recorded; as found: closed, its waiting upload let go by `DELETE
-  /assets/uploads/<upload>`; otherwise a stop, nothing written over). Nothing is sent again.
+  a lost answer is read back before anything is sent again, and at most twice. Once the offer is sent, an outcome not
+  known keeps `pending.json` (phase `sent`) for `asset recover`: an answer lost and its read back lost or refused
+  (`unknown-outcome`), or an answer that came and a read back that did not (`not-read-back`); only a refusal, or a read
+  back showing the library as the offer found it with its upload gone, closes it as not made. Each library numbers
+  its own revisions: an offer sends each `{asset, revision}` a record names (a slot's or a look zone's `material`, a
+  model's `breaks.wreck`) as the user's revision wherever their library's current revision is the very asset the
+  workspace holds, by content digest, its own references read the same way
+  ([offer_references.py](../tools/mapmaking/offer_references.py); a note `reference-as-theirs` each, the review's
+  `sent {digest, references}`, the proposal's `record` as sent, the transfer's `digest` that of what is sent, with
+  `workspaceDigest` beside it), and a fetch keeps the user's record with those references named as the workspace's
+  revisions (`reference-as-ours`, the transfer's `theirsDigest` the user's). Every comparison of the two libraries
+  (the listing's `here`, fetch, the offer's `same`, `library_check`, `needs --editor`) takes the user's asset for the
+  workspace's when its digest is the workspace's own or that of the record as an offer would send it now, and a link's
+  `workspace.digest` says the workspace's copy is unchanged since it was tied. Offered under `--as`,
+  the workspace keeps a copy under that id (the user's saved record with the workspace's own content, its references
+  as the workspace numbers them). `asset recover [<id>] [--editor] [--apply]` settles a transfer cut short: a fetch
+  whole in the workspace (recorded) or not (its half-copied files taken away); an offer by what the user's library
+  holds (as offered: recorded; as found: closed, its waiting upload let go by `DELETE /assets/uploads/<upload>`;
+  otherwise a stop, nothing written over). Nothing is sent again.
 - **What a write may name.** `publish`, `put` and `prefab import` hold the models a document places to the listing
   (`asset_transfers.library_check`), by content digest: a model their library lacks (`assets-not-in-library`, the
   step `asset import <id> --editor --proposal`; or, when the workspace has none either, the step that brings its file
@@ -3009,8 +3028,9 @@ digest); a write is behind the server's same-origin check and answered with `Cac
   another id (`asset-offered-as`), another model of that id (`asset-id-taken`) and one both sides changed
   (`asset-both-changed`) refuse it with nothing written; one the user's own copy places, one they hold as the workspace
   does or newer than the workspace's unchanged copy, needs nothing. `needs --editor` and a fetch name `asset fetch <id>
-  --editor` for a model the workspace lacks and the user's library holds, and add the offer's line (`offer`, a
-  `need-offer` warning) for one their library lacks or holds older.
+  --editor` (a material's with `--type material`) for a model or a material the workspace lacks, or holds an
+  unchanged older copy of, and the user's library holds, and add the offer's line (`offer`, a `need-offer` warning)
+  for one their library lacks or holds older.
 
 ## 27d. The asset view's tiles and cover, a slot's glow, and the instances weighed (18 December 2026, asset library stage L2a part 3)
 

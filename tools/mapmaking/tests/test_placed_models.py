@@ -145,6 +145,29 @@ class Generators(unittest.TestCase):
             self.assertIn('%s.model(asset, x, y, z, deg=0, scale=None, tag=None, flags=None' % owner, answer['summary'])
 
 
+class OneRevision(unittest.TestCase):
+    """A model's geometry is made from one revision's record, bytes and digest together, also when the asset is saved
+    between its record's read and its geometry's (KB-167): the reader keeps the revision it read first, and the cache
+    keeps under each digest that revision's own geometry, so a later reader of the saved one measures it."""
+
+    def test_a_save_between_the_record_and_the_geometry_keeps_each_digest_its_own(self):
+        import asset_model
+        assets = store_with_models(self, 'crate')
+        first = assets.model('crate')
+        self.assertEqual(first['facts']['box'], [0.0, 0.0, 0.0, 128.0, 256.0, 64.0])
+        record = assets.store.load('model', 'crate')
+        assets.store.save('model', 'crate', dict(record, size=record['size'] * 2), expected=record['revision'])
+        # (the reader's geometry: of the revision its record was read at)
+        self.assertEqual(asset_model.facts(assets.geometry('crate'))['box'], first['facts']['box'])
+        # a later reader with the same cache, and one with a clean cache, measure the saved revision alike
+        later = model_assets.Assets(assets.root, assets.cache)
+        clean = model_assets.Assets(assets.root, Path(assets.cache).parent / 'clean')
+        doubled = [0.0, 0.0, 0.0, 256.0, 512.0, 128.0]
+        self.assertEqual(asset_model.facts(clean.geometry('crate'))['box'], doubled)
+        self.assertEqual(asset_model.facts(later.geometry('crate'))['box'], doubled)
+        self.assertEqual(later.model('crate')['facts']['box'], doubled)
+
+
 
 class ChangeLists(test_project_edits.Editing):
     """The change list's `model` and `model-set` (change_lists.py, change_things.py) on a fetched project, as an agent
@@ -736,15 +759,15 @@ class BuiltEndToEnd(unittest.TestCase):
         for name in ('CB2_MP_Blank', 'URB_Bar'):
             if not (settings.game_cooked(game) / (name + '.upk')).is_file():
                 self.skipTest('requires the blank stage and Bar on the selected install')
-        if not fx.VENDOR.is_file() or workspace_server.port_taken(8793):
-            self.skipTest('requires installed viewer files and test port 8793')
+        if not fx.VENDOR.is_file() or workspace_server.port_taken(8794):
+            self.skipTest('requires installed viewer files and test port 8794')
         tmp = tempfile.TemporaryDirectory(prefix='model-workspace-')
         self.addCleanup(tmp.cleanup)
         self.home = Path(tmp.name)
         workspace.init(self.home / 'work')
         self.ws = workspace.Workspace(self.home / 'work')
         self.addCleanup(workspace_server.stop, self.ws, wait=600)
-        workspace_server.start(self.ws, ports=[8793])
+        workspace_server.start(self.ws, ports=[8794])
 
     def command(self, *args, code=0):
         got, result, err = sf.run_main(*args, '--workspace', self.ws.root)

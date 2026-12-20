@@ -305,9 +305,10 @@ order of work, after the map is checked and built in the workspace:
 1. `mapmaker publish <key> --editor` (or `put`, or `prefab import`): its refusal names each model and its step.
 2. `mapmaker asset import <id> --editor --proposal` writes a proposal (`data.proposal`, its file under
    `.mapmaker/asset-transfers/model-<id>/proposals`) saying exactly what would be written: a new model, or a new
-   revision over the user's revision N that the workspace's copy came from; what differs (`data.differs`: size, pivot,
-   collision, light, slots, its files and their pictures); what a placement adds to a map. Nothing is written there.
-   Tell the user what it says.
+   revision over the user's revision N that the workspace's copy came from; what differs (`data.differs`: its name
+   and tags, every field its content digest covers, such as size, pivot, collision, light, slots and how it breaks,
+   its files and their pictures); what a placement adds to a map. Nothing is written there. Tell the user what it
+   says.
 3. Only on the user's yes for that model: `mapmaker asset import <id> --editor --proposal <reference> --apply`. The
    editor writes it only while their library is as the proposal found it (the same revision, no unsaved changes of it
    in a page), and logs that an agent offered it. A changed library refuses it (`changed-since-review`): preview again.
@@ -317,7 +318,12 @@ Their model is never written over: one of that id that is another model (`id-tak
 workspace took it (`theirs-changed`) stops the offer with nothing written, and `--as <new id>` offers the workspace's
 under another id (the workspace keeps a copy under that id: point the map's placements at it, by the generator's
 `d.model` or a `model-set` change, before publishing). A model made from a `.gltf` travels with its kept `source/`
-files. An offer or a fetch cut short (an answer lost, `unknown-outcome`) is settled by
+files. Offer a model's wreck and the materials its slots name before the model. Each library numbers its own
+revisions, so a material that is revision 2 here can be the user's revision 1: an offer names, in what it sends, the
+user's revision of each asset their library holds as the workspace does (`reference-as-theirs`, and the proposal's
+`record` shows it), a fetch names the workspace's (`reference-as-ours`), and the two are judged one model after. An
+offer or a fetch cut short (an answer lost and the library not read back after, `unknown-outcome`; an
+answer that came but the library not read back, `not-read-back`) stays under way until
 `mapmaker asset recover <id> --editor`, which says what the user's library holds and what it would do, then `--apply`:
 it is never offered again whole.
 
