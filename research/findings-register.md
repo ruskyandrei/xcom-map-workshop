@@ -8753,6 +8753,29 @@ built broken (F-776's fix), and a block whose side stands off the game's tile mi
 - A soldier left with no move is out of Tab's round until the next turn, so a tile he stands on can be walked onto by
   another only after `console EndTurn`.
 
+## The Game look's likeness measured again (the asset library plan)
+
+### F-807 · The Game look's likeness on the asset library branch: 6.91 over the twelve map shots, one shot 4.2 worse from the tree crowns
+**Measured** (20 December 2026, offline and headless; [likeness.py](../tools/lab/likeness.py), stage al-final).
+- **What it was measured on.** The asset library branch at 2028f307: the program's normal no longer the camera's
+  reflection (F-632, program version 2), main's trees, scorch masks and sprites, export 66. The shot list's four maps
+  were exported fresh from the settings' game install (Long War Rebalance's) into a scratch cache, 56 s for the four.
+  The twelve cameras of [likeness_shots.json](../tools/lab/likeness_shots.json) were taken in the Game look at
+  1280 by 720 and scored against the game's reference pictures of 27 November.
+- **Like for like.** The last figure, 6.85, is the game-likeness plan's track E at its last stage (E4), in the Game
+  look. The shot list and its mask have not changed since, and the tool scores that stage's pictures to their recorded
+  numbers exactly, so the two figures compare directly.
+- **The figure.** Mean dE 6.91 (lightness 3.35, hue 5.62), where E4 read 6.85 (3.51, 5.44). By map: Dirt Road 4.81 to
+  6.28, Farm Outskirts 4.28 to 3.93, Bar 5.10 to 4.82, Alien Base 13.19 to 12.60. Nine shots are better, dr-2 (+0.46)
+  and ub-1 (+0.09) a little worse, and dr-3 is 4.16 worse: 1.63 to 5.79, lightness 0.36 to 2.86, hue 1.56 to 4.94.
+- **dr-3's cause: the trees' full crowns** (export 65: the view draws a tree's crown at every zoom). dr-3 looks down
+  from 1800 units on the pines nearest the camera. The game's picture shows them as their close-up trunks; the view now
+  draws their crowns, dark green over most of the picture. With the 88 tree records taken out of a copy of the map's
+  export (the view then draws the trunks, as before export 65), dr-3 scores 1.52, dr-1 3.40 and dr-2 10.33, and the
+  twelve's mean would be 6.61.
+- **Left as it is.** The look is not tuned here; whether the view should hide a crown near the camera as the game does
+  is open.
+
 ## Fire
 
 ### F-13: How map cars catch fire and explode
