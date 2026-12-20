@@ -166,14 +166,20 @@ def library(store, cache, words=(), weigh=None):
     if store is None:
         return dict(version=OFFERS_VERSION, offers=OFFERS_VERSION, folder=None, conditions=list(asset_store.CONDITIONS),
                     models=[], materials=[], looks=[], deleted=[])
+    # (what each listing settled of a save that had stopped, said once however many listings this read takes)
     rows = store.list('model', words)
+    settled = list(store.recovered)
+    materials = store.list('material', words)
+    settled += store.recovered
+    looks = store.list('look', words)
+    settled += store.recovered
     return dict(version=OFFERS_VERSION, offers=OFFERS_VERSION, folder=str(store.root),
                 conditions=list(asset_store.CONDITIONS), models=[_row(store, cache, r, weigh) for r in rows],
-                materials=[_material_row(store, r) for r in store.list('material', words)],
-                looks=[_look_row(store, r) for r in store.list('look', words)],
+                materials=[_material_row(store, r) for r in materials],
+                looks=[_look_row(store, r) for r in looks],
                 deleted=[dict(d, when=d['entry'].split(' ', 1)[0][:8]) for d in store.deleted('model')
                          + store.deleted('material') + store.deleted('look')],
-                recovered=list(store.recovered))
+                recovered=settled)
 
 
 def files_of(store, aid, kind='model'):

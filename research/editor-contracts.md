@@ -1819,8 +1819,11 @@ the library. A workspace keeps its own in `.mapmaker/assets` (section 23).
   revision deleted and the one set aside kept as `previous`, the journal deleted. Files the new revision does not
   give anew are the current revision's, read and checked. A look is one file, replaced atomically with the one
   before copied to `previous`.
-- **Recovery** runs before every listing and write: a journal whose new folder is wholly in place (its record's
-  hash) is finished; otherwise the folder set aside comes back; a staging folder no journal names is removed. A
+- **Recovery** runs before every read, listing and write: each hold of the store's lock settles the journals first
+  (`AssetStore.locked`, so a record read, a capture for a Build or an agent's read never sees an asset set aside or a
+  bundle half put in), and `recover()` says what was settled since it last ran. A journal whose new folder is wholly
+  in place (its record's hash) is finished; otherwise the folder set aside comes back; a staging folder no journal
+  names is removed (by `recover()`, at a listing or a write). A
   journal that can't be read, or whose paths leave the store's folder, is reported `blocked` and nothing moves on a
   guess; writes to that asset are refused (409 `swap`) until it is looked at.
 - **Reading** never writes: a record of a schema this editor reads is checked whole (a file put in by hand is

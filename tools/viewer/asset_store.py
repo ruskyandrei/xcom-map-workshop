@@ -9,7 +9,7 @@ settings.assets_default).
     looks/<id>.json                 xcom-map-workshop/look, schemaVersion 1: a saved look
     .workshop/                      what stays on this computer (hidden on Windows):
       store.lock                    the store's lock, held by whoever writes (publication.FileLock)
-      journal/<kind>-<id>.json      a revision being swapped in (publication.swap_folder), settled before any listing
+      journal/<kind>-<id>.json      a revision being swapped in (publication.swap_folder), settled before any read
       staging/<token>/              a revision written whole before it is swapped in
       previous/<kind>/<id>          the revision before the current one, kept whole (a look: <id>.json)
       deleted/<kind>/<when> <id>/   a deleted asset (asset/, and previous/ when it had one), until it is restored
@@ -29,8 +29,8 @@ written and hashed in a staging folder, its record checked, a model's file read 
 (model_file.read), the revision it was based on checked (`expected`, 0 for a new asset; 409 with the revision when
 another was saved since) with the conditions a tool's write names (`require`: projects.conditions, revision and
 drafts) under the store's lock, and the folder swapped in at once with the one before kept whole. A save that stops
-part way leaves the asset as it was, or as the new revision whole: the journal is settled before the store is listed
-or written again. Import copies the chosen file in: nothing refers to the original afterwards, and moving or removing
+part way leaves the asset as it was, or as the new revision whole: the journal is settled before the store is read,
+listed or written again (every hold of its lock settles it first). Import copies the chosen file in: nothing refers to the original afterwards, and moving or removing
 it changes nothing. Deleting moves the asset to .workshop/deleted, from which `restore` puts it back.
 
 What an older editor wrote is read as it is and never written on open: a record of a schema this editor reads is
@@ -384,6 +384,7 @@ class AssetStore:
         self.lock = threading.RLock()
         self._held, self._depth = None, 0
         self.recovered = []         # what the last recovery settled: [dict(journal, state, reason)]
+        self._settled = []          # what holds of the lock settled since: recover() says it
 
     # ---- places
     def kind_folder(self, kind):
@@ -425,7 +426,9 @@ class AssetStore:
     @contextlib.contextmanager
     def locked(self, wait=None, reading=False):
         """The store's lock, held by this process (one thread at a time) and against other programs
-        (publication.FileLock on .workshop/store.lock). `reading`: a store that can't be written is read unlocked."""
+        (publication.FileLock on .workshop/store.lock). `reading`: a store that can't be written is read unlocked.
+        Taken, it settles every interrupted save first (_settle), so no read or write under it sees an asset set aside
+        or a bundle half put in (KB-177)."""
         with self.lock:
             if self._depth == 0:
                 if reading and not self.state().is_dir():
@@ -445,6 +448,8 @@ class AssetStore:
                 self._held = lock
             self._depth += 1
             try:
+                if self._depth == 1 and self._held is not None:
+                    self._settle()
                 yield
             finally:
                 self._depth -= 1
@@ -453,22 +458,33 @@ class AssetStore:
                         self._held.release()
                     self._held = None
 
+    def _settle(self):
+        """Every interrupted save's journal settled (publication.recover_folder; a bundle's import, commit_many's, by
+        recover_many, whole), the lock held: the first thing a hold of it does. What each settled is kept for recover()
+        to say (a journal that can't be settled is `blocked` and left, tried again at the next hold)."""
+        folder = self.state('journal')
+        try:
+            journals = sorted(folder.glob('*.json')) if folder.is_dir() else []
+        except OSError:
+            return
+        for journal in journals:
+            if journal.name.startswith(MANY):
+                result = publication.recover_many(journal, landed=_landed)
+            else:
+                result = publication.recover_folder(journal, self.root)
+            if result:
+                self._settled = [e for e in self._settled if e['journal'] != journal.name] + [dict(result, journal=journal.name)]
+
     def recover(self):
-        """Every interrupted save settled (publication.recover_folder) and staging folders no journal names removed,
-        under the lock. Gives what was settled; a journal that can't be settled is listed `blocked` and left."""
+        """Every interrupted save settled (the lock's hold settles them: _settle) and staging folders no journal names
+        removed, under the lock. Gives what was settled since the last recover() of this store, by it or by a read or
+        write before it; a journal that can't be settled is listed `blocked` and left."""
         found = []
         with self.locked(reading=True):
             if self._held is None:
                 return found
+            found, self._settled = self._settled, []
             journals = sorted(self.state('journal').glob('*.json')) if self.state('journal').is_dir() else []
-            for journal in journals:
-                # (several assets put in together, a bundle's import: commit_many's journal, settled whole)
-                if journal.name.startswith(MANY):
-                    result = publication.recover_many(journal, landed=_landed)
-                else:
-                    result = publication.recover_folder(journal, self.root)
-                if result:
-                    found.append(dict(result, journal=journal.name))
             live = set()
             for journal in journals:
                 try:

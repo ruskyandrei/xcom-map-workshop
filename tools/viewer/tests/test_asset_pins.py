@@ -94,6 +94,51 @@ class Pins(unittest.TestCase):
             asset_pins.capture(Busy(), doc('crate'), self.root / 'cap', tries=3, wait=0)
         self.assertEqual(Busy.calls, 3)
 
+    def test_a_capture_after_a_save_stopped_part_way_settles_it_first(self):
+        # (KB-177: a save stopped with the model's folder set aside, read by a fresh store before any listing)
+        class Kill(BaseException):
+            pass
+        for step, revision in (('old-aside', 1), ('new-in-place', 2)):
+            with self.subTest(step):
+                root = self.root / ('cut-' + step)
+                store = AssetStore(root)
+                store.import_model(sf.box_model(), name='Crate', asset_id='crate', file_name='crate.glb')
+                record = store.load('model', 'crate')
+
+                def stop(name, at=step):
+                    if name == at:
+                        raise Kill(name)
+                with self.assertRaises(Kill):
+                    store.save('model', 'crate', dict({k: v for k, v in record.items() if k != 'files'}, tags=['new']),
+                               expected=1, boundary=stop)
+                pins = asset_pins.capture(AssetStore(root), doc('crate'), self.root / ('cap-' + step))
+                self.assertEqual((pins.rows[0]['state'], pins.rows[0].get('revision')), ('ok', revision))
+                self.assertEqual(list((root / '.workshop' / 'journal').iterdir()), [])
+
+    def test_a_bundle_stopped_part_way_is_never_read_half_written(self):
+        # (KB-177: two models replaced together, stopped with the first in place: a fresh store's reads see neither)
+        class Kill(BaseException):
+            pass
+        self.store.import_model(sf.box_model(size=(1, 1, 1)), name='Post', asset_id='post', file_name='post.glb')
+        before = {aid: self.store.capture('model', aid)[2] for aid in ('crate', 'post')}
+        items = []
+        for aid, size in (('crate', (3, 1, 1)), ('post', (4, 1, 1))):
+            record = self.store.load('model', aid)
+            items.append(dict(kind='model', id=aid, expected=1, record={k: v for k, v in record.items() if k != 'files'},
+                              files={'model.glb': sf.box_model(size=size)}))
+
+        def stop(name):
+            if name == 'in-0':
+                raise Kill(name)
+        with self.assertRaises(Kill):
+            self.store.commit_many(items, boundary=stop)
+        fresh = AssetStore(self.root / 'assets')
+        self.assertEqual({aid: fresh.load('model', aid)['revision'] for aid in ('crate', 'post')}, dict(crate=1, post=1))
+        self.assertEqual({aid: fresh.capture('model', aid)[2] for aid in ('crate', 'post')}, before)
+        # (settled by the first read, and said once by the store's next recovery)
+        self.assertEqual([r['state'] for r in fresh.recover()], ['restored'])
+        self.assertEqual(fresh.recover(), [])
+
     def test_the_table_digest_ignores_words_and_names(self):
         rows = [dict(kind='model', id='a', state='ok', revision=1, digest='d' * 64, files={}, named=[1])]
         self.assertEqual(asset_pins.table_digest(rows), asset_pins.table_digest([dict(rows[0], named=[3], reason='x')]))
