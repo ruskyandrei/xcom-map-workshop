@@ -401,6 +401,24 @@ class InTheCutaway(Compiles, unittest.TestCase):
                                              hidesWithFloor=True)], scene=self.scene())
         self.assertEqual(self.floor_codes(report), ['floor-listing-none', 'floor-listing-none'])
 
+    def test_one_in_a_building_the_project_adds_is_warned_of_too(self):
+        # (F-982: the project's own building, the scene's floor box made a building of the project's, its second floor
+        # 200 to 400; the ghost on it) warned as in a building of the map; asked to hide, or colliding, no warning
+        shed = dict(id='b1', name='Shed', kind='building', floors=[dict(boxes=[[-200, 0, 0, 200, 400, 200]]),
+                                                                   dict(boxes=[[-200, 0, 200, 200, 400, 400]])])
+        for asset, extra, warned in (('ghost', {}, True), ('ghost', dict(hidesWithFloor=True), False), ('crate', {}, False)):
+            with self.subTest(asset=asset, extra=extra):
+                doc = fx.document(added=[self.at('Sign_copy1', asset, where=(96.0, 192.0, 200.0), **extra)], buildings=[shed])
+                pins = asset_pins.capture(self.store, doc, self.root / 'pins')
+                s = fx.scene()
+                s['tileGrid'].update(dimensions=[52, 39, 12], size=[96, 96, 64])     # (a building needs a grid)
+                _, report = compiler.compile_project(doc, s, assets=pins)
+                self.assertEqual(fx.left_out(report), [])
+                words = [w['message'] for w in report['warnings'] if w['code'] == 'building-floor']
+                self.assertEqual(len(words), 1 if warned else 0, words)
+                if warned:
+                    self.assertIn('it stands in floor 2 of Shed', words[0])
+
 
 if __name__ == '__main__':
     unittest.main()

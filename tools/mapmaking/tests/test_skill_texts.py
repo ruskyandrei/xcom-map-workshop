@@ -196,6 +196,67 @@ class Samples(unittest.TestCase):
         self.assertGreater(seen, 8)         # (those indented in a list item among them)
 
 
+# (a generator's call named in a text of the map maker's own code, an advice or a docstring: `d.model(..., hides=True)`)
+CALLED = re.compile(r'\b(ctx\.doc|ctx|d|p)\.([a-z_]\w*)\(')
+PLACEHOLDER = re.compile(r'%[-#0 +]*\d*(?:\.\d+)?[rsdgf]|<[^<>]*>')
+
+
+def named_calls(text):
+    """The generator calls a text names, each as a Python call (a format's place and a <placeholder> made a name)."""
+    out = []
+    for m in CALLED.finditer(text):
+        depth, k = 0, m.end() - 1
+        while k < len(text):
+            depth += {'(': 1, ')': -1}.get(text[k], 0)
+            if depth == 0:
+                break
+            k += 1
+        out.append(PLACEHOLDER.sub('_', text[m.start():k + 1]))
+    return out
+
+
+class AdviceTexts(unittest.TestCase):
+    """Every generator call the map maker's own modules name in their words (a check's advice, a compile's, a
+    docstring) asks only for keywords the call takes, as the skill's samples are held (F-982: check build advised
+    a model extra=, which d.model does not take). A name the interface does not have is some other script's (the
+    pictures' canvas), and is passed over."""
+
+    def test_named_calls_take_their_keywords(self):
+        import generator_api
+        listed = {}
+        for row in generator_api.listing():
+            listed.setdefault(row['owner'], {})[row['name']] = row
+        reached = generator_api.sample_owners()
+        classes = {e['owner']: generator_api.owner_class(e) for e in generator_api.OWNERS}
+        wrong, held = [], 0
+        for path in sorted(ROOT.glob('*.py')):
+            for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
+                if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
+                    continue
+                for text in named_calls(node.value):
+                    try:
+                        call = ast.parse(text, mode='eval').body
+                    except SyntaxError:
+                        wrong.append('%s:%d: %s (not a call)' % (path.name, node.lineno, text))
+                        continue
+                    owner = reached.get(ast.unparse(call.func.value))
+                    row = listed.get(owner, {}).get(call.func.attr)
+                    if row is None or row['kind'] != 'method':
+                        continue
+                    params = inspect.signature(getattr(classes[owner], call.func.attr)).parameters
+                    if any(p.kind == p.VAR_KEYWORD for p in params.values()):
+                        continue
+                    held += 1
+                    wrong += ['%s:%d: %s (%s=)' % (path.name, node.lineno, text, k.arg) for k in call.keywords
+                              if k.arg and k.arg not in params]
+        self.assertEqual(wrong, [])
+        self.assertGreater(held, 8)
+
+    def test_a_wrong_keyword_is_found(self):
+        self.assertEqual(named_calls("in a generator: d.model(..., extra={'hidesWithFloor': True}) or p.model(%r)"),
+                         ["d.model(..., extra={'hidesWithFloor': True})", 'p.model(_)'])
+
+
 # (a change list shown in a text: mapmaker patch apply's own parser takes it)
 CHANGES = re.compile(r'<!-- changes -->[ \t]*\n[ \t]*```\w*\n(.*?)```', re.S)
 

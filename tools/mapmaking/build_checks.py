@@ -543,10 +543,9 @@ def check_floors(result, buildings, pieces, project_buildings=None):
             if not p.get('collides'):
                 if k == 0:
                     continue
-                advice = ('give its record hidesWithFloor: true (in a generator: extra={\'hidesWithFloor\': True})' if p.get('record')
-                          else 'list it with its floor (an override of it with hidesWithFloor: true)')
                 result.warn('flat-not-listed', '%s: %s stands on floor %d and collides with nothing, so no floor lists it: it '
-                            'stays drawn, floating, when its floor hides; %s' % (name, p['label'], k, advice), at_tile(p['box']), actor=actor)
+                            'stays drawn, floating, when its floor hides; %s' % (name, p['label'], k, hide_advice(p.get('record'))),
+                            at_tile(p['box']), actor=actor)
                 counts['flatNotListed'] += 1
             elif k > 0 or p.get('mask'):
                 result.warn('not-listed', '%s: %s stands in floor %d\'s boxes and no floor lists it: it never %s' % (
@@ -554,6 +553,24 @@ def check_floors(result, buildings, pieces, project_buildings=None):
                     'the storey below while the cursor is there)'), at_tile(p['box']), actor=actor)
                 counts['notListed'] += 1
     return dict(counts)
+
+
+def hide_advice(record):
+    """How a piece that collides with nothing is listed with its floor (hidesWithFloor), in the words of the call that
+    made it (F-982): a model's hides=True on d.model or p.model; a copy's extra= on d.piece, d.like or d.at_tile, or
+    hides=True on p.copy; a made shape's hides=True on p.shell (a map's d.shell takes neither); the record's own
+    field for the rest, and an override for a piece of the map's own (`record` None)."""
+    if record is None:
+        return 'list it with its floor (an override of it with hidesWithFloor: true)'
+    kind = (record.get('generated') or {}).get('kind')
+    if kind == 'model':
+        return 'give it hidesWithFloor: in a generator d.model(..., hides=True), or p.model(..., hides=True) in a prefab'
+    if kind is None:
+        return ("give its record hidesWithFloor: true (in a generator d.piece(..., extra={'hidesWithFloor': True}), or "
+                "the same extra on d.like or d.at_tile; p.copy(..., hides=True) in a prefab)")
+    if kind == 'shell':
+        return 'give its record hidesWithFloor: true (in a prefab p.shell(..., hides=True))'
+    return 'give its record hidesWithFloor: true'
 
 
 def at_tile(box):

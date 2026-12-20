@@ -408,13 +408,23 @@ def audit(built, pieces, pasted=None):
             else:
                 lacking.append((list(t), why[0] if why else '?'))
         p, b = r['item'], r['box']
-        out.append(dict(label=p['label'], actor=p['actor'], block=r['block'], gaps=r.get('gaps') or [], sides=got + sum(1 for _, w in lacking if not w.startswith('low cover')),
+        out.append(dict(label=p['label'], actor=p['actor'], block=r['block'], model=p.get('kind') == 'model',
+                        gaps=r.get('gaps') or [], sides=got + sum(1 for _, w in lacking if not w.startswith('low cover')),
                         lacking=lacking, low=kinds.count('low'), high=kinds.count('high'),
                         size=[round(b[1] - b[0]), round(b[3] - b[2]), round(b[5] - b[4])],
                         at=[round((b[0] + b[1]) / 2 - built.corner[0], 1), round((b[2] + b[3]) / 2 - built.corner[1], 1)],
                         tile=[int(((b[0] + b[1]) / 2 - built.corner[0]) // 96), int(((b[2] + b[3]) / 2 - built.corner[1]) // 96),
                               int((b[4] + 24 - built.corner[2]) // 64)]))
     return out, passed
+
+
+def no_cover_call(model):
+    """The call that places a piece with its cover off, in the words of the one that made it (F-982): a model's
+    d.model or p.model, a copy's d.piece, d.like or d.at_tile, or p.copy, each with flags={'cover': False}."""
+    if model:
+        return "d.model(..., flags={'cover': False}) (p.model(..., flags={'cover': False}) in a prefab)"
+    return ("d.piece(..., flags={'cover': False}), or the same flags on d.like or d.at_tile "
+            "(p.copy(..., flags={'cover': False}) in a prefab)")
 
 
 def report_audit(result, rows, passed):
@@ -435,8 +445,8 @@ def report_audit(result, rows, passed):
             what, len(r['lacking']), r['sides'], 'no cover' if not r['block'] else 'no cover or low cover',
             '; '.join('%s %s' % (t, w) for t, w in r['lacking'][:6]),
             '' if r['block'] else '. A piece meant to give no cover (a thin lamp post, a sign) is placed with its cover '
-            'off, flags={\'cover\': False} on d.piece, d.like or d.at_tile: the Build then writes it to give none, and '
-            'the audit passes it over'), r['tile'], actor=r['actor'], lacking=r['lacking'])
+            'off, %s: the Build then writes it to give none, and the audit passes it over' % no_cover_call(r.get('model'))),
+            r['tile'], actor=r['actor'], lacking=r['lacking'])
     apart = passed.get(APART) or []
     if apart:
         result.judge('not-told-apart', '%d piece(s) stand where another built piece of their turn and mesh stands, so the '

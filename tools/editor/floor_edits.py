@@ -360,6 +360,25 @@ class FloorEdits:
                 best, most = (building, index), got
         return best
 
+    def own_floor_at(self, box):
+        """(building name, floor index) of the project's own buildings, made from nothing, whose floor boxes overlap
+        `box` [x0, x1, y0, y1, z0, z1] most, or None: the floor the Build lists a colliding piece standing there in, as
+        it lists one in a building of the map (F-982)."""
+        best, most = None, 0.0
+        for b in self.c.building_edits.building_records()[0]:
+            if b.get('replaces') is not None or b.get('deleted'):
+                continue
+            for k, f in enumerate(b.get('floors') or []):
+                got = 0.0
+                for v in f.get('boxes') or []:
+                    inter = 1.0
+                    for j in range(3):
+                        inter *= max(0.0, min(box[2 * j + 1], v[j + 3]) - max(box[2 * j], v[j]))
+                    got += inter
+                if got > most:
+                    best, most = (b.get('name') or b['id'], k), got
+        return best
+
     def floor_boxes_now(self):
         """self.c.floor_boxes with the map's buildings as the project has them (map buildings plan): a changed one's
         boxes from its record, a deleted one's gone; a record the compiler passes over (map_buildings) changes nothing."""

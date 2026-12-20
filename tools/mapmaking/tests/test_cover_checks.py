@@ -166,11 +166,26 @@ class TheRule(unittest.TestCase):
         # a piece whose sides read none: the error says how to mark one meant to give none; so marked, it is passed over
         document, built, d = made(lambda d: d.at_tile('crate', 5.45, 5, tag='lamp post'))
         [error] = [f for f in audit(document, built, d).findings if f['code'] == 'side-no-cover']
-        self.assertIn('flags={\'cover\': False} on d.piece, d.like or d.at_tile', error['message'])
+        self.assertIn("d.piece(..., flags={'cover': False}), or the same flags on d.like or d.at_tile", error['message'])
         document, built, d = made(lambda d: d.at_tile('crate', 5.45, 5, tag='lamp post', flags={'cover': False}))
         r = audit(document, built, d)
         self.assertEqual(codes(r, 'error'), [])
         self.assertEqual(r.data['coverage']['rule']['passedOver'], {'its cover switched off': 1})
+
+    def test_the_advice_names_the_call_that_made_the_piece(self):
+        # (F-982) a model is placed with its cover off by d.model's flags (or p.model's), a copy by d.piece's (or
+        # d.like's, d.at_tile's, p.copy's)
+        def advice(model):
+            row = dict(label='the sign', actor='Sign_copy1', block=None, model=model, gaps=[], sides=2,
+                       lacking=[([5, 5, 0], 'no hit')], low=0, high=0, size=[64, 16, 96], at=[0, 0], tile=[5, 5, 0])
+            r = Result('check cover', 'made')
+            cc.report_audit(r, [row], {})
+            [error] = [f for f in r.findings if f['code'] == 'side-no-cover']
+            return error['message']
+        self.assertIn("d.model(..., flags={'cover': False}) (p.model(..., flags={'cover': False}) in a prefab)", advice(True))
+        self.assertNotIn('d.piece', advice(True))
+        self.assertIn("p.copy(..., flags={'cover': False}) in a prefab", advice(False))
+        self.assertNotIn('d.model', advice(False))
 
     def test_what_the_build_lacks_is_counted(self):
         document, built, d = made(lambda d: d.at_tile('crate', 5, 5), lambda b, doc: [a['actor'] for a in doc['added'] if pc.kind_of(a) == 'copy'])

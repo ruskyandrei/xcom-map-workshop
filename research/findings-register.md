@@ -13,10 +13,10 @@ Statuses:
 ## Open now
 
 - F-980 to F-983 (20 December, offline, stage T7's trial builds for the last game run). A deck model drawn with its
-  legs brought no cursor floors (F-980), and the support check called a top on thin posts floating (F-981): both
-  fixed offline in stage R8. `check build` advises a flat model an argument `d.model` does not take (F-982);
-  `mapmaker doctor` fails on the build queue's lock its own server holds (F-983, KB-205). The trial itself waits for
-  its game run.
+  legs brought no cursor floors (F-980), the support check called a top on thin posts floating (F-981), and `check
+  build` advised a flat model an argument `d.model` does not take (F-982): fixed offline in stage R8. `mapmaker
+  doctor` fails on the build queue's lock its own server holds (F-983, KB-205). The trial itself waits for its game
+  run.
 - F-881 (20 December, [EXP-205](experiments/EXP-205-the-closing-test-map-in-the-game.md), the asset library's
   closing test map by day). It loads from its README's lines with its sky and ground (F-873), matches the editor's
   pictures at the kit's two angles (F-874), the arch is walked through and under with cover from both legs (F-875),
@@ -9365,7 +9365,25 @@ two packages are byte for byte the ones EXP-206 played (none of its models draws
 - **Recorded.** `test_placed_models.Checks.test_a_top_on_thin_posts_stands`, an expected failure until the fix.
 
 ### F-982 · `check build`'s advice for a flat model not listed names an argument `d.model` does not take
-**Open** (20 December 2026, offline, stage T7's trial map). KB-170, F-940.
+**Fixed** (20 December 2026, offline; stage R8). Was open (stage T7's trial map). KB-170, F-940.
+- **Now.** The advice names the call that made the piece (`build_checks.hide_advice`): for a model
+  `d.model(..., hides=True)`, or `p.model(..., hides=True)` in a prefab; for a copy the `extra=` of `d.piece`,
+  `d.like` and `d.at_tile`, or `p.copy(..., hides=True)`; for a made shape `p.shell(..., hides=True)` (a map's
+  `d.shell` takes neither); the record's field for the rest, and an override for a piece of the map's own. The one
+  other advice that named an argument for a model, `check cover`'s `side-no-cover` (`flags={'cover': False}` on
+  `d.piece`, `d.like` or `d.at_tile`, said of a model too), names `d.model(..., flags=...)` for a model
+  (`cover_checks.no_cover_call`). The compiler's warnings name no generator call. Every generator call the map
+  maker's modules name in their words is now held to the interface as the skill's samples are
+  (`test_skill_texts` `AdviceTexts`: a keyword the call does not take fails it; it failed with this finding's
+  `extra=` written as a call to `d.model`).
+- **The compile warns too (the question "beside it" below, answered yes).** The Build lists a colliding piece in a floor of the project's own buildings as it
+  does in the map's (the trial's crate upstairs, H4, was listed by its box), so one that collides with nothing stays
+  drawn there just the same: the compile now warns of it too (`building-floor`, `Compiler.model_floors` through
+  `floor_edits.own_floor_at`), so an agent hears it at compile time, before any build.
+- **Checked.** `test_build_checks` `FloorLists.test_a_flat_model_not_listed_is_told_its_own_argument` (a model, a
+  copy, a made shape and a piece of the map's), `test_cover_checks` `test_the_advice_names_the_call_that_made_the_piece`
+  and `test_compiler_model` `InTheCutaway.test_one_in_a_building_the_project_adds_is_warned_of_too` each failed
+  before the fix.
 - **What was seen.** For the trial's sign that collides with nothing and was placed on a building's upper floor not
   asked to hide (the fix's control), `check build` warned `flat-not-listed` and advised "in a generator:
   extra={'hidesWithFloor': True}". `Doc.model` and `Prefab.model` take `hides=True` and no `extra=`; the skill's models

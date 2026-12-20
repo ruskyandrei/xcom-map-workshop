@@ -2337,7 +2337,8 @@ A model of the user's assets (section 24) stands in a map or a prefab as a made 
   and so its cutout flag: a floor lists it by that flag (on its lowest floor, cut down to its highest). The editor's
   cutaway lists it the same way (`floor_listings.js`; its template's `cutout` its donor's, `model_wiring.js`
   modelSource; KB-202). One that neither collides nor is asked,
-  standing in a building floor of the map, is warned of (`building-floor`): it stays drawn when that floor hides.
+  standing in a building floor of the map or of one of the project's own buildings (F-982), is warned of
+  (`building-floor`): it stays drawn when that floor hides.
   One that collides with its Floor on is a deck (`made_cursors.is_deck`): the compiler's cursor floors and the
   Build's (`build_slabs`, the manifest's `nativeCopies.madeCursors`) break under each of its tops (KB-172, F-980).
   Its tops are the tiles the forecast makes a floor on it ([model_tiles.py](../tools/bake/model_tiles.py) `tops`, from
