@@ -19,6 +19,21 @@ export function picturePalette(mode, layers = []) {
 }
 export const pagesFor = g => Math.ceil((g.x1 - g.x0) / 768) * Math.ceil((g.y1 - g.y0) / 768);
 
+// Counts for an unfolded top. A very large piece keeps the same page budget at lower sample density.
+export function textureGrid(g) {
+  const w = g.x1 - g.x0, h = g.y1 - g.y0, x = Math.ceil(w / 768), y = Math.ceil(h / 768);
+  const scale = Math.min(1, Math.sqrt(256 / (x * y)));
+  const fit = n => Math.max(1, Math.min(256, Math.floor(scale * n)));
+  const nx = fit(x), ny = fit(y);
+  return { count: nx * ny, step: Math.max(w / nx, h / ny) / 496 };
+}
+
+export function allowedRepeat(m) {
+  return m?.mode === 'size' && Object.keys(m).every(k => ['mode', 'u', 'v', 'turn'].includes(k))
+    && [m.u, m.v].every(n => Number.isFinite(n) && Math.abs(n) >= 0.01 && Math.abs(n) <= 1e6)
+    && (!('turn' in m) || (Number.isFinite(m.turn) && Math.abs(m.turn) <= 1e6));
+}
+
 export function allowedPictures(spec, ground) {
   const mode = spec?.mode, baked = mode === 'baked';
   if (!Array.isArray(spec?.layers) || !ground) return false;
@@ -29,9 +44,6 @@ export function allowedPictures(spec, ground) {
     if (!layer || typeof layer !== 'object') return false;
     if ('source' in layer && (!layer.source?.asset || referenceProblem(layer.source))) return false;
     if (!('mapping' in layer)) return true;
-    const m = layer.mapping;
-    return baked && m?.mode === 'size' && Object.keys(m).every(k => ['mode', 'u', 'v', 'turn'].includes(k))
-      && [m.u, m.v].every(n => Number.isFinite(n) && Math.abs(n) >= 0.01 && Math.abs(n) <= 1e6)
-      && (!('turn' in m) || (Number.isFinite(m.turn) && Math.abs(m.turn) <= 1e6));
+    return baked && allowedRepeat(layer.mapping);
   });
 }

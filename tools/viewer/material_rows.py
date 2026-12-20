@@ -369,14 +369,41 @@ def restrictions(e, members):
     return out
 
 
+COMPILED_COLOUR = '[Compiled colour]'
+
+
+def compiled_colour(records, links, readable):
+    """An instance's own compiled colour texture and its other inputs, else its nearest parent's."""
+    import export
+    import materials
+    if links[-1] not in materials.BY_KIND:
+        for link in links:
+            names = {t: short(t) for t in records.get(link, {}).get('compiled') or []
+                     if t and readable(t) and not export.placeholder(t)}
+            colour = export.compiled_colour(names)
+            if colour:
+                return colour, names
+    return None, {}
+
+
 def texture_rows(e, source, digest, textures):
     """[{parameter, path, digest, format, size, cache, mips}] of the textures an entry draws with, as its source
     holds them (`digest(record, path)` names each one's export; `textures` gathers {digest: where it is}), the colour
     texture first (`swatch` its digest on the entry)."""
+    import export
     import ground_measure
     rows = []
     held = source.get('textures') or {}
-    for name, path in e['parameters']['textures'].items():
+    params = e['parameters']['textures']
+    # A direct shader input may have no named parameter. Offer an explicit diffuse in
+    # the texture list without manufacturing a parameter on the material itself.
+    if not any(name in params and params[name] in held for name in ground_measure.DIFFUSE_PARAMS):
+        path, _ = compiled_colour(source.get('materials') or {}, e['chain'],
+                                  lambda t: held.get(t, {}).get('cls') == 'Texture2D')
+        if path and path not in params.values() and (export.DIFFUSE_NAME.search(short(path))
+                                                     or 'diffuse' in short(path).lower()):
+            params = {**params, COMPILED_COLOUR: path}
+    for name, path in params.items():
         t = held.get(path) if path else None
         row = dict(parameter=name, path=path)
         if t is not None:

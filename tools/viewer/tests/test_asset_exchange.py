@@ -398,6 +398,30 @@ class Materials(Exchange):
         self.assertEqual(list(made_materials.paint_sources(rebuilt)), [dict(asset='sand-2', revision=1)] * 2)
         self.assertEqual(list(made_materials.paint_sources(piece)), [source] * 2)
 
+    def test_texture_paint_remaps_the_base_zone_and_palette_together(self):
+        import baked_paint
+        import surface_paint
+        sf.save_material(self.a, 'sand', colour=(221, 190, 103))
+        sf.save_material(self.b, 'sand', colour=(10, 20, 50))
+        piece = ground_piece('sand')
+        base = baked_paint.base_source(piece['generated'])
+        wood = dict(game='TexLibrary_Floor.Materials.FloorWood_ADark')
+        paint = surface_paint.record([dict(op='fill', layer='paint1', clip=dict(bounds=[0, 0, 96, 96]))])
+        paint['surfaces'][0]['palette'] = baked_paint.texture_palette(
+            base, [dict(id='base', source=base), dict(id='paint1', source=wood)])
+        piece['surfacePaint'] = paint
+        self.pa.save(PREFAB, dict(prefab_doc(), pieces=[piece]), 0)
+        data, _ = asset_bundles.of_prefab(self.pa, self.a, PREFAB)
+        self.taken(self.bundle(data), self.b, self.pb, {'material/sand': 'keep'})
+        doc = self.pb.load(PREFAB)
+        surface_paint.validate_document(doc)
+        copy = doc['pieces'][0]
+        new = baked_paint.base_source(copy['generated'])
+        self.assertEqual(new, dict(asset='sand-2', revision=1))
+        palette = copy['surfacePaint']['surfaces'][0]['palette']
+        self.assertEqual(palette['material'], new)
+        self.assertEqual([l['source'] for l in palette['layers']], [new, wood])
+
     def test_a_material_alone_travels_whole_and_the_same_bytes(self):
         sf.save_material(self.a, 'sand', name='Sand', surface='sand')
         data, manifest = asset_bundles.of_material(self.a, 'sand')

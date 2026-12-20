@@ -506,6 +506,18 @@ class MaterialsCommand(fx.Computer):
         self.assertEqual(answer['data']['surfacePaint'][path]['modes'], ['native', 'baked'])
         self.assertIn('original ground look', answer['summary'])
 
+    def test_texture_brush_search_lists_individual_game_pictures(self):
+        self.ready = True
+        path = 'TexLibrary_Floor.Textures.WoodDiffuse'
+        row = dict(status='offered', path=path, name='Wood', kind='wood', picture=True,
+                   tags=['wood'], tiling='tiles')
+        self.stand.editor.routes[('POST', '/materials/offer.json')] = lambda body: dict(
+            rows=[row, dict(row, status='refused'), dict(row, tiling='atlas')])
+        code, answer, _ = self.run_looks('wood', '--on', 'paint', '--tiles')
+        self.assertEqual(code, 0, answer)
+        self.assertEqual(answer['data']['materials'], [dict(row, brush=dict(game=path))])
+        self.assertEqual(self.stand.asked('POST', '/materials/offer.json')[0][-1], dict(on='paint'))
+
     def test_on_a_kind_of_made_piece_the_answer_says_it_is_offered(self):
         offered = dict(self.ENTRY, fitness=dict(use='fracturing', status='offered', evidence='measured', tiling='tiles',
                                                 repeat=dict(u=192.0, v=192.1), destroyed='Brick.Materials.Brick_Brown_Destroyed'))

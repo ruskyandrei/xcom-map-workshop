@@ -42,6 +42,7 @@ import { joinBusy } from './view_gizmo.js';
 import { faceLooks, faceSections } from './wall_faces.js';
 
 import { floorLimit, paintTarget } from './surface_paint.js';
+import { texturePaint } from './texture_paint.js';
 import { pagesFor } from './paint_palette.js';
 import { madeShellShape } from './made_shells.js';
 
@@ -194,8 +195,11 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
   // Resolve the very same mesh as applyWall before accepting an expensive brush edit. A limit
   // refusal leaves the last valid state and undo history intact.
   const prepared = new Map();
+  const groundKeys = (o, g) => zoneMaterials(o.lookMaterials ??= o.materials, zoneAnswers.get(zoneKey(g)));
   async function preparePaint(root, state) {
     const o = root.userData.source;
+    const zones = zoneKey(state.generated);
+    if (zones && !zoneAnswers.has(zones)) await zoneAnswer(state.generated);
     const key = madeMesh({ ...o, added: { ...o.added, surfacePaint: state.surfacePaint } }, state.generated, null, state);
     track(geometryCache, key, () => gltfLoader.loadAsync(assetUrl(data.meshes[key].url)));
     const meshes = data.meshes;
@@ -209,7 +213,7 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
     try {
       await geometryCache.get(key);
       if (state.generated.kind === 'ground' && state.surfacePaint && state.surfacePaint.surfaces[0].palette.mode !== 'native')
-        await preparePaintMaterials(o, meshes[key].post.ground, state.surfacePaint);
+        await preparePaintMaterials(o, meshes[key].post.ground, state.surfacePaint, groundKeys(o, state.generated));
       return release;
     } catch (error) {
       release();
@@ -252,8 +256,8 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
       base = await geometryCache.get(key);
       if (state.generated.kind === 'ground' && (state.surfacePaint || o.paintBindings)) {
         const args = data.meshes[key].post?.ground ?? state.generated.ground;
-        paintKeys = await preparePaintMaterials(o, args, state.surfacePaint);
-        if (root.userData.wallToken === token) o.paintBindings = paintKeys.length > 1;
+        paintKeys = await preparePaintMaterials(o, args, state.surfacePaint, groundKeys(o, state.generated));
+        if (root.userData.wallToken === token) o.paintBindings = Boolean(state.surfacePaint);
       }
     }
     catch (error) {
@@ -304,10 +308,11 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
   function setWall(root, after, before) {
     const id = root.userData.source.id;
     after = { ...after, generated: versionedGround(after.generated) };
-    if (after.surfacePaint && (!paintTarget(after.generated)
-        || (after.surfacePaint.surfaces[0].palette.mode === 'baked' && pagesFor(after.generated.ground) > 16))) {
+    const palette = after.surfacePaint?.surfaces[0].palette;
+    if (after.surfacePaint && (!paintTarget(after.generated, palette)
+        || (!texturePaint(palette) && palette.mode === 'baked' && pagesFor(after.generated.ground) > 16))) {
       applyWall(root, before);
-      flashHint((after.generated.slab ? floorLimit(after.generated) : after.surfacePaint.surfaces[0].palette.mode === 'baked'
+      flashHint((after.generated.slab ? floorLimit(after.generated) : !texturePaint(palette) && palette.mode === 'baked'
         ? 'The resized top needs more than 16 baked pages.' : 'The resized slope cannot carry this paint.') + ' Reset paint before resizing.');
       return;
     }

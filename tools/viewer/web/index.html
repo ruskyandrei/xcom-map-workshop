@@ -729,6 +729,24 @@
           <div id="paintWhy" class="lightnote" hidden></div>
           <div id="paintTools">
             <div class="seg" id="paintMode"><button type="button" class="on" aria-pressed="true" data-mode="paint">Paint</button><button type="button" aria-pressed="false" data-mode="erase" title="Brush back to the original surface">Erase</button><button type="button" data-mode="smooth" title="Blend the existing paint under the brush">Smooth</button></div>
+            <div id="paintBrush" hidden>
+              <div class="row">
+                <img id="paintBrushSample" alt="" hidden>
+                <span id="paintBrushName">Brush material</span>
+                <select id="paintBrushLayer" aria-label="Brush material from this piece" hidden></select>
+                <button type="button" id="paintBrushChoose" title="Choose a texture from Game or Mine for the next stroke">Choose…</button>
+              </div>
+              <div class="lightnote" id="paintBrushHelp"></div>
+              <details id="paintBrushRepeat" class="fold" hidden>
+                <summary class="posehead"><span class="headname">Texture repeat</span><span class="foldval" id="paintBrushScale"></span></summary>
+                <div class="row">
+                  <label>U <input type="number" step="any" id="paintBrushU" title="Texture width per repeat"></label>
+                  <label>V <input type="number" step="any" id="paintBrushV" title="Texture height per repeat"></label>
+                  <label>° <input type="number" step="any" id="paintBrushTurn" title="Texture angle in degrees"></label>
+                </div>
+                <div class="lightnote">Changes apply to the next stroke.</div>
+              </details>
+            </div>
             <div class="row" id="paintLayers">
               <button type="button" data-layer="earth" aria-pressed="true"><img alt="" hidden>Dirt</button>
               <button type="button" data-layer="grass" aria-pressed="false"><img alt="" hidden>Grass</button>

@@ -1,5 +1,5 @@
 // The same compiled shader as the original donor, with EXP-217's measured texture parameters replaced.
-// The GLB keeps the original sides in slot zero. A tiled top gets one new slot, baked pages one each.
+// Keep every original donor slot for the sides. A tiled top gets one new slot, baked pages one each.
 import { call, hex16 } from './api.js';
 import { readMaterial } from './asset_api.js';
 import { paintedMesh } from './made_shells.js';
@@ -40,23 +40,30 @@ function install(textures, extra) {
 }
 
 export function createPaintMaterials({ scene, material, materialCache, materialKey, track,
-                                       picture = readMaterial, bake = ground => call('POST', '/generated/baked-pages.json', { ground }) }) {
+                                       picture = readMaterial, bake = (ground, known) =>
+                                         call('POST', '/generated/baked-pages.json', { ground, ...(known.length && { known }) }) }) {
   const pictures = new Map(), pages = new Map();
+  const shared = new WeakMap();
   let serial = 0;
 
-  // A baked page owns all its generated maps. Keep shared game resources and the donor untouched.
-  // Resolve pending texture loads before disposing them, even when an edit was cancelled in flight.
-  function discard(job) {
-    job.discarded = true;
-    for (const id of job.materials) delete job.data.materials[id];
-    for (const key of job.keys) {
+  // Successive brush strokes normally touch only a few pages. Keep the other decoded textures
+  // and their materials alive until the last mesh (or request borrowing them) is released.
+  function drop(page) {
+    if (--page.refs) return;
+    if (page.key) shared.get(page.data).delete(page.key);
+    delete page.data.materials[page.id];
+    for (const key of page.keys) {
       materialCache.get(key)?.then(m => m.dispose(), () => {});
       materialCache.delete(key);
     }
-    for (const id of job.textures) {
-      job.data.textures[id]?.release?.();
-      delete job.data.textures[id];
+    for (const id of page.textures) {
+      page.data.textures[id]?.release?.();
+      delete page.data.textures[id];
     }
+  }
+  function discard(job) {
+    job.discarded = true;
+    for (const page of job.used) drop(page);
   }
 
   function release(key) {
@@ -97,28 +104,40 @@ export function createPaintMaterials({ scene, material, materialCache, materialK
     return [original, id];
   }
 
-  function baked(data, original, ground, surfacePaint) {
+  function baked(data, ground, surfacePaint) {
     // Prepare and apply can ask for the same stroke. Share that request, never a stale asset revision.
     const shape = { ...ground, surfacePaint };
     const key = paintedMesh(shape).key;
-    const revision = JSON.stringify([original, paintSources({ surfacePaint }).map(ref => versions.get(ref.asset))]);
+    const revision = JSON.stringify(paintSources({ surfacePaint }).map(ref => versions.get(ref.asset)));
     const old = pages.get(key);
     if (old?.data === data && old.revision === revision) return old.promise;
-    const job = { data, revision, materials: [], textures: [], keys: new Set(), serial: ++serial };
-    const promise = bake(shape).then(result => {
+    const job = { data, revision, used: [], serial: ++serial };
+    if (!shared.has(data)) shared.set(data, new Map());
+    const available = shared.get(data);
+    const known = [...available.values()].slice(-256);
+    for (const page of known) page.refs++;
+    const promise = bake(shape, known.map(p => p.key)).then(result => {
       if (job.discarded || scene() !== data) throw new Error('The active paint changed.');
       const { base, values } = result;
       if (!base?.record || !result.pages?.length) throw new Error('Cannot draw the baked paint pages.');
       install(data.textures, base.textures);
-      const ids = [original];
       for (const page of result.pages) {
+        const held = available.get(page.key);
+        if (held) {
+          held.refs++;
+          job.used.push(held);
+          continue;
+        }
         const bindings = {};
         const id = 'paint:baked:' + job.serial + ':' + page.slot;
+        const own = { data, id, key: page.key, refs: 1, keys: new Set(), textures: [] };
+        job.used.push(own);
+        if (own.key) available.set(own.key, own);
         for (const [slot, role] of [['Diffuse', 'diffuse'], ['Normal', 'normal'], ['Spc_Ems_Mpc_Opc', 'packed']]) {
           const url = page[role];
           if (!url?.startsWith('data:image/png;base64,')) throw new Error('Missing baked ' + role + ' texture.');
           const texture = id + ':' + role;
-          job.textures.push(texture);
+          own.textures.push(texture);
           data.textures[texture] = { url, srgb: role !== 'normal', role: slot };
           bindings[slot] = texture;
         }
@@ -128,13 +147,10 @@ export function createPaintMaterials({ scene, material, materialCache, materialK
           info.scalars = { ...info.scalars, ...values?.scalars };
           info.vectors = { ...info.vectors, ...values?.vectors };
           data.materials[id] = { ...info, diffuse: bindings.Diffuse, normal: bindings.Normal, emissive: null, opacity: null };
-          job.materials.push(id);
         }
-        if (page.slot !== ids.length) throw new Error('The baked pages do not match the painted mesh.');
-        ids.push(id);
       }
-      return { ids, job };
-    }).catch(error => {
+      return { slots: result.pages.map(p => p.slot), used: job.used };
+    }).finally(() => known.forEach(drop)).catch(error => {
       if (pages.get(key) === job) release(key);
       throw error;
     });
@@ -143,17 +159,19 @@ export function createPaintMaterials({ scene, material, materialCache, materialK
     return promise;
   }
 
-  async function prepare(o, ground, surfacePaint) {
-    const data = scene(), original = o.lookMaterials?.[0] ?? o.materials[0];
+  async function prepare(o, ground, surfacePaint, originals = o.lookMaterials ?? o.materials) {
+    const data = scene();
     const spec = surfacePaint?.surfaces[0]?.palette;
     const changed = spec?.mode === 'tiled' ? spec.layers.filter(layer => layer.source) : [];
-    if (!changed.length && spec?.mode !== 'baked') return [original];
-    const { ids, job } = changed.length ? { ids: await tiled(data, original, changed) }
-      : await baked(data, original, ground, surfacePaint);
+    if (!changed.length && spec?.mode !== 'baked') return originals;
+    const batch = changed.length ? null : await baked(data, ground, surfacePaint);
+    if (batch?.slots.some((slot, i) => slot !== originals.length + i))
+      throw new Error('The baked pages do not match the painted mesh.');
+    const ids = batch ? [...originals, ...batch.used.map(page => page.id)] : await tiled(data, originals[0], changed);
     if (scene() !== data) throw new Error('The open map changed while preparing paint.');
-    await Promise.all(ids.slice(1).map(id => {
+    await Promise.all(ids.slice(originals.length).map((id, i) => {
       const [key, tint] = materialKey(o, id);
-      job?.keys.add(key);
+      batch?.used[i].keys.add(key);
       track(materialCache, key, () => material(id, tint));
       return materialCache.get(key);
     }));

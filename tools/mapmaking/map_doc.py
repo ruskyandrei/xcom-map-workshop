@@ -264,12 +264,17 @@ class Doc:
                           box=[0, sx, 0, sy, z0, z1])
 
     def paint(self, actor, stroke, *, snap='off', dry_run=False, assign=False, chart=None, palette=None):
-        """Paint GroundForest or EarthElevation tops, or New map starter ground in world XY.
+        """Paint over the selected texture on one ground patch, block or ramp.
+        Use {'op':'paint','source':{'asset':'sand','revision':1},'paths':[[[120,96]]]} for a Workshop picture.
+        Use source={'game':'Package.Group.Name'} for a game picture. Find brush references with
+        mapmaker looks material --on paint or --mine. Optional mapping={'mode':'size','u':192,'v':192,'turn':0}.
+        New sources add layers. Reuse a saved layer id from paint inspect. Erase reveals the original base.
+        A brush takes the opaque picture. Animation, transparency and glow are omitted.
         On a New map use d.paint('starter', {'op':'assign'}) to give the original ground a grass base.
         Alternatively give the first stroke assign=True. All original planes share this field.
         Reset keeps the assigned base. Use {'op':'reset', 'restore':True} for the stock ground.
-        Pass a patch, block or ramp actor from ground with either original GroundForest_Dirt look.
-        For joined pieces pass [first, second, ...] with matching world size mapping. Use local XY of first
+        For joined original GroundForest_Dirt tops pass [first, second, ...] with matching world size mapping.
+        Use local XY of the first piece
         or, on slopes under 60 degrees, X from x0 by distance uphill and local Y.
         On original Balcony Low floors use layer char. On Pier AWH Floor Sub use clean. Neither takes smooth.
         On ground shells choose chart='part:0:skin:0:top' from paint inspect. Use local XY after the part transform.
@@ -279,10 +284,10 @@ class Doc:
         On a painted native or tiled piece use {'op':'detail','detail':'fine'} for coarse, standard or fine output.
         Example stroke {'op':'paint', 'layer':'earth', 'paths':[[[48,96],[600,384]]], 'size':[192,192]}.
         Each path holds [x,y] points. One point is a dab. Defaults are ellipse, full diameters [192,192],
-        turn 0 degrees, strength 1 and hardness 0.5. Or use shape 'rectangle'. Layers are earth, grass and leaves.
+        turn 0 degrees, strength 1 and hardness 0.5. Or use shape 'rectangle'. Native layers are earth, grass and leaves.
         Optional variation={'amount':0.4,'size':48}, scatter={'spacing':96,'jitter':0.2}, seed=7 inside stroke.
         Omit layer for erase or smooth. Smooth one top at a time without scatter (spacing defaults to 12).
-        Fill takes just op and layer. Reset is {'op':'reset'}. Snap off keeps fractions. Fine and tile step
+        Fill takes op and source or layer. Reset is {'op':'reset'}. Snap off keeps fractions. Fine and tile step
         both diameters, turns and offsets from the first hit. Returns the resolved stroke, affected bounds
         and estimated mesh cost. dry_run=True changes nothing."""
         import paint_ops

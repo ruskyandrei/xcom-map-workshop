@@ -70,7 +70,11 @@ export function createMaterialSide({ grid, find, setting, favOnly, picture: PICT
   function card(row) {
     const words = cardWords(row, { here: spec.here, zoneWords: spec.zoneWords });
     const picture = el('span', { className: 'lookpic' });
-    if (row.swatch || row.sample) picture.append(el('img', { src: row.sample ?? `/materials/swatches/${row.swatch}.png`, alt: '', draggable: false, className: 'swatch' }));
+    // The brush uses the opaque picture. A cached, lit sample can show a different shader effect.
+    // Only load the visible rows. Starting every group's swatches can stall the next paint request.
+    const flat = spec.on === 'paint' && (row.swatch || row.sample);
+    if (flat) picture.append(el('img', { alt: '', draggable: false, className: 'swatch' }));
+    else if (row.swatch || row.sample) picture.append(el('img', { src: row.sample ?? `/materials/swatches/${row.swatch}.png`, alt: '', draggable: false, className: 'swatch' }));
     else picture.append(el('span', { className: 'lookwait', textContent: 'Drawing…' }));
     const star = el('span', { className: 'lookstar', textContent: '★', title: 'A favourite: starred materials show with Favourites only' });
     star.classList.toggle('on', isFavourite(row.path));
@@ -92,7 +96,7 @@ export function createMaterialSide({ grid, find, setting, favOnly, picture: PICT
     b.addEventListener('mouseenter', () => { hovered = row; progress(); });
     b.addEventListener('mouseleave', () => { if (hovered === row) { hovered = null; progress(); } });
     // (one of the user's: its picture kept by its revision, a saved change drawing it anew)
-    const c = { row, button: b, picture, state: 'none', pk: samplePictureKey(spec.on, row.mine ? `${row.path}@${row.revision}` : row.path, [PICTURE.width, PICTURE.height]) };
+    const c = { row, button: b, picture, state: flat ? 'swatch' : 'none', pk: samplePictureKey(spec.on, row.mine ? `${row.path}@${row.revision}` : row.path, [PICTURE.width, PICTURE.height]) };
     b.card = c;
     return c;
   }
@@ -142,7 +146,7 @@ export function createMaterialSide({ grid, find, setting, favOnly, picture: PICT
     if (!answer) { statusText.textContent = error ?? 'Reading the game\'s materials…'; showThem.hidden = true; return; }
     const offered = answer.offered, refused = answer.refused;
     const drawable = shownCards.filter(c => c.row.status === 'offered');
-    const done = drawable.filter(c => c.state === 'shown' || kept?.has(c.pk) || failed.has(c.pk)).length;
+    const done = drawable.filter(c => c.state === 'shown' || c.state === 'swatch' || kept?.has(c.pk) || failed.has(c.pk)).length;
     statusText.textContent = statusWords({ offered, refused, on: spec.on, shown: countShown(), refusedShown,
                                            drawn: { done, of: drawable.length }, does: spec.does, words: Boolean(find.value.trim()) });
     showThem.hidden = !refused;
@@ -161,6 +165,11 @@ export function createMaterialSide({ grid, find, setting, favOnly, picture: PICT
     c.state = 'shown';
   }
   function want(c, now) {
+    if (spec?.on === 'paint' && c.state === 'swatch' && c.button.isConnected) {
+      c.picture.firstChild.src = c.row.sample ?? `/materials/swatches/${c.row.swatch}.png`;
+      c.state = 'shown';
+      return;
+    }
     if (!spec || c.state !== 'none' || failed.has(c.pk) || kept?.has(c.pk) || seen.has(c.pk) || c.row.status !== 'offered') return;
     seen.add(c.pk);
     if (now) queue.unshift(c); else queue.push(c);

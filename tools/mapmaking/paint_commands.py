@@ -84,16 +84,24 @@ def run_inspect(args, result):
         result.note('charts', 'Select a shell top with --chart. ' + ', '.join(c['chart'] for c in row['charts']))
     if 'palette' in row:
         palette = row['palette']
-        result.note('palette', '%s on %s.' % (palette['mode'].capitalize(), palette['material']['game']))
+        base = palette['material']
+        result.note('palette', '%s on %s.' % (palette['mode'].capitalize(), base.get('game') or base.get('asset')))
         if row.get('shape') in ('patch', 'block', 'ramp') and palette['mode'] in ('tiled', 'native'):
             result.note('detail', 'Output detail is %s. On painted ground choose coarse, standard or fine.' % row['detail'])
-        if palette['mode'] == 'baked':
+        if row.get('shape') in ('patch', 'block', 'ramp') and 'assigned' not in row:
+            result.note('texture', 'Paint or fill with stroke.source from mapmaker looks material --on paint or --mine. '
+                        'Use shape ellipse or rectangle. The brush uses the opaque picture and omits glow.')
+        if 'pages' in counts:
             result.note('pages', '%(pages)d pages, %(bytes)d texture bytes before package compression.' % counts)
     if row.get('shape') == 'floor':
         result.note('layers', 'Use %s on this floor. Erase restores the underlying floor. Smooth is unavailable.'
                     % row['support']['layers'][0])
     elif row.get('assigned') is False:
         result.note('assignment', 'This is the stock ground. Assign the dirt and grass base before painting.')
+    elif row.get('palette', {}).get('recipe', {}).get('id') == 'texture-ground':
+        ids = [l['id'] for l in row['palette']['layers'][1:]]
+        if ids:
+            result.note('layers', 'Reuse a brush by layer ' + ', '.join(ids) + '. Erase reveals the base.')
     elif row.get('palette', {}).get('mode') == 'baked':
         result.note('layers', 'Available layers include ' + ', '.join(l['id'] for l in row['palette']['layers']) + '.')
     else:
@@ -225,9 +233,10 @@ def run_apply(args, result):
 
 
 def add_commands(commands):
-    commands.group('paint', 'Inspect native ground and floor strokes and edit workspace prefabs')
+    commands.group('paint', 'Inspect ground textures and floor strokes and edit workspace prefabs')
     p = commands.leaf('inspect', run_inspect, 'Inspect ground, a floor, a shell top or New map starter ground',
                       group='paint', description='Show the bounds, layers, protected channels, cost and saved controls. '
+                      'Use mapmaker looks material --on paint or --mine for brush pictures. '
                       'Use mapmaker patch apply to edit a workspace map. Use paint apply --prefab for a workspace prefab.')
     p.add_argument('key', help='workspace map key, or exact workspace prefab name or id with --prefab')
     p.add_argument('target', nargs='?', help='starter:ground or added:<id> on a map, piece:<actor> in a prefab. Omit to list prefab targets.')

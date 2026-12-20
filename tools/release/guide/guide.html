@@ -520,7 +520,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li>Give each a look with <b class="ui">Choose…</b> in its panel.</li>
 </ol>
 <p>More: <a href="#made-ground">Ground: patch, block, ramp and rock</a> and
-  <a href="#ground-paint">Paint a dirt path</a>.</p>
+  <a href="#ground-paint">Paint ground textures</a>.</p>
 </div>
 
 <div class="task" id="task-building">
@@ -1939,20 +1939,36 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li>A drag draws up to 64 tiles a side; the handles take a shape further.</li>
 </ul>
 
-<h4 id="ground-paint">Paint a dirt path through grass</h4>
+<h4 id="ground-paint">Paint ground textures</h4>
+<p>Select a drawn <b>Patch</b>, block or ramp under 60° in a map or prefab.
+  Keep the current look and any <b class="ui">Top and sides</b> assignment.
+  Under <b class="ui">Paint</b>, click <b class="ui">Choose…</b> in the brush material row.
+  Pick a picture from <b class="ui">Game</b> or one of your own materials under <b class="ui">Mine</b>.
+  If Game has no pictures yet, scan the materials in the library.</p>
+<p>For example, start on Asphalt A. Pick sand, choose <b class="ui">Round</b> and drag a path.
+  Pick wood, choose <b class="ui">Square</b> and drag across it. The wood covers only the part
+  you paint. Use the brush material list to return to the sand. <b class="ui">Texture repeat</b>
+  sizes and turns the picture for your next stroke. <b class="ui">Erase</b> reveals the base.</p>
+<p>The editor mixes opaque colour and available normal maps on one top at a time.
+  It leaves the sides, collision and gameplay surface in place. Animation, transparency, glow
+  and shader effects are omitted. Painting over a preset blend converts its strokes to pictures.
+  Undo that stroke to restore the original blend.</p>
+<p>The first stroke prepares the whole top. Later strokes reuse unchanged regions.
+  Each region normally covers up to eight tiles per axis at 512 × 512 pixels. Large pieces
+  use up to 256 regions, with wider sample spacing beyond that size. Check fine marks at game distance.</p>
+<h5>Paint a dirt path with the game's own layers</h5>
 <p>On a flat <b>New map</b> for Long War Rebalance, select an original ground plane.
   In <b class="ui">Starter ground</b> choose <b class="ui">Use Ground Forest Dirt</b>.
   Drag over as many planes as you like. They share one brush and a world-aligned texture.
   Moved or deleted planes are skipped. <b class="ui">Reset paint</b> leaves the grass in place.
   <b class="ui">Restore original</b> returns the whole ground to its starting material.</p>
-<p>Draw a <b class="ui">Patch</b>, block or gentle ramp from the <a href="#made">Build menu</a> or select one you drew earlier.
-  In its <b class="ui">Look</b> row, click <b class="ui">Choose…</b> and search for <i>paint</i>.
-  Pick the <b>Ground Forest Dirt</b> card marked <b class="ui">Paint</b>. Two looks share the name.
+<p>For the game's built-in Dirt and Grass buttons on a drawn piece, open
+  <b class="ui">Look</b> and search for <i>Ground Forest Dirt</i>. Two looks share the name.
   Leave <b class="ui">Top and sides</b> at <i>as the look</i>.</p>
 <p>Open <b class="ui">Paint</b> below <a href="#texture">Texture mapping</a>, choose <b class="ui">Dirt</b>
   and drag across the top. Click once for a dab. This also works in the
   <a href="#prefab-builder">prefab builder</a>. It changes the finish and leaves movement and cover alone.</p>
-<p>Select adjacent tops and choose <b class="ui">Across selection</b> to paint one path across them. Match the look, orientation and texture size
+<p>With the game's own layers, select adjacent tops and choose <b class="ui">Across selection</b> to paint one path across them. Match the look, orientation and texture size
   along full shared edges. A ramp needs a slope under 60° and a size mapping. If a join would
   show a step in the colour or texture, the editor leaves the selection unchanged.</p>
 <p>Choose a round, elliptical, square or rectangular brush. In <b class="ui">Brush settings</b>,
@@ -1986,9 +2002,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   On a painted ground piece open <b class="ui">Brush settings</b> and change <b class="ui">Detail</b>
   to replay the same path with closer or wider spacing. Try <b class="ui">Coarse</b> on large areas.
   A single painted mesh can hold up to 60,000 vertices.</p>
-<h4 id="paint-materials">Use materials from your pictures</h4>
-<p>Search for <i>paint</i> in the ground look picker. The look determines which textures you can change.
-  Use one piece at a time. You can edit the textures later without redrawing the path.</p>
+<h4 id="paint-materials">Replace pictures in preset layers</h4>
+<p>To paint a different picture with each brush, use <a href="#ground-paint">Paint → Choose…</a>.
+  To replace a layer everywhere it occurs on a piece, use one of these presets instead.</p>
 <ul>
   <li>For repeating materials choose the <b>Rock Plateaus</b> ground look marked <b class="ui">Paint</b>.
     Under <b class="ui">Layer textures</b> pick a layer and choose a material from your library.

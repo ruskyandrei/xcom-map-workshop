@@ -283,6 +283,9 @@ def paint_sources(record):
     surfaces = paint.get('surfaces') if _record(paint) else None
     for s in surfaces if isinstance(surfaces, list) else ():
         palette = s.get('palette') if _record(s) else None
+        ref = palette.get('material') if _record(palette) else None
+        if _record(ref) and 'asset' in ref and not asset_refs.reference_problem(ref, 'material'):
+            yield ref
         layers = palette.get('layers') if _record(palette) else None
         for layer in layers if isinstance(layers, list) else ():
             ref = layer.get('source') if _record(layer) else None

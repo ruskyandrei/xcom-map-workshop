@@ -62,6 +62,7 @@ class Sweep:
             a = b = paint_brush.dabs(stroke)
         else:
             a, b = _segments(stroke['paths'])
+        self.count = len(a)
         self.group = min(GROUP, max(1, len(a)))
         # The last group's padding repeats its own last segment. Taking the minimum distance
         # gives it exactly the same influence as one copy.
@@ -98,12 +99,16 @@ class Sweep:
 
     def distances(self, ids, points):
         """Squared distances. Transform relative to the query just as surface_paint.coverage does."""
+        return self.squared(self.a[ids], self.b[ids], points[:, 0:1], points[:, 1:2]).min(axis=1)
+
+    def squared(self, a, b, x, y):
+        """Broadcast either a group of segments over points, or one segment over a grid."""
         def local(p):
-            dx, dy = p[:, :, 0] - points[:, 0:1], p[:, :, 1] - points[:, 1:2]
+            dx, dy = p[..., 0] - x, p[..., 1] - y
             return (self.c * dx + self.s * dy) / self.rx, (self.c * dy - self.s * dx) / self.ry
 
-        u, v = local(self.a[ids])
-        du, dv = local(self.b[ids])
+        u, v = local(a)
+        du, dv = local(b)
         du -= u
         dv -= v
         if self.rectangle:
@@ -113,14 +118,24 @@ class Sweep:
             den = du + sign * dv
             t = np.divide(-(u + sign * v), den, out=np.zeros_like(u), where=den != 0)
             np.clip(t, 0, 1, out=t)
-            return np.maximum(np.abs(u + t * du), np.abs(v + t * dv)).min(axis=1) ** 2
+            return np.maximum(np.abs(u + t * du), np.abs(v + t * dv)) ** 2
         length = du * du + dv * dv
         t = -(du * u + dv * v)
         np.divide(t, length, out=t, where=length != 0)
         np.clip(t, 0, 1, out=t)
         u += t * du
         v += t * dv
-        return (u * u + v * v).min(axis=1)
+        return u * u + v * v
+
+    def amount(self, best, xy):
+        distance = np.sqrt(best)
+        if self.variation:
+            distance /= paint_brush.scale(self.stroke, xy)
+        h = self.hardness
+        if h == 1:
+            return (distance <= 1) * self.strength
+        t = np.clip((distance - h) / (1 - h), 0, 1)
+        return self.strength * (1 - t * t * (3 - 2 * t))
 
 
 def check_work(count):
@@ -209,13 +224,34 @@ class _Samples:
                 selected = index[i:i + batch]
                 distance = sweep.distances(ids[i:i + batch], self.xy[selected])
                 np.minimum.at(best, selected, distance)
-        distance = np.sqrt(best)
-        if sweep.variation:
-            distance /= paint_brush.scale(sweep.stroke, self.xy)
-        if h == 1:
-            return (distance <= 1) * sweep.strength
-        t = np.clip((distance - h) / (1 - h), 0, 1)
-        return sweep.strength * (1 - t * t * (3 - 2 * t))
+        return sweep.amount(best, self.xy)
+
+
+class _Raster:
+    """Evaluate a regular strip directly. No sorting, repeated point lists or segment-group padding."""
+    def __init__(self, xy, width, work):
+        self.xy, self.budget = xy, work
+        self.x, self.y = xy[:width, 0], xy[::width, 1]
+
+    def coverage(self, sweep):
+        if sweep.fill:
+            a, b, c, d = sweep.clip
+            x, y = self.xy.T
+            return ((x >= a) & (y >= b) & (x <= c) & (y <= d)).astype(np.float64)
+        a, b = (p.reshape(-1, 2)[:sweep.count] for p in (sweep.a, sweep.b))
+        low = np.maximum(np.minimum(a, b)-sweep.radius, sweep.clip[:2])
+        high = np.minimum(np.maximum(a, b)+sweep.radius, sweep.clip[2:])
+        left, top = np.searchsorted(self.x, low[:, 0]), np.searchsorted(self.y, low[:, 1])
+        right, bottom = np.searchsorted(self.x, high[:, 0], 'right'), np.searchsorted(self.y, high[:, 1], 'right')
+        use = np.flatnonzero((left < right) & (top < bottom))
+        self.budget.work += (right[use]-left[use]) @ (bottom[use]-top[use])
+        check_work(self.budget.work)
+        best = np.full((len(self.y), len(self.x)), np.inf)
+        for i in use:
+            u, v = slice(left[i], right[i]), slice(top[i], bottom[i])
+            distance = sweep.squared(a[i], b[i], self.x[None, u], self.y[v, None])
+            np.minimum(best[v, u], distance, out=best[v, u])
+        return sweep.amount(best.ravel(), self.xy)
 
 
 def preflight(sweeps, xy):
@@ -296,9 +332,13 @@ def _prepare(strokes, sweeps, xy, clips, work):
     return plans, xy, clips
 
 
-def weights(strokes, xy, clips=None, sweeps=None):
-    """Native layer weights as columns Original, Earth, Grass, Leaves. At duplicated clip
-    seams clips specifies which region each copy of a boundary vertex belongs to."""
+def weights(strokes, xy, clips=None, sweeps=None, channels=None, width=None):
+    """Column zero is the unpainted surface. A baked page needs only the layers it touches.
+    Native columns remain Original, Earth, Grass and Leaves. At duplicated clip seams clips
+    specifies which region each copy of a boundary vertex belongs to."""
+    texture = channels is not None
+    if not texture:
+        channels = dict(original=0, earth=1, grass=2, leaves=3)
     xy = np.ascontiguousarray(xy, dtype=np.float64).reshape(-1, 2)
     strokes = tuple(strokes)
     check_visits(len(strokes) * len(xy))
@@ -306,7 +346,25 @@ def weights(strokes, xy, clips=None, sweeps=None):
     work = _Work()
     plans, xy, clips = _prepare(strokes, sweeps, xy, clips, work)
     points = None
-    values = np.zeros((len(xy), 4), dtype=np.float64)
+    if texture and len(xy) * len(channels) > 16_777_216:
+        raise ValueError('Too many layers overlap these smooth brush samples. Increase smoothing spacing.')
+    values = np.zeros((len(xy), len(channels)), dtype=np.float64)
+    if texture and not plans:
+        # Accumulate top-down when no smoothing needs intermediate weights. Only one
+        # material column changes per operation even on pages with many different layers.
+        remaining = np.ones(len(xy), dtype=np.float64)
+        if strokes:
+            points = _Raster(xy, width, work) if width else _Samples(xy, clips, work)
+            signature = _signature(xy, clips)
+            for stroke, sweep in reversed(list(zip(strokes, sweeps))):
+                amount = _cached(points, signature, sweep)
+                channel = channels[stroke['layer']] if 'layer' in stroke else 0
+                values[:, channel] += remaining * amount
+                remaining *= 1 - amount
+                if not np.any(remaining):
+                    break
+        values[:, 0] += remaining
+        return values
     values[:, 0] = 1
     for i, (stroke, sweep) in enumerate(zip(strokes, sweeps)):
         if stroke['op'] == 'smooth':
@@ -322,7 +380,7 @@ def weights(strokes, xy, clips=None, sweeps=None):
             signature = _signature(xy, clips)
         amount = _cached(points, signature, sweep)
         values *= (1 - amount[:, None])
-        channel = {'earth': 1, 'grass': 2, 'leaves': 3}.get(stroke.get('layer'), 0)
+        channel = channels[stroke['layer']] if 'layer' in stroke else 0
         values[:, channel] += amount
     return values
 

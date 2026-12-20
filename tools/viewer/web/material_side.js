@@ -34,7 +34,7 @@ export const ON = Object.freeze({ fracWall: 'wall', fracSlab: 'floor', ground: '
 export const SAMPLES = Object.freeze({ wall: 'panel', floor: 'patch', ground: 'patch' });
 /** The version of the samples' drawing (a better drawing replaces the old pictures). */
 export const SAMPLE_VERSION = 1;
-const NOUNS = { wall: "a wall's face", floor: "a floor's or roof's top", ground: 'ground', slot: "a model's slot" };
+const NOUNS = { wall: "a wall's face", floor: "a floor's or roof's top", ground: 'ground', slot: "a model's slot", paint: 'the brush' };
 const TILING_WORDS = { tiles: 'Tiles', bands: 'Bands', once: 'One picture' };
 const TILING_TITLES = {
   tiles: 'A picture the game repeats across its surfaces, not a part of a larger one',

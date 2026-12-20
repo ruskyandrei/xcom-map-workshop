@@ -180,7 +180,9 @@ class Map(Workspace):
 
     def test_dry_run_apply_retry_and_reset_via_inspect(self):
         looks = self.mm('looks', 'ground', 'ground', 'forest', 'dirt')['looks']
-        self.assertEqual(looks, self.mm('looks', 'ground', 'paint')['looks'])
+        brush = self.mm('looks', 'ground', 'paint')['looks']
+        self.assertEqual(looks, [row for row in brush if 'native' in row['surfacePaint']['modes']])
+        self.assertTrue(all(row['surfacePaint']['textureBrush'] for row in brush))
         self.assertEqual({row['material'] for row in looks if row['surfacePaint']['supported']},
                          {MATERIAL, 'EarthElevation.Materials.GroundForest_Dirt'})
         api = self.mm('api', 'paint')['methods']

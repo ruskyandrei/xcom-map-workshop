@@ -99,7 +99,8 @@ def _stroke(stroke, remaining, starter, layers):
             keys.add('scatter')
     if stroke.keys() != keys:
         raise ValueError('%s takes exactly %s.' % (op, ', '.join(sorted(keys))))
-    if op in ('fill', 'paint') and stroke['layer'] not in layers:
+    if op in ('fill', 'paint') and (not isinstance(stroke['layer'], str) or stroke['layer'] == 'base'
+                                   or stroke['layer'] not in layers):
         raise ValueError('choose a layer from the saved palette.')
     clip = stroke['clip']
     keys = {'bounds', 'excluded'} if starter and isinstance(clip, dict) and 'excluded' in clip else {'bounds'}

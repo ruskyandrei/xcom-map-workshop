@@ -2313,24 +2313,45 @@ and [agent examples](../tools/mapmaking/skill/references/ground.md). A painted p
 free-form ground request v5. A supported v2 patch converts at its existing thickness and height
 on the first effective stroke. Inspection and dry runs keep the source unchanged.
 
-- `surfacePaint` v1 has one `top` in `surfaces`, local origin [0, 0], standard detail and a
-  native palette. The recipe `vp-terrain-sharp-dirt` v1 requires the GroundForest dirt material
+- `surfacePaint` v1 on drawn ground has one `top` in `surfaces` with local origin [0, 0].
+  The native recipe `vp-terrain-sharp-dirt` v1 requires the GroundForest dirt material
   on grassPlaneFlat, measure 1, with the original parameters. Build checks the resolved binding
-  and shader. Named replacements, ordinary game placements and other targets are unsupported.
+  and shader. Named replacements use the texture brush below.
 - `fill` sets earth or grass within its saved clip. `paint` moves the weights toward that layer
   and `erase` toward the original. Stroke paths contain pairs in local game X and Y, with breaks
   between paths. A point is a dab. Store the resolved diameters, degrees, strength and hardness
   in [0, 1] for the last two, seed and clip bounds [x0, y0, x1, y1]. Replay never snaps again.
-  Apply maximum coverage within a stroke and blend separate strokes in order. Only top red changes.
+  Apply maximum coverage within a stroke and blend separate strokes in order. On the two-layer
+  native recipe only top red changes. The leaves layer adds the green control.
 - A document admits up to 20,000 strokes, 200,000 points and 8 MiB of compact paint JSON.
-  [Mesh planning](../tools/bake/paint_mesh.py) checks a 60,000-vertex and 4,000,000-evaluation
-  budget per patch before drawing. The compiler passes the validated record into the lowered
+  [Mesh planning](../tools/bake/paint_mesh.py) checks a 60,000-vertex limit on native paint.
+  The [field sampler](../tools/bake/paint_field.py) bounds local work. The compiler passes the validated record into the lowered
   v3 ground numbers. POST `/generated/ground.glb` takes that ground object in `{ground}` so a
   long path fits in the body. Unpainted patches retain GET and their existing geometry.
 - A painted copy uses carried format 2. Preserve the clip through resizing, translate it with
   a pivot change and reflect it with the path on mirror. Invalidate baked results even for a
   fractional change of a control point. Build options and the agent forecast report added
   render vertices and triangles separately from user asset bytes.
+
+### Independent ground textures
+
+For a patch, block or ramp below 60 degrees, a brush can take an independent source.
+Use `POST /materials/offer.json` with `{"on":"paint"}` for static pictures or
+`mapmaker looks material --on paint`. Give the stroke a `source` material reference and
+optionally a size `mapping` with signed repeats and turn. The editor and mapmaker write
+`mode: baked`, recipe `texture-ground` v1, standard detail. The palette's `material` and first
+layer (`base`) both name the original top assignment or look. Subsequent layers are
+`paint1`, `paint2` and so on in order of creation. Each carries its own source and mapping.
+Stored strokes name their layer. Erasing restores the base, whose UVs follow the top mapping.
+The older `baked-ground` and tiled palettes remain readable.
+
+Preview and Build use the [same sampler](../tools/bake/baked_pages.py). POST
+`/generated/baked-pages.json` takes lowered `ground` numbers and an optional `known` array
+of page keys. Reuse matching textures and read changed images from the returned pages.
+The new grid normally spans eight tiles per axis per 512² page. Beyond 256 pages it reduces
+density while retaining the footprint. Page slots follow all original slots. Build writes
+opaque colour, normals and packed maps, preserves the assigned sides and uses the receiving
+material's physical response where present. See [EXP-225](experiments/EXP-225-texture-brush.md).
 
 ## 26. A placed model (project schema 23, prefab schema 11; 18 December 2026, asset library stage L1b)
 

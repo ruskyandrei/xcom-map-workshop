@@ -558,7 +558,9 @@ class Meshes:
             if key in self.painted:
                 self.painted.move_to_end(key)
                 return self.painted[key]
-        shape = dict(numbers, look=donor_look('ground', numbers.get('look')))
+        shape = numbers
+        if isinstance(numbers.get('look'), dict):
+            shape = dict(numbers, look=donor_look('ground', numbers['look']))
         built, _ = with_recipe('ground', shape)
         payload = painted_glb(built)
         with self.lock:

@@ -75,3 +75,44 @@ assert(!Object.keys(data.textures).some(k => k.startsWith('paint:baked:')));
 assert(!Object.keys(data.materials).some(k => k.startsWith('paint:baked:')));
 assert(data.materials.forest);
 assert.equal(pics, 2);
+
+// The next stroke on a multi-slot donor reuses decoded pages, even if the old mesh
+// goes away while the server is rendering one replacement. Its side assignment survives.
+const originals = ['empty', 'side', 'empty2'], multi = { materials: originals };
+const shared = 'a'.repeat(64), old = 'b'.repeat(64), fresh = 'c'.repeat(64);
+let calls = 0, resume;
+const pages = createPaintMaterials({
+  materialCache, scene: () => data, materialKey: (o, id) => [id, null],
+  track: (cache, key, start) => { if (!cache.has(key)) cache.set(key, start()); },
+  material: async () => ({ dispose() {} }),
+  bake: async (ground, known) => {
+    if (++calls === 2) {
+      assert.deepEqual(known, [shared, old]);
+      await new Promise(resolve => { resume = resolve; });
+    } else assert.deepEqual(known, []);
+    const png = 'data:image/png;base64,AA==';
+    return {
+      base: { record: {}, program: program(['Diffuse', 'Normal', 'Spc_Ems_Mpc_Opc']) },
+      pages: [shared, calls === 1 ? old : fresh].map((key, i) => ({ key, slot: 3 + i,
+        ...(!known.includes(key) && { diffuse: png, normal: png, packed: png }) })),
+    };
+  },
+});
+const other = { ...shape, y1: 342 }, changed = { ...other, y1: 343 };
+const first = await pages.prepare(multi, other, baked);
+const waiting = pages.prepare(multi, changed, baked);
+pages.release(paintedMesh({ ...other, surfacePaint: baked }).key);
+assert.ok(data.materials[first[3]]);
+resume();
+const later = await waiting;
+assert.deepEqual(later.slice(0, 3), originals);
+assert.equal(later[3], first[3]);
+assert.notEqual(later[4], first[4]);
+assert.ok(data.materials[first[3]]);
+assert.equal(data.materials[first[4]], undefined);
+assert.equal(materialCache.size, 4);
+assert.deepEqual(await pages.prepare(multi, other, null), originals);
+pages.release(paintedMesh({ ...changed, surfacePaint: baked }).key);
+assert.equal(materialCache.size, 2);
+assert(!Object.keys(data.materials).some(k => k.startsWith('paint:baked:')));
+assert(!Object.keys(data.textures).some(k => k.startsWith('paint:baked:')));

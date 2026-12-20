@@ -131,7 +131,8 @@ export function createZoneWiring({ applyWall, wallState, madeShape, material, ma
     const next = setZone(g, zone, path === null ? null : gameZone(path, mapping));
     if (next.problem) return next;
     const before = wallState(root), after = { ...before, generated: next.generated };
-    if (before.surfacePaint && !paintTarget(next.generated)) return { problem: { code: 'surface-paint', words: PAINT_CHANGE } };
+    if (before.surfacePaint && !paintTarget(next.generated, before.surfacePaint.surfaces[0].palette))
+      return { problem: { code: 'surface-paint', words: PAINT_CHANGE } };
     setWall(root, after, before);
     await answerOf(next.generated);
     return next;

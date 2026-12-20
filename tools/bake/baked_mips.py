@@ -97,3 +97,40 @@ def encode(role, tops, nx, ny, pool=None):
         if len(images[0]) == 1:
             return chains
         images = [material_make._halve(im) for im in images]
+
+
+def stream(fields, roles, nx, ny, pool=None):
+    """Compress high mips as each page arrives. Keep only the shared strips and small mips.
+
+    At 128 and above a whole number of blocks overlap. Use the same left-then-above
+    convention as _border. Lower levels need the entire grid to fit shared block palettes.
+    """
+    above, left = {}, {}
+    small = {role: [] for role in roles}
+    chains = []
+    for index, field in enumerate(fields):
+        col = index % nx
+        page = {}
+        for role in roles:
+            im = np.asarray(field[role], dtype=np.float32)
+            codes = []
+            while len(im) > 64:
+                n = len(im)
+                width = n // 32
+                if col:
+                    im[:, :width] = left[role, n]
+                if index >= nx:
+                    im[:width] = above[role, n, col]
+                left[role, n] = im[:, -width:].copy()
+                above[role, n, col] = im[-width:].copy()
+                codes.append(dxt5.pad(material_make._unit(im) if role == 'Normal' else to_srgb(im)))
+                im = material_make._halve(im)
+            small[role].append(im)
+            page[role] = [(len(c), len(c), blob) for c, blob in zip(codes, dxt1.encode_mips(codes, pool))]
+        chains.append(page)
+    if len(chains) != nx * ny:
+        raise ValueError('The number of ground textures differs from the page grid.')
+    for role in roles:
+        for page, tail in zip(chains, encode(role, small.pop(role), nx, ny, pool)):
+            page[role].extend(tail)
+    return chains

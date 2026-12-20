@@ -82,12 +82,15 @@ TARGET_FIELD = ('target', 'target', 'what the change acts on')
 DURABILITY = ('durability', 'durability', 'HP per fragment. Custom HP lets a held slab break')
 WAS = ('was', 'object', 'the values the target is expected to have now ({field: value}, as inspect shows them): found '
        'otherwise, the list is a conflict')
-STROKE_HELP = ('{"op":"paint","layer":"earth","paths":[[[48,96],[600,384]]],"size":[192,192]}. '
+STROKE_HELP = ('{"op":"paint","source":{"asset":"sand","revision":1},"paths":[[[48,96],[600,384]]],"size":[192,192]}. '
+               'For one ground piece choose source from mapmaker looks material --on paint ({"game":"Package.Group.Name"}) '
+               'or --mine. Optional mapping {"mode":"size","u":192,"v":192,"turn":0}. Reuse a saved layer by id. '
+               'Brush pictures are opaque. Animation, transparency and glow are omitted. '
                'Defaults are ellipse, [192,192] diameters, turn 0 degrees, strength 1, hardness 0.5. '
-               'Or use shape rectangle. Layers are earth, grass and leaves. Optional seed, '
+               'Or use shape rectangle. Original terrain blends have layers earth, grass and leaves. Optional seed, '
                'variation {"amount":0.4,"size":48}, scatter {"spacing":96,"jitter":0.2,"offset":0}. '
                'Omit layer for erase and smooth. Smooth one top at a time without scatter (spacing defaults to 12). '
-               'Fill takes op and layer. On a painted native or tiled piece use {"op":"detail","detail":"fine"} '
+               'Fill takes op and source or layer. On a painted native or tiled piece use {"op":"detail","detail":"fine"} '
                'to change output detail. Options are coarse, standard or fine. '
                'Reset takes just {"op":"reset"}.')
 
@@ -276,8 +279,8 @@ OPERATIONS = {
                       'sides, mapping, shape, look, points, materials; a wall\'s fragments, smaller or larger pieces than its '
                       'look\'s); null takes one out. Held to the compiler\'s free form.',
                       [TARGET_FIELD, ('set', 'object', '{number: value or null}'), WAS], required=('target', 'set')),
-    'paint': Operation('P2b', 'Paint the top of a patch, block or ramp in GroundForest.Materials.GroundForest_Dirt '
-                       'or EarthElevation.Materials.GroundForest_Dirt. The first stroke converts a tile-drawn version 2 '
+    'paint': Operation('P2b', 'Paint over the selected material on a patch, block or ramp below 60 degrees. '
+                       'The first stroke converts a tile-drawn version 2 '
                        'piece to free-form version 5 at the same size. Use an added target or an earlier ground ref. '
                        'Inspect local XY bounds with mapmaker paint inspect. On ramps X runs by distance uphill from x0. '
                        'On Balcony Low floors use char, on Pier AWH Floor Sub clean. Neither accepts smooth. '
@@ -285,7 +288,7 @@ OPERATIONS = {
                        'Snap steps diameters and turns and moves relative to the first hit. '
                        'On starter:ground use world XY and stroke {"op":"assign"} before painting. '
                        'Reset keeps the assignment. {"op":"reset","restore":true} restores stock ground.',
-                       [TARGET_FIELD, ('targets', 'targets', 'joined tops with matching mapping, in the first top\'s local frame'),
+                       [TARGET_FIELD, ('targets', 'targets', 'joined native tops with matching mapping, in the first top\'s local frame'),
                         ('stroke', 'object', STROKE_HELP), WAS,
                         ('chart', 'text', 'one ground shell chart id from paint inspect, such as part:0:skin:0:top'),
                         ('palette', 'object', 'single piece. For Rock Plateaus use {"mode":"tiled","layers":[{"id":"earth",'

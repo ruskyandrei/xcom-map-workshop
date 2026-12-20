@@ -35,8 +35,8 @@ export function paintSources($, flashHint, changed) {
     $('paintMethodRow').hidden = material === ROCK;
     $('paintSourceState').textContent = native ? 'Game' : baked ? size + (size === 1 ? ' page' : ' pages') : 'Tiled';
     $('paintSourceHelp').textContent = native ? (size > 16
-      ? 'This patch needs ' + size + ' baked pages. Use at most 16 per patch.'
-      : 'Choose Baked pictures to mix materials from your library.')
+      ? 'Choose a brush material above. Only the three preset layers have a 16-page limit.'
+      : 'Baked pictures replaces preset layers across the whole top. Choose a brush material above to paint one stroke at a time.')
       : (baked ? 'Each page uses 512 × 512 pixels. Erase reveals the grass layer.'
         : 'Replaces this layer across the top. Erase restores the original weights.') +
         (previous ? '' : ' The first stroke applies these settings.');

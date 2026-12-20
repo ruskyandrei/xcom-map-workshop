@@ -108,7 +108,35 @@ Only maps have this field. In a prefab, paint the patches themselves.
 
 ## Paint a ground patch
 
-`mapmaker looks ground paint --json` finds two looks named Ground Forest Dirt on
+Keep the selected ground look or named top material. Use a drawn patch, block or ramp under
+60 degrees in a map or prefab. Find a brush with `mapmaker looks material --on paint wood --json`
+or `mapmaker looks material --mine --json`. Use its returned game path or asset id and revision
+as the stroke's `source`. Check the chosen material exists in that library first.
+Each new source or mapping creates a layer on the same top. Erase reveals the base.
+
+For example, on an existing plot with a Workshop sand material and a game wood material,
+use the following two stroke objects in successive paint changes. Substitute the actual
+asset id, revision and game path. Equal diameters give a circle and equal sides give a square.
+
+```json
+[
+  {"op":"paint","source":{"asset":"sand","revision":1},"shape":"ellipse","size":[288,288],
+   "paths":[[[96,384],[672,384]]]},
+  {"op":"paint","source":{"game":"TexLibrary_Floor.Materials.FloorWood_ADark"},
+   "shape":"rectangle","size":[192,192],"hardness":1,"paths":[[[384,96],[384,672]]],
+   "mapping":{"mode":"size","u":192,"v":192,"turn":0}}
+]
+```
+
+Use `mapmaker paint inspect <key> added:<id> --at 384 384 --json` to check the base, layer
+references, final weights and page count. Check a point outside the crossing too. The opaque
+picture blend uses colour and available normals. It omits animation, transparency, glow and
+shader effects. Each page normally spans up to eight tiles per axis. Beyond 256 pages the
+same area uses coarser samples. Check the result in the game. Use one top per texture stroke.
+
+### Built-in dirt and grass
+
+`mapmaker looks ground "Ground Forest Dirt" --json` finds two looks named Ground Forest Dirt on
 `grassPlanes.grassPlaneFlat`. Use `GroundForest.Materials.GroundForest_Dirt` or
 `EarthElevation.Materials.GroundForest_Dirt` by full path. Their textures and original
 control bytes differ. Leave the top material alone. Paint `earth`, `grass` and `leaves`
@@ -205,7 +233,9 @@ and built map. A stored brush sample alone cannot verify how the game draws a na
 
 ## Custom ground pictures
 
-Use `mapmaker looks material --mine --json` for the workspace's material ids and revisions.
+To replace a preset layer everywhere it occurs, use `mapmaker looks material --mine --json`
+for the workspace's material ids and revisions. For independent brushes on any ground look,
+use [stroke sources](#paint-a-ground-patch).
 The layer uses a material's pictures. The ground keeps its gameplay surface. Assign a palette
 on one piece with the first stroke, or change pictures later with `{"op":"palette"}` as the
 stroke and the new `palette` beside it. A change list takes `palette` beside `target`. Keep the

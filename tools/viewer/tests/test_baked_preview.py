@@ -39,6 +39,37 @@ class BakedPreview(unittest.TestCase):
         self.assertEqual([p['extras']['materialSlot'] for p in parts], list(range(5)))
         self.assertEqual([glb['accessors'][p['indices']]['count'] for p in parts], [24, 6, 6, 6, 6])
 
+    def test_game_brush_on_an_assigned_base_sends_only_changed_pages(self):
+        import paint_pictures
+        shape = fixture()
+        surface = shape['surfacePaint']['surfaces'][0]
+        base = dict(game='Asphault.Materials.AsphaltA')
+        layers = [dict(id='base', source=base), dict(id='paint1', source=dict(game='Test.Materials.Sand'))]
+        surface['palette'] = baked_paint.texture_palette(base, layers)
+        stroke = dict(surface['strokes'][0], layer='paint1', paths=[[[130, 130]]])
+        surface['strokes'] = [stroke]
+
+        def pixels(game, path, **options):
+            colour = [1., 0., 0.] if path == base['game'] else [0., 1., 0.]
+            return dict(Diffuse=np.array([[colour]]), Normal=np.array([[[.5, .5, 1.]]]),
+                        Spc_Ems_Mpc_Opc=np.zeros((1, 1, 3)))
+
+        with mock.patch.object(paint_pictures, 'stamp', return_value='scan'), \
+                mock.patch.object(paint_pictures, 'load', side_effect=pixels):
+            first = baked_preview.pages(dict(ground=shape), None, None)['pages']
+            self.assertNotEqual(first[0]['diffuse'], first[-1]['diffuse'])
+            layers.append(dict(id='paint2', source=dict(game='Test.Materials.Wood')))
+            surface['palette'] = baked_paint.texture_palette(base, layers)
+            surface['strokes'].append(dict(stroke, layer='paint2', shape='rectangle', paths=[[[1220, 1220]]]))
+            known = [p['key'] for p in first]
+            second = baked_preview.pages(dict(ground=shape, known=known), None, None)['pages']
+            self.assertEqual([p['slot'] for p in second if 'diffuse' in p], [4])
+            self.assertEqual([p['key'] for p in second[:3]], known[:3])
+            # Turning the underlying material invalidates every mixed image.
+            shape['mapping'] = dict(surfaces=dict(top=dict(mode='size', u=128, v=128, turn=20)))
+            third = baked_preview.pages(dict(ground=shape, known=known), None, None)['pages']
+            self.assertTrue(all('diffuse' in p for p in third))
+
     def test_replay_local_dab_and_changed_asset(self):
         shape = fixture()
         tokens = dict(grass='game', earth='revision1')

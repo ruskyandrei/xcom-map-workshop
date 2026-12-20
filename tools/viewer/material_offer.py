@@ -100,7 +100,15 @@ def kind_of(entry):
 
 def row(entry, use, install=None):
     """One material's row for a use (the module's words)."""
-    fit = material_fit.fitness(entry, use, install)
+    # A brush samples the picture. The source never has to run its shader on a ground mesh.
+    if use == 'paint':
+        paths.use('bake')
+        import paint_pictures
+        ok = paint_pictures.offered(entry)
+        fit = dict(status='offered' if ok else 'refused', evidence='inferred' if ok else None, notes=[],
+                   reasons=[dict(code='no-picture', words='This material has no usable colour picture.')])
+    else:
+        fit = material_fit.fitness(entry, use, install)
     holders = entry.get('holders') or []
     repeat = entry.get('repeat') or {}
     out = dict(path=entry['path'], name=readable(entry['path']), kind=kind_of(entry), tags=list(entry.get('tags') or []),
@@ -110,6 +118,8 @@ def row(entry, use, install=None):
                bytes=holders[0].get('bytes') if holders else None, twin=entry.get('twin'), swatch=entry.get('swatch'),
                walls=(entry.get('uses') or {}).get('fracturing', 0), status=fit['status'], evidence=fit['evidence'],
                notes=[n['code'] for n in fit['notes']])
+    if use == 'paint':
+        out['swatch'] = paint_pictures.swatch(entry)
     if fit['status'] != 'offered':
         out.update(why=fit['reasons'][0]['words'] if fit['reasons'] else fit['status'],
                    code=fit['reasons'][0]['code'] if fit['reasons'] else fit['status'])
@@ -122,9 +132,22 @@ def row(entry, use, install=None):
 
 def _use(on):
     import material_index
+    if on == 'paint':
+        return on
     if on not in material_index.ON_USE:
         raise ValueError('on is the made piece\'s kind: %s' % ', '.join(material_index.ON_USE))
     return material_index.ON_USE[on]
+
+
+def _pictures(index):
+    """Expose the other colour layers of a game material as individual brushes."""
+    paths.use('bake')
+    import paint_pictures
+    entries = {e['path']: e for e in index['materials']}
+    for picture in paint_pictures.extra_pictures(index):
+        parent = entries[picture['material']]
+        yield dict(row(parent, 'paint'), path=picture['path'], name=readable(picture['name']),
+                   source=picture['source'], swatch=picture['swatch'], picture=True, parent=False)
 
 
 def offer(index, on, install=None):
@@ -137,6 +160,8 @@ def offer(index, on, install=None):
             level += 1
             continue
         rows.append(row(e, use, install))
+    if on == 'paint':
+        rows.extend(_pictures(index))
     order = {k: i for i, (k, _) in enumerate(KINDS)}
     rows.sort(key=lambda r: (r['status'] != 'offered', order[r['kind']], r['name'].lower(), r['path'].lower()))
     offered = sum(1 for r in rows if r['status'] == 'offered')
@@ -153,11 +178,15 @@ def judged(index, on, paths, install=None):
     instance) refused with its reason."""
     use = _use(on)
     by = {e['path']: e for e in index['materials']}
+    extras = {r['path']: r for r in _pictures(index)} if on == 'paint' else {}
     out = {}
     for p in paths:
+        if p in extras:
+            out[p] = extras[p]
+            continue
         e = by.get(p)
         if e is None:
-            fit = material_fit.fitness(None, use, install)
+            fit = material_fit.fitness(None, 'ground' if use == 'paint' else use, install)
             out[p] = dict(path=p, name=readable(p), kind='other', status='refused', evidence=None, notes=[],
                           why=fit['reasons'][0]['words'], code=fit['reasons'][0]['code'])
         else:
@@ -183,7 +212,9 @@ def mine_row(summary, record, files, digest, on, cache=None):
     import material_pictures
     import material_weight
     aid = summary['id']
-    use = next(u for u in material_pictures.uses(record) if u['use'] == on)
+    use = next(u for u in material_pictures.uses(record) if u['use'] == ('ground' if on == 'paint' else on))
+    if on == 'paint':
+        use = dict(use, works=True)
     repeat = list(record.get('repeat') or [material_pictures.REPEAT] * 2)
     out = dict(asset=aid, revision=record['revision'], name=record.get('name') or aid, mine=True,
                kind=SURFACE_KINDS.get(record.get('surface') or material_pictures.SURFACE, 'other'),

@@ -1310,6 +1310,11 @@ class Build:
         """Base and captured asset options common to every native_copy.py invocation."""
         # snapshot checked the starter recipe against the source before any donor staging.
         args = ['--new-map'] if self.doc.get('blankBase') else []
+        if any(s.get('palette', {}).get('recipe', {}).get('id') == 'texture-ground'
+               for r in self.doc.get('added', []) for s in r.get('surfacePaint', {}).get('surfaces', [])):
+            args += ['--paint-game', str(self.lwr), '--paint-cache', str(self.cache)]
+            if self.imported:
+                args += ['--paint-imported', str(self.imported)]
         if self.pins and self.pins.rows:
             args += ['--assets', str(self.pins_folder), '--asset-cache', str(self.cache)]
         return args

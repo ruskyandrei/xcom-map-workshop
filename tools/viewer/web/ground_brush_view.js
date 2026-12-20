@@ -36,6 +36,7 @@ export function groundBrushView(world, camera, projector) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 512;
   const context = canvas.getContext('2d'), mask = new THREE.CanvasTexture(canvas);
+  mask.colorSpace = THREE.SRGBColorSpace;
   mask.generateMipmaps = false;
   mask.minFilter = THREE.LinearFilter;
   const preview = marker(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: mask, transparent: true,
@@ -44,14 +45,14 @@ export function groundBrushView(world, camera, projector) {
   preview.visible = false;
   preview.renderOrder = 7;
 
-  let operation, scatter, angle, rx, ry;
+  let operation, scatter, angle, rx, ry, pattern, mapping;
   const pieces = [];
   function clear() {
     preview.visible = false;
     for (const p of pieces) { world.remove(p); p.geometry.dispose(); }
     pieces.length = 0;
   }
-  function begin(root, g, stroke, joined = null) {
+  function begin(root, g, stroke, joined = null, picture = null) {
     clear();
     if (joined) {
       const boxes = joined.map(({ top: t, offset: [x, y] }) => [x + t.x0, y + t.y0, x + t.x1, y + t.y1]);
@@ -68,11 +69,17 @@ export function groundBrushView(world, camera, projector) {
     context.clearRect(0, 0, canvas.width, canvas.height);
     context.scale(canvas.width / width, canvas.height / depth);
     context.translate(-g.x0, -g.y0);
-    context.strokeStyle = '#fff';
+    // A quick preview from the swatch while dragging. The full-resolution, feathered
+    // images replace it only after the server has accepted the stroke.
+    pattern = picture ? context.createPattern(picture.image, 'repeat') : null;
+    if (pattern) mapping = context.getTransform().rotate(picture.turn)
+      .scale(picture.u / picture.image.naturalWidth, picture.v / picture.image.naturalHeight);
+    context.strokeStyle = pattern ?? '#fff';
     context.lineCap = 'round';
-    context.fillStyle = '#fff';
+    context.fillStyle = pattern ?? '#fff';
     context.lineWidth = 2;
-    preview.material.color.setHex(stroke.layer === 'earth' ? 0x684d35 : stroke.layer === 'leaves' ? 0xb3954a : 0x62814b);
+    const colour = stroke.layer === 'earth' ? 0x684d35 : stroke.layer === 'leaves' ? 0xb3954a : 0x62814b;
+    preview.material.color.setHex(pattern ? 0xffffff : stroke.layer === 'texture' ? 0x82d5ce : colour);
     preview.material.opacity = stroke.strength * 0.7;
     preview.scale.set(width, depth, 1);
     preview.position.set((g.x0 + g.x1) / 2, g.z1, (g.y0 + g.y1) / 2);
@@ -115,6 +122,8 @@ export function groundBrushView(world, camera, projector) {
     context.translate(...a);
     context.rotate(angle);
     context.scale(rx, ry);
+    // Keep one texture frame across every segment and dab, independent of the brush angle.
+    if (pattern) pattern.setTransform(context.getTransform().inverse().multiply(mapping));
     const dx = b[0] - a[0], dy = b[1] - a[1], c = Math.cos(angle), s = Math.sin(angle);
     const u = (dx * c + dy * s) / rx, v = (dy * c - dx * s) / ry;
     context.beginPath();

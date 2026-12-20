@@ -589,7 +589,7 @@ def run_looks(args):
         if material:
             can = paint_ops.support(material, e.get('mesh') or '')
             if can['supported']:
-                tags = 'paint earth grass leaves ' + ' '.join(can['modes'])
+                tags = 'paint texture baked ' + ' '.join(can['layers'] + can['modes'])
         if args.kind == 'slab' and floor(e)['supported']:
             tags = 'paint wear ' + floor(e)['layers'][0]
         return '%s %s %s %s' % (e.get('name') or '', e.get('setting') or '', material or '', tags)
@@ -607,9 +607,12 @@ def run_looks(args):
             material = ground_material(e)
             can = paint_ops.support(material, e.get('mesh') or '')
             row.update(material=material, surfacePaint=can)
-            lines[-1] += '  %s%s' % (material or '', '  Paint top (earth, grass, leaves)' if can['supported'] else '')
+            lines[-1] += '  %s' % (material or '')
             if can['supported']:
-                lines[-1] += '  ' + ', '.join(can['modes'])
+                can['textureBrush'] = True
+                lines[-1] += '  Paint top (texture brush)'
+                if 'earth' in can['layers']:
+                    lines[-1] += '  earth, grass, leaves · ' + ', '.join(can['modes'])
         if args.kind == 'slab':
             row['surfacePaint'] = can = floor(e)
             if can['supported']:
@@ -673,6 +676,21 @@ def material_line(e):
         ', '.join(e['tags'][:2])[:40], '  (imported maps only)' if e.get('imported') else '')
 
 
+def _paint_list(client, args):
+    """Use the same selection as the editor, including individual layers of a game blend."""
+    answer = client.post('/materials/offer.json', dict(on='paint'))
+    rows = []
+    for row in answer['rows']:
+        if row['status'] != 'offered' or args.tiles and row.get('tiling') != 'tiles':
+            continue
+        tags = ' '.join(row.get('tags', []))
+        if args.setting and args.setting.lower() not in tags.lower():
+            continue
+        if game_scene.matches(' '.join(args.words), ' '.join([row['path'], row['name'], row['kind'], tags])):
+            rows.append(dict(row, brush=dict(game=row['path'])))
+    return dict(entries=rows[:max(1, args.limit)], total=len(rows), stale=answer.get('stale'), summary=answer.get('summary'))
+
+
 def run_materials(args):
     """mapmaker looks material: the game's materials by name, from the server's index of them (with --mine, the
     workspace's own materials made from pictures: material_commands.run_mine)."""
@@ -683,8 +701,9 @@ def run_materials(args):
     result = Result('looks', 'material')
     with workspace_server.session(ws) as client:
         status = ensure_materials(client, scan=args.scan)
-        found = client.post('/materials/search.json', dict(words=' '.join(args.words), setting=args.setting,
-                                                            tiles=bool(args.tiles), on=args.on, limit=args.limit))
+        found = (_paint_list(client, args) if args.on == 'paint' else
+                 client.post('/materials/search.json', dict(words=' '.join(args.words), setting=args.setting,
+                                                             tiles=bool(args.tiles), on=args.on, limit=args.limit)))
     stale = found.get('stale') or status.get('stale')
     if stale:
         changed = len(stale.get('changed') or []) + len(stale.get('missing') or []) + len(stale.get('gone') or [])
@@ -693,6 +712,16 @@ def run_materials(args):
                                                   ', ' + ', '.join(stale['inputs']) if stale.get('inputs') else ''),
                     next='mapmaker looks material --scan')
     import paint_ops
+    if args.on == 'paint':
+        rows = found['entries']
+        result.data.update(materials=rows, total=found['total'], index=found.get('summary'))
+        lines = [r['path'] + ('  picture' if r.get('picture') else '  ' + r['name']) for r in rows]
+        if found['total'] > len(rows):
+            lines.append('... and %d more (add a word, or --limit)' % (found['total'] - len(rows)))
+        result.summary = ('\n'.join(lines) if lines else 'No brush material matches.') + (
+            '\nUse the brush field as stroke.source on one ground top. Paint uses the opaque picture '
+            'without animation, transparency or glow. For Workshop materials use --mine.')
+        return result
     # Keep each index entry, including its own paint colour, intact.
     paint = {e['path']: paint_ops.support(e['path']) for e in found['entries']}
     result.data['surfacePaint'] = paint
@@ -707,7 +736,8 @@ def run_materials(args):
         if args.on in ('wall', 'floor', 'ground') else
         '\nA material is named by its path; support says whether the game draws it on a plain or a fracturing piece '
         '(played, measured, untested, incompatible or unknown). --on wall, floor or ground lists those a made piece of that '
-        'kind takes on its zones (a generator\'s materials=, a change list\'s material operation).')
+        'kind takes on its zones (a generator\'s materials=, a change list\'s material operation). '
+        'Use --on paint for available brush sources.')
     return result
 
 
@@ -725,7 +755,7 @@ def add_commands(commands):
                    'and that is said')
     p = commands.leaf('looks', run_looks, 'List the looks a made wall, floor or ground can take, or the game\'s materials',
                       description='List the catalogue of looks for pieces made from numbers: each one\'s name (what a generator '
-                      'asks for), its setting and its size. Ground results include the material path and native paint '
+                      'asks for), its setting and its size. Ground results include the material path and paint '
                       'support. Use mapmaker looks ground paint for terrain or mapmaker looks slab paint for floor wear. '
                       'With material, search every material of the game\'s maps by '
                       'its path, root, tags or tiling, from an index the server makes once (--scan): its tiling and '
@@ -739,9 +769,10 @@ def add_commands(commands):
     p.add_argument('--setting', metavar='<words>', help='material: only those with a tag holding these words (brick, '
                    'industrial, floor: tiles)')
     p.add_argument('--tiles', action='store_true', help='material: only those that tile (a repeat its uses agree on)')
-    p.add_argument('--on', choices=('plain', 'fracturing', 'wall', 'floor', 'ground'),
+    p.add_argument('--on', choices=('plain', 'fracturing', 'wall', 'floor', 'ground', 'paint'),
                    help='material: plain or fracturing, those the game draws on that kind of piece (played or measured); '
-                   'wall, floor (and roof) or ground, those a made piece of that kind takes on its zones')
+                   'wall, floor (and roof) or ground, those a made piece of that kind takes on its zones. '
+                   'Use paint for game pictures to use as stroke.source on any ground patch, block or ramp.')
     p.add_argument('--scan', action='store_true', help='material: make the index first, or bring it up to date (reads '
                    'every map of the install once, about a minute; then only what changed)')
     p.add_argument('--mine', action='store_true', help='material: the workspace\'s own materials made from pictures '

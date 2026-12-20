@@ -1,4 +1,4 @@
-"""Native ground strokes for generators, change lists and saved prefab edits.
+"""Ground strokes for generators, change lists and saved prefab edits.
 
 Only new input is snapped. Stored paths are already in their patch's local frame and
 the same bake module validates and evaluates them during inspection and Build.
@@ -24,7 +24,16 @@ def support(material, mesh=None):
                     modes=['native', 'baked'] if material == surface_paint.MATERIAL else ['native'],
                     recipe=surface_paint.palette(material)['recipe'],
                     evidence='Requires the original ground look with no material override and slopes below 60 degrees.')
-    return dict(supported=False, reason='No tested paint recipe for this binding.')
+    if mesh and material:
+        return texture_support(mesh)
+    return dict(supported=False, reason='No native blend. Use mapmaker looks material --on paint to find brush pictures.')
+
+
+def texture_support(mesh=None):
+    return dict(supported=True, target='patch', shapes=['patch', 'block', 'ramp'], zone='top',
+                mesh=mesh, layers=['base'], modes=['baked'], recipe=dict(id='texture-ground', version=1),
+                evidence='Paint opaque pictures on one ground top at a time. Choose stroke.source from '
+                         'mapmaker looks material --on paint or --mine. Ramps must be below 60 degrees.')
 
 
 def resolve(pieces, actor):
@@ -81,9 +90,8 @@ def _editable(g):
     n = g.get('ground')
     if (not isinstance(n, dict) or n.get('shape') not in ('patch', 'block', 'ramp')
             or {'free', 'z0', 'z1', 'surfacePaint'} & n.keys()
-            or not any(n.get('look') == dict(mesh=support(m)['mesh'], material=m, measure=1)
-                       for m in (*surface_paint.MATERIALS, surface_paint.ROCK))):
-        raise ValueError('Tile-drawn paint needs a verified original ground look. See mapmaker looks ground paint.')
+            or not isinstance(n.get('look'), dict) or n['look'].keys() != {'mesh', 'material', 'measure'}):
+        raise ValueError('Tile-drawn paint needs a ground look. See mapmaker looks ground paint.')
     # Match the editor's toolGround check before converting rather than rounding authored extents.
     for axis in ('x', 'y'):
         end = n.get(axis + '1')
@@ -96,7 +104,7 @@ def _editable(g):
     z0, z1 = ground.local_box(donor)[4:]
     numbers = {k: v for k, v in n.items() if k not in ('height', 'storeys')}
     result = dict(g, version=5, ground=dict(numbers, free=1, z0=z0, z1=z1))
-    surface_paint.check_target(dict(result, ground=dict(result['ground'], look=resolved)))
+    surface_paint.check_target(result, texture=True)
     problem = made_problem(result)
     if problem:
         raise ValueError(problem)
@@ -105,7 +113,7 @@ def _editable(g):
 
 def _target(piece):
     g = _editable(piece.get('generated'))
-    bounds = surface_paint.check_target(g)
+    bounds = surface_paint.check_target(g, texture=isinstance(g, dict) and g.get('kind') == 'ground')
     if g['kind'] == 'fracSlab':
         import slab_paint
         slab_paint.check_owner(piece)
@@ -152,14 +160,27 @@ def inspect(piece, point=None, chart=None):
     g, paint, bounds = _target(piece)
     if g['kind'] == 'fracSlab':
         return _floor(piece, point, g, paint, bounds)
-    look, shape = g['ground']['look'], g['ground']['shape']
-    base = paint or surface_paint.record([], look['material'])
+    import baked_paint
+    import paint_palettes
+    look, shape = g['ground'].get('look'), g['ground']['shape']
+    mesh = look.get('mesh') if isinstance(look, dict) else None
+    try:
+        surface_paint.check_target(g)
+        native = not baked_paint.is_texture(paint)
+    except ValueError:
+        native = False
+    if native:
+        base = paint or surface_paint.record([], look['material'])
+        can = support(look['material'], mesh)
+    else:
+        base = paint or paint_palettes.empty(g)
+        can = texture_support(mesh)
     top = base['surfaces'][0]
     frame = 'local X from x0 by distance uphill, local Y' if shape == 'ramp' else 'patch-local XY in game units'
     row = dict(actor=piece['actor'], zone=top['zone'], detail=top['detail'], palette=top['palette'],
                bounds=bounds, frame=frame, shape=shape, origin=top['origin'], protected=protected(top),
                generatedVersion=piece['generated']['version'], editVersion=g['version'], topZ=g['ground']['z1'],
-               look=look, cost=_cost(paint, g), support=support(look['material']))
+               look=look, cost=_cost(paint, g), support=can)
     if point is not None:
         row['sample'] = sample(base, bounds, point)
     return row
@@ -187,7 +208,7 @@ def snap_steps(snap):
     return change_lists.SNAP_STEPS[snap]
 
 
-def _stroke(request, bounds, generated, snap):
+def _stroke(request, bounds, generated, snap, layers=None):
     from change_ops import stepped
     steps = snap_steps(snap)
     if not isinstance(request, dict):
@@ -204,7 +225,6 @@ def _stroke(request, bounds, generated, snap):
         if isinstance(s.get('scatter'), dict):
             s['scatter'] = {'offset': 0, **s['scatter']}
     # Validate before copying potentially large or malformed paths.
-    layers = None
     if generated['kind'] == 'fracSlab':
         import slab_paint
         layers = (slab_paint.palette(generated)['layers'][0]['id'],)
@@ -259,6 +279,8 @@ def candidate_for(g, bounds, old, request, snap):
 def apply_group(pieces, request, snap, dry_run=False):
     """Normalize tile-drawn pieces temporarily. Commit upgrades only for changed candidates."""
     import paint_join
+    if isinstance(request, dict) and 'source' in request:
+        raise ValueError('Choose one patch, block or ramp for a texture brush stroke.')
     tops = paint_join.selection([dict(p, generated=_editable(p.get('generated'))) for p in pieces])
     stroke, snapped = _stroke(request, tops[0].bounds, tops[0].g, snap)
     if stroke and 'clip' not in request:
@@ -292,6 +314,7 @@ def _detail(g, old, request, palette):
 
 def apply(piece, request, snap, dry_run=False, chart=None, palette=None, assets=None):
     """Change one actor only after all checks pass. Return the affected extent and estimated output cost."""
+    import baked_paint
     import paint_palettes
     if palette is not None and (piece.get('generated') or {}).get('kind') != 'ground':
         raise ValueError('A custom palette needs an added ground piece.')
@@ -302,6 +325,11 @@ def apply(piece, request, snap, dry_run=False, chart=None, palette=None, assets=
         raise ValueError('Only a shell top takes a chart.')
     g, old, bounds = _target(piece)
     snap_steps(snap)
+    source = isinstance(request, dict) and 'source' in request
+    if source and (g['kind'] != 'ground' or palette is not None):
+        raise ValueError('Choose a brush source on one ground piece without a separate palette.')
+    if isinstance(request, dict) and 'mapping' in request and not source:
+        raise ValueError('Give a texture mapping with a brush source.')
     if isinstance(request, dict) and request.get('op') == 'detail':
         candidate = _detail(g, old, request, palette)
         area, stroke, snapped = bounds, None, 0
@@ -309,7 +337,14 @@ def apply(piece, request, snap, dry_run=False, chart=None, palette=None, assets=
         if palette is None or not old:
             raise ValueError('To change just the palette, select a painted piece and supply its replacement palette.')
         candidate, area, stroke, snapped = old, bounds, None, 0
+    elif source or baked_paint.is_texture(old):
+        candidate, area, stroke, snapped = paint_palettes.texture_stroke(g, bounds, old, request, snap)
     else:
+        if (g['kind'] == 'ground' and isinstance(request, dict) and request.get('op') in ('paint', 'fill')):
+            try:
+                surface_paint.check_target(g)
+            except ValueError as error:
+                raise ValueError('Give this ground a stroke source from mapmaker looks material --on paint or --mine.') from error
         candidate, area, stroke, snapped = candidate_for(g, bounds, old, request, snap)
     if palette is not None:
         spec, moved = paint_palettes.resolve(palette, g, snap)
@@ -321,7 +356,7 @@ def apply(piece, request, snap, dry_run=False, chart=None, palette=None, assets=
     refs = []
     if candidate is not None:
         surface_paint.validate_document(dict(added=[dict(piece, generated=g, surfacePaint=candidate)]))
-        refs = paint_palettes.dependencies(candidate['surfaces'][0]['palette'], assets, require=palette is not None)
+        refs = paint_palettes.dependencies(candidate['surfaces'][0]['palette'], assets, require=palette is not None or source)
     cost = _cost(candidate, g)
     changed = candidate != old
     upgrade = changed and g is not piece['generated']

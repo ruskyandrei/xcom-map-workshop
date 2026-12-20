@@ -95,6 +95,13 @@ class BakedPages(unittest.TestCase):
         np.testing.assert_allclose(fields[0]['Normal'][503, 503], [.5, 0., .5], atol=1.e-6)
         np.testing.assert_allclose(fields[0]['Normal'][8, 8], [.5, .5, 1.])
 
+    def test_streamed_mips_match_whole_grid_at_every_level(self):
+        rng = np.random.default_rng(718)
+        fields = [dict(Diffuse=rng.random((128, 128, 3), dtype=np.float32)) for _ in range(6)]
+        expected = baked_mips.encode('Diffuse', [f['Diffuse'] for f in fields], 3, 2)
+        streamed = baked_mips.stream(iter(fields), ('Diffuse',), 3, 2)
+        self.assertEqual([f['Diffuse'] for f in streamed], expected)
+
     def test_compressed_edges_and_four_way_wrap(self):
         rng = np.random.default_rng(443)
         levels = baked_mips.encode('Diffuse', [rng.random((512, 512, 3)) for _ in range(4)], 2, 2)

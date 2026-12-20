@@ -2,6 +2,8 @@
 // surface_paint.py. Also check a tab's own clipboard here before creating any preview requests.
 // tests/surface_paint_cases.json exercises both readers.
 import { allowedPictures, picturePalette, ROCK, rockLook } from './paint_palette.js';
+import { basePicture, texturePaint, validTexturePalette } from './texture_paint.js';
+import { referenceProblem } from './asset_refs.js';
 const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const fields = (v, names) => object(v) && Object.keys(v).length === names.length && names.every(k => Object.hasOwn(v, k));
 const number = v => Number.isFinite(v) && Math.abs(v) <= 1e6;
@@ -55,17 +57,29 @@ export function floorLimit(g) {
   return '';
 }
 
-export function paintTarget(g) {
-  if (g?.kind === 'fracSlab') return !floorLimit(g);
-  if (g?.kind === 'shell') return g.version === 1 && g.shell?.role === 'ground';
-  const n = g?.ground, look = n?.look, recipe = look?.recipe;
+export function textureTarget(g) {
+  const n = g?.ground;
   return g?.kind === 'ground' && g.version === 5 && n?.free === 1 && ['patch', 'block', 'ramp'].includes(n.shape)
     && (n.shape !== 'ramp' || (n.x1 - n.x0) / Math.hypot(n.x1 - n.x0, n.z1 - n.z0) > 0.5)
-    && !n.plain && none(n.materials) && none(g.materials)
+    && (n.materials === undefined || (object(n.materials) && Object.keys(n.materials).every(k => k === 'top')
+      && (n.materials.top === undefined || !referenceProblem(n.materials.top?.material))))
+    && !referenceProblem(basePicture(n)) && none(g.materials)
+    && ['x', 'y', 'z'].every(k => number(n[k + '0']) && number(n[k + '1']) && n[k + '1'] - n[k + '0'] >= 0.01);
+}
+
+export function paintTarget(g, palette) {
+  if (g?.kind === 'fracSlab') return !floorLimit(g);
+  if (g?.kind === 'shell') return g.version === 1 && g.shell?.role === 'ground';
+  if (!palette || texturePaint(palette)) return textureTarget(g) && (!palette || validTexturePalette(palette, g.ground));
+  return presetTarget(g);
+}
+
+export function presetTarget(g) {
+  const n = g?.ground, look = n?.look, recipe = look?.recipe;
+  return textureTarget(g) && !n.plain && none(n.materials)
     && (rockLook(look) || (look?.mesh === 'grassPlanes.grassPlaneFlat' && [MATERIAL, ELEVATION].includes(look.material))) && look.measure === 1
     && (recipe === undefined || (recipe?.material === look.material && recipe.colours?.outside === (look.material === ELEVATION ? '0721ed00' : rockLook(look) ? 'fe2be6ff' : '0000ff00')
-      && recipe.slot === 0 && recipe.sections === 1))
-    && ['x', 'y', 'z'].every(k => number(n[k + '0']) && number(n[k + '1']) && n[k + '1'] - n[k + '0'] >= 0.01);
+      && recipe.slot === 0 && recipe.sections === 1));
 }
 
 function matches(actual, expected) {
@@ -123,7 +137,7 @@ function validPiece(piece, total) {
   if (g?.surfacePaint !== undefined || ['ground', 'slab', 'wall', 'shell', 'model'].some(k => g?.[k]?.surfacePaint !== undefined)) return false;
   const p = piece?.surfacePaint;
   if (p === undefined) return true;
-  if (!paintTarget(g) || ['kind', 'template', 'light', 'effect', 'sound', 'cover', 'ladder'].some(k => piece[k] !== undefined)
+  if (!paintTarget(g, p?.surfaces?.[0]?.palette) || ['kind', 'template', 'light', 'effect', 'sound', 'cover', 'ladder'].some(k => piece[k] !== undefined)
       || !validField(p, total, false, g)) return false;
   return true;
 }
@@ -149,14 +163,18 @@ function validField(p, total, starter = false, g = null) {
     const details = g?.ground && s?.palette?.mode !== 'baked' ? ['standard', 'coarse', 'fine'] : ['standard'];
     if (!fields(s, keys) || s.zone !== 'top' || !vector(s.origin, 2) || s.origin.some(v => v !== 0) || !details.includes(s.detail)) return false;
     let palette = floorPalette(g) ?? nativePalette(material, s.palette?.layers?.length === 3);
-    if (material === ROCK || s.palette?.mode === 'baked') {
+    if (texturePaint(s.palette)) {
+      if (!g?.ground || starter || !validTexturePalette(s.palette, g.ground)) return false;
+      palette = s.palette;
+    } else if (material === ROCK || s.palette?.mode === 'baked') {
       if (!allowedPictures(s.palette, g?.ground)) return false;
       palette = picturePalette(s.palette.mode, s.palette.layers);
       palette.layers.length = s.palette.layers.length;
     }
     if (!matches(s.palette, palette) || !Array.isArray(s.strokes) || !s.strokes.length
         || (total.strokes += s.strokes.length) > 20_000
-        || !s.strokes.every(op => (!g?.slab || op?.op !== 'smooth') && operation(op, total, starter, palette.layers))) return false;
+        || !s.strokes.every(op => (!g?.slab || op?.op !== 'smooth') && (!texturePaint(palette) || op?.layer !== 'base')
+          && operation(op, total, starter, palette.layers))) return false;
   }
   return (total.bytes += JSON.stringify(p).length) <= 8 * 1024 * 1024;
 }

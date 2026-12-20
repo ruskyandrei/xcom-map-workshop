@@ -80,7 +80,8 @@ class Materials(fx.Computer):
         code, answer = main_json('looks', 'material', '--mine', '--workspace', self.ws.root)
         self.assertEqual(code, 0, answer)
         self.assertEqual(answer['data']['materials'][0]['zone'], dict(asset='blue-dado', revision=2))
-        self.assertFalse(answer['data']['materials'][0]['surfacePaint']['supported'])
+        self.assertTrue(answer['data']['materials'][0]['surfacePaint']['supported'])
+        self.assertEqual(answer['data']['materials'][0]['brush'], dict(asset='blue-dado', revision=2))
         self.assertEqual(answer['data']['materials'][0]['surfacePaint']['sourceModes'], ['tiled', 'baked'])
         self.assertFalse(self.user_assets.exists())
 

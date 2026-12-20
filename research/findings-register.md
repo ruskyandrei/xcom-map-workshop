@@ -645,6 +645,14 @@ The same module's prefab import already checks a proposal reference.
 
 ## Rendering
 
+### F-1019 · A ground brush can mix independent game and library pictures on a large top
+
+**Measured and played** (20 December 2026, [EXP-225](experiments/EXP-225-texture-brush.md), LWR).
+A round sand path and a square wood stroke crossed on a 42-page asphalt patch. A soldier
+walked six tiles across the result. Reversing the arrangement with a sand base also worked.
+The drawing uses opaque textures. The original sides, collision and physical response stay
+with the receiver. Animation, transparency and the original shaders' other effects do not travel.
+
 ### F-1018 · Floor wear, separate ground tops and picture layers survive a Build
 
 **Measured and played** (20 December 2026, [EXP-224](experiments/EXP-224-painted-surfaces.md), LWR).

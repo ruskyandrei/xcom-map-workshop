@@ -62,8 +62,10 @@ def _uses_of(copies):
     import baked_paint
     out = []
     for c in copies or []:
-        if baked_paint.shape_of(c):
-            out.append(('paint', material_pictures.MADE_BASE, 'recipe', baked_paint.PHYS))
+        if shape := baked_paint.shape_of(c):
+            # The base is already staged on the sides. The top inherits its physical response.
+            phys = None if baked_paint.is_texture(shape['surfacePaint']) else baked_paint.PHYS
+            out.append(('paint', material_pictures.MADE_BASE, 'recipe', phys))
         for r in c.get('materialSlots') or []:
             m = r.get('material') or {}
             if 'asset' in m:
@@ -117,7 +119,8 @@ def phys_of(g, p, path):
 
 
 class CustomMaterials:
-    def __init__(self, assets, cache=None, pool=None):
+    def __init__(self, assets, cache=None, pool=None, paint_inputs=None):
+        self.paint_inputs = paint_inputs or {}
         self.assets = assets
         self.cache, self.pool = cache, pool
         self.textures = {}          # texture key -> export

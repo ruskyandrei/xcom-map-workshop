@@ -31,9 +31,9 @@ def record(strokes, material=MATERIAL, leaves=None, sources=None):
                                           detail='standard', strokes=copy.deepcopy(strokes))])
 
 
-def check_target(generated):
+def check_target(generated, *, texture=False):
     """The paintable rectangle [x0, y0, x1, y1], or the specific reason the target is unsupported."""
-    if isinstance(generated, dict) and generated.get('kind') == 'fracSlab':
+    if not texture and isinstance(generated, dict) and generated.get('kind') == 'fracSlab':
         if not isinstance(generated.get('slab'), dict):
             raise ValueError('Missing floor numbers for surface paint.')
         import slab_paint
@@ -45,6 +45,8 @@ def check_target(generated):
     if not (isinstance(g, dict) and g.get('shape') in ('patch', 'block', 'ramp')
             and type(g.get('free')) is int and g['free'] == 1):
         raise ValueError('Surface paint needs a free-form ground patch, block or ramp.')
+    if texture:
+        return _bounds(g)
     if g.get('plain') or g.get('materials', {}) != {} or generated.get('materials', {}) != {}:
         raise ValueError('Surface paint needs the original ground look. Clear the material assignment first.')
     look = g.get('look')
@@ -63,6 +65,10 @@ def check_target(generated):
                 and type(recipe['sections']) is int and recipe['slot'] == 0 and recipe['sections'] == 1
                 and recipe['colours']['outside'] == ORIGINAL[look['material']].hex()):
             raise ValueError('The resolved surface paint recipe differs from the measured ground look.')
+    return _bounds(g)
+
+
+def _bounds(g):
     if not all(_number(g.get(k)) for k in ('x0', 'x1', 'y0', 'y1', 'z0', 'z1')):
         raise ValueError('Surface paint needs finite extents within ±%d units.' % MAX_UNIT)
     x0, x1, y0, y1, z0, z1 = free_form.extents(g, 'a painted ground patch')
@@ -232,6 +238,12 @@ def weights(paint, x, y):
         return x0 <= x <= x1 and y0 <= y <= y1 and not any(
             a < x < c and b < y < d for a, b, c, d in stroke['clip'].get('excluded', ()))
     s = paint['surfaces'][0]
+    import baked_paint
+    if baked_paint.is_texture(paint):
+        import paint_field
+        channels = {layer['id']: i for i, layer in enumerate(s['palette']['layers'])}
+        point = paint_field.weights(s['strokes'], [(x, y)], channels=channels)[0]
+        return dict(zip(channels, point.tolist()))
     if any(op['op'] == 'smooth' for op in s['strokes']):
         import paint_field
         point = paint_field.weights(s['strokes'], [(x, y)])[0]
@@ -258,7 +270,9 @@ def red(paint, x, y, original=None):
 
 def sample(paint, x, y):
     """The stored control weights and native bytes, before the shader samples its texture masks."""
-    original = ORIGINAL[paint['surfaces'][0]['palette']['material']['game']]
     w = weights(paint, x, y)
+    if 'base' in w:
+        return dict(weights=w)
+    original = ORIGINAL[paint['surfaces'][0]['palette']['material']['game']]
     green = original[1] if 'leaves' not in w else math.floor(w['original'] * original[1] + 255 * w['leaves'] + .5)
     return dict(weights=w, red=channel(w, original[2]), green=green)

@@ -148,6 +148,20 @@ export function createScenePieces({ assetUrl, builtModel, camera, content, cover
     tex.needsUpdate = true;
     return tex;
   });
+  // Hundreds of large data URLs would otherwise be parsed as image addresses, then
+  // decoded together on the first visible frame. Decode the bytes asynchronously.
+  async function pageTexture(url) {
+    if (!Uint8Array.fromBase64 || !globalThis.createImageBitmap) return textureLoader.loadAsync(url);
+    let bitmap;
+    try {
+      const bytes = Uint8Array.fromBase64(url.slice(url.indexOf(',') + 1));
+      const blob = new Blob([bytes], { type: 'image/png' });
+      bitmap = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    } catch { return textureLoader.loadAsync(url); }
+    const tex = new THREE.Texture(bitmap);
+    tex.needsUpdate = true;
+    return tex;
+  }
   async function texture(id, color = true, sampling = {channel:0,scale:[1,1]}) {
     if (!id || !data.textures[id]) return null;
     const record = data.textures[id], srgb = Boolean(color && record.srgb);
@@ -158,14 +172,14 @@ export function createScenePieces({ assetUrl, builtModel, camera, content, cover
       const prior = record.release;
       record.release = () => {
         prior?.();
-        texturePromises.get(key)?.then(tex => tex.dispose(), () => {});
+        texturePromises.get(key)?.then(tex => { tex.dispose(); tex.image?.close?.(); }, () => {});
         texturePromises.delete(key);
       };
     }
     // (a texture that failed to load is asked for again by the next material that needs it: track)
     track(texturePromises, key, async () => {
       const blocks = record.container === 'dds' && isDds(record.url) ? BLOCKS[record.format] : null;
-      const tex = !blocks ? await textureLoader.loadAsync(url)
+      const tex = page ? await pageTexture(url) : !blocks ? await textureLoader.loadAsync(url)
         : canTake(blocks, srgb, hasExtension) ? await compressed(url) : await textureLoader.loadAsync(`${url}.png`);
       tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
       // UE UVs and extracted PNGs both use a top-left origin. Preserve that
@@ -175,6 +189,7 @@ export function createScenePieces({ assetUrl, builtModel, camera, content, cover
       tex.repeat.set(...sampling.scale);
       tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
       tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      if (page && tex.image?.close) renderer.initTexture?.(tex);
       return tex;
     });
     return texturePromises.get(key);
@@ -520,7 +535,7 @@ gl_Position.z = gl_Position.w * 0.999999;`);
     if (obj.added?.surfacePaint && obj.added.generated?.kind === 'ground' && data.meshes[obj.mesh]?.made) {
       try {
         const ground = data.meshes[obj.mesh].post?.ground ?? obj.added.generated.ground;
-        obj.materials = await preparePaintMaterials(obj, ground, obj.added.surfacePaint);
+        obj.materials = await preparePaintMaterials(obj, ground, obj.added.surfacePaint, obj.materials);
       } catch (error) {
         obj.materials = parts.map(() => obj.materials[0]);
         flashHint('Showing the original ground material. ' + error.message);
@@ -773,8 +788,10 @@ gl_Position.z = gl_Position.w * 0.999999;`);
   // there; without it, made_handles.js asks for it again once the piece stands in the scene).
   function madeShape(template, generated, pose = null, surfacePaint = null) {
     const shape = madeShapeOf(template, generated, pose, surfacePaint);
-    return isPlain(generated) && shape.materials
-      ? { ...shape, materials: shape.materials.map(m => (data.materials[m]?.render?.family === 'hidden' ? m : PLAIN_MATERIAL)) } : shape;
+    if (!isPlain(generated) || !shape.materials) return shape;
+    const materials = shape.materials.map(m => (data.materials[m]?.render?.family === 'hidden' ? m : PLAIN_MATERIAL));
+    // The top gets its own page slots. Reset and Undo must still find the plain donor on the sides.
+    return { ...shape, materials, ...(generated.kind === 'ground' && { lookMaterials: materials }) };
   }
   // A made piece's mesh and materials from its numbers (walls.js madeWallShape and madeSlabShape, ground.js
   // madeGroundShape: the mesh record goes into the scene's meshes), or {} when the server can't draw them.

@@ -3,7 +3,7 @@
 import { rockLook } from './paint_palette.js';
 import { surfaceSteps } from './made_mapping.js';
 import { stepped } from './snap_steps.js';
-import { ELEVATION, emptyPaint, paintTarget, nativePalette } from './surface_paint.js';
+import { ELEVATION, emptyPaint, textureTarget, presetTarget, nativePalette } from './surface_paint.js';
 import { freeRequest } from './made_free.js';
 import { toolGround } from './ground.js';
 
@@ -11,7 +11,7 @@ import { toolGround } from './ground.js';
 // paint. The converted request is saved only with a successful stroke, in the same undo step.
 export function paintRequest(g) {
   if (g?.kind === 'fracSlab' && g.version === 2 && g.slab?.look) return freeRequest(g);
-  return g?.kind === 'ground' && g.version === 2 && ['patch', 'block', 'ramp'].includes(g.ground.shape) && toolGround(g.ground)
+  return g?.kind === 'ground' && [1, 2, 3].includes(g.version) && ['patch', 'block', 'ramp'].includes(g.ground.shape) && toolGround(g.ground)
     ? freeRequest(g) : g;
 }
 
@@ -21,15 +21,16 @@ const SOURCES = {
   Top_Normal: 'GroundForest.Textures.GroundLeaves_NORM',
 };
 
-export function brushProblem(generated, material) {
+export function brushProblem(generated, material, preset = false) {
   const g = generated?.ground;
   if (!['patch', 'block', 'ramp'].includes(g?.shape)) return 'Choose a patch, block or ramp to paint its top.';
   if (g.shape === 'ramp' && (g.x1 - g.x0) / Math.hypot(g.x1 - g.x0, g.z1 - g.z0) <= 0.5)
     return 'This incline uses the side material. Use a slope below 60°.';
   if (generated?.version !== 5) return 'Paint needs a free-form patch. Draw a new patch to start.';
-  if (generated.ground.materials && Object.keys(generated.ground.materials).length)
-    return 'Reset the material assignment before painting this patch.';
-  if (!paintTarget(generated)) return 'Choose the Ground Forest Dirt look marked Paint to blend dirt and grass.';
+  if (!presetTarget(generated)) {
+    if (!textureTarget(generated)) return 'Choose a valid ground top material before painting.';
+    return preset ? 'Select one piece to paint with a brush material.' : '';
+  }
   const sources = g.look.material === ELEVATION ? { ...SOURCES, Botom_Diffuse: 'EarthElevation.Textures.EarthElevation_DIF' } : SOURCES;
   const program = material?.program;
   if (rockLook(g.look)) return material?.name === g.look.material && program?.map?.matched === 'exact'

@@ -819,11 +819,12 @@ class MaterialIndexRunner:
             mine = material_offer.mine(store, 'slot', self.cache) if store is not None else []
             return dict(on='slot', use='slot', total=0, offered=0, refused=0, levelOwn=0, kinds=[], rows=[], mine=mine,
                         scanned=None, stale=None, summary=None)
-        if on not in ON_USE:
+        uses = dict(ON_USE, paint='paint')
+        if on not in uses:
             raise ProjectError(400, 'on is the made piece\'s kind: %s, or slot.' % ', '.join(ON_USE))
         if self.index() is None and store is not None and query.get('paths') is None:
             # (no game index yet: the user's own materials offered all the same, the game's said not indexed)
-            return dict(on=on, use=ON_USE[on], total=0, offered=0, refused=0, levelOwn=0, kinds=[], rows=[], scanned=False,
+            return dict(on=on, use=uses[on], total=0, offered=0, refused=0, levelOwn=0, kinds=[], rows=[], scanned=False,
                         stale=None, summary=None, mine=material_offer.mine(store, on, self.cache))
         index = self._ready()
         mine = material_offer.mine(store, on, self.cache) if store is not None and query.get('paths') is None else None
@@ -833,7 +834,7 @@ class MaterialIndexRunner:
         except (ProjectError, OSError, ValueError):
             install = (index.get('install') or {}).get('kind')
         if query.get('paths') is not None:
-            found = dict(on=on, use=ON_USE[on], rows=material_offer.judged(index, on, _paths(query['paths']), install))
+            found = dict(on=on, use=uses[on], rows=material_offer.judged(index, on, _paths(query['paths']), install))
         else:
             with self.lock:
                 key = (self._index[0] if self._index else None, on, install)
