@@ -9,6 +9,381 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-194 · Build options can omit materials and misprice destroyed placements
+
+- **What happens.** A project with only picture materials on made pieces gets no forecast. A destroyed placement can
+  be counted as intact, and unchanged placements can lose the estimate from the previous build's lighting.
+- **Since.** The introduction of the asset weight forecast on the asset library branch (December 2026).
+- **Workaround.** Use the completed build's measured sizes when checking a budget.
+- **Cause.** [`app.js`](tools/viewer/web/app.js#L613) — The request keeps only models, takes scene IDs and drops
+  placement state and source map. Even with state supplied, `material_weight.named` reads intact slots and can miss
+  the wreck's materials.
+- **Finding.** Branch review at `6fee271a`. Traced the request through `build_play.js` to
+  `asset_weight.forecast_box` and `_last_light`. A document with only a named wall produces an empty request list.
+
+### KB-193 · Opening a model before a map has loaded can leave an empty view
+
+- **What happens.** When the editor starts on an unknown map, switching from Maps to Assets and opening a model
+  closes the window but leaves the user at Choose a base map.
+- **Since.** The introduction of the Open window's Assets side on the asset library branch (December 2026).
+- **Workaround.** Open a map or start a new prefab before opening a model.
+- **Cause.** [`model_wiring.js`](tools/viewer/web/model_wiring.js#L182) — The card can open before `app.js` sets the
+  scene data. `realMesh` tries to use the missing mesh table.
+- **Finding.** Branch review at `6fee271a`. Double-clicking the fixture model in a scratch browser produced a
+  successful record read followed by an undefined `meshes` error and no asset view.
+
+### KB-192 · Materials named Draft or Reading can be created but cannot be edited or deleted
+
+- **What happens.** A material with ID `draft` or `reading` opens normally. Saving, renaming and deleting it through
+  the editor fail.
+- **Since.** The introduction of the material routes on the asset library branch (December 2026).
+- **Workaround.** Use another name at creation. Duplicate an affected material under a distinct name to continue
+  editing.
+- **Cause.** [`material_writes.py`](tools/viewer/material_writes.py#L298) — `material_part` reserves both names for
+  every write method even though the special routes use POST alone.
+- **Finding.** Branch review at `6fee271a`. An actual draft saved as `draft` returned 404 on PUT. The route parser
+  rejects both IDs for PUT and DELETE.
+
+### KB-191 · A rejected batch of pictures can block subsequent uploads for six hours
+
+- **What happens.** Dropping 24 pictures together can fail and leave all 24 upload slots occupied. A single picture
+  then fails too, with no draft open to cancel.
+- **Since.** The introduction of picture uploads on the asset library branch (December 2026).
+- **Workaround.** Keep batches to 12 or fewer. If all slots are occupied by abandoned uploads, retry after the
+  six-hour expiry.
+- **Cause.** [`material_view.js`](tools/viewer/web/material_view.js#L106) — The reader accepts at most 12 pictures.
+  The failure handler returns without releasing completed uploads, which occupy the server's separate 24-file
+  allowance.
+- **Finding.** Branch review at `6fee271a`. A scratch browser run left 24 staged pictures after the failed read. The
+  next upload returned 409.
+
+### KB-190 · Reloading the browser can silently discard a model edit
+
+- **What happens.** A changed model above a clean document can be lost on reload or tab close without a prompt.
+- **Since.** The introduction of the model view on the asset library branch (December 2026).
+- **Workaround.** Save or close the model through its own menu before leaving the page.
+- **Cause.** [`app.js`](tools/viewer/web/app.js#L1638) — The unload check reads map and prefab changes. The material
+  view registers another check but the model view only asks when closed inside the editor.
+- **Finding.** Branch review at `6fee271a`. Changed a model name over a clean prefab in a browser. The view reported
+  unsaved changes and the unload handler allowed the page to close.
+
+### KB-189 · Ctrl+S can skip a name still being typed
+
+- **What happens.** Type a new name and press Ctrl+S before leaving the field. A draft material can be saved under
+  its proposed name. An existing asset can report no changes. The views also intercept clipboard shortcuts inside
+  text fields.
+- **Since.** The introduction of model and material editing on the asset library branch (December 2026).
+- **Workaround.** Press Enter or leave the field before saving. Use the text field's context menu for clipboard
+  actions.
+- **Cause.** [`material_view.js`](tools/viewer/web/material_view.js#L627) — The capture handler saves before
+  `change` commits the active field. `asset_view.js` handles the same shortcuts in the same order.
+- **Finding.** Branch review at `6fee271a`. A browser saved a draft as Draft after Renamed was entered. A focused
+  edit alone on a saved material produced no save request in a separate check.
+
+### KB-188 · Placed models can keep old durability and flag defaults after a save
+
+- **What happens.** After enabling breaking or changing the model's flags, the mesh can update while the placement's
+  Durability and Flags panels still describe the earlier revision.
+- **Since.** The introduction of refreshing edited models on the asset library branch (December 2026).
+- **Workaround.** Reopen the saved document before editing per-placement settings.
+- **Cause.** [`model_wiring.js`](tools/viewer/web/model_wiring.js#L335) — `refreshAsset` updates the drawing but
+  leaves the source's copied model properties and collision state unchanged.
+- **Finding.** Branch review at `6fee271a`. An isolated browser check advanced the mesh to revision 2. The placement
+  still had no hit points and walking on instead of 22 hit points and walking off.
+
+### KB-187 · Deleting, restoring or reimporting a model can leave its old mesh on the map
+
+- **What happens.** Deleting a placed model through its card can leave it drawn as intact until the document is
+  reopened. Restoring or reimporting through a card can also leave the previous drawing in place.
+- **Since.** The introduction of the Assets window on the asset library branch (December 2026).
+- **Workaround.** Reload the saved project after changing a placed model from its library card.
+- **Cause.** [`asset_library.js`](tools/viewer/web/asset_library.js#L264) — The delete and restore handlers refresh
+  the listing. The reimport callback in `asset_view.js` refreshes placements only if that asset is open for editing.
+- **Finding.** Branch review at `6fee271a`. Traced the card handlers through `map_menu.js` and `app.js` to the
+  placement cache. The missing-model panel's separate Restore does refresh it.
+
+### KB-186 · Checking a project's needs can stop on a newer picture material
+
+- **What happens.** After a linked material is edited in the user's library, `mapmaker needs <key> --editor` can
+  stop with `KeyError('fetch')`.
+- **Since.** The introduction of comparing workspace and editor materials on the asset library branch (December
+  2026).
+- **Workaround.** Run the workspace check without the editor comparison and inspect the material in each library
+  separately.
+- **Cause.** [`project_needs.py`](tools/mapmaking/project_needs.py#L287) — The newer-asset path assumes every asset
+  has a fetch command. `asset_transfers.py` provides it only for models.
+- **Finding.** Branch review at `6fee271a`. Changing the surface of a linked material used on a wall reproduced the
+  missing-key error.
+
+### KB-185 · Updating an offered model can leave obsolete source files in its new revision
+
+- **What happens.** An update from a glTF with separate files to a self-contained GLB can write a different model
+  digest from the one approved. The transfer then fails verification after the write.
+- **Since.** The introduction of offers of models made from several files on the asset library branch (December
+  2026).
+- **Workaround.** Offer the replacement under a fresh ID or reimport the new file in the editor.
+- **Cause.** [`asset_offers.py`](tools/viewer/asset_offers.py#L290) — The full offer uses the ordinary edit path,
+  which carries old files absent from the upload. Reimport and bundle replacement explicitly disable that
+  carry-over.
+- **Finding.** Branch review at `6fee271a`. Replacing a multi-file model with one GLB kept six obsolete source files
+  at revision 2 and changed the resulting digest.
+
+### KB-184 · An offered model can be refused after its dependencies were transferred successfully
+
+- **What happens.** A workspace model can name revision 2 of a material or wreck whose identical content arrived in
+  the user's library as revision 1. The model offer then fails. Reoffering the dependency reports it is already
+  there.
+- **Since.** The introduction of asset offers with dependencies on the asset library branch (December 2026).
+- **Workaround.** Transfer the model and dependencies together in a bundle to an empty library, or bind the
+  dependency in the destination.
+- **Cause.** [`asset_transfers.py`](tools/mapmaking/asset_transfers.py#L717) — `send_offer` sends workspace
+  revisions unchanged. The destination rejects a reference past its own revision in `_slot_materials` or
+  `wreck_refusal`.
+- **Finding.** Branch review at `6fee271a`. Two scratch stores reproduced the refusal with identical material
+  content at revisions 2 and 1.
+
+### KB-183 · A lost reply can discard recovery information for a completed offer
+
+- **What happens.** After the editor receives an offer, losing both its reply and the first readback can make
+  mapmaker say nothing was written and remove the pending transfer.
+- **Since.** The introduction of asset offer recovery on the asset library branch (December 2026).
+- **Workaround.** Check the destination library's actual record and revision before attempting another offer.
+- **Cause.** [`asset_transfers.py`](tools/mapmaking/asset_transfers.py#L764) — A failed readback from `send_offer`
+  escapes as `EditorError`. `carry_out_offer` treats that as failure before the write and closes the transfer.
+- **Finding.** Branch review at `6fee271a`. A mock editor accepted the write, lost its reply and failed the next
+  read. The transfer was no longer pending and the message said nothing had been written.
+
+### KB-182 · Deleting an asset with a previous revision can fail after removing it
+
+- **What happens.** The editor can report failure while the asset has disappeared from the live list. This is
+  reproducible for a model whose ID is `previous`.
+- **Since.** The introduction of the deleted asset store on the asset library branch (December 2026).
+- **Workaround.** Restore it from Deleted. Avoid the ID `previous` for a new asset.
+- **Cause.** [`asset_store.py`](tools/viewer/asset_store.py#L1119) — The current asset moves before its prior
+  revision, with no rollback if the second move fails. For this ID the moves share a destination.
+- **Finding.** Branch review at `6fee271a`. Saved two revisions, then deleted the model. The store returned 500 and
+  listed the latest revision only under Deleted.
+
+### KB-181 · Concurrent saves can make two models each other's wreck
+
+- **What happens.** Two editors can save an invalid pair in which each model breaks into the other, even though
+  either edit alone would prevent the second.
+- **Since.** The introduction of model break validation on the asset library branch (December 2026).
+- **Workaround.** Save one change at a time. Clear one model's break settings if both were saved.
+- **Cause.** [`asset_store.py`](tools/viewer/asset_store.py#L665) — `save` checks the other models before taking the
+  write lock. The revision check inside the lock covers only the model being saved.
+- **Finding.** Branch review at `6fee271a`. Two saves synchronized just after validation both reached revision 2.
+  Both records then failed `wreck_refusal` with `wreck-breaks`.
+
+### KB-180 · Replace can claim no saved work uses a material that a prefab needs
+
+- **What happens.** Replacing a material can change models in saved maps and prefabs despite a notice that no saved
+  work uses it. A model used only as a wreck is also missed.
+- **Since.** The introduction of bundle replacement warnings on the asset library branch (December 2026).
+- **Workaround.** Inspect model slot and wreck bindings before choosing Replace, or keep both and verify the
+  resulting references.
+- **Cause.** [`asset_exchange.py`](tools/viewer/asset_exchange.py#L221) — `uses_of` counts only direct placements
+  and named zones. It never follows the placements' slot or wreck references.
+- **Finding.** Branch review at `6fee271a`. The count returned no uses for a prefab containing a model bound to the
+  material. `replaceWords` turns the empty result into an assurance that nothing changes.
+
+### KB-179 · A bundle with a missing slot material passes the preview but fails import
+
+- **What happens.** The preview says the model will use its file's material until the missing library material
+  arrives. Import then fails with `slot-material` and writes nothing.
+- **Since.** The introduction of bundling models bound to picture materials on the asset library branch (December
+  2026).
+- **Workaround.** Restore the missing material before exporting, or reset that slot to the file's own material.
+- **Cause.** [`asset_store.py`](tools/viewer/asset_store.py#L865) — `commit_many` requires the slot material to be
+  present even when `asset_exchange.plan` explicitly describes a fallback.
+- **Finding.** Branch review at `6fee271a`. Deleted a bound material, exported the model and imported it into an
+  empty store. Preview accepted it and the write returned 422.
+
+### KB-178 · Replace can overwrite a different asset from the one reviewed
+
+- **What happens.** While a conflict dialog is open, deleting and recreating the target ID at the same revision can
+  let Replace apply to the new asset without another review.
+- **Since.** The introduction of bundle import checks on the asset library branch (December 2026).
+- **Workaround.** Reopen the bundle after any other change to the library.
+- **Cause.** [`asset_exchange.py`](tools/viewer/asset_exchange.py#L550) — `_seen_matches` compares only the state
+  and revision. The content digest and reuse target are absent from the check.
+- **Finding.** Branch review at `6fee271a`. A conflict reviewed against one revision-1 box still replaced a
+  different revision-1 box after its ID was reused.
+
+### KB-177 · A build after an interrupted save can capture a recoverable asset as missing
+
+- **What happens.** If a save stops while the original folder is set aside, a build started before listing the
+  library can omit the model. A partially completed bundle can also be visible to readers.
+- **Since.** The introduction of asset snapshots on the asset library branch (December 2026).
+- **Workaround.** Open the asset list to settle interrupted writes before rebuilding.
+- **Cause.** [`asset_pins.py`](tools/viewer/asset_pins.py#L142) — Capture takes the store lock without settling
+  interrupted writes first. Listing the store runs recovery, but `capture` and `load` do not.
+- **Finding.** Branch review at `6fee271a`. Stopped a save at `old-aside`. A fresh store captured the model as
+  missing. After recovery it captured both model and material.
+
+### KB-176 · Editing one of two equally named slots can change the wrong one
+
+- **What happens.** With distinct material slots named alike, a glow or picture edit can appear on both in the panel
+  and save only on the last.
+- **Since.** The introduction of model slot edits on the asset library branch (December 2026).
+- **Workaround.** Give each material a unique name before export.
+- **Cause.** [`asset_writes.py`](tools/viewer/asset_writes.py#L380) — `asset_view_rules.js` edits every slot
+  matching the name. `_slot_glows` builds a dictionary by name, keeping just the last match.
+- **Finding.** Branch review at `6fee271a`. Two slots named Metal with source indices 0 and 1 imported successfully.
+  Saving a glow of 2 for Metal changed only source 1.
+
+### KB-175 · A cutout can lose vertex transparency and a normal map can be too strong
+
+- **What happens.** A model relying on vertex alpha for cutouts or on reduced normal strength can look different
+  after import without a warning.
+- **Since.** The introduction of model material conversion on the asset library branch (December 2026).
+- **Workaround.** Bake the intended transparency into the colour picture and adjust the normal picture before
+  export.
+- **Cause.** [`material_make.py`](tools/bake/material_make.py#L202) — Opacity uses picture alpha and the colour
+  factor only. The material reader in `model_file.py` also drops `normalTexture.scale`.
+- **Finding.** Branch review at `6fee271a`. Changing all vertex alpha from one to zero kept full cutout coverage.
+  Normal scales zero and one produced the same non-flat normal and cache key.
+
+### KB-174 · A cutout with a zero threshold imports but cannot build
+
+- **What happens.** A file with alpha mode MASK and `alphaCutoff` zero can pass import and compilation but fail in
+  the model writer.
+- **Since.** The introduction of cutout materials on the asset library branch (December 2026).
+- **Workaround.** Export as opaque when every texel should be kept.
+- **Cause.** [`model_writer.py`](tools/bake/model_writer.py#L107) — The reader and slot planner accept zero. The
+  writer requires a positive threshold, and the opacity conversion also assumes one.
+- **Finding.** Branch review at `6fee271a`. A box with a zero cutoff passed the import preview and slot planner,
+  then failed `model_writer.check`.
+
+### KB-173 · An unused detail level can make a model fail the check for back faces
+
+- **What happens.** A model that enables backs only on a material used by a different detail level can fail with a
+  request to compile again. Recompiling makes no difference.
+- **Since.** The introduction of model detail selection on the asset library branch (December 2026).
+- **Workaround.** Turn off backs on unused slots or export just the chosen level.
+- **Cause.** [`model_writer.py`](tools/bake/model_writer.py#L183) — The writer compares the backs requested by every
+  slot with the triangles retained for the chosen level.
+- **Finding.** Branch review at `6fee271a`. Two levels used different slots. Selecting level 0 with backs enabled on
+  level 1 alone made `Models.mesh` reject the geometry.
+
+### KB-172 · Raised model platforms lose their cursor floors in the Build
+
+- **What happens.** A raised, colliding model marked Floor can be counted as a cursor floor by the compiler but
+  omitted by the package writer. Selecting that height may be difficult.
+- **Since.** The introduction of models used as floors on the asset library branch (December 2026).
+- **Workaround.** Use a made floor under the platform where a separate cursor level matters.
+- **Cause.** [`made_cursors.py`](tools/bake/made_cursors.py#L410) — `build_slabs` checks `is_deck` only for shells
+  and skips models before the model rule can run.
+- **Finding.** Branch review at `6fee271a`. A floor-enabled platform at heights 260 to 276 gave one compiler floor
+  and zero writer floors. The in-game cursor was not tested.
+
+### KB-171 · A model can fail to build when only its wreck needs a cutout material
+
+- **What happens.** An opaque model with a cutout wreck can fail on a map missing the cutout's master material, even
+  when the wreck builds on its own.
+- **Since.** The introduction of breakable models on the asset library branch (December 2026).
+- **Workaround.** Use an opaque wreck or a map that already holds the required master.
+- **Cause.** [`wall_faces.py`](tools/bake/wall_faces.py#L91) — `skin_donors` stages material bases from the intact
+  model's slots alone. The writer also needs the slots under `build.breaks.wreck`.
+- **Finding.** Branch review at `6fee271a`. On `LSupplyShip_RockyGorge`, staging left `PROP_DifOpc_Nrm` absent for a
+  wreck-only slot. Including the slot on the intact model brought the master in.
+
+### KB-170 · A model can remain visible when its building floor hides
+
+- **What happens.** In an unchanged building a model can be omitted from the cutaway. In a new or edited building it
+  can be judged by its donor's bounds and collision. An explicit `hidesWithFloor` on a model also has no effect.
+- **Since.** The introduction of model placement on the asset library branch (December 2026).
+- **Workaround.** Check affected floors in the game. Avoid relying on the tick to hide a model.
+- **Cause.** [`native_copy.py`](tools/bake/native_copy.py#L4130) — Models skip the donor listing but
+  `list_made_walls` filters them out. The new-building tables at lines 4163–4167 omit models too. `compiler.py`
+  returns from the model path before registering the explicit flag at line 1843.
+- **Finding.** Branch review at `6fee271a`. On the Bar, the floor rule listed an 80-unit box on floor 0. The writer
+  listed the equivalent shell but omitted the model. A separate non-colliding model compiled identically with the
+  tick on and off.
+
+### KB-169 · Splitting a mesh into materials can remove its collision hull
+
+- **What happens.** With Hulls selected, a cube with a separate material on each face can have no collision at all.
+- **Since.** The introduction of per-part hulls on the asset library branch (December 2026).
+- **Workaround.** Use filled boxes or explicit collision helpers and check the collision overlay.
+- **Cause.** [`model_file.py`](tools/bake/model_file.py#L598) — Each drawing primitive gets a separate part.
+  `model_collision.part_hulls` expects one part per node, so each face is too flat to make a hull.
+- **Finding.** Branch review at `6fee271a`. One cube node with one material gave one solid. The same node with six
+  material primitives gave six flat-part notices and zero solids.
+
+### KB-168 · Replacing a material picture can silently keep the old file
+
+- **What happens.** Replace or drop a picture on an open material and save. The panel can show the new file name
+  while the saved material retains the original bytes. Adding a new role can fail because there is no saved file to
+  keep.
+- **Since.** The introduction of the material view on the asset library branch (December 2026).
+- **Workaround.** Start a fresh material by dropping the complete set of pictures together, then rebind it.
+- **Cause.** [`material_view_rules.js`](tools/viewer/web/material_view_rules.js#L74) — `withPicture` passes the
+  reading's `key` to `pictureOf` without translating it to `upload`. The save request says to keep the existing
+  picture.
+- **Finding.** Branch review at `6fee271a`. A browser replaced a 128-pixel picture with a 64-pixel picture. The
+  draft showed the new name with `kept` true. After saving, the server still reported width 128.
+
+### KB-167 · A check overlapping a save can cache the wrong model size
+
+- **What happens.** A later check or build can keep using the old mesh after an asset has been resized, even when
+  the record shows the new size.
+- **Since.** The introduction of workspace model geometry on the asset library branch (December 2026).
+- **Workaround.** Avoid saving during checks. Use a fresh cache to verify the saved model if its dimensions
+  disagree.
+- **Cause.** [`model_assets.py`](tools/mapmaking/model_assets.py#L91) — `geometry` captures the files and digest
+  again but passes the record from the first read to the geometry cache.
+- **Finding.** Branch review at `6fee271a`. Read a box, double its size, then request geometry from the original
+  reader. A fresh reader with the same cache measured 128 × 256 × 64. A clean cache measured 256 × 512 × 128.
+
+### KB-166 · An asset proposal can show zero changes while changing how a model breaks
+
+- **What happens.** A proposal can omit a change to hit points, blast or other break settings. The saved proposal
+  also omits those settings, although applying it sends the full record.
+- **Since.** The introduction of mapmaker asset offers on the asset library branch (December 2026).
+- **Workaround.** Compare both asset records including their break settings or shine interpretation before approving
+  a revision.
+- **Cause.** [`asset_transfers.py`](tools/mapmaking/asset_transfers.py#L56) — `FIELDS` omits `breaks` in both the
+  difference list and the proposal record. `MATERIAL_FIELDS` similarly omits `roughness` for a shine picture.
+- **Finding.** Branch review at `6fee271a`. Adding `breaks` with 60 hit points changed the digest and produced an
+  empty difference list. The proposal record had no `breaks` field.
+
+### KB-165 · Replacing one model can change a second model in the incoming prefab
+
+- **What happens.** A prefab brings two different models. If the first matches the existing copy of the second,
+  replacing the second can make both placements display the second model.
+- **Since.** The introduction of bundle conflict handling on the asset library branch (December 2026).
+- **Workaround.** Choose Keep both when the proposed replacement is also a reuse target.
+- **Cause.** [`asset_exchange.py`](tools/viewer/asset_exchange.py#L324) — The plan chooses reuse against the current
+  library without reserving the target against replacement in the same import.
+- **Finding.** Branch review at `6fee271a`. A two-model prefab imported successfully. Both placements named
+  `second`, at revisions 1 and 2. The receiving library held only the second shape.
+
+### KB-164 · Keep both can leave imported models and looks using the old pictures
+
+- **What happens.** Two libraries hold different pictures at `sand`, revision 1. Their matching model slots or saved
+  looks name that material. Keep both imports `sand-2` but leaves the incoming design using the destination's
+  `sand`.
+- **Since.** The introduction of bundles with picture materials on the asset library branch (December 2026).
+- **Workaround.** Give the incoming material a distinct ID and bind it before exporting. Check the bindings after
+  import.
+- **Cause.** [`asset_exchange.py`](tools/viewer/asset_exchange.py#L312) — The model comparison uses the stored
+  reference. `_judge_looks` also compares unresolved material conflicts. A result of `same` or `reuse` bypasses the
+  later remap.
+- **Finding.** Branch review at `6fee271a`. Separate model and look imports between scratch libraries both left
+  `sand-2` unreferenced.
+
+### KB-163 · A large collision box can exhaust memory during a tile forecast
+
+- **What happens.** Inspecting a model, asking for its tiles or compiling a placement can stall the editor or
+  exhaust memory.
+- **Since.** The introduction of model collision forecasts on the asset library branch (December 2026).
+- **Workaround.** Keep collision boxes close to the model and check their units before asking for tiles.
+- **Cause.** [`model_tiles.py`](tools/bake/model_tiles.py#L94) — `forecast` builds a list of every tile across the
+  full extents, then several arrays of that size. There is no volume limit.
+- **Finding.** Branch review at `6fee271a`. A validated box with sides of 100,000 units gave 1,046 × 1,046 × 1,565
+  tiles. The probe stopped before allocating the 1,712,291,540 entries.
+
 ### KB-158 · A made wall's break can show pure black cut faces
 
 - **What happens.** On the closing test map a blast at the low sandstone wall (72 high, under a tree's crown) broke
