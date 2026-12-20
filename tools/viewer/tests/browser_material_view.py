@@ -1,6 +1,8 @@
 """Materials made from pictures in the editor (browser_smoke.py --only material-view; the asset library plan, section 41,
 mock 5B; stage L4b). On the Bar, with pictures the check makes in the page: a GIF dropped alone refused with its
-remedy, nothing opened; a colour picture and an OpenGL normal map dropped on the view opening a draft at once, each
+remedy, nothing opened; more pictures than the server reads together refused before any is sent, the limit said, a
+batch whose reading fails letting go all it sent, a picture no role takes let go at once and a discarded draft's own
+on Close (KB-191); a colour picture and an OpenGL normal map dropped on the view opening a draft at once, each
 picture's reading said, the normal's green guessed from its name and changed (one undo step), a texture's size chosen
 with its cost; the repeat's white dot dragged with Snap off (nothing rounded) and Snap on (the step), undone; a draft
 closed asks first and says it is not kept; saved, then saved again as a new material mapped Along (fitted once up);
@@ -99,6 +101,66 @@ def check_refused(page, stamp):
     assert not page.evaluate('viewer.materialView.isOpen')
     page.evaluate("() => document.querySelector('#projectBanner button.close')?.click()")
     return words
+
+
+# The pictures the page sends (POST /assets/pictures answered 201) and lets go (DELETE /assets/pictures/<token>), heard
+# in the page: window.__pictures {sent, gone}.
+PICTURE_PROBE = r"""() => {
+  if (window.__pictures) return;
+  const seen = window.__pictures = { sent: [], gone: [] };
+  const open = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+    if (method === 'POST' && String(url).startsWith('/assets/pictures'))
+      this.addEventListener('load', () => { if (this.status === 201) seen.sent.push(JSON.parse(this.responseText).upload); });
+    return open.call(this, method, url, ...rest);
+  };
+  const fetched = window.fetch;
+  window.fetch = function (input, init) {
+    const url = String(input?.url ?? input);
+    if ((init?.method ?? 'GET') === 'DELETE' && url.includes('/assets/pictures/')) seen.gone.push(url.split('/').pop());
+    return fetched.apply(this, arguments);
+  };
+}"""
+WAITING = "() => window.__pictures.sent.filter(t => !window.__pictures.gone.includes(t))"
+
+
+def close_banner(page):
+    page.evaluate("() => document.querySelector('#projectBanner button.close')?.click()")
+
+
+def check_batches(page, stamp):
+    """KB-191: more pictures dropped together than the server reads at once are refused before any is sent, the limit
+    said; a batch whose reading fails lets every picture it sent go, so nothing is left waiting on the server."""
+    page.evaluate(PICTURE_PROBE)
+    most = page.evaluate("async () => (await import('/material_view_rules.js')).PICTURES_AT_ONCE")
+    drop(page, [[f'Smoke{stamp}_{k}_BaseColor.png', 'brick', 32, 32] for k in range(most + 1)])
+    page.wait_for_function(f"() => document.getElementById('projectBanner')?.hidden === false && "
+                           f"/at most {most}/.test(document.getElementById('projectBanner').textContent)", timeout=30000)
+    words = banner_text(page)
+    page.wait_for_timeout(500)
+    assert page.evaluate('window.__pictures.sent') == [] and not page.evaluate('viewer.materialView.isOpen'), (words, page.evaluate('window.__pictures'))
+    close_banner(page)
+    # (the reading refused once by the server: what was sent for it let go)
+    page.route('**/assets/materials/reading.json', lambda route: route.fulfill(status=500, json={'error': 'The reading failed in the check.'}))
+    try:
+        drop(page, [[f'Smoke{stamp}_failed_BaseColor.png', 'brick', 32, 32], [f'Smoke{stamp}_failed_NormalGL.png', 'normal', 32, 32]])
+        page.wait_for_function("() => /could not be read/.test(document.getElementById('projectBanner')?.textContent ?? '')", timeout=60000)
+    finally:
+        page.unroute('**/assets/materials/reading.json')
+    page.wait_for_function(f"() => window.__pictures.sent.length === 2 && ({WAITING})().length === 0", timeout=10000)
+    assert not page.evaluate('viewer.materialView.isOpen')
+    close_banner(page)
+    # (a draft of a colour picture and one left out: the one left out let go at once, the draft's own when discarded)
+    drop(page, [[f'Smoke{stamp}_kept_BaseColor.png', 'brick', 32, 32], [f'Smoke{stamp}_kept_AO.png', 'normal', 32, 32]])
+    page.wait_for_function(f"() => {INFO}?.reading?.length === 2", timeout=60000)
+    assert [r['mark'] for r in info(page)['reading']] == ['ok', 'none'], info(page)['reading']
+    page.wait_for_function(f"() => ({WAITING})().length === 1", timeout=10000)
+    page.locator('#materialButton').click()
+    page.locator('#materialClose').click()
+    page.wait_for_selector('#leaveDialog:not([hidden])', timeout=10000)
+    page.locator('#leaveDiscard').click()
+    page.wait_for_function(f"() => !viewer.materialView.isOpen && ({WAITING})().length === 0", timeout=30000)
+    return dict(most=most, refused=words, sent=len(page.evaluate('window.__pictures.sent')))
 
 
 def check_draft(page, stamp):
@@ -549,6 +611,7 @@ def check_material_view(ctx):
                         whole=True)
         stamp = time.strftime('%H%M%S')
         out['refused'] = check_refused(page, stamp)
+        out['batches'] = check_batches(page, stamp)
         check_draft(page, stamp)
         out['leave'] = check_leave_draft(page)
         out['repeat'] = check_repeat(page)

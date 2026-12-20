@@ -10,9 +10,10 @@ behind the server's same-origin check; each names the material in the editor log
                                                   or let go (asset_writes.receive's pile PICTURES; 64 MiB at most, the
                                                   reader's limit: picture_file.BYTES)
     DELETE /assets/pictures/<token>               a picture let go
-    POST   /assets/materials/reading.json {uploads: [token]}   the reading of pictures given together
-                                                  (material_reading.read: each picture's role and why, the refusals with
-                                                  their remedies, what is left out, the normal's green, a name)
+    POST   /assets/materials/reading.json {uploads: [token]}   the reading of pictures given together, READING_MOST at
+                                                  most (more: 400 limit-pictures with the limit): material_reading.read,
+                                                  each picture's role and why, the refusals with their remedies, what is
+                                                  left out, the normal's green, a name
     POST   /assets/materials/draft.json {source?, pictures, fields, name?}   the draft's page record
                                                   (material_page.page_record: its samples' material, the Build's own
                                                   textures in the cache, its facts, uses and weight with each size's cost)
@@ -51,6 +52,9 @@ PILE = asset_writes.PICTURES
 EDITABLE = ('name', 'tags', 'licence', 'credits')        # an edit's `changes`; the pictures and fields go whole
 FIELD_KEYS = ('normal', 'repeat', 'mapping', 'surface', 'sizes', 'values', 'roughness')
 DRAFT_ID = 'draft'
+# the most pictures read together: the page refuses more dropped at once before it sends any (material_view_rules.js
+# PICTURES_AT_ONCE, held equal by test_material_writes), and it is within what the pile keeps (asset_writes.PICTURES_MOST)
+READING_MOST = 12
 
 
 def _log(do, aid, **fields):
@@ -79,8 +83,12 @@ def reading(store, body):
     """The reading of the pictures `body.uploads` (material_reading.read), keyed by their tokens."""
     import material_reading
     uploads = body.get('uploads') if isinstance(body, dict) else None
-    if not isinstance(uploads, list) or not uploads or len(uploads) > 12:
-        raise ProjectError(400, 'Send {uploads: [token, ...]}: the pictures sent, up to 12.')
+    if not isinstance(uploads, list) or not uploads:
+        raise ProjectError(400, f'Send {{uploads: [token, ...]}}: the pictures sent, up to {READING_MOST}.')
+    if len(uploads) > READING_MOST:
+        raise ProjectError(400, f'{len(uploads)} pictures were sent to be read together: the editor reads at most '
+                                f'{READING_MOST} at once.', code='limit-pictures', limit=READING_MOST, found=len(uploads),
+                           remedy='Read one material\'s pictures together (it takes six at most), a few at a time.')
     pictures = []
     for token in uploads:
         data, name = _picture(store, token)
@@ -357,5 +365,5 @@ def answer(method, parts, query, store, cache, json_body, raw_body, control=None
     return None
 
 
-__all__ = ['DRAFT_ID', 'EDITABLE', 'answer', 'assemble', 'delete', 'draft', 'duplicate', 'material_part', 'reading',
+__all__ = ['DRAFT_ID', 'EDITABLE', 'READING_MOST', 'answer', 'assemble', 'delete', 'draft', 'duplicate', 'material_part', 'reading',
            'save_edit', 'save_new']

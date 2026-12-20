@@ -28,6 +28,12 @@ const GREYS = ['shine', 'metal', 'glow'];
 export const SIZE_KEY = { colour: 'colour', normal: 'normal', mask: 'mask', shine: 'mask', metal: 'mask', glow: 'mask' };
 export const BUILT = { colour: 'Diffuse', normal: 'Normal', mask: 'Spc_Ems_Mpc_Opc' };
 export const REPEAT_LOW = 1, REPEAT_HIGH = 100000;
+/** The most pictures the server reads together (material_writes.READING_MOST; test_material_writes holds them equal). */
+export const PICTURES_AT_ONCE = 12;
+/** Why `count` pictures dropped together are not sent (more than the server reads at once: KB-191), or null. */
+export const batchRefusal = count => (count > PICTURES_AT_ONCE
+  ? `${count} pictures dropped together: the editor reads at most ${PICTURES_AT_ONCE} at once, and none was sent. Drop one material's pictures together (it takes six at most), a few at a time.`
+  : null);
 export const VALUE_RANGES = { shine: [0, 1], glow: [0, 16] };
 const round = v => Math.round(v * 1000) / 1000;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);

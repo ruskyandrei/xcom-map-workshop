@@ -6,6 +6,7 @@ page record is made before anything is saved, Save makes a new material, an edit
 favourites, delete with who names it, the deleted list and restore for both kinds, a model's slot bound to a material
 and back to the file's own, and a page elsewhere refused. Pictures made in code, no real picture."""
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -230,6 +231,31 @@ class Writes(unittest.TestCase):
         status, page = self.ask('POST', '/assets/materials/draft.json', dict(pictures=dict(colour=dict(upload=colour))))
         self.assertEqual((status, page.get('draft')), (200, True), page)
         self.assertEqual(self.store.list('material'), [])
+
+    def test_the_limits_on_pictures_are_the_pages_and_said(self):
+        """KB-191: the most pictures read together is one number on both sides (the page refuses more before sending
+        any), within what the pile keeps waiting; more is refused with the limit said; a full pile says what to do
+        with pictures, not with models to import."""
+        import asset_writes
+        import material_writes
+        page = (HERE.parent / 'web' / 'material_view_rules.js').read_text(encoding='utf-8')
+        found = re.search(r'export const PICTURES_AT_ONCE = (\d+);', page)
+        self.assertIsNotNone(found, 'material_view_rules.js names no PICTURES_AT_ONCE')
+        self.assertEqual(int(found.group(1)), material_writes.READING_MOST)
+        self.assertLessEqual(material_writes.READING_MOST, asset_writes.PICTURES_MOST)
+        sent = [self.send(sf.png_bytes((90, 90, 90), (8, 8)), f'p{k}_BaseColor.png') for k in range(material_writes.READING_MOST + 1)]
+        status, said = self.ask('POST', '/assets/materials/reading.json', dict(uploads=sent))
+        self.assertEqual((status, said.get('code'), said.get('limit'), said.get('found')),
+                         (400, 'limit-pictures', material_writes.READING_MOST, len(sent)), said)
+        self.assertIn(f'at most {material_writes.READING_MOST}', said['error'])
+        self.assertEqual(self.ask('POST', '/assets/materials/reading.json', dict(uploads=sent[:-1]))[0], 200)
+        # (the pile full: the words are a picture's)
+        sent += [self.send(sf.png_bytes((90, 90, 90), (8, 8)), f'q{k}.png') for k in range(asset_writes.PICTURES_MOST - len(sent))]
+        status, said = self.ask('POST', '/assets/pictures?name=one.png', raw=sf.png_bytes(), headers={'Content-Type': 'application/octet-stream'})
+        self.assertEqual((status, said.get('code'), said.get('limit')), (409, 'busy', asset_writes.PICTURES_MOST), said)
+        self.assertIn('pictures', said['error'])
+        self.assertNotIn('import', said['error'])
+        self.assertIn('close', said['remedy'])
 
     def test_favourites_delete_the_deleted_list_and_restore(self):
         sf.save_material(self.store, 'dado', 'Blue dado')

@@ -4,7 +4,7 @@
 // the server's (material_reading.py, tested by test_material_reading.py): no rule here is also on the Python side.
 // Run: node tools/viewer/tests/material_view_test.mjs
 import assert from 'node:assert/strict';
-import { changesOf, dirtyOf, drawnKey, editFromReading, editFromRecord, greenWords, hexTint, isPicture, pictureLine, readingRows,
+import { PICTURES_AT_ONCE, batchRefusal, changesOf, dirtyOf, drawnKey, editFromReading, editFromRecord, greenWords, hexTint, isPicture, pictureLine, readingRows,
          framedView, repeatDragged, repeatTyped, repeatWords, requestOf, sizeChoices, tilesWords, tintHex, usesLine, usesShort,
          valueTyped, weightWords, withPicture, withoutPicture } from '../web/material_view_rules.js';
 
@@ -117,6 +117,9 @@ const w = weightWords({ disk: 1.5 * 2 ** 20, memory: 1.7 * 2 ** 20, instances: 1
 assert.equal(w.short, '1.5 MB · about 1.7 MB in game');
 assert.equal(w.rows[0].what, 'Colour 1024 × 1024');
 assert.equal(w.rows.at(-1).what, '1 material instance');
+// (KB-191) more pictures dropped together than the server reads at once: refused before any is sent, the limit said
+assert.equal(batchRefusal(PICTURES_AT_ONCE), null);
+assert.match(batchRefusal(PICTURES_AT_ONCE + 12), new RegExp(`^${PICTURES_AT_ONCE + 12} pictures dropped together: the editor reads at most ${PICTURES_AT_ONCE} at once, and none was sent`));
 assert.equal(isPicture({ name: 'a.PNG' }), true);
 assert.equal(isPicture({ name: 'crate.glb' }), false);
 assert.equal(isPicture({ name: 'bundle.zip' }), false);

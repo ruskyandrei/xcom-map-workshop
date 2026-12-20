@@ -3534,9 +3534,14 @@ check; each an `asset` line of the editor log):
 
 - `POST /assets/pictures?name=` a picture sent (its bytes the body; 64 MiB at most, picture_file.BYTES), answered
   `{upload, bytes, fileName}`, kept as `.workshop/pictures/<token>.pic` (asset_writes' pile `pictures`, 24 waiting at
-  most) until the draft naming it is saved or let go; `DELETE /assets/pictures/<token>` lets one go.
-- `POST /assets/materials/reading.json {uploads}` the reading of pictures given together
-  ([material_reading.py](../tools/viewer/material_reading.py) `read`): `{rows [{key, fileName, bytes, kind, width,
+  most: a 409 `busy` with its `limit` and a remedy) until the draft naming it is saved or let go; `DELETE
+  /assets/pictures/<token>` lets one go. The page lets go every picture it sent that no document keeps: a failed
+  batch's, one no role takes, one refused, a closed or replaced document's, and the open one's as the page goes
+  (KB-191).
+- `POST /assets/materials/reading.json {uploads}` the reading of pictures given together, at most 12 of them
+  (`material_writes.READING_MOST`, the page's `PICTURES_AT_ONCE`: the page refuses more dropped at once before sending
+  any, and more sent is a 400 `limit-pictures` with `limit` and `found`), by
+  [material_reading.py](../tools/viewer/material_reading.py) `read`: `{rows [{key, fileName, bytes, kind, width,
   height, alpha, role, by (name | content), why, roughness?, left?, refused? {code, words, remedy}}], roles {role:
   key}, roughness, normal {green, by, why} | null, name, notes}`. A role by the file name's last words first (`_BaseColor`,
   `_NormalDX`, `_NormalGL`, `_ORM`, `_Roughness`...), else by its content (a normal map, a grey, a colour); a refusal
