@@ -583,12 +583,15 @@ const { assetImport, assetWindow, makeMapBrowser, mapLabel, refreshMapList, rend
             // (a model deleted or restored from its card: every placement of it drawn again, KB-187; a material: what
             // names it, as a save draws it, materialChanged; why one can't be opened now, with no map or prefab open nor
             // opening, KB-193)
-            changed: (kind, id) => { if (kind === 'model') void models.refreshAsset(id); else if (kind === 'material') materialChanged(id); },
+            changed: (kind, id) => {
+              if (kind === 'model' && models.entryOf(id)) void models.refreshAsset(id);
+              else if (kind === 'material') materialChanged(id);
+            },
             opensWhy: () => assetView.opensWhy(),
             // (the materials made from pictures: a card's sample, opening one, pictures made into one, the open project's
             // made pieces naming one: material_view.js and material_cards.js, made further down)
             materialPicture: row => materialCards.pictureOf(row), openMaterial: id => materialView.open(id),
-            pictures: files => materialView.openPictures(files), materialsHere: id => materialCards.named(id),
+            pictures: files => materialView.openPictures(files), materialsHere: (id, ids) => materialCards.named(id, ids),
             // (the saved looks: saved_look_wiring.js and look_window.js, made further down)
             lookPicture: row => savedLooks.pictureOf(row), openLook: id => lookWindow.open(id),
             looksHere: (row, left) => savedLooks.here(row, left), looksChanged: id => savedLooks.changed(id) },

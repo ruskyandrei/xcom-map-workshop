@@ -33,7 +33,7 @@ import asset_bundles  # noqa: E402
 import asset_exchange  # noqa: E402
 import atomic_files  # noqa: E402
 import prefabs as prefab_store  # noqa: E402
-from projects import ProjectError  # noqa: E402
+from projects import ProjectError, ProjectStore  # noqa: E402
 
 from command_results import CONFLICT, UNAVAILABLE, USAGE, Result, Stop
 import asset_commands
@@ -169,7 +169,7 @@ def run_bundle_import(args):
         stop = asset_commands.stopped(error)
         stop.next = error.extra.get('remedy')
         raise stop
-    judged = asset_exchange.plan(checked, store, prefabs)
+    judged = asset_exchange.plan(checked, store, prefabs, ProjectStore(ws.projects))
     rows = _judged(judged)
     for r in judged['missing']:
         result.warn('missing', '%s %s: %s' % (r['kind'], r['id'], r['words']), where=r['id'])

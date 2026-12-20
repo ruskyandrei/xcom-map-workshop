@@ -77,12 +77,17 @@ export function createModelWreck({ $, content, flashHint, models, open, previewG
   }
 
   // ---- Show the wreck: drawn as a child of the placement's root (pose only: its signed scale is in its mesh)
-  async function toggle(id, on = !shown.has(id)) {
+  async function toggle(id, on = !shown.has(id), replacing = null) {
     const root = roots.get(id), o = root?.userData.source, b = breaksOf(o);
     if (!on) { hide(id); refreshButton(id); return false; }
     if (!b?.wreck) { flashHint('Its asset leaves no wreck: Open the asset to choose one'); return false; }
     const wid = b.wreck.asset, ready = await models.picture(wid).catch(() => null);
-    if (!ready) { flashHint(`Its wreck, ${wid}, could not be read from your library: it breaks and leaves nothing until it is back`); return false; }
+    if (replacing && shown.get(id) !== replacing) return false;  // hidden while the new record was loading
+    if (!ready) {
+      if (replacing) { hide(id); refreshButton(id); }
+      flashHint(`Its wreck, ${wid}, could not be read from your library: it breaks and leaves nothing until it is back`);
+      return false;
+    }
     hide(id);
     const group = new THREE.Group(); group.name = 'shown wreck';
     const drawing = previewGroup(ready.parts, null, new THREE.Matrix4());
@@ -90,9 +95,9 @@ export function createModelWreck({ $, content, flashHint, models, open, previewG
     group.add(drawing);
     group.matrixAutoUpdate = false;
     group.matrix.copy(matrixOf(o, b));
-    shown.set(id, { wid, group, offset: JSON.stringify(b.wreckOffset ?? null), scale: JSON.stringify(scaleOf(o.added.generated)) });
+    shown.set(id, { wid, group, entry: models.entryOf(wid), offset: JSON.stringify(b.wreckOffset ?? null), scale: JSON.stringify(scaleOf(o.added.generated)) });
     attach(id);
-    flashHint(`Showing its wreck, ${ready.name}, as it is left once it breaks: the map is not changed`);
+    if (!replacing) flashHint(`Showing its wreck, ${ready.name}, as it is left once it breaks: the map is not changed`);
     refreshButton(id);
     return true;
   }
@@ -166,7 +171,9 @@ export function createModelWreck({ $, content, flashHint, models, open, previewG
       const o = root.userData.source, id = o.id, b = breaksOf(o), wid = b?.wreck?.asset ?? null;
       const key = `${wid}|${JSON.stringify(b?.wreckOffset ?? null)}|${JSON.stringify(scaleOf(o.added.generated))}`;
       let e = broken.get(id);
-      if (e && e.key !== key) { unbreak(id); e = null; }
+      // A replacement can change a wreck's mesh or bound material while keeping its id and pose.
+      const entry = wid && models.entryOf(wid);
+      if (e && (e.key !== key || (!e.waiting && entry && entry !== e.entry))) { unbreak(id); e = null; }
       if (!e) {
         if (shown.has(id)) hide(id);
         e = { key, group: null, outline: null, waiting: Boolean(wid) };
@@ -174,7 +181,7 @@ export function createModelWreck({ $, content, flashHint, models, open, previewG
         if (wid) {
           models.picture(wid).then(ready => {
             if (broken.get(id) !== e) return;
-            e.waiting = false;
+            e.waiting = false; e.entry = models.entryOf(wid);
             if (!ready) { e.outline = outlineOf(o); return; }
             const group = new THREE.Group(); group.name = 'built broken';
             const drawing = previewGroup(ready.parts, null, new THREE.Matrix4());
@@ -183,7 +190,7 @@ export function createModelWreck({ $, content, flashHint, models, open, previewG
             group.matrixAutoUpdate = false;
             group.matrix.copy(matrixOf(o, b));
             e.group = group;
-          }, () => { if (broken.get(id) === e) { e.waiting = false; e.outline = outlineOf(o); } });
+          }, () => { if (broken.get(id) === e) { e.waiting = false; e.entry = models.entryOf(wid); e.outline = outlineOf(o); } });
         } else e.outline = outlineOf(o);
       }
       for (const g of [e.group, e.outline]) if (g && g.parent !== root) { root.add(g); root.updateMatrixWorld(true); }
@@ -204,6 +211,11 @@ export function createModelWreck({ $, content, flashHint, models, open, previewG
     for (const [id, w] of [...shown]) {
       const root = roots.get(id), o = root?.userData.source, b = breaksOf(o);
       if (!root || root.userData.deleted || b?.wreck?.asset !== w.wid) { hide(id); continue; }
+      const entry = models.entryOf(w.wid);
+      if (entry && entry !== w.entry && !w.refreshing) {
+        w.refreshing = true;
+        void toggle(id, true, w);
+      }
       // (a mirror, a size or the asset's offset changed since: drawn where it is now)
       const offset = JSON.stringify(b.wreckOffset ?? null), scale = JSON.stringify(scaleOf(o.added.generated));
       if (offset !== w.offset || scale !== w.scale) { w.group.matrix.copy(matrixOf(o, b)); w.offset = offset; w.scale = scale; }

@@ -57,7 +57,7 @@ class ReplaceUses(Exchange):
         self.pb.save(PREFAB, prefab_doc(asset='crate', revision=2), 0)      # (places the crate; no zone names sand)
         self.placed('crate', 2)
         uses = self.row(self.judged(data), 'material/sand')['uses']
-        self.assertEqual(uses, dict(prefabs=[dict(id=PREFAB, name='Yard', placements=1)],
+        self.assertEqual(uses, dict(models=['crate'], prefabs=[dict(id=PREFAB, name='Yard', placements=1)],
                                     projects=[dict(id=ID, name='Market', placements=2)]))
 
     def test_a_material_bound_to_a_placed_models_wrecks_slot_is_used_too(self):
@@ -73,8 +73,11 @@ class ReplaceUses(Exchange):
         doc['pieces'].append(ground_piece('soot'))              # (and a zone naming it, counted once with them)
         self.pb.save(PREFAB, doc, 0)
         uses = self.row(self.judged(data), 'material/soot')['uses']
-        self.assertEqual(uses, dict(prefabs=[dict(id=PREFAB, name='Yard', placements=2)],
+        self.assertEqual(uses, dict(models=['crate', 'crate-wreck'], prefabs=[dict(id=PREFAB, name='Yard', placements=2)],
                                     projects=[dict(id=ID, name='Market', placements=1)]))
+        # A slot on the intact model as well as on the wreck still counts just once in the open and saved maps.
+        bind(self.b, 'crate', 'soot')
+        self.assertEqual(self.row(self.judged(data), 'material/soot')['uses'], uses)
 
     def test_a_model_left_only_as_a_placed_models_wreck_is_used_by_its_maps_and_prefabs(self):
         self.a.import_model(sf.box_model(size=(1.0, 1.0, 0.5)), name='Wreck', asset_id='cart-wreck', file_name='w.glb')
@@ -96,7 +99,7 @@ class ReplaceUses(Exchange):
         self.b.import_model(sf.box_model(), name='Crate', asset_id='crate', file_name='crate.glb')
         bind(self.b, 'crate', 'sand')                          # (bound, but placed nowhere)
         self.pb.save(PREFAB, prefab_doc(asset='other'), 0)
-        self.assertEqual(self.row(self.judged(data), 'material/sand')['uses'], dict(prefabs=[], projects=[]))
+        self.assertEqual(self.row(self.judged(data), 'material/sand')['uses'], dict(models=['crate'], prefabs=[], projects=[]))
 
 
 class SharedRule(unittest.TestCase):

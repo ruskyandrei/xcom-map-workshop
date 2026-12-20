@@ -58,6 +58,18 @@ assert.match(brows[4].words, /4 pieces, placing 2 models/);
 assert.equal(brows[5].mark, 'warn');
 assert.equal(replaceWords(brows[3], 3), 'Replacing it changes 3 placements in what is open, the prefab “Market” (2 placements), the project “Town” (1 placement): they take the new model, and Builds made before are stale.');
 assert.match(replaceWords({ uses: { prefabs: [], projects: [] } }), /changes no map or prefab/);
+// A material can be used on a zone, a model or its wreck. Count pieces and name the material in the warning.
+const [paint] = bundleRows({ ok: true, plan: { models: [], materials: [
+  { key: 'material/paint', id: 'paint', name: 'Paint', state: 'conflict', choices: ['keep', 'replace'],
+    here: { state: 'ok', revision: 2, name: 'Blue paint' }, keepAs: 'paint-2',
+    uses: { ...brows[3].uses, models: ['cart', 'wreck'] } },
+] } });
+assert.deepEqual(paint.uses.models, ['cart', 'wreck']);
+assert.match(replaceWords(paint, 3), /3 pieces in what is open, the prefab “Market” \(2 pieces\), the project “Town” \(1 piece\)/);
+assert.match(replaceWords(paint, 3), /new material/);
+assert.doesNotMatch(replaceWords(paint, 3), /new model/);
+assert.doesNotMatch(replaceWords({ kind: 'material' }), /changes no map|nothing open/i);
+assert.match(replaceWords({ kind: 'material', uses: { models: [], prefabs: [], projects: [] } }), /No .*pieces/);
 assert.equal(bundleNote(check, { 'model/stall': 'keep' }), 'Import writes 3 assets, all together or none.');
 assert.equal(bundleNote(check, { 'model/stall': 'replace' }), 'Import writes 3 assets (1 replacing yours, the one before kept), all together or none.');
 assert.match(bundleNote({ ok: true, plan: { models: [check.plan.models[1]], prefab: null } }), /writes nothing/);

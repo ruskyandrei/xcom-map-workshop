@@ -27,6 +27,52 @@ def bind(store, aid, material, revision):
 
 
 class MissingMaterials(Exchange):
+    def test_missing_references_keep_their_identity_across_libraries(self):
+        # Both slots fall back to their file today, but each one must take its own material when it arrives.
+        prefab, look = self.without_its_material()
+        sf.save_material(self.b, 'other')
+        self.b.import_model(sf.box_model(), name='Crate', asset_id='crate', file_name='crate.glb')
+        bind(self.b, 'crate', 'other', 1)
+        self.b.delete('material', 'other')
+        choices = self.a.load('look', 'sand-wall')['choices']
+        choices['sides']['A']['surface']['material']['asset'] = 'other'
+        save_look(self.b, 'sand-wall', choices=choices)
+        _, outcome = self.taken(prefab, self.b, self.pb, {'model/crate': 'keep'})
+        placed = self.pb.load(PREFAB)['pieces'][0]['generated']['model']['asset']
+        self.assertEqual(self.b.load('model', placed)['slots'][0]['material']['asset'], 'sand', outcome)
+        _, outcome = self.taken(look, self.b, choices={'look/sand-wall': 'keep'})
+        saved = next(r['id'] for r in outcome if r['kind'] == 'look')
+        self.assertEqual(self.b.load('look', saved)['choices']['sides']['A']['surface']['material']['asset'], 'sand')
+
+    def test_keep_both_reserves_ids_of_missing_dependencies(self):
+        sf.save_material(self.a, 'sand')
+        sf.save_material(self.b, 'sand', colour=(20, 20, 20))
+        for store, size in ((self.a, 1.0), (self.b, 2.0)):
+            store.import_model(sf.box_model(size=(size, 1, 1)), name='Crate', asset_id='crate', file_name='crate.glb')
+        record = self.a.load('model', 'crate')
+        self.a.save('model', 'crate', dict(bare(record), breaks=dict(hitPoints=20, wreck=dict(asset='crate-2', revision=1))),
+                    expected=1)
+        bind(self.a, 'crate', 'sand', 1)
+        doc = prefab_doc(revision=3)
+        doc['pieces'].append(ground_piece('sand-2'))
+        self.pa.save(PREFAB, doc, 0)
+        path = self.bundle(asset_bundles.of_prefab(self.pa, self.a, PREFAB)[0])
+        judged = asset_exchange.plan(asset_bundles.read(path), self.b, self.pb)
+        self.assertEqual([r['keepAs'] for r in judged['materials'] + judged['models']], ['sand-3', 'crate-3'])
+        self.taken(path, self.b, self.pb, {'material/sand': 'keep', 'model/crate': 'keep'})
+        self.assertEqual(self.b.load('model', 'crate-3')['breaks']['wreck']['asset'], 'crate-2')
+        self.assertEqual([r['id'] for r in self.b.list('material') if r['id'] == 'sand-2'], [])
+
+    def test_two_unavailable_wrecks_can_be_restored_independently(self):
+        for store, wreck in ((self.a, 'wreck-a'), (self.b, 'wreck-b')):
+            store.import_model(sf.box_model(), name='Crate', asset_id='crate', file_name='crate.glb')
+            record = store.load('model', 'crate')
+            store.save('model', 'crate', dict(bare(record), breaks=dict(hitPoints=20, wreck=dict(asset=wreck, revision=1))),
+                       expected=1)
+        path = self.bundle(asset_bundles.of_model(self.a, 'crate')[0])
+        _, outcome = self.taken(path, self.b, choices={'model/crate': 'keep'})
+        self.assertEqual(self.b.load('model', outcome[0]['id'])['breaks']['wreck']['asset'], 'wreck-a')
+
     def without_its_material(self, revisions=1):
         """A's crate bound to its sand (at `revisions`), in a prefab whose ground names it too, and a look naming it;
         then A's sand deleted: (the prefab's bundle, the look's bundle), neither carrying the sand."""

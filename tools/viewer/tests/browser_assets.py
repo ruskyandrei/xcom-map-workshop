@@ -21,7 +21,7 @@ view (Shift+I) drawn, drawn again for another collision mode and for a quarter t
 card as a bundle and imported into a second scratch library on a second test server (--second-port, which --all gives:
 the other port of its pair), then imported again there after that library changed the model and placed, unsaved, a
 cart that leaves it as its wreck: Replace's note counts that placement in what is open (KB-195), and the conflict is
-kept as both.
+kept as both. A material replacement counts placements through model and wreck slots (KB-207) and repaints them.
 
 Its run's server starts with an empty scratch assets folder (never the owner's): a server whose library is not empty
 skips the empty side's part.
@@ -586,6 +586,70 @@ def check_wreck_placed(page, wreck, folder):
     return cart
 
 
+def check_material_exchange(page, folder):
+    """A material used by an unsaved placement's wreck alone, then by a direct placement too. The replacement
+    warning follows the open document. Choosing Keep both clears it. Replacing redraws the existing placement."""
+    sys.path.insert(0, str(HERE.parent))
+    sys.path.insert(0, str(HERE.parents[1] / 'tests'))
+    import asset_bundles
+    from asset_store import AssetStore
+    import shared_fixtures as sf
+    source, incoming = AssetStore(folder / 'painted'), AssetStore(folder / 'repainted')
+    sf.save_material(source, 'wagon-paint', colour=(80, 20, 10))
+    sf.save_material(incoming, 'wagon-paint', colour=(30, 80, 200))
+    source.import_model(slotted(['Paint']), name='Old timber', asset_id='timber', file_name='timber.glb')
+    timber = source.load('model', 'timber')
+    timber['slots'][0]['material'] = dict(asset='wagon-paint', revision=1)
+    source.save('model', 'timber', timber, expected=1)
+    source.import_model(slotted(['Wood'], size=(1.8, 1.0, 1.1)), name='Freight wagon', asset_id='wagon', file_name='wagon.glb')
+    wagon = source.load('model', 'wagon')
+    wagon['breaks'] = dict(hitPoints=20, wreck=dict(asset='timber', revision=2))
+    source.save('model', 'wagon', wagon, expected=1)
+    models, paint = folder / 'wagon.zip', folder / 'new-paint.zip'
+    models.write_bytes(asset_bundles.of_model(source, 'wagon')[0])
+    paint.write_bytes(asset_bundles.of_material(incoming, 'wagon-paint')[0])
+    assets_side(page)
+    import_file(page, models)
+    page.locator('#assetImportOk').click()
+    page.wait_for_selector('#assetImportDialog', state='hidden', timeout=60000)
+    page.locator('#openAssetClose').click()
+    for name, count, at in [('Freight wagon', '1 piece', (0.54, 0.57)), ('Old timber', '2 pieces', (0.42, 0.56))]:
+        place_model(page, name, at)
+        if name == 'Old timber':
+            cart = page.evaluate(PLACED, 'wagon')
+            page.evaluate('id => viewer.select(id)', cart)
+            page.locator('#modelWreck').click()
+            page.wait_for_function("id => viewer.modelWreck.info().shown.some(s => s.id === id)", arg=cart)
+        assets_side(page)
+        import_file(page, paint)
+        row = page.locator('#assetImportFound .importrow[data-key="material/wagon-paint"]')
+        assert row.locator('.bundlechoice button.on').inner_text() == 'Keep both', row.inner_text()
+        row.locator('button', has_text='Replace yours').click()
+        said = row.locator('.replacenote').inner_text()
+        assert f'{count} in what is open' in said and 'new material' in said, said
+        if name == 'Freight wagon':
+            row.locator('button', has_text='Keep both').click()
+            assert row.locator('.replacenote').count() == 0
+            page.locator('#assetImportCancel').click()
+            page.locator('#openAssetClose').click()
+    pid = page.evaluate(PLACED, 'timber')
+    old = page.evaluate('id => viewer.roots.get(id).userData.source.materials[0]', pid)
+    wreck_material = """id => { let material;
+        viewer.roots.get(id).getObjectByName('shown wreck')?.traverse(m => { if (m.isMesh) material = m.material.uuid; });
+        return material; }"""
+    previous = page.evaluate(wreck_material, cart)
+    assert previous
+    page.locator('#assetImportOk').click()
+    page.wait_for_selector('#assetImportDialog', state='hidden', timeout=60000)
+    record = page.evaluate("() => fetch('/assets/models/timber.json', { cache: 'no-store' }).then(r => r.json())")
+    new = record['slots'][0]['material']
+    assert new != old, (new, old)
+    page.wait_for_function('([id, value]) => viewer.roots.get(id).userData.source.materials.includes(value)',
+                           arg=[pid, new], timeout=30000)
+    page.wait_for_function(f"([id, before]) => {{ const now = ({wreck_material})(id); return now && now !== before; }}",
+                           arg=[cart, previous], timeout=10000)
+
+
 def check_exchange(ctx, page, aid, folder):
     """The model exported from its card, imported into a second library on a second server; imported there again after
     that library changed the model and placed a cart leaving it as its wreck, unsaved: Replace's note counts the cart
@@ -633,6 +697,8 @@ def check_exchange(ctx, page, aid, folder):
         other.locator('#assetImportOk').click()
         other.wait_for_selector('#assetImportDialog', state='hidden', timeout=60000)
         assert sorted(m['id'] for m in listing(other)['models']) == sorted([aid, f'{aid}-2', cart]), listing(other)
+        other.locator('#openAssetClose').click()
+        check_material_exchange(other, folder)
         assert not errors, errors
     finally:
         if other is not None:

@@ -14,10 +14,12 @@ import mapmaking_fixtures as fx
 from mapmaking_fixtures import box_model
 import mapmaker
 import prefab_fixtures as pfx
+import shared_fixtures as sf
 
 import paths
 paths.use('viewer', 'bake')
 from prefabs import PrefabStore  # noqa: E402
+from projects import ProjectStore  # noqa: E402
 import asset_pins  # noqa: E402
 import asset_store  # noqa: E402
 import made_model  # noqa: E402
@@ -132,6 +134,28 @@ class Bundles(fx.Computer):
         code, answer = self.run_in(self.b, 'asset', 'import', bundle, '--replace')
         self.assertEqual((code, answer['data']['imported'][0]['action'], store.load('model', 'market-stall')['revision']),
                          (0, 'replaced', 2), answer)
+
+    def test_material_preview_names_models_and_saved_maps_and_prefabs_using_them(self):
+        source, dest = (asset_store.AssetStore(ws.assets) for ws in (self.a, self.b))
+        sf.save_material(source, 'paint', colour=(210, 90, 80))
+        sf.save_material(dest, 'paint', colour=(10, 40, 80))
+        dest.import_model(box_model(), name='Box', asset_id='box', file_name='box.glb')
+        record = dest.load('model', 'box')
+        record['slots'][0]['material'] = dict(asset='paint', revision=1)
+        dest.save('model', 'box', record, expected=1)
+        pid = self.placed_prefab(self.b, 'box', revision=2)
+        piece = PrefabStore(self.b.prefabs).load(pid)['pieces'][0]
+        mid = str(uuid.uuid4())
+        ProjectStore(self.b.projects).save(mid, pfx.project_document(mid, added=[dict(piece, id=str(uuid.uuid4()))]), 0)
+        code, exported = self.run_in(self.a, 'asset', 'export', 'paint', '--type', 'material')
+        self.assertEqual(code, 0, exported)
+        code, preview = self.run_in(self.b, 'asset', 'import', exported['data']['file'], '--preview')
+        self.assertEqual(code, 0, preview)
+        uses = preview['data']['plan']['materials'][0]['uses']
+        self.assertEqual(uses['models'], ['box'])
+        self.assertEqual(uses['projects'], [dict(id=mid, name='Prefab Plaza', placements=1)])
+        self.assertEqual(uses['prefabs'], [dict(id=pid, name='Market corner', placements=1)])
+        self.assertEqual(dest.load('material', 'paint')['revision'], 1)
 
     def test_a_prefab_alone_names_its_models_and_a_cut_bundle_is_refused_whole(self):
         self.run_in(self.a, 'asset', 'import', self.file)

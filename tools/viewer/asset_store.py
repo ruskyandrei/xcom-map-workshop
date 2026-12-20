@@ -87,9 +87,8 @@ FAVOURITES = 'favourites.json'      # .workshop/favourites.json: the assets star
 DELETED_PREVIOUS = '.previous'
 MANY = 'many-'              # .workshop/journal/many-<token>.json: several assets put in together (commit_many)
 LOCK_WAIT = 30.0
-# what a tool's write may require of an asset (projects.CONDITIONS without the picture: an asset keeps none of its own;
-# its thumbnails are drawn in the cache)
-CONDITIONS = ('revision', 'drafts')
+# The tool can pin the reviewed content as well as the revision. Deleted ids can return at revision 1.
+CONDITIONS = ('revision', 'drafts', 'digest')
 # what the content digest leaves out: what names and describes an asset, not what it gives a map (a saved look's
 # setting is the picker's filter, words alone)
 BOOKKEEPING = ('id', 'revision', 'savedAt', 'created', 'name', 'tags', 'origin', 'licence', 'credits', 'setting')
@@ -361,6 +360,16 @@ def content_digest(kind, record, file_digests):
     return hashlib.sha256(b'xcom-map-workshop asset content 1\0' + kind.encode() + b'\0' + canonical.encode('utf-8')).hexdigest()
 
 
+def _asset_conditions(require):
+    """Project write conditions with a content digest in place of a kept picture."""
+    if not isinstance(require, dict) or 'digest' not in require:
+        return conditions(require)
+    digest = require['digest']
+    if not isinstance(digest, str) or not SHA256.fullmatch(digest):
+        raise ProjectError(400, 'require.digest is the SHA-256 of the reviewed asset.')
+    return dict(conditions({k: v for k, v in require.items() if k != 'digest'}), digest=digest)
+
+
 def picture_kind(data):
     """'png', 'jpg' or 'dds' by a picture's first bytes, or None."""
     return next((k for k, magic in PICTURE_KINDS if data.startswith(magic)), None)
@@ -618,7 +627,7 @@ class AssetStore:
     def require(self, kind, asset_id, require, current):
         """A tool's conditional write (projects.conditions: the revision, no drafts; an asset keeps no picture), checked
         against the saved record `current` (or None) in the lock: what was checked, or a 409 naming what failed."""
-        wanted = conditions(require)
+        wanted = _asset_conditions(require)
         if 'picture' in wanted:
             raise ProjectError(400, f'An asset keeps no picture of its own to require: this server checks '
                                     f'{", ".join(CONDITIONS)} of an asset.')
@@ -627,6 +636,12 @@ class AssetStore:
             found['revision'] = current.get('revision', 0) if isinstance(current, dict) else 0
         if 'drafts' in wanted:
             found['drafts'] = len(self.drafts(kind, asset_id))
+        if 'digest' in wanted:
+            found['digest'] = content_digest(kind, current, {n: e['sha256'] for n, e in
+                                                             (current.get('files') or {}).items()}) if current else None
+            if found['digest'] != wanted['digest']:
+                raise ProjectError(409, f'The {kind} {asset_id} changed since the review. Review the new content first.',
+                                   failed=['digest'], found=found, code='conflict')
         return unmet(kind, wanted, found)
 
     # ---- writing
@@ -655,7 +670,7 @@ class AssetStore:
         if isinstance(expected, bool) or not isinstance(expected, int) or expected < 0:
             raise ProjectError(400, 'expectedRevision must be a whole number.')
         if require is not None:
-            conditions(require)
+            _asset_conditions(require)
         if not isinstance(record, dict):
             raise bad('the record is not a record.')
         files = dict(files or {})

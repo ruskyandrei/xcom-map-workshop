@@ -216,6 +216,13 @@ class Saving(Library):
         answer = self.store.save('model', 'market-stall', dict(record, name='x'), expected=1, require=dict(revision=1, drafts='none'))
         self.assertEqual(answer['required'], dict(revision=1, drafts='none'))
         self.refused(400, None, self.store.save, 'model', 'market-stall', record, expected=2, require=dict(picture=None))
+        self.refused(400, None, self.store.save, 'model', 'market-stall', record, expected=2, require=dict(digest='oops'))
+        wrong = self.refused(409, 'conflict', self.store.save, 'model', 'market-stall', record, expected=2,
+                             require=dict(digest='0' * 64))
+        self.assertEqual(wrong.extra['failed'], ['digest'])
+        require = dict(revision=2, drafts='none', digest=answer['digest'])
+        made = self.store.save('model', 'market-stall', record, expected=2, require=require)
+        self.assertEqual(made['required'], require)
 
     def test_another_program_holding_the_lock_makes_a_write_wait_then_say_so(self):
         self.imported()

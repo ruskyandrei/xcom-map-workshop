@@ -818,6 +818,7 @@ def add_commands(commands):
         'id (used in its place), or in conflict with one of its id, which stops it naming them unless --keep-both (the '
         'incoming one under a new id, the bundle\'s prefab pointed at it) or --replace (the workspace\'s next revision; '
         'the one before kept); never by a larger revision number. All of it is written together, or none. '
+        'Before replacing, check --preview for the affected workspace projects and prefabs in each conflict\'s uses. '
         'With --editor <id> is a model of the workspace, offered to the user\'s own asset library through their running '
         'editor: the preview (--editor alone, or with --proposal) writes a proposal saying exactly what would be written '
         '(a new model, or a new revision over the user\'s revision N that the workspace\'s copy came from, with what '

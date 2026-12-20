@@ -132,14 +132,19 @@ export function bundleRows(check) {
   return rows;
 }
 
-/** What a replace of `row` changes beyond the bundle: what is open places it `here` times, and the library's prefabs and
- *  projects that place it (the server's `uses`). */
+/** What a replace changes beyond the bundle. Count pieces for a material (zones, model slots and wreck slots),
+ *  placements for a model, in what is open (`here`) and in saved work (the server's `uses`). */
 export function replaceWords(row, here = 0) {
   const u = row.uses ?? { prefabs: [], projects: [] };
-  const parts = [];
-  if (here) parts.push(`${plural(here, 'placement')} in what is open`);
-  for (const p of u.prefabs) parts.push(`the prefab “${p.name}” (${plural(p.placements, 'placement')})`);
-  for (const p of u.projects) parts.push(`the project “${p.name}” (${plural(p.placements, 'placement')})`);
+  const parts = [], material = row.kind === 'material', unit = material ? 'piece' : 'placement';
+  if (here) parts.push(`${plural(here, unit)} in what is open`);
+  for (const p of u.prefabs) parts.push(`the prefab “${p.name}” (${plural(p.placements, unit)})`);
+  for (const p of u.projects) parts.push(`the project “${p.name}” (${plural(p.placements, unit)})`);
+  if (material) {
+    const affected = parts.length ? `Replacing it changes ${parts.join(', ')}. Rebuild affected maps to see the new material.`
+      : 'No affected pieces found in open or saved work.';
+    return u.models ? affected : `${parts.length ? affected + ' ' : ''}The open document's model slots could not be checked.`;
+  }
   return parts.length ? `Replacing it changes ${parts.join(', ')}: they take the new model, and Builds made before are stale.`
     : 'Nothing open or saved places it: replacing it changes no map or prefab.';
 }

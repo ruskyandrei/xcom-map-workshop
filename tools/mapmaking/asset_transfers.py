@@ -35,7 +35,7 @@ digest of the one model then differs, and every comparison here takes both (`Tra
 
 An offer is written only as it was reviewed: the preview names its proposal (what would be written and what the user's
 library held) by a reference, and `--apply` sends it only with that reference while the library still holds what was
-reviewed, the editor checking the revision and that no page keeps unsaved changes of it (`require`) in its store's
+reviewed, the editor checking the revision, content digest and that no page keeps unsaved changes of it (`require`) in its store's
 lock as it writes. Without `--apply` nothing reaches the user's library.
 """
 import json
@@ -154,7 +154,7 @@ def read_link(ws, aid, kind='model'):
         return None
 
 
-def write_link(ws, aid, how, theirs, listing, client, identity, ours, kind='model'):
+def write_link(ws, aid, how, theirs, listing, client, identity, ours, kind='model', offered=None):
     """The workspace's model (or material) `aid` tied to the user's `theirs` ({id, revision, digest, ...}), the link
     before kept in its history."""
     old = read_link(ws, aid, kind)
@@ -162,7 +162,7 @@ def write_link(ws, aid, how, theirs, listing, client, identity, ours, kind='mode
     record = dict(kind=kind, id=aid, how=how, at=now(), library=listing.get('folder'), editor=_editor_record(client, identity),
                   theirs=dict({k: theirs.get(k) for k in ('id', 'revision', 'digest', 'savedAt')},
                               name=theirs.get('name') or (theirs.get('record') or {}).get('name')),
-                  workspace=dict(revision=ours[0]['revision'], digest=ours[2]) if ours else None, history=history)
+                  workspace=offered or (dict(revision=ours[0]['revision'], digest=ours[2]) if ours else None), history=history)
     return write_json(link_path(ws, aid, kind), record)
 
 
@@ -677,6 +677,14 @@ def look_materials(store, client, record, result):
                             else 'can\'t read', offer), material=mid, next=offer)
 
 
+def _offer_conditions(review):
+    """Pin the content reviewed in addition to its revision, even if an id was reused during the upload."""
+    wanted = dict(revision=review['expected'], drafts='none')
+    if review['expected']:
+        wanted['digest'] = review['theirs']['digest']
+    return wanted
+
+
 def carry_out_look(ws, client, identity, listing, review, reference, ours, result, sent=None):
     """A saved look's offer sent as reviewed: its record alone (a look keeps no file), written while the user's look
     is at the revision reviewed and no page keeps unsaved changes of it; read back; the link recorded. A lost answer is
@@ -684,7 +692,7 @@ def carry_out_look(ws, client, identity, listing, review, reference, ours, resul
     revisions (offer_references)."""
     record, digest = sent or (ours[0], ours[2])
     aid, target, expected = review['source'], review['id'], review['expected']
-    require = dict(revision=expected, drafts='none')
+    require = _offer_conditions(review)
     body = dict(upload=None, record=record, expectedRevision=expected, require=require, proposal=reference)
     for attempt in (1, 2):
         try:
@@ -784,12 +792,13 @@ def _weight(record, files, digest, ws, result):
         return None
 
 
-def send_offer(client, target, token, record, expected, reference, result, kind='model'):
+def send_offer(client, target, token, record, review, reference, result, kind='model'):
     """The offer written while the user's model (or material) is at `expected` (0: none) and no page keeps unsaved
     changes of it, sent at most twice; an answer lost is read back first. Gives the editor's answer, or None when it was
     made and read back as such. Once an offer is sent, every way it can end without a known outcome is a Stop of
     outcome `unknown` (a read back lost or refused too, KB-183): the transfer is kept for asset recover."""
-    require = dict(revision=expected, drafts='none')
+    expected = review['expected']
+    require = _offer_conditions(review)
     body = dict(upload=token, record=record, expectedRevision=expected, require=require, proposal=reference)
 
     def unknown(lost, error=None):
@@ -804,7 +813,8 @@ def send_offer(client, target, token, record, expected, reference, result, kind=
                 code = (error.body or {}).get('code') if isinstance(error.body, dict) else None
                 failed = (error.body or {}).get('failed') if isinstance(error.body, dict) else None
                 raise Stop(CONFLICT if error.conflict else FAILED, 'the editor refused the offer: %s' % error.message,
-                           code='moved' if failed and 'revision' in failed else 'draft' if failed else code or 'refused',
+                           code='moved' if failed and ('revision' in failed or 'digest' in failed) else
+                           'draft' if failed else code or 'refused',
                            outcome='refused')
             result.warn('lost-answer', 'the offer had no answer: the user\'s library is read back before anything is sent again')
             try:
@@ -821,8 +831,8 @@ def send_offer(client, target, token, record, expected, reference, result, kind=
             except EditorError as unread:
                 raise unknown(error, unread)
             if not waiting:
-                raise Stop(UNAVAILABLE, 'the offer was not written, and its files are no longer waiting in the editor',
-                           code='not-made', outcome='not-made')
+                # The editor can finish between the readback and this check. A consumed upload proves neither outcome.
+                raise unknown(error)
             result.note('resent', 'the offer was not written: sent once more')
             continue
         _checked(answer, require, 'offer')
@@ -838,7 +848,7 @@ def carry_out_offer(ws, client, identity, listing, review, reference, ours, resu
     aid, target, expected = review['source'], review['id'], review['expected']
     hint = lambda *more: _hint(aid, client.base, target, *more, kind=kind)     # noqa: E731
     transfer = begin(ws, aid, 'offer', target=target, expected=expected, digest=digest, proposal=reference,
-                     editor=client.base, library=listing.get('folder'), upload=None,
+                     editor=client.base, library=listing.get('folder'), upload=None, workspaceRevision=ours[0]['revision'],
                      theirs=review['theirs'], **({'assetKind': kind} if kind != 'model' else {}),
                      **({'workspaceDigest': ours[2]} if digest != ours[2] else {}))
     data = bundle_of(record, files)
@@ -850,7 +860,7 @@ def carry_out_offer(ws, client, identity, listing, review, reference, ours, resu
         sent = client.json('POST', '/assets/uploads', raw=data, kind='application/zip',
                            query={'name': '%s.zip' % aid, 'bundle': '1'}, timeout=900)
         mark(ws, transfer, 'uploaded', upload=sent['upload'])
-        answer = send_offer(client, target, sent['upload'], record, expected, reference, result, kind)
+        answer = send_offer(client, target, sent['upload'], record, review, reference, result, kind)
     except EditorError as error:
         # (the upload's own request: the offer was not sent, so nothing was written to the library; send_offer ends
         # in a Stop whatever happens once it is)
@@ -907,8 +917,15 @@ def finish_offer(ws, client, identity, listing, transfer, there, ours, result):
     that id, so its maps can name it), the transfer closed."""
     aid, target = transfer['id'], transfer['target']
     kind = transfer.get('assetKind') or 'model'
-    write_link(ws, aid, 'offered', dict(there, id=target), listing, client, identity, ours, kind)
-    if target != aid:
+    # Recovery can run after a local edit. Only the content actually offered is safe to treat as unchanged on fetch.
+    original = transfer.get('workspaceDigest') or transfer['digest']
+    same = ours is not None and ours[2] == original
+    offered = dict(revision=transfer.get('workspaceRevision', ours[0]['revision'] if same else None), digest=original)
+    write_link(ws, aid, 'offered', dict(there, id=target), listing, client, identity, ours, kind, offered=offered)
+    if not same:
+        result.warn('workspace-changed', 'The workspace copy changed or was removed after the offer. Its current '
+                    'contents are left alone. The link records the revision actually sent.', where=aid)
+    elif target != aid:
         store = store_of(ws)
         if ours_of(store, target, kind) is None:
             # (the user's saved record with the workspace's own content: its references as the workspace numbers them,
@@ -972,6 +989,10 @@ def recover_offer(ws, transfer, url, apply, result):
         return 'ask', 'an offer of %s %s to the user\'s library may have been cut short: --editor reads the library' % (
             kind, transfer['id'])
     client, identity, listing = connect_library(ws, url, result)
+    if transfer.get('library') and not project_patch._same(transfer['library'], listing.get('folder')):
+        raise Stop(CONFLICT, 'This editor serves a different asset library from the one the offer was sent to. '
+                   'The transfer is still pending.', code='other-library',
+                   next='mapmaker asset recover %s --editor <original editor> (review the outcome first)' % transfer['id'])
     target, expected, digest = transfer['target'], transfer['expected'], transfer['digest']
     there = theirs_of(client, target, kind)
     token = transfer.get('upload')
@@ -991,7 +1012,7 @@ def recover_offer(ws, transfer, url, apply, result):
     if there and there.get('state') == 'ok' and there.get('digest') == digest:
         if apply:
             store = store_of(ws)
-            finish_offer(ws, client, identity, listing, transfer, there, store.capture(kind, transfer['id']), result)
+            finish_offer(ws, client, identity, listing, transfer, there, ours_of(store, transfer['id'], kind), result)
         return 'finish', 'the user\'s library holds %s %s as it was offered (revision %s): the offer was made%s' % (
             kind, target, there['revision'], let_go)
     before = transfer.get('theirs') or {}
@@ -1242,7 +1263,8 @@ def add_commands(commands):
                           'An offer (asset import <id> --editor) and a fetch (asset fetch) keep what they do in the '
                           'workspace before their first request. When one was cut short, recover says what it finds: a fetch '
                           'whose copy is whole in the workspace\'s assets (then recorded) or not there at all (what it half '
-                          'copied taken away); an offer, with --editor, by what the user\'s library holds now: the model as '
+                          'copied taken away); an offer, with --editor pointing to the original asset library, by what '
+                          'that library holds now: the model as '
                           'it was offered (recorded as made), the library as the offer found it (closed as not made), or '
                           'anything else (a stop: nothing there is taken back or written over). Files of an offer still '
                           'waiting in the editor are let go. The workspace\'s assets settle a save that stopped part way '

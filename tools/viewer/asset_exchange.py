@@ -248,6 +248,12 @@ def _named_by_slots(record):
             if isinstance(s, dict) and isinstance(s.get('material'), dict) and 'asset' in s['material']}
 
 
+def _material_identity(ref, material_of):
+    """An unresolved binding follows its own id when the missing pictures are eventually imported."""
+    digest = material_of(ref['asset'])
+    return dict(content=digest) if digest else dict(missing=ref['asset'])
+
+
 def _model_judged(record, file_digests, material_of, wreck_digest=None):
     """The digest an import judges a model by: its content (asset_store.content_digest) with each slot's material
     from pictures read as that material's content (`material_of(id)`: its content digest, None where none is held)
@@ -256,7 +262,7 @@ def _model_judged(record, file_digests, material_of, wreck_digest=None):
     gives them (KB-164). A model bound to no such material and leaving none: its content digest."""
     import asset_breaks
     judged = dict(record, slots=[
-        dict(s, material=dict(content=material_of(s['material']['asset']) or 'missing'))
+        dict(s, material=_material_identity(s['material'], material_of))
         if isinstance(s, dict) and isinstance(s.get('material'), dict) and 'asset' in s['material'] else s
         for s in record.get('slots') or []])
     return asset_breaks.judged_digest(judged, file_digests, wreck_digest)
@@ -265,7 +271,7 @@ def _model_judged(record, file_digests, material_of, wreck_digest=None):
 def _look_judged(record, material_of):
     """A saved look's digest as an import judges it: each material from pictures its choices name read as that
     material's content (`material_of` as _model_judged's)."""
-    judged = _with_materials(record, lambda ref: dict(content=material_of(ref['asset']) or 'missing'))
+    judged = _with_materials(record, lambda ref: _material_identity(ref, material_of))
     return asset_store.content_digest('look', judged, {})
 
 
@@ -333,11 +339,15 @@ def uses_of(ids, prefab_store=None, project_store=None, kind='model', store=None
     what a replace of one changes beyond what is open. `placements` counts the pieces using it, each once: a placement
     of the model, or of a model leaving it as its wreck; for a material, a made piece whose zones name it and a
     placement of a model whose slots, or whose wreck's slots, are bound to it (KB-180). The models' records are the
-    library's (`store`; None: placements of the model itself and zones only)."""
+    library's (`store`; None: placements of the model itself and zones only). A material's `models` gives the same
+    set of model ids to the page for the open document, including wrecks it has never needed to draw (KB-207)."""
     out = {i: dict(prefabs=[], projects=[]) for i in ids}
     if not ids:
         return out
     through = _users_of(ids, kind, store)
+    if kind == 'material':
+        for aid in ids:
+            out[aid]['models'] = sorted(through[aid])
     for documents, key in ((prefab_store, 'prefabs'), (project_store, 'projects')):
         if documents is None:
             continue
@@ -447,6 +457,10 @@ def plan(checked, store, prefab_store=None, project_store=None):
     incoming = {m['id'] for m in checked['models']}
     carried = {m['id']: m for m in checked['models']}
     taken = set(here) | incoming
+    # Keep both must leave an unbundled reference free for its own model. Otherwise a copy can become its own wreck.
+    taken.update(w for m in checked['models'] if (w := asset_breaks.wreck_of(m['record'])))
+    if checked.get('prefab'):
+        taken.update(asset_bundles.model_ids(checked['prefab']['document']))
     # (each incoming model judged as the library's are: its slots' materials read as the bundle's where it carries
     # them, else the library's, its wreck as the bundle's or the library's; then what the import may change here)
     material_of = _incoming_materials(checked, materials_here)
@@ -616,7 +630,7 @@ def _judge_materials(checked, store, prefab_store, project_store):
     here, by_digest = _library(store, 'material')
     incoming = checked.get('materials') or []
     risky = _risky(here, {m['id']: m['digest'] for m in incoming})
-    taken = set(here) | {m['id'] for m in incoming}
+    taken = set(here) | {m['id'] for m in incoming} | _named_materials(checked)
     rows = []
     for m in incoming:
         aid, record = m['id'], m['record']

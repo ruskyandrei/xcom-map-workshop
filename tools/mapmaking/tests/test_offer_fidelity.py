@@ -114,6 +114,57 @@ class OfferFidelity(pf.Steps, pf.TwoEditors):
         self.assertTrue(self.proposal_of(aid, preview['data']['proposal'], 'material')['record']['roughness'])
 
     # ---- KB-183: a transfer stays pending until its outcome is known ------------------------------------------------------
+    def test_recovery_requires_the_original_library_and_keeps_later_local_edits(self):
+        aid = self.mine('barrel-%s' % self.tag)
+        code, preview = self.offer(aid)
+        self.assertEqual(code, 0, preview)
+        proxy = self.proxy()
+        read = '/assets/models/%s/files.json' % aid
+        proxy.rule('GET', read, 'pass')
+        proxy.rule('POST', '/assets/models/%s/offer' % aid, 'drop-after')
+        proxy.rule('GET', read, 'drop-before')
+        code, answer = self.mm('asset', 'import', aid, '--editor', proxy.url, '--proposal', preview['data']['proposal'],
+                               '--apply')
+        self.assertEqual((code, answer['data']['code']), (4, 'unknown-outcome'), answer)
+        pending = self.transfer_home(aid) / 'pending.json'
+        sent = read_json(pending)
+        self.assertEqual(self.mm('asset', 'set', aid, '--density', '0.5')[0], 0)
+        edited = self.ours().capture('model', aid)[2]
+        self.assertNotEqual(edited, sent['digest'])
+        # Another editor at the same address with a different assets folder cannot settle the transfer.
+        pending.write_text(json.dumps(dict(sent, library=str(self.ours().root))), encoding='utf-8', newline='\n')
+        code, refused = self.mm('asset', 'recover', aid, '--editor', self.editor_url, '--apply')
+        self.assertEqual((code, refused['data']['code']), (3, 'other-library'), refused)
+        self.assertTrue(pending.is_file())
+        pending.write_text(json.dumps(sent), encoding='utf-8', newline='\n')
+        code, settled = self.mm('asset', 'recover', aid, '--editor', self.editor_url, '--apply')
+        self.assertEqual((code, settled['data']['transfers'][0]['action']), (0, 'finish'), settled)
+        link = read_json(self.ws.state / 'asset-links' / ('model-%s.json' % aid))
+        self.assertEqual(link['workspace']['digest'], sent['digest'])
+        code, refused = self.mm('asset', 'fetch', aid, '--editor', self.editor_url)
+        self.assertEqual((code, refused['data']['code']), (3, 'id-taken'), refused)
+        self.assertEqual(self.ours().capture('model', aid)[2], edited)
+
+    def test_a_recreated_target_of_an_offer_is_checked_at_write_time(self):
+        aid = self.users('locker-%s' % self.tag)
+        self.assertEqual(self.mm('asset', 'fetch', aid, '--editor', self.editor_url)[0], 0)
+        self.assertEqual(self.mm('asset', 'set', aid, '--density', '0.5')[0], 0)
+        code, preview = self.offer(aid)
+        self.assertEqual(code, 0, preview)
+        proxy = self.proxy()
+        changed = []
+
+        def recreate():
+            self.theirs().delete('model', aid)
+            self.users(aid, size=(4, 4, 4))
+            changed.append(self.theirs().capture('model', aid)[2])
+
+        proxy.rule('POST', '/assets/models/%s/offer' % aid, 'pass', before=recreate)
+        code, answer = self.mm('asset', 'import', aid, '--editor', proxy.url, '--proposal', preview['data']['proposal'],
+                               '--apply')
+        self.assertEqual((code, answer['data']['code']), (3, 'moved'), answer)
+        self.assertEqual(changed, [self.theirs().capture('model', aid)[2]])
+
     def test_an_offer_whose_answer_and_read_back_were_lost_stays_pending_until_recover_settles_it(self):
         for lost in ('drop-before', 'refuse'):
             with self.subTest(read_back=lost):

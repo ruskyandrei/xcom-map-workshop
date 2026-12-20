@@ -227,7 +227,9 @@ def judged_digest(record, file_digests, wreck_digest=None):
     w = (record.get('breaks') or {}).get('wreck') if isinstance(record.get('breaks'), dict) else None
     if not isinstance(w, dict):
         return asset_store.content_digest('model', record, file_digests)
-    judged = dict(record, breaks=dict(record['breaks'], wreck=dict(content=wreck_digest or 'missing')))
+    # A missing wreck can be supplied later by id. Two absent wrecks need not be the same model.
+    identity = dict(content=wreck_digest) if wreck_digest else dict(missing=w['asset'])
+    judged = dict(record, breaks=dict(record['breaks'], wreck=identity))
     return asset_store.content_digest('model', judged, file_digests)
 
 

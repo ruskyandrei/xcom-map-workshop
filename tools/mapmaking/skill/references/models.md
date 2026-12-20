@@ -324,8 +324,9 @@ user's revision of each asset their library holds as the workspace does (`refere
 `record` shows it), a fetch names the workspace's (`reference-as-ours`), and the two are judged one model after. An
 offer or a fetch cut short (an answer lost and the library not read back after, `unknown-outcome`; an
 answer that came but the library not read back, `not-read-back`) stays under way until
-`mapmaker asset recover <id> --editor`, which says what the user's library holds and what it would do, then `--apply`:
-it is never offered again whole.
+`mapmaker asset recover <id> --editor`, which checks the original library and explains what it found. Use
+`--apply` to settle the transfer without sending it again. For `other-library`, point the command at the editor
+serving the original assets folder. For `workspace-changed`, review any local edits made after the offer separately.
 
 ## Bundles: a model or a prefab to pass on as one file
 
@@ -343,7 +344,9 @@ The user's editor imports one on its Open window (Assets or Prefabs side, Import
   pointed at it) or `conflict` (another asset of its id here). Without `--preview` it writes all of it together, or
   none. A conflict stops it (`bundle-conflict`, nothing written) until `--keep-both` (the incoming one under a new id,
   `keepAs`, the bundle's prefab remapped to it) or `--replace` (the workspace's next revision of it; the one before
-  kept). A larger revision number never decides it.
+  kept). A larger revision number never decides it. Before replacing a model or picture material, check the
+  conflict's `uses.projects` and `uses.prefabs` for affected saved work. For a material, `uses.models` lists the
+  models using it, including through their wrecks. Each piece counts once, even with several matching slots or zones.
 - A bundle with a path outside itself, a file larger than it may be, cut short or whose digests differ is refused
   whole (`bundle-name`, `bundle-size`, `bundle-zip`, `bundle-digest`) with what to do in `next`; one made by a newer
   editor is `bundle-newer`.

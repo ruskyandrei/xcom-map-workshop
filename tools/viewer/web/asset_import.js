@@ -19,7 +19,8 @@
 // createAssetImport takes its elements and what it tells as one argument object: onImported({id, name, revision}) after
 // a model's import, onBundle(answer) after a bundle's, onReimported({id, revision}) after a reimport, and placements(id),
 // how many placements in what is open use a model, its own and those of a model leaving it as its wreck (a replace's
-// words: model_wiring.js usesHere). Its own state is the job under way: its kind, file,
+// words: model_wiring.js usesHere). materialUses(id, models) counts the pieces using a material through a zone
+// or a model the server names (material_cards.js named). Its own state is the job under way: its kind, file,
 // upload (and its abort), its token, the check and, for a bundle, the choices.
 import { checkBundle, checkUpload, dropUpload, importBundle, importUpload, reimportCheck, reimportModel, uploadModel } from './asset_api.js';
 import { foundNote, foundRows, mb, refusalWords } from './asset_words.js';
@@ -38,7 +39,8 @@ export const EXPORT_STEPS = 'In Blender: select the objects that make the model,
 /** Whether a file is a bundle of assets (by its name: the server reads its bytes). */
 export const isBundle = file => /\.zip$/i.test(file?.name ?? '');
 
-export function createAssetImport({ els, onImported, onBundle = () => {}, onReimported = () => {}, placements = () => 0 }) {
+export function createAssetImport({ els, onImported, onBundle = () => {}, onReimported = () => {}, placements = () => 0,
+                                    materialUses = () => 0 }) {
   let job = null, lastFocus = null, last = null;       // job: { kind, file, upload, token, check, cancelled, aid?, choices? };
   // last: the model {id, name, revision} the window's last job reimported, or null
   let tags = [];
@@ -211,9 +213,10 @@ export function createAssetImport({ els, onImported, onBundle = () => {}, onReim
             return b;
           }));
         row.querySelector('.words').append(seg);
-        if (choice === 'replace' && r.kind === 'model') {
+        if (choice === 'replace' && (r.kind === 'model' || r.kind === 'material')) {
           const id = r.key.split('/')[1];
-          row.querySelector('.words').append(el('small', { className: 'replacenote', textContent: replaceWords(r, placements(id)) }));
+          const here = r.kind === 'material' ? materialUses(id, r.uses?.models) : placements(id);
+          row.querySelector('.words').append(el('small', { className: 'replacenote', textContent: replaceWords(r, here) }));
         }
       }
       return row;

@@ -96,12 +96,15 @@ export function createMaterialCards({ material, materialCache, materialKey, trac
     next.canvas.dataset.drawn = '1';
     next.canvas.dispatchEvent(new Event('drawn'));
   }
-  /** How many made pieces of the open map or prefab name the material `id` on a zone. */
-  function named(id) {
+  /** Count pieces of the open map or prefab naming the material on a zone. For Replace, also count placements of
+   *  models using it directly or on their wreck (the import plan's uses.models, even for wrecks never drawn). */
+  function named(id, models = []) {
+    const users = new Set(models);
     let n = 0;
     for (const r of roots.values()) {
       if (r.userData.deleted) continue;
-      if (namedZones(r.userData.source.added?.generated).some(([, e]) => assetOf(e)?.asset === id)) n++;
+      const g = r.userData.source.added?.generated;
+      if (g?.kind === 'model' ? users.has(g.model?.asset) : namedZones(g).some(([, e]) => assetOf(e)?.asset === id)) n++;
     }
     return n;
   }

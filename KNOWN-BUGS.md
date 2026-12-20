@@ -9,21 +9,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
-### KB-207 · A material's Replace in the Import window says nothing of what it changes
-
-- **What happens.** In the Import window, a bundle's material from pictures in conflict with one of the library
-  offers Keep both and Replace yours, but Replace shows no note of the maps and prefabs that use the material, saved or
-  open, as a model's Replace does: the user is not told what takes the new pictures.
-- **Since.** The introduction of materials in bundles on the asset library branch (December 2026).
-- **Workaround.** `mapmaker asset import <bundle.zip> --preview` gives each conflict's `uses` (the saved projects and
-  prefabs, counted through zones, slots and wrecks' slots); or choose Keep both.
-- **Cause.** [`asset_import.js`](tools/viewer/web/asset_import.js#L214) — `bundleFound` adds the replace note to a
-  model's row alone, `asset_exchange_words.replaceWords` is worded for a model, and the page keeps no count of what is
-  open that uses a material through placed models' slots or their wrecks' slots (a wreck's record is read only when it
-  is drawn).
-- **Finding.** Found while fixing KB-195 (stage R7 of the review fixes), reading the window's rows: the plan's material
-  rows carry `uses` (KB-180's fix), which no part of the page shows.
-
 ### KB-161 · A coping laid as its own made wall stays in the air when the wall under it breaks
 
 - **What happens.** On the control trial a blast broke a low wall away over three tiles; the coping laid on it as a

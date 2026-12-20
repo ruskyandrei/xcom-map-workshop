@@ -48,12 +48,17 @@ export function createMapMenu({ $, assets, dirty, flashHint, goTo, haveMap, reco
            ok: $('assetImportOk'), cancel: $('assetImportCancel') },
     onImported: saved => {
       flashHint(`Imported ${saved.name}: open it to set its size and pivot, or place it from the Add panel's Models`);
+      // The imported id can already stand in the open document as a missing box.
+      assets.changed('model', saved.id);
+      if (saved.pair?.wreck) assets.changed('model', saved.pair.wreck.id);
       assets.imported(saved.id);
       if (!assetWindow.open) assetWindow.show(saved.id); else assetWindow.changed(saved.id);
     },
     // (a bundle's models and its prefab: the Assets side, the Models scope and the prefab library read again)
     onBundle: answer => {
       flashHint(bundleWords(answer));
+      // Refresh what the user just agreed to change, including placements bound through slots.
+      for (const r of answer.imported) if (['add', 'replaced', 'kept both'].includes(r.action)) assets.changed(r.kind, r.id);
       assets.imported(null);
       prefabLibrary?.refresh();
       // (a model chosen first, else a saved look: its card's key, stage M6)
@@ -69,7 +74,7 @@ export function createMapMenu({ $, assets, dirty, flashHint, goTo, haveMap, reco
       assetWindow.changed(saved.id);
     },
     // (a replace's words count the placements using a model, through the wrecks they leave: KB-195)
-    placements: id => assets.usesHere(id) });
+    placements: id => assets.usesHere(id), materialUses: assets.materialsHere });
   const assetWindow = createAssetLibraryWindow({
     els: { root: $('openAssetDialog'), form: $('openAssetForm'), filter: $('openAssetFilter'), order: $('openAssetOrder'),
            chips: $('openAssetChips'), note: $('openAssetNote'), place: $('openAssetPlace'), cards: $('openAssetCards'), drop: $('openAssetDrop'),

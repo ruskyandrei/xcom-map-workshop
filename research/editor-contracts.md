@@ -2968,7 +2968,7 @@ A read writes nothing in the assets folder (a model's geometry and weight are de
 digest); a write is behind the server's same-origin check and answered with `Cache-Control: no-store`.
 
 - **`GET /assets/library.json?q=<words>&weight=0|1`**: `{version: 1, offers: 1, folder (the assets folder's path, or
-  null with no store set), conditions: ["revision", "drafts"], models: [row], deleted: [{kind, id, entry, name,
+  null with no store set), conditions: ["revision", "drafts", "digest"], models: [row], deleted: [{kind, id, entry, name,
   revision, when}], recovered}`, a row `{id, name, tags, revision, savedAt, state: ok|newer|unreadable, error?,
   schemaVersion, bytes, drafts, digest, size, slots, collision (its mode), facts {box, tiles, levels, storeys,
   triangles, parts}, weight {disk, memory} | weightError}` (`weight` one placement's, `asset_weight.forecast`; left out
@@ -2989,8 +2989,9 @@ digest); a write is behind the server's same-origin check and answered with `Cac
   require, proposal}`**: every file of the zip held to the record's `files` (names, bytes, SHA-256; a file it does not
   name, one missing, one compressed, other bytes: 422 `bundle`), then `AssetStore.save` with the store's own checks
   (the record whole by the validator, the model through the one checked reader, `expectedRevision` and `require`
-  (`{revision, drafts}`) in its lock: 409 `conflict`, or 409 with `failed`). The upload is let go either way. `201
-  {kind, id, revision, savedAt, digest, files, required, by: "agent"}`. The record's bookkeeping (`name`, `tags`,
+  (`{revision, drafts, digest?}`) in its lock). A mismatch returns 409 with `conflict` or `failed`. The upload is
+  let go either way. A successful write returns `201 {kind, id, revision, savedAt, digest, files, required, by: "agent"}`.
+  The record's bookkeeping (`name`, `tags`,
   `origin`, `licence`, `credits`) is the agent's; `id`, `revision`, `created` and `savedAt` the store's. The log's
   `asset` line: `{do: offer, by: agent, assetKind: model, id, name, revision, expected, proposal, bytes}`.
 - **The map maker's side** ([asset_transfers.py](../tools/mapmaking/asset_transfers.py)): `asset list --editor` reads
@@ -3013,11 +3014,12 @@ digest); a write is behind the server's same-origin check and answered with `Cac
   `roughness` is said and kept; `record` adds `origin`); the reference is the first 16 hex of the
   SHA-256 of the canonical review (`action, id, source, library, workspace, theirs, expected`). `--apply` reads the
   library again and sends only when the review is the same (`changed-since-review` says what moved), keeping
-  `pending.json` before the first request, the bundle beside it, and requiring `{revision: expected, drafts: "none"}`;
-  a lost answer is read back before anything is sent again, and at most twice. Once the offer is sent, an outcome not
+  `pending.json` before the first request, the bundle beside it, and requiring `{revision: expected, drafts: "none"}`
+  plus the reviewed content `digest` for an update, so reusing an id at the same revision cannot bypass review.
+  A lost answer is read back before anything is sent again, and at most twice. Once the offer is sent, an outcome not
   known keeps `pending.json` (phase `sent`) for `asset recover`: an answer lost and its read back lost or refused
-  (`unknown-outcome`), or an answer that came and a read back that did not (`not-read-back`); only a refusal, or a read
-  back showing the library as the offer found it with its upload gone, closes it as not made. Each library numbers
+  (`unknown-outcome`), or an answer that came and a read back that did not (`not-read-back`). An upload that
+  disappears after a readback leaves the outcome pending until recovery. Each library numbers
   its own revisions: an offer sends each `{asset, revision}` a record names (a slot's or a look zone's `material`, a
   model's `breaks.wreck`) as the user's revision wherever their library's current revision is the very asset the
   workspace holds, by content digest, its own references read the same way
@@ -3032,7 +3034,9 @@ digest); a write is behind the server's same-origin check and answered with `Cac
   as the workspace numbers them). `asset recover [<id>] [--editor] [--apply]` settles a transfer cut short: a fetch
   whole in the workspace (recorded) or not (its half-copied files taken away); an offer by what the user's library
   holds (as offered: recorded; as found: closed, its waiting upload let go by `DELETE /assets/uploads/<upload>`;
-  otherwise a stop, nothing written over). Nothing is sent again.
+  otherwise a stop, nothing written over). Recovery checks the original assets folder before settling an offer
+  (`other-library` on a mismatch). The link records the workspace revision and digest offered, so a later fetch
+  protects any local edits made in the meantime (`workspace-changed`). Nothing is sent again.
 - **What a write may name.** `publish`, `put` and `prefab import` hold the models a document places to the listing
   (`asset_transfers.library_check`), by content digest: a model their library lacks (`assets-not-in-library`, the
   step `asset import <id> --editor --proposal`; or, when the workspace has none either, the step that brings its file
@@ -3435,7 +3439,9 @@ An import ([asset_exchange.py](../tools/viewer/asset_exchange.py)) judges each b
 plan's `materials`: add, same, reuse, conflict with `keepAs` and `choices`, `uses` the saved projects and prefabs using
 it: pieces whose zones name it, and placements of models whose slots, or whose wreck's slots, are bound to it), writes them first, and points the bundle's models' slots and its prefab's zones at where each ended
 (its new id on keep both, its next revision on replace, the library's own where the same or reused). The Import
-window's rows and `seen` include them (`asset_exchange_words.judgedRows`).
+window's rows and `seen` include them (`asset_exchange_words.judgedRows`). For a conflicting material, `uses.models`
+lists the model IDs whose slots or wreck slots use it. Replace counts their open placements and pieces with
+directly named zones once per piece, alongside `uses.projects` and `uses.prefabs` for saved work.
 
 **An agent's offer** ([asset_offers.py](../tools/viewer/asset_offers.py), offers version 1): `GET /assets/library.json`
 lists `materials` ({id, name, tags, revision, savedAt, state, digest, drafts, pictures, repeat, mapping, surface});
