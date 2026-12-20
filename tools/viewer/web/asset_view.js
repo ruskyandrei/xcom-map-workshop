@@ -1023,6 +1023,8 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     frame: { enter: enterFrame, leave: leaveFrame, stage, stageLight, buildFloor, hint, fov: EDITOR_FOV, get open() { return Boolean(kept); } },
     /** Whether a document is open in the asset view's frame, a model's or a material's. */
     get isOpen() { return Boolean(kept); },
+    /** Whether the model open has edits not saved (app.js's unload check asks before the page is left, KB-190). */
+    get unsaved() { return Boolean(state) && !state.readOnly && dirtyOf(state.base, state.edit); },
     get drawing() { return Boolean(sizeDrag) || pivotGizmo.dragging || breaking.wreck.gizmo.dragging || boxes.drawing || stageLight.busy || bake.info().job?.state === 'running'; },
     /** The test hooks' look at it: the model open, its edit and whether it changed. */
     info: () => (state ? { id: state.aid, revision: state.record.revision, edit: structuredClone(state.edit), dirty: dirtyOf(state.base, state.edit),

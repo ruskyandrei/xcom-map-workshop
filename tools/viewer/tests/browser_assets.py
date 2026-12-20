@@ -2,7 +2,7 @@
 part): on the Bar, the Open window's Assets side on an empty library; a generated .glb imported through Import… and the
 Import a model window, what was found listed, imported; the card opened in the asset view (the header's Model, the map
 put aside), its size changed by a white handle and its pivot by the view gizmo with Snap off (nothing rounded), one
-undo step each, saved as revision 2, then Place: the map back and the model on the pointer, placed with a click. Where
+undo step each, leaving the page asked first while it is changed (KB-190), saved as revision 2, then Place: the map back and the model on the pointer, placed with a click. Where
 an install is set: the project saved, Build options showing the forecast of what the model adds, a quick Build whose
 window shows the measured box. The placed model's asset set to break at 22 hit points and to block no walking, then to
 no collision, each saved in the asset view: the placement's Durability, Flags and Model section follow, and it collides
@@ -133,8 +133,13 @@ def check_import(page, good):
     return aid
 
 
+# whether the page asks before it is left (a reload, a tab closed): its unload checks given the browser's event
+LEAVE = "() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; }"
+
+
 def check_view(page, aid):
-    """The card opened in the asset view; size by a handle and pivot by the gizmo (Snap off); saved."""
+    """The card opened in the asset view; size by a handle and pivot by the gizmo (Snap off); leaving the page with it
+    changed asked first; saved."""
     page.locator(f'#openAssetCards .card[data-id="{aid}"]').dblclick()
     page.wait_for_function('() => viewer.assetView.isOpen', timeout=60000)
     assert page.locator('#assetTitle').inner_text().startswith(NAME)
@@ -170,8 +175,12 @@ def check_view(page, aid):
     on = page.evaluate('() => viewer.assetView.info()')
     assert on['collision'] and on['solids'] >= 1, on
     key(page, 'Shift+N')
+    # leaving the page with the model's edit not saved, over a map with none: asked first (KB-190)
+    assert not page.evaluate('() => viewer.changes().total'), 'the map has no changes of its own'
+    assert page.evaluate(LEAVE), 'a reload or a tab closed with the model changed is asked first'
     key(page, 'Control+s')
     page.wait_for_function('() => viewer.assetView.info()?.revision === 2 && !viewer.assetView.info().dirty', timeout=60000)
+    assert not page.evaluate(LEAVE), 'saved: nothing to ask'
     saved = page.evaluate(f"() => fetch('/assets/models/{aid}.json', {{ cache: 'no-store' }}).then(r => r.json())")
     assert saved['size'] == moved['edit']['size'] and saved['pivot'] == moved['edit']['pivot'], (saved['size'], saved['pivot'])
 

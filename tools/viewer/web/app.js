@@ -1637,7 +1637,8 @@ const { frame, panCamera, setSnapMode, syncTools } = createNavigation({
   cancelSizeDrag, zoneRows,
   // (a let startScene sets: called through)
   applyLighting: () => applyLighting() });
-window.addEventListener('beforeunload', e => { if (!leaving && unsavedDocument()) e.preventDefault(); });
+// (the map's or the prefab's changes, and a model's open in the asset view: KB-190; a material's asks itself)
+window.addEventListener('beforeunload', e => { if (!leaving && (unsavedDocument() || assetView.unsaved)) e.preventDefault(); });
 function fitResolution() {
   if (renderer.getPixelRatio() === drawRatio()) return;
   renderer.setPixelRatio(drawRatio());
