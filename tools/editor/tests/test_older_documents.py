@@ -2,14 +2,16 @@
 of schema 10 and 11, written as the editors that wrote those schemas wrote them (the store's own file form, every
 field of theirs, none of the later ones), open in this editor as they are (the file not written, the record read the
 one written), save as the schemas of now with nothing else of theirs changed, and compile and build the same before
-and after the save, and the same as the editors that wrote them built them.
+and after the save. The wall texture correction below is the only difference from the older editors.
 
 Their pieces: a free wall in another map's look (URB_Slaughterhouse's, on URB_Bar) with a face showing a side of the
 Bar's own look and a doorway, a slab in an older look by id, a ground block, a made shape whose skin names a game
 material by its path (a skin as the made shells plan wrote it), a base piece's durability, and (schema 23 and 11) a
-placed model. "As built before": OLDER holds the compile's record and the geometry of each made piece and model, worked
+placed model. OLDER holds the compile record and geometry of each made piece and model, worked
 out by the same steps on the tools of the editors that wrote them (the 22 and 10 of the main line at 5fd5115a, the 23
-and 11 of the asset library at 098cac09, the last before schema 24), and equal there for every piece both have. A
+and 11 of the asset library at 098cac09, the last before schema 24), and equal there for every piece both have.
+The wall mesh now matches main at c03a40d1. A separate check reproduces the earlier bytes by restoring only
+the first texture coordinates of the face using the scaled material. A
 model's mesh is compared without its GUID: it is made from its variant's key, which made_model.MESH_VERSION names, and
 that was raised to 3 since (its bounds hold its collision solids, F-694), so a Build names the same mesh anew.
 
@@ -25,6 +27,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -48,11 +51,11 @@ FOREIGN = 'URB_Slaughterhouse_FRAC.Meshes.SLHPlantWallINTA_FRACTURED'
 SKIN = dict(look=dict(mesh='Pkg.Donor', material='Pkg.Materials.Hull'), map=dict(mode='run', repeat=256))
 VAULT = dict(kind='sweep', path=dict(closed=False, points=[[0, 0, 0], [480, 0, 0]]),
              profile=dict(closed=False, points=[[200, 0], [200, 150, dict(arc=0.41421356)], [-200, 150], [-200, 0]]))
-# each piece's compile record (its generated request) and geometry (its mesh as written, the GUID left out, and its
-# solids) on the tools of the editors that wrote schemas 22 and 23 (the module's notes)
+# The original wall and the corrected build of the same numbers (see the module's notes).
+WALL_BEFORE_ALIGNMENT = '21c3f38d6ffd20be63b917cbece41f445b82a86b52e6a0d9407c12547dd0cc08'
 OLDER = {
     'Wall_copy1': dict(record='06f8b43f70a817733a97a15c6824a71a71e7fdb46edb05bd57fa425d5e062fc2',
-                       mesh='21c3f38d6ffd20be63b917cbece41f445b82a86b52e6a0d9407c12547dd0cc08',
+                       mesh='f5e0805a79bd5931434cba996922d9c150ce01d71572c7d7398825158d284d71',
                        solids='23da8535df1d86c2eeaa9f3d6250c15a2b6ea7af505948b07e8c60a5c26b14d9'),
     'Slab_copy2': dict(record='8814ec75425e0636e24e6417771d116f362add6533fdcd31effaa8e53f12c723',
                        mesh='0aca6ed5ca5af4bbb38837a79cc450ca1d2cf4f6518747adfdd2456ac1281514',
@@ -195,7 +198,7 @@ class OlderDocuments(unittest.TestCase):
         self.assertEqual(after, before, 'built the same after the save')
         self.assertEqual(json.dumps(compiler.native_split(spec_after)[1], sort_keys=True, default=str),
                          json.dumps(compiler.native_split(spec)[1], sort_keys=True, default=str))
-        self.assertEqual(before, {label: OLDER[label] for label in before}, 'built as its editor built it')
+        self.assertEqual(before, {label: OLDER[label] for label in before}, 'older document build changed')
         self.assertEqual(sorted(before), sorted(k for k in OLDER if version >= 23 or not k.startswith('Kiosk')))
         # (the base piece's durability, as it was)
         self.assertEqual([o.get('durability') for o in saved['overrides']], [40])
@@ -209,6 +212,32 @@ class OlderDocuments(unittest.TestCase):
         self.assertEqual(after, before)
         self.assertEqual(before, {label: OLDER[label] for label in before})
         self.assertEqual(len(before), 5 if version >= 11 else 4)
+
+    def test_only_the_scaled_materials_first_uv_changed_since_schema_22(self):
+        import frac_wall
+        import free_form
+        import gen_mesh
+        import looks
+        _, spec = self.numbers(project(22))
+        wall, = [looks.resolved(c['generated'])['wall'] for c in compiler.native_split(spec)[1]['copies']
+                 if (c.get('generated') or {}).get('kind') == 'fracWall']
+        self.assertEqual(frac_wall.shaped(wall)['uvPeriods'], {'6': 4})
+        mesh = frac_wall.build(wall)['mesh']
+        lod = mesh['lods'][0]
+        section, = [s for s in lod['sections'] if s['slot'] == 6]
+        start = section['first']
+        _, indices = lod['indices']
+        allowed = set(indices[start:start + section['triangles'] * 3])
+        # Before the alignment fix all slots used a one-unit repeat, including this four-unit one.
+        held = free_form.held
+        with patch.object(free_form, 'held', lambda uv, what, period=1: held(uv, what)):
+            old = frac_wall.build(wall)['mesh']['lods'][0]['vertices']
+        changed = {i for i, v in enumerate(lod['vertices']) if v[2][0] != old[i][2][0]}
+        self.assertTrue(changed and changed <= allowed, changed - allowed)
+        for i in changed:
+            lod['vertices'][i][2][0] = old[i][2][0]
+        restored = dict(mesh, bodySetup=0, tail=dict(mesh['tail'], guid=bytes(16)))
+        self.assertEqual(sha(gen_mesh.write(restored, 0)), WALL_BEFORE_ALIGNMENT)
 
     def test_a_project_of_schema_22(self):
         self.check_project(22)
