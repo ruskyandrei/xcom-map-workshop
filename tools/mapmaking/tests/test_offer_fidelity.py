@@ -3,7 +3,8 @@ KB-166, KB-183, KB-184 and KB-186), against two real editor servers on a made-up
 the workspace's, 8795 the user's editor's), a proxy in front of the user's editor losing what a test names. A preview
 lists every change its content digest covers and keeps them in its proposal; a transfer whose outcome is not known
 stays pending, and a later recover settles it from the user's library; an offer naming a material or a wreck the user's
-library holds as the workspace does, under another revision, is sent naming theirs; needs on a material the user saved
+library holds as the workspace does, under another revision, is sent naming theirs, a saved look's too (held there,
+listed held by their editor); needs on a material the user saved
 since says what to do. Each case is judged by the user's assets folder and the workspace's records afterwards, never
 by an exit code alone. Every model and picture is made by the test."""
 import json
@@ -258,6 +259,42 @@ class OfferFidelity(pf.Steps, pf.TwoEditors):
         self.assertEqual((held['breaks']['wreck'], held['slots'][0]['material']), (dict(asset=wreck, revision=1),
                                                                                   dict(asset=aid, revision=1)))
         code, again = self.offer(crate)
+        self.assertEqual((code, again['data']['action']), (0, 'same'), again)
+
+    def test_a_looks_offer_names_the_users_revision_of_a_material_held_as_here(self):
+        """A saved look naming a material from pictures the user's library holds as the workspace does, under another
+        revision, arrives naming the user's: held there, the same look to every read of both, the workspace's as it was."""
+        aid, look = 'plaster-%s' % self.tag, 'hall-wall-%s' % self.tag
+        sf.save_material(self.ours(), aid, surface='stone')
+        self.saved_again('material', aid, surface='brick')                  # revision 2 here
+        self.assertEqual(self.offered(aid, '--type', 'material')[0], 0)    # their revision 1, the same content
+        self.assertEqual(self.theirs().capture('material', aid)[0]['revision'], 1)
+        choices = dict(look=dict(mesh='URB_Bar_FRAC.Meshes.URB_BarIntWallB_FRACTURED', measure=1),
+                       sides={'A': {'surface': {'material': {'asset': aid, 'revision': 2}}}},
+                       materials={'trim': {'material': {'game': 'URB_Bar.Materials.Bar_Trim'}}})
+        self.ours().save('look', look, dict(name='Hall wall', tags=[], origin=dict(how='made'), licence=None, credits=None,
+                                            piece='wall', setting='City', choices=choices), expected=0)
+        code, preview = self.offer(look, '--type', 'look')
+        self.assertEqual((code, preview['data']['action']), (0, 'add'), preview)
+        said = [f for f in preview['findings'] if f['code'] == 'reference-as-theirs']
+        self.assertEqual(len(said), 1, preview['findings'])
+        self.assertIn('revision 1', said[0]['message'])
+        proposal = self.proposal_of(look, preview['data']['proposal'], 'look')
+        self.assertEqual(proposal['record']['choices']['sides']['A']['surface']['material'], dict(asset=aid, revision=1))
+        code, answer = self.mm('asset', 'import', look, '--editor', self.editor_url, '--type', 'look', '--proposal',
+                               preview['data']['proposal'], '--apply')
+        self.assertEqual(code, 0, answer)
+        held = self.theirs().load('look', look)
+        self.assertEqual(held['choices']['sides']['A']['surface']['material'], dict(asset=aid, revision=1))
+        self.assertEqual(held['choices']['materials'], choices['materials'])
+        self.assertEqual(self.ours().load('look', look)['choices'], choices)        # (here: as it was)
+        # the user's editor lists the look's material as held, not missing
+        listed = self.editor.get('/assets/looks.json')
+        row, = [r for r in listed['looks'] if r['id'] == look]
+        self.assertEqual([(m.get('asset'), m.get('revision'), m.get('state')) for m in row['materials'] if m.get('asset')],
+                         [(aid, 1, 'held')])
+        # the two libraries hold the same look now: offered again it is the same
+        code, again = self.offer(look, '--type', 'look')
         self.assertEqual((code, again['data']['action']), (0, 'same'), again)
 
     def test_a_fetch_names_the_workspaces_revision_of_a_wreck_held_as_there(self):
