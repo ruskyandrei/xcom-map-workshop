@@ -17,6 +17,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import relight  # noqa: E402  (sets up the tool paths)
 import lighting_records as lighting  # noqa: E402
+import lightmap_texels  # noqa: E402
 import shadowmaps  # noqa: E402
 import shadows  # noqa: E402
 import sun_bake  # noqa: E402
@@ -351,6 +352,13 @@ class TurnedBar(unittest.TestCase):
             if not len(geo['world']):
                 continue
             seen = shadowmaps.lit(self.world.occluder, self.light['toLight'], geo, self.world.level_scale)
+            # a breaking piece's inside faces see the sun through their own piece, every sub-sample of them, as the
+            # pass traces them (F-830, F-884)
+            inner = shadowmaps.inside_samples(self.q, ci, lightmap_texels.component_mesh(self.q, ci), geo)
+            if inner is not None:
+                part = dict(world=geo['world'][inner], frames=geo['frames'][inner])
+                seen[inner] = shadowmaps.lit(shadows.Passing(self.world.occluder, [ci]), self.light['toLight'], part,
+                                             self.world.level_scale)
             value = top[geo['py'], geo['px']] / 255.0
             far = (value < 0.25) | (value > 0.75)
             agree += np.sum((value > 0.5) == seen)

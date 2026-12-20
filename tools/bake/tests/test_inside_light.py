@@ -1,5 +1,5 @@
 """The light a made piece's inside faces take at a break, and a made floor's under a made roof (KB-146, KB-145; F-830
-to F-833).
+to F-833, F-884, F-886).
 
 The game's bake lights a fracturing piece's inside faces (its interior section: the faces a break shows) with direct
 light as though the piece itself were not there, and next to no bounce (F-830); the relight does the same for the
@@ -202,9 +202,9 @@ class BakedPieces(unittest.TestCase):
         self.assertGreater((flat[facing] > 0.02).mean(), 0.9, np.percentile(flat[facing], [10, 50, 90]))
         # the wall's faces are lit as before (its face to the light is bright)
         self.assertGreater(float(np.median(flat[~inside & ((geo['frames'][:, 2] * to).sum(1) > 0.3 * d) & (d < 300)])), 0.2)
-        # the relight's report counts them
+        # the relight's report counts them: every one of them, buried or not (F-884)
         self.assertGreater(rep['texels'].get('insideFaces', 0), 200)
-        self.assertGreater(inside.sum(), rep['texels']['insideFaces'] * 0.9)
+        self.assertEqual(rep['texels']['insideFaces'], int(inside.sum()))
 
     def test_the_open_walls_inside_faces_see_the_moon_through_it_in_its_shadow_map(self):
         # the moon stands almost overhead: the inside faces turned up to it are in its light, as the game's are where
@@ -254,11 +254,8 @@ class BakedPieces(unittest.TestCase):
         import lightmap_texels
         import relight
         import shadowmaps
-        from package import Package
         from scipy import ndimage
-        p = Package(self.grown)
-        states = relight.resolve_light_states(p, json.loads(self.edits.read_text(encoding='utf-8')))
-        scene = relight.Scene(p, samples=8, bounce_rays=8, lights=states['after'])
+        p, scene = self.grown_scene()
         moon = shadowmaps.dominant_lights(p)
         square = np.ones((3, 3), bool)
         for label in ('Open', 'Dark-wall0', 'Dark-floor', 'Lit-roof'):
@@ -282,12 +279,15 @@ class BakedPieces(unittest.TestCase):
                         np.testing.assert_array_equal(new['images'][k], old['images'][k])
                     self.assertNotIn('insideFaces', new['report']['texels'])
                 else:
-                    geo = lightmap_texels.rasterise(mesh, lightmap_texels.world_matrix(p, ci), new['fields'],
-                                                    [new['report']['atlas'][0], new['report']['atlas'][1]])
+                    size = [new['report']['atlas'][0], new['report']['atlas'][1]]
+                    geo = lightmap_texels.rasterise(mesh, lightmap_texels.world_matrix(p, ci), new['fields'], size)
+                    # (with the texels a triangle owning none reads, F-886: those on inside faces take the rule too)
+                    more = lightmap_texels.reach(mesh, lightmap_texels.world_matrix(p, ci), new['fields'], size, geo)
                     x0, y0 = geo['rect'][:2]
                     on = np.zeros(changed.shape, bool)
-                    sel = faces[geo['triangle']]
-                    on[geo['py'][sel] - y0, geo['px'][sel] - x0] = True
+                    for g in (geo, more):
+                        sel = faces[g['triangle']]
+                        on[g['py'][sel] - y0, g['px'][sel] - x0] = True
                     ring = ndimage.binary_dilation(on, structure=square, iterations=4)
                     self.assertFalse((changed & ~ring).any(), int((changed & ~ring).sum()))
                     self.assertGreater(new['report']['texels']['insideFaces'], 0)
@@ -309,6 +309,112 @@ class BakedPieces(unittest.TestCase):
                     on[g['py'][sel] - sn['y0'], g['px'][sel] - sn['x0']] = True
                     near = ndimage.binary_dilation(on, structure=square, iterations=13)
                     self.assertFalse((differ & ~near).any(), int((differ & ~near).sum()))
+
+    @classmethod
+    def grown_scene(cls):
+        """The grown map (before the relight) and its scene after the light edits, made once."""
+        if getattr(cls, '_grown_scene', None) is None:
+            import relight
+            from package import Package
+            p = Package(cls.grown)
+            states = relight.resolve_light_states(p, json.loads(cls.edits.read_text(encoding='utf-8')))
+            cls._grown_scene = (p, relight.Scene(p, samples=8, bounce_rays=8, lights=states['after']))
+        return cls._grown_scene
+
+    def test_an_inside_face_texel_the_buried_test_misses_takes_the_rule_too(self):
+        # (F-884) the buried test misses some of a wall's inside-face texels: each inside face lies against its
+        # neighbour fragment's, and a ray meeting the two at once counts as either; a ground through the wall's foot
+        # meets them from the front. Before, they were traced through their own wall (black wherever the wall stood
+        # between them and the light). Every one of them now takes the rule's light, the direct light through its wall
+        import bounce
+        import lightmap_encode as codec
+        import lightmap_texels
+        import relight
+        import shadows
+        p, scene = self.grown_scene()
+        for label in ('Open', 'Dark-wall0'):
+            with self.subTest(label):
+                ci = component_of(p, self.built[label])
+                path = p.name(ci)
+                mesh = lightmap_texels.component_mesh(p, ci)
+                new = relight.relight_component(p, path, scene, after=scene, fresh=True)
+                geo = lightmap_texels.rasterise(mesh, lightmap_texels.world_matrix(p, ci), new['fields'],
+                                                new['report']['atlas'])
+                inside = inside_of(p, ci, mesh)[geo['triangle']]
+                buried = bounce.buried_texels(scene.occluder, geo['world'], geo['frames'], scene.level_scale)
+                missed = np.flatnonzero(inside & ~buried)
+                self.assertGreater(len(missed), 5)
+                # what the rule gives them, worked out here, against what the relight wrote
+                work = relight.prepare_component(p, path, after=scene, fresh=True)
+                rule = relight.direct_coefficients(scene, work['active'], geo, missed,
+                                                   occluder=shadows.Passing(scene.occluder, [ci]))
+                x0, y0 = geo['rect'][:2]
+                colour, directional = codec.decode(new['images']['nac'], new['images']['dmc'], new['scale'])
+                written = (colour * directional.sum(-1, keepdims=True)).sum(-1)[geo['py'] - y0, geo['px'] - x0]
+                # (stored as the relight stores it: under the piece's slot scale)
+                out = codec.encode(rule)
+                dmc = np.clip(out['dmcLinear'] / np.asarray(new['scale']), 0, 1) ** (1 / codec.GAMMA)
+                colour, directional = codec.decode(out['nac'], dmc, new['scale'])
+                want = (colour * directional.sum(-1, keepdims=True)).sum(-1)
+                np.testing.assert_allclose(written[missed], want, rtol=1e-6, atol=1e-9)
+                self.assertEqual(new['report']['texels']['insideFaces'], int(inside.sum()))
+                # the moon's shadow map: every inside-face sub-sample sees it through the wall, those the buried test
+                # misses among them
+                import shadowmaps
+                moon = shadowmaps.dominant_lights(p)
+                (sm,) = [s for s in shadowmaps.shadow_maps(p, ci) if s['guid'] in moon and not s['factor']]
+                t = shadowmaps.texture_top(p, sm['texture'])[1]
+                g = shadowmaps.sub_samples(p, ci, sm, [t['mips'][0]['width'], t['mips'][0]['height']],
+                                           normals_only=True, mesh=mesh)
+                on = shadowmaps.inside_samples(p, ci, mesh, g)
+                np.testing.assert_array_equal(on, inside_of(p, ci, mesh)[g['triangle']])
+                deep = bounce.buried_texels(scene.occluder, g['world'], bounce.tangent_frames(g['normals']),
+                                            scene.level_scale)
+                self.assertTrue((on & ~deep).any())
+
+    def test_the_texels_a_triangle_owning_none_reads_are_lit_and_nothing_else_changes(self):
+        # (F-886) each made piece relit in this process from the grown map, with lightmap_texels.reach and with it
+        # giving none (the code before): the texels it gives are written with the piece's light, the dilation spreads
+        # them within 4, and no other texel changes
+        import lightmap_encode as codec
+        import lightmap_texels
+        import relight
+        from scipy import ndimage
+        p, scene = self.grown_scene()
+        square = np.ones((3, 3), bool)
+        reached = 0
+        for label in ('Open', 'Dark-wall0', 'Dark-floor', 'Lit-roof'):
+            with self.subTest(label):
+                ci = component_of(p, self.built[label])
+                path = p.name(ci)
+                new = relight.relight_component(p, path, scene, after=scene, fresh=True)
+                real = lightmap_texels.reach
+
+                def none(mesh, matrix, fields, size, geo, **k):
+                    out = real(mesh, matrix, fields, size, geo, **k)
+                    return {k: (v[:0] if isinstance(v, np.ndarray) else v) for k, v in out.items()}
+                with mock.patch.object(lightmap_texels, 'reach', none):
+                    old = relight.relight_component(p, path, scene, after=scene, fresh=True)
+                mesh = lightmap_texels.component_mesh(p, ci)
+                size = new['report']['atlas']
+                matrix = lightmap_texels.world_matrix(p, ci)
+                geo = lightmap_texels.rasterise(mesh, matrix, new['fields'], size)
+                more = real(mesh, matrix, new['fields'], size, geo)
+                lin = []
+                for r in (new, old):
+                    colour, directional = codec.decode(r['images']['nac'], r['images']['dmc'], r['scale'])
+                    lin.append(colour[..., None, :] * directional[..., :, None])
+                changed = ~np.isclose(lin[0], lin[1], rtol=1e-9, atol=1e-12).all((2, 3))
+                x0, y0 = geo['rect'][:2]
+                on = np.zeros(changed.shape, bool)
+                on[more['py'] - y0, more['px'] - x0] = True
+                ring = ndimage.binary_dilation(on, structure=square, iterations=4)
+                self.assertFalse((changed & ~ring).any(), int((changed & ~ring).sum()))
+                n = new['report']['texels'].get('reached', 0)
+                self.assertNotIn('reached', old['report']['texels'])
+                self.assertLessEqual(n, len(more['px']))
+                reached += n
+        self.assertGreater(reached, 0)
 
     def test_only_a_fracturing_mesh_with_an_interior_section_has_inside_faces(self):
         # (F-830) the interior index is a section's (the game's walls: the last); the game's slabs and glass save one
