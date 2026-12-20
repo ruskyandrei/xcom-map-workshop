@@ -37,8 +37,13 @@ function matches(actual, expected) {
   return fields(actual, keys) && keys.every(k => matches(actual[k], expected[k]));
 }
 
-function operation(s, total) {
-  if (!['paint', 'erase', 'fill'].includes(s?.op) || !fields(s.clip, ['bounds'])) return false;
+function operation(s, total, starter = false) {
+  if (!['paint', 'erase', 'fill'].includes(s?.op)) return false;
+  if (!fields(s.clip, ['bounds'])) {
+    const holes = s.clip?.excluded;
+    if (!starter || !fields(s.clip, ['bounds', 'excluded']) || !Array.isArray(holes) || !holes.length
+        || holes.length > 841 || !holes.every(b => vector(b, 4) && b[0] < b[2] && b[1] < b[3])) return false;
+  }
   const box = s.clip.bounds;
   if (!vector(box, 4) || box[0] >= box[2] || box[1] >= box[3]) return false;
   if (s.op !== 'erase' && !['earth', 'grass'].includes(s.layer)) return false;
@@ -58,30 +63,48 @@ function validPiece(piece, total) {
   const p = piece?.surfacePaint;
   if (p === undefined) return true;
   if (!paintTarget(g) || ['kind', 'template', 'light', 'effect', 'sound', 'cover', 'ladder'].some(k => piece[k] !== undefined)
-      || !fields(p, ['version', 'surfaces']) || p.version !== 1 || !Array.isArray(p.surfaces) || p.surfaces.length !== 1) return false;
+      || !validField(p, total)) return false;
+  return true;
+}
+
+function validField(p, total, starter = false) {
+  if (!fields(p, ['version', 'surfaces']) || p.version !== 1 || !Array.isArray(p.surfaces) || p.surfaces.length !== 1) return false;
   const s = p.surfaces[0];
   return fields(s, ['zone', 'origin', 'palette', 'detail', 'strokes']) && s.zone === 'top'
     && vector(s.origin, 2) && s.origin.every(v => v === 0) && s.detail === 'standard' && matches(s.palette, PALETTE)
     && Array.isArray(s.strokes) && s.strokes.length > 0 && (total.strokes += s.strokes.length) <= 20_000
-    && s.strokes.every(op => operation(op, total)) && (total.bytes += JSON.stringify(p).length) <= 8 * 1024 * 1024;
+    && s.strokes.every(op => operation(op, total, starter)) && (total.bytes += JSON.stringify(p).length) <= 8 * 1024 * 1024;
 }
 
-export function validPaintRecords(records) {
+export const starterAssignment = source => ({
+  sourceSha256: source.sha256,
+  materials: { top: { material: { game: MATERIAL }, mapping: { mode: 'size', u: 192, v: 192, world: true } } },
+});
+
+export function validStarter(doc) {
+  if (doc.starterSurface === undefined) return true;
+  if (!object(doc.starterSurface) || doc.schemaVersion < 26 || doc.blankBase?.game !== 'lwr') return false;
+  const { surfacePaint, ...base } = doc.starterSurface;
+  return matches(base, starterAssignment(doc.source)) && surfacePaint !== null;
+}
+
+export function validPaintRecords(records, starter = null) {
   const total = { points: 0, strokes: 0, bytes: 0 };
-  return records.every(piece => validPiece(piece, total));
+  return records.every(piece => validPiece(piece, total))
+    && (starter?.surfacePaint === undefined || validField(starter.surfacePaint, total, true));
 }
 
 // Check the entire candidate document, including records kept because a donor was unavailable.
 // Replacements count only once. Roots retained for Undo are no longer part of the document.
-export function paintFits(roots, incoming, { replace = [], kept = [] } = {}) {
+export function paintFits(roots, incoming, { replace = [], kept = [], starter = null } = {}) {
   const records = incoming.filter(p => p?.surfacePaint);
-  if (!records.length) return true;
+  if (!records.length && !starter?.surfacePaint) return true;
   const changing = new Set(replace);
   for (const root of roots.values()) {
     const { source, deleted } = root.userData;
     if (!deleted && !changing.has(root) && source?.added?.surfacePaint) records.push(source.added);
   }
-  return validPaintRecords(records.concat((kept ?? []).filter(p => p?.surfacePaint)));
+  return validPaintRecords(records.concat((kept ?? []).filter(p => p?.surfacePaint)), starter);
 }
 
 // A document carries one named component per painted placement. An in-memory wallState

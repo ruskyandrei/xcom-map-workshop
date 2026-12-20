@@ -29,4 +29,12 @@ assert.equal(weighs(weightDocument([], 'URB_Bar')), false);
 const prefab = weightDocument([model('p1')], null, 'pieces');
 assert.deepEqual(Object.keys(prefab), ['pieces']);
 assert.equal(weighs(prefab), true);
+// A starter assignment has no added piece. Keep only the recipe, binding and live stage dimensions.
+const state = { schemaVersion: 26, source: { map: 'Blank', package: 'Blank.upk', sha256: 'a'.repeat(64) },
+  blankBase: { version: 2, grid: [14, 16, 8] }, stage: { grid: [20, 16, 8] }, starterSurface: { sourceSha256: 'a'.repeat(64) } };
+const starter = weightDocument([], state.source.map, 'added', { ...state, unrelated: 'omit' });
+assert.deepEqual(starter, { ...state, added: [] });
+assert.equal(weighs(starter), true);
+assert.equal(weighs(weightDocument([], null, 'pieces', state)), false);
+assert.equal(weighs(weightDocument([], 'Blank', 'added', { ...state, starterSurface: null })), false);
 console.log('weight_request: ok');

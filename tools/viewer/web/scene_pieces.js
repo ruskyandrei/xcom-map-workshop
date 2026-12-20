@@ -540,7 +540,7 @@ gl_Position.z = gl_Position.w * 0.999999;`);
   // state's materials ('look', a mesh), its own mesh with other materials ('look', materials), nothing ('gone': the
   // Build takes it out), or as it is ('whole'). Its own parts are kept aside and put back as they were (the baked light
   // and the cutaway keep their marks on them). Drawn later than asked (a mesh to load), the last asked wins.
-  async function drawLook(root, draw) {
+  async function drawLook(root, draw, quiet = false) {
     const o = root.userData.source, look = draw.draw === 'look' ? draw.look : null;
     const key = look ? `${look.look}|${look.mesh ?? ''}|${(look.materials ?? []).join(',')}` : draw.draw;
     const token = root.userData.lookToken = (root.userData.lookToken ?? 0) + 1;
@@ -548,8 +548,8 @@ gl_Position.z = gl_Position.w * 0.999999;`);
     const parts = [], children = [];
     if (look) {
       const meshKey = look.look === 'mesh' ? look.mesh : o.mesh;
-      track(geometryCache, meshKey, () => gltfLoader.loadAsync(assetUrl(data.meshes[meshKey].url)));
-      const fresh = (await geometryCache.get(meshKey)).scene.clone(true);
+      if (!look.preview) track(geometryCache, meshKey, () => gltfLoader.loadAsync(assetUrl(data.meshes[meshKey].url)));
+      const fresh = (look.preview ?? await geometryCache.get(meshKey)).scene.clone(true);
       fresh.traverse(child => { if (child.isMesh) parts.push(child); });
       for (let i = 0; i < parts.length; ++i) {
         const id = look.materials?.[i] ?? look.materials?.[0] ?? o.materials[i];
@@ -575,10 +575,10 @@ gl_Position.z = gl_Position.w * 0.999999;`);
     if (roots.get(o.id) === root) {
       pickables.splice(0, pickables.length, ...pickables.filter(p => !old.has(p)), ...next.parts);
       setLiveCache(null);
-      lookChanged();
+      if (!quiet) lookChanged();
     }
     root.updateMatrixWorld(true);
-    if (selected === o.id) select(o.id, false, true);
+    if (!quiet && selected === o.id) select(o.id, false, true);
   }
   function addRoots(list) {
     setLiveCache(null);

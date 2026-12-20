@@ -37,11 +37,11 @@ export function createBuildPlay({ $, actorIndex, findActor, bakeNote, banner, bu
   // What the user's assets add to the map (asset_weight.py): the forecast of what is on screen for the Build options
   // window, of the document as the Build reads it (weight_request.js: its models and made pieces with their own ids and
   // states, the map), asked only when it has any of the user's assets (a model, a material from pictures on a made
-  // piece); weightRecords(): {added, map} of a map's project, {pieces} of a prefab, or null. The measured box of a
+  // piece) or painted ground. weightRecords() gives the added records and starter layout, or a prefab's pieces. The measured box of a
   // finished build is its package's (builds.py assetWeight).
   const weightForecast = projectId => {
     const r = weightRecords();
-    const doc = !r ? null : r.pieces ? weightDocument(r.pieces, null, 'pieces') : weightDocument(r.added, r.map);
+    const doc = !r ? null : r.pieces ? weightDocument(r.pieces, null, 'pieces') : weightDocument(r.added, r.map, 'added', r);
     return doc && weighs(doc) ? forecastWeight(doc, projectId) : null;
   };
   let weightDrawn = null;

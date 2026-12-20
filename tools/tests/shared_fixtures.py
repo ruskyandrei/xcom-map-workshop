@@ -669,7 +669,7 @@ def compile_scene():
 
 
 def compile_document(added=(), pieces=None, **changes):
-    """A project document (schema 25) of URB_Bar placing `added` ([record], each its `generated` and `from`), as the
+    """A project document (schema 26) of URB_Bar placing `added` ([record], each its `generated` and `from`), as the
     compiler takes one with compile_scene; `pieces` (a prefab's) taken as its added records."""
     pl = 'TheWorld.PersistentLevel.'
     out = []
@@ -681,7 +681,7 @@ def compile_document(added=(), pieces=None, **changes):
         rec.setdefault('location', [480.0 + 288.0 * k, 480.0, 0.0])
         rec.setdefault('rotation', [0, 0, 0])
         out.append(rec)
-    doc = dict(schema='xcom-map-workshop/project', schemaVersion=25, id='5005037f-f7ac-4287-97f6-d1cab95360f9',
+    doc = dict(schema='xcom-map-workshop/project', schemaVersion=26, id='5005037f-f7ac-4287-97f6-d1cab95360f9',
                name='Bar remix', mode='edit', revision=3,
                source=dict(map='URB_Bar', package='URB_Bar.upk', sha256='a' * 64, exporterVersion=12),
                output=dict(shipAs='URB_Bar_BarRemix_5005', patch='patch_urb_bar_barremix_5005'),

@@ -661,8 +661,12 @@ def stage_edit(map_path, out, edit, cooked=None, schema=None, imported=None):
         raise DonorError('no-donor', str(error)) from None
     # (and game materials the made pieces name by their paths over their slots, `materialSlots`: their chosen sources
     # brought, tools/bake/material_source.py)
+    # A New map's original ground needs its material even in a project with no added actors.
+    named_rows = copies
+    if isinstance(edit, dict) and edit.get('starterGround'):
+        named_rows = [*copies, edit['starterGround']]
     try:
-        named = material_source.named_sources(copies)
+        named = material_source.named_sources(named_rows)
     except ValueError as error:
         raise DonorError('no-donor', str(error)) from None
     breaking = [a for a in (edit.get('breakAssets') or [] if isinstance(edit, dict) else []) if a.get('donor')]
@@ -808,7 +812,7 @@ def stage_edit(map_path, out, edit, cooked=None, schema=None, imported=None):
                 opened[package.lower()] = Donor(path, donor_schema(path, cooked, schema))
             return opened[package.lower()]
         try:
-            report['namedMaterials'] = material_source.stage_named(dest, copies, opener)
+            report['namedMaterials'] = material_source.stage_named(dest, named_rows, opener)
         except material_source.Unavailable as error:
             raise DonorError('donor-changed' if error.code == 'source-changed' else 'no-donor', str(error)) from None
     target = out / 'staged' / map_path.name

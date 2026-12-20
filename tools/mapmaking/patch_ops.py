@@ -301,7 +301,7 @@ RECORD_PARTS = {
 }
 ORDER = ('name', 'source', 'blankBase', 'output', 'mapIdentity', 'loadoutArea', 'added', 'overrides', 'groups', 'buildings', 'landingZones', 'skyranger', 'missions',
          'spawnRules', 'lwrMapInfo', 'cleared', 'stage', 'patches', 'exaltCleanup', 'sun', 'atmosphere', 'backgroundSound',
-         'diagonalCover', 'areaLightBindings', 'picture', 'view')
+         'diagonalCover', 'areaLightBindings', 'starterSurface', 'picture', 'view')
 
 
 def diff(old, new):

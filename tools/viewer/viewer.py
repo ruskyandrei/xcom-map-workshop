@@ -1027,14 +1027,24 @@ class Handler(SimpleHTTPRequestHandler):
         # A long path can exceed the request line limit. Keep the ordinary ground GET for unpainted
         # pieces and accept a single bounded ground request in the body for painted ones.
         painted = split.path == '/generated/ground.glb' and method == 'POST'
-        if split.path == '/generated/shell.glb' or painted:
+        starter = split.path in ('/generated/starter-layout.json', '/generated/starter-ground.glb')
+        if split.path == '/generated/shell.glb' or painted or starter:
             if method != 'POST':
                 self.send_json(405, dict(error='Not allowed: a made shape is asked for by POST, its numbers the body.'))
                 return True
             self.body_read = False
             try:
                 body = self.body_json()
-                if painted:
+                if starter:
+                    import starter_preview
+                    if not self.same_origin() or self.imports is None or self.builds is None:
+                        raise ProjectError(403, 'Use the editor to preview starter ground.')
+                    args = body, self.imports.game(), self.imports.imported, self.builds.cache
+                    if split.path.endswith('.json'):
+                        self.send_json(200, starter_preview.layout(*args))
+                        return True
+                    payload = starter_preview.glb(*args)
+                elif painted:
                     if not isinstance(body, dict) or body.keys() != {'ground'} or not isinstance(body['ground'], dict):
                         raise GeneratedError('Expected one ground record.')
                     payload = self.generated_meshes.painted_ground(body['ground'])

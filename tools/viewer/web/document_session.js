@@ -192,6 +192,7 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
                                        backgroundSound: doc.backgroundSound ?? null, lwrMapInfo: doc.lwrMapInfo ?? null,
                                        atmosphere: doc.atmosphere ?? null, sun: doc.sun ?? null, diagonalCover: doc.diagonalCover ?? null,
                                        skyranger: doc.skyranger ?? null, patches: doc.patches ?? null, exaltCleanup: cleanupOf(doc),
+                                       starterSurface: doc.starterSurface,
                                        mapIdentity: doc.mapIdentity ?? null,
                                        loadoutArea: doc.loadoutArea ?? null,
                                        nextSerial: doc.nextSerial }, openingProgress(doc.name), templates);
@@ -246,6 +247,7 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
                       atmosphere: recovery.atmosphere ?? null, sun: recovery.sun ?? null, diagonalCover: recovery.diagonalCover ?? null,
                       skyranger: recovery.skyranger ?? null, patches: recovery.patches ?? null, exaltCleanup: cleanupOf({ schemaVersion: doc.schemaVersion, ...recovery }),
                       mapIdentity: recovery.mapIdentity ?? (doc.blankBase || !('mapIdentity' in recovery) ? doc.mapIdentity : null),
+                      starterSurface: recovery.schemaVersion >= 26 ? recovery.starterSurface : doc.starterSurface,
                       loadoutArea: 'loadoutArea' in recovery ? recovery.loadoutArea : doc.loadoutArea ?? null,
                       nextSerial: recovery.nextSerial };
       if (stateKey(sortState(state)) !== project.savedKey) {
@@ -384,6 +386,7 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
                                                  areaLightBindings: [...state.areaLightBindings, ...(carried.areaLightBindings ?? [])],
                                                  stage: state.stage, buildings: [...(state.buildings ?? []), ...(carried.buildings ?? [])],
                                                  cleared: state.cleared,
+                                                 starterSurface: state.starterSurface,
                                                  mapIdentity: state.mapIdentity,
                                                  loadoutArea: state.loadoutArea,
                                                  landingZones: state.landingZones, missions: state.missions, spawnRules: state.spawnRules,
@@ -394,6 +397,7 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
                                                  exaltCleanup: savedCleanup(state.exaltCleanup, [...state.added, ...carried.added]) }),
                          nextSerial: copySerial, view: { camera: camera.position.toArray(), target: controls.target.toArray() } };
       if (project && !replace && !fresh) document.source = source;     // a newer export of the same package binds it
+      if (!state.starterSurface) delete document.starterSurface;
       if (!document.stage) delete document.stage;     // the map's own size is said by saying nothing
       if (!document.buildings.length) delete document.buildings;
       // (nothing cleared is said by saying nothing; schema 1 to 8's ticks are read into the parts and not written)

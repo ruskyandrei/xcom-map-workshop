@@ -3340,6 +3340,7 @@ class BuildState:
     asset_cache: object = None
     preview_environment: object = None   # private Bake preview only, the open map's static sky (F-895)
     new_map: bool = False              # generated starter: link new floors for startup without a Pieces clear
+    starter_actors: tuple = ()         # original planes whose drawing meshes and light charts changed
     # what build fills, as it goes
     p: object = filled()                # the pristine map read (build, first)
     g: object = filled()                # the variant map's growing writer (build, first)
@@ -3452,7 +3453,7 @@ class BuildState:
         after the landing), and the rest. main refuses an edit with none."""
         import native_lights
         sky = self.skyranger or {}
-        return bool(self.copies or self.hides or self.covers or self.buildings or self.building_edits or self.cleared
+        return bool(self.starter_actors or self.copies or self.hides or self.covers or self.buildings or self.building_edits or self.cleared
                     or self.landing_zones or self.stream_tiles or self.piece_flags or not native_lights.is_empty(self.lights)
                     or self.effects or self.sounds or self.flares or self.spawns or self.background_sound or self.piece_blasts
                     or self.piece_states or self.piece_durability or self.atmosphere or self.sun
@@ -3643,6 +3644,9 @@ def relight_command(st, dst, out, variant, cache, receivers_near, edit_spec, job
     cmd = [sys.executable, '-B', '-u', str(HERE / 'relight.py'), str(dst), str(out), variant, '--cache', cache,
            '--receivers-near', str(receivers_near)]
     pieces = []     # the per-piece arguments, for the file
+    # Original actors, but their new charts need the same full lighting as newly made geometry.
+    for actor in st.starter_actors:
+        pieces += ['--fresh-copy', actor.rsplit('.', 1)[-1]]
     for sec in sections:
         if sec.get('generated') or sec.get('state'):
             # a generated wall (or its reference beside it), or a copy of a prop built broken (prop_state.py): its
@@ -4917,7 +4921,9 @@ def edit_state(src, out, variant, doc, **options):
     diagonal_cover = atmosphere = sun = None
     kismet_cuts, floor_listings = [], []
     stream_tiles, piece_flags, flag_ladders, piece_blasts, piece_states, piece_durability = [], [], [], [], [], []
+    starter_actors = ()
     if isinstance(doc, dict):
+        starter_actors = tuple((doc.get('starterGround') or {}).get('actors') or [])
         assemblies = doc.get('assemblies') or []
         lights = doc.get('lights')
         covers = doc.get('covers') or []
@@ -4955,7 +4961,7 @@ def edit_state(src, out, variant, doc, **options):
                       spawns=spawns, background_sound=background_sound, piece_blasts=piece_blasts,
                       piece_states=piece_states, piece_durability=piece_durability, diagonal_cover=diagonal_cover,
                       kismet_cuts=kismet_cuts, atmosphere=atmosphere, sun=sun,
-                      floor_listings=floor_listings, **options)
+                      floor_listings=floor_listings, starter_actors=starter_actors, **options)
 
 
 def main():

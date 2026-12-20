@@ -20,8 +20,11 @@ export function drawWeightBox(root, box, { top = 3, names = {}, onOpen = null, m
   if (box?.surfacePaint) {
     const p = box.surfacePaint;
     root.className = 'wbox';
+    const count = p.placements === 1 ? 'piece' : 'pieces';
     root.append(el('div', { className: 'wnote', textContent:
-      `Paint adds ${p.extraVertices.toLocaleString()} vertices and ${p.extraTriangles.toLocaleString()} triangles across ${p.placements} ${p.placements === 1 ? 'patch' : 'patches'}.` }));
+      `Paint adds ${p.starter ? 'up to ' : ''}${p.extraVertices.toLocaleString()} vertices and ${p.extraTriangles.toLocaleString()} triangles across ${p.placements} ${count}.` }));
+    if (p.starter) root.append(el('div', { className: 'wnote', textContent:
+      `Includes ${p.starter.blocks} starter blocks. Their colour data adds up to ${p.starter.overrideBytes.toLocaleString()} bytes.` }));
     if (!box.assets?.length && !box.missing?.length) return;
   }
   if (!w) return;

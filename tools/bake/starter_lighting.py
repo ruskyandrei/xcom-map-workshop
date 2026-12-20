@@ -14,7 +14,7 @@ import native_copy
 import package_grow
 
 
-PLANE = 'Level_Design_Construction_Kit.Meshes.CFloor_864'
+from starter_surface import PLANE
 
 
 def planes(p):

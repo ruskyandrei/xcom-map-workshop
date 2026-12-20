@@ -629,7 +629,7 @@ def _validate(document, prefab_id):
 class PrefabStore(ProjectStore):
     schema, noun, prev = SCHEMA, 'prefab', 'prefab.prev.json'
 
-    def check_draft_paint(self, state):
+    def check_draft_paint(self, state, project_id):
         if isinstance(state, dict):
             check_paint(state.get('document'), 'pieces', 13)
 

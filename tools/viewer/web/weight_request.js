@@ -8,11 +8,16 @@ import { assetOf, namedZones } from './made_materials.js';
 
 /** The forecast's document of `records` (a project's added records, or a prefab's pieces with `key` 'pieces') on the
  *  map `map` (null for none: a prefab's). */
-export function weightDocument(records, map = null, key = 'added') {
+export function weightDocument(records, map = null, key = 'added', state = null) {
   const kept = (records ?? []).filter(r => r && typeof r.generated === 'object' && r.generated && !r.deleted)
     .map(r => ({ ...(typeof r.id === 'string' ? { id: r.id } : {}), generated: r.generated,
                   ...(r.surfacePaint ? { surfacePaint: r.surfacePaint, components: r.components } : {}),
                   ...(typeof r.state === 'string' ? { state: r.state } : {}) }));
+  // A starter assignment can be the only edit. Its binding is the saved source, its extent the live grid.
+  if (key === 'added' && state?.starterSurface) {
+    const { schemaVersion, source, blankBase, stage, starterSurface } = state;
+    return { added: kept, schemaVersion, source, blankBase, stage, starterSurface };
+  }
   return { [key]: kept, ...(map ? { source: { map } } : {}) };
 }
 
@@ -20,5 +25,6 @@ export function weightDocument(records, map = null, key = 'added') {
  *  names a material from pictures. */
 export function weighs(doc) {
   const records = doc?.added ?? doc?.pieces ?? [];
-  return records.some(r => r.surfacePaint || r.generated?.kind === 'model' || namedZones(r.generated).some(([, entry]) => assetOf(entry)));
+  return Boolean(doc?.starterSurface) || records.some(r => r.surfacePaint || r.generated?.kind === 'model'
+    || namedZones(r.generated).some(([, entry]) => assetOf(entry)));
 }

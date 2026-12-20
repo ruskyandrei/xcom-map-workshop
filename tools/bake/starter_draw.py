@@ -1,0 +1,210 @@
+"""Private drawing meshes for a New map's original planes (EXP-216).
+
+Reuse the authored component, body, stock triangle collision and non-top slot. There are
+four texture phases and a complete colour override per placement. Top coordinates are exact
+eighths of a repeat. Only whole repeat offsets differ from the global field, so half-float
+conversion cannot introduce a jump, even on the largest supported grid.
+"""
+from functools import lru_cache
+import hashlib
+import math
+import struct
+
+import numpy as np
+
+import gen_mesh
+import paint_field
+import starter_surface as surface
+import surface_paint
+
+N = surface.EDGE // surface.STEP
+HALF = surface.EDGE // 2
+PACKAGE = 'XComStarterGeo'
+GRASS = b'\x00\x00\xff\x00'
+WHITE = b'\xff' * 4
+
+
+@lru_cache(maxsize=1)
+def _top():
+    # Retain the original four top corners. New vertices follow the 24 stock ones.
+    lookup = {(0, 0): 4, (0, N): 5, (N, N): 6, (N, 0): 7}
+    for j in range(N + 1):
+        for i in range(N + 1):
+            lookup.setdefault((i, j), 20 + len(lookup))
+    indices = []
+    for j in range(N):
+        for i in range(N):
+            a, b, c, d = lookup[i, j], lookup[i, j + 1], lookup[i + 1, j + 1], lookup[i + 1, j]
+            indices.extend((a, b, c, c, d, a))
+    return tuple(lookup.items()), indices, np.array(list(lookup), dtype=np.int32) * surface.STEP
+
+
+def phase(block):
+    x, y = block['bounds'][:2]
+    return ((y + 480) / 192) % 1, ((480 - x) / 192) % 1
+
+
+def geometry(original, material, offset):
+    """The two-section mesh written by Build and drawn by the editor."""
+    lod, = original['lods']
+    if (lod['vertexCount'] != 24 or len(lod['sections']) != 1 or len(lod['indices'][1]) != 36
+            or lod['indices'][1][6:12] != [4, 5, 6, 6, 7, 4]
+            or lod['positions'][4:8] != [(-432, -432, 2), (-432, 432, 2), (432, 432, 2), (432, -432, 2)]):
+        raise ValueError('The starter mesh has an unexpected top or side section.')
+    count = surface.VERTICES
+    positions = lod['positions'][:] + [None] * (count - 24)
+    verts = lod['vertices'][:] + [None] * (count - 24)
+    tangent, normal, (_, lo) = verts[4]
+    hi = verts[6][2][1]
+    # Pad the original chart on both edges before relighting. The stock chart reaches a dark
+    # texel in the next rectangle. Express the inset in UV1 units (EXP-216, F-1008).
+    def chart(k, t):
+        margin = math.copysign(2 / 62, hi[k] - lo[k])
+        return lo[k] + margin + (hi[k] - lo[k] - 2 * margin) * (t / N)
+
+    points, indices, _ = _top()
+    for (i, j), idx in points:
+        positions[idx] = (i * surface.STEP - HALF, j * surface.STEP - HALF, 2)
+        verts[idx] = (tangent, normal, [(offset[0] + j / 8, offset[1] - i / 8), (chart(0, j), chart(1, i))])
+    side = lod['indices'][1][:6] + lod['indices'][1][12:]
+    sec = lod['sections'][0]
+    sections = [dict(sec, triangles=10, fragments=[(0, 10)]),
+                dict(sec, material=material, slot=1, first=30, triangles=2*N*N, minVertex=4,
+                     maxVertex=count-1, fragments=[(30, 2*N*N)])]
+    colours = [WHITE]*4 + [GRASS]*4 + [WHITE]*16 + [GRASS]*(count - 24)
+    drawn = dict(lod, sections=sections, positionHead=[12, count], positions=positions,
+                 vertexHead=count, vertices=verts, colourHead=[4, count], colourArray=(4, count),
+                 colours=colours, vertexCount=count, indices=(2, side + indices))
+    guid = hashlib.md5(b'starter-1' + original['tail']['guid'] + struct.pack('<ff', *offset)).digest()
+    return dict(original, lods=[drawn], tail=dict(original['tail'], guid=guid))
+
+
+def regions(starter, extent):
+    """Conservative stroke bounds, shared for the whole layout."""
+    operations = starter.get('surfacePaint', {}).get('surfaces') or []
+    if not operations:
+        return []
+    return [(stroke, bound) for stroke in operations[0]['strokes']
+            if (bound := surface_paint.affected(stroke, extent))]
+
+
+def local_strokes(block, areas):
+    a, b, c, d = block['clip']
+    x, y, _ = block['location']
+    return [s for s, (x0, y0, x1, y1) in areas if x0 <= c and y0 <= d and x1 >= a and y1 >= b
+            and not any(l <= x < r and t <= y < bottom for l, t, r, bottom in s['clip'].get('excluded', []))]
+
+
+def colours(block, strokes):
+    """BGRA per vertex, including the original component's unpainted sides and underside."""
+    _, _, pos = _top()
+    xy = pos + block['bounds'][:2]
+    x0, y0, x1, y1 = block['clip']
+    used = (xy[:, 0] >= x0) & (xy[:, 1] >= y0) & (xy[:, 0] <= x1) & (xy[:, 1] <= y1)
+    result = np.zeros((len(xy), 4), dtype=np.uint8)
+    result[:, 2] = 255
+    if strokes:
+        result[used, 2] = paint_field.red(strokes, xy[used])
+    return WHITE*4 + result[:4].tobytes() + WHITE*16 + result[4:].tobytes()
+
+
+def owners(p, layout, dimensions):
+    """Check actual ownership after shell.resize, before any placement redirects."""
+    import native_copy
+    import starter_lighting
+    import world_grid
+    grid = world_grid.decode(world_grid.container_of(p)[1])
+    if tuple(dimensions) != tuple(grid['dims']):
+        raise ValueError('The built grid differs from the starter surface layout.')
+    floors = grid['stores'][world_grid.FLOOR_STORE]
+    active = {tuple(b['block']): b for b in layout['blocks']}
+    found = {}
+    for ci, _ in starter_lighting.planes(p):
+        ai = p.exports[ci-1]['outer']
+        key = surface.block_at(p.effective(ai, 'Location'))
+        block = active.get(key)
+        if not block:
+            continue  # retained outside a smaller grid, or detached by an authored edit
+        if (key in found or p.effective(ai, 'StaticMeshComponent') != ci
+                or block['actor'] and (block['actor'] != p.name(ai) or block['component'] != p.name(ci))
+                or p.effective(ai, 'Rotation') not in (None, [0, 0, 0])
+                or p.effective(ai, 'DrawScale') not in (None, 1)
+                or p.effective(ai, 'DrawScale3D') not in (None, [1, 1, 1])
+                or p.effective(ci, 'Translation') not in (None, [0, 0, 0])
+                or p.effective(ci, 'Rotation') not in (None, [0, 0, 0])
+                or p.effective(ci, 'Scale3D') not in (None, [1, 1, 1])
+                or native_copy.static_mesh(p, ci) != p.by_name[surface.PLANE]):
+            raise ValueError('A starter block has a different actor, component, mesh or transform.')
+        found[key] = (ai, ci)
+    for key in active:
+        if key not in found:
+            raise ValueError('Starter block %s has no live ground component.' % (key,))
+        x0, y0 = (k * surface.SIDE for k in key)
+        for y in range(y0, min(y0 + surface.SIDE, dimensions[1])):
+            for x in range(x0, min(x0 + surface.SIDE, dimensions[0])):
+                data, present = floors.get((x, y, 0), (None, False))
+                if not present or world_grid.floor_actor(data) != found[key][0]:
+                    raise ValueError(f'Starter ground has a missing or different floor at tile {x}, {y}.')
+    return found
+
+
+def _redirect(grow, p, walker, ci, idx, mat, data):
+    import lighting_records
+    import native_lights
+    import props
+    e = p.exports[ci-1]
+    off = e['off']
+    start = props.props_start(p.data, e, p.names) - off
+    raw = bytearray(grow.export_data(ci))
+    lod, = lighting_records.component_lods(p, ci)[0]['lods']
+    if lod['overrideVertexColors'] or len(data) != surface.VERTICES * 4:
+        raise ValueError('Unexpected starter ground colour array.')
+    n = surface.VERTICES
+    raw[lod['overrideVertexColorsOffset']-off:lod['overrideVertexColorsEnd']-off] = b'\x01' + struct.pack('<4I', 4, n, 4, n) + data
+    original, = p.refs(p.effective(ci, 'Materials'))
+    if p.name(original) != 'GroundCemetery.Materials.Grass_GreenYellow':
+        raise ValueError('The starter ground material override has changed.')
+    raw = native_lights.set_property(walker, grow, raw, start, 'Materials', 'ArrayProperty', None,
+                                     struct.pack('<3i', 2, original, mat))
+    raw = native_lights.set_property(walker, grow, raw, start, 'StaticMesh', 'ObjectProperty', None, struct.pack('<i', idx))
+    grow.relocate(ci, bytes(raw))
+
+
+def write(src, dest, doc, layout):
+    """Redirect only the checked components in a scratch copy before the native edit and lighting."""
+    import frac_walls
+    import material_source
+    import native_copy
+    import package_grow
+    from package import Package, link_caches
+    p = Package(src)
+    actual = owners(p, layout, surface.dimensions(doc))
+    mat = material_source.find(p, surface_paint.MATERIAL)
+    frac_walls.check_ground_material(p, mat)
+    grow = package_grow.Grower(str(src))
+    walker = native_copy.Walker(p, grow)
+    stock = p.by_name[surface.PLANE]
+    original = gen_mesh.read(p, stock)
+    phases = sorted({phase(b) for b in layout['blocks']})
+    names = ['Starter_%d_%d' % (2*u, 2*v) for u, v in phases]
+    parent = frac_walls._package(grow, p, names, package=PACKAGE, bodies=False)
+    meshes = {}
+    for n, (offset, name) in enumerate(zip(phases, names), 1):
+        m = geometry(original, mat, offset)
+        head = struct.pack('<i', n) + grow.export_data(stock)[4:original['start']]
+        data = head + gen_mesh.write(m, grow.next_offset()+len(head), licensee=grow.h['lic'])
+        idx = grow.add_export(stock, data, number=0, name_index=grow.name(name))
+        grow.entries[idx-1].put('<i', 8, parent)
+        meshes[offset] = idx
+    areas = regions(doc['starterSurface'], layout['bounds'])
+    bindings = []
+    for b in layout['blocks']:
+        ai, ci = actual[tuple(b['block'])]
+        data = colours(b, local_strokes(b, areas))
+        _redirect(grow, p, walker, ci, meshes[phase(b)], mat, data)
+        bindings.append(dict(actor=p.name(ai), component=p.name(ci), block=b['block'],
+                             colours=hashlib.sha256(data).hexdigest()))
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    grow.write(str(dest))
+    link_caches(dest.parent, src.parent)
+    return dict(meshes=len(meshes), placements=bindings, skipped=layout['skipped'], **layout['forecast'])

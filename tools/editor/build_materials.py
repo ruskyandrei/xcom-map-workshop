@@ -27,6 +27,18 @@ TABLE_VERSION = 1
 SOURCE_KEYS = ('how', 'package', 'sha256', 'cls')
 
 
+def starter_source(cooked):
+    """Pin the tested holder even for an otherwise empty New map with no material index.
+    The stager verifies its hash. The drawing writer checks the actual destination shader."""
+    import starter_surface
+    from library_donors import digest_of
+    path = cooked / (starter_surface.HOLDER + '.upk')
+    if not path.is_file():
+        raise ValueError(f'Starter paint requires the tested material holder {path.name}.')
+    return dict(how='holder', package=starter_surface.HOLDER, file=str(path), sha256=digest_of(path),
+                cls='MaterialInstanceConstant')
+
+
 def capture(doc, cache, game, imported=None):
     """The capture of the game materials `doc` names on its zones, or None where it names none."""
     import made_materials
@@ -42,12 +54,19 @@ def _rows(natives):
     return [(c, r) for c in natives or [] for r in c.get('materialSlots') or [] if 'path' in r['material']]
 
 
-def choose(natives, table, base, cooked, game, imported=None):
+def choose(natives, table, base, cooked, game, imported=None, *, starter=None):
     """The rows' sources, in place (the module's words)."""
     import material_source
     import transplant
     rows = _rows(natives)
     out = dict(sources={}, left=[], bring=False)
+    if starter:
+        import surface_paint
+        out['sources'][surface_paint.MATERIAL] = starter
+        out['bring'] = True
+        for _, row in rows:
+            if row['material']['path'] == surface_paint.MATERIAL:
+                row['material']['source'] = {k: starter[k] for k in SOURCE_KEYS}
     if not rows:
         return out
     wanted = [r['material']['path'] for _, r in rows if 'source' not in r['material']]
@@ -63,7 +82,7 @@ def choose(natives, table, base, cooked, game, imported=None):
         dest = transplant.Destination(base)
         sources = material_source.choose_named(dest, list(dict.fromkeys(wanted)), table or {}, opener,
                                                startup=material_source.always_loaded(game))
-        out['sources'] = sources
+        out['sources'].update(sources)
         gone = set()
         for c, r in rows:
             path = r['material']['path']
@@ -95,7 +114,7 @@ def choose(natives, table, base, cooked, game, imported=None):
                     c['materialSlots'] = kept
                 else:
                     del c['materialSlots']
-    out['bring'] = brings(natives)
+    out['bring'] = bool(starter) or brings(natives)
     return out
 
 

@@ -24,15 +24,19 @@ def _prefab_piece(doc, target):
     return paint_ops.resolve(doc['pieces'], target.removeprefix('piece:'))
 
 
-def _map_piece(ws, key, target, result):
+def _map_surface(ws, key, target, point, result):
     folder = map_runs.map_of(ws, key)
     owner = map_ownership.classify(folder)
     doc, _, digest = map_ownership.saved_file(ws, (owner.record or folder.record())['id'])
     result.data['copy'] = project_edits.copy_record(folder, owner, doc, digest)
+    if target == 'starter:ground':
+        import starter_paint_ops
+        scene, _ = project_edits.scene_or_none(ws, doc)
+        return starter_paint_ops.inspect(doc, scene, point)
     entry = project_view.View(doc, None).resolve(target)
     if entry.part != 'added':
         raise ValueError('Paint needs an added ground patch. Use an added:<id> from mapmaker inspect.')
-    return entry.record
+    return paint_ops.inspect(entry.record, point)
 
 
 @project_patch.answering('paint inspect')
@@ -50,12 +54,12 @@ def run_inspect(args, result):
                 return
             piece = _prefab_piece(doc, args.target)
             target = 'piece:' + piece['actor']
+            row = paint_ops.inspect(piece, args.at)
         else:
             if not args.target:
-                raise Stop(USAGE, 'Supply an added:<id> from mapmaker inspect %s.' % args.key)
-            piece = _map_piece(ws, args.key, args.target, result)
+                raise Stop(USAGE, 'Supply starter:ground or an added:<id> from mapmaker inspect %s.' % args.key)
             target = args.target
-        row = paint_ops.inspect(piece, args.at)
+            row = _map_surface(ws, args.key, target, args.at, result)
     except patch_ops.PatchError as error:
         raise Stop(project_edits.status_of(error.code), str(error), code=error.code) from None
     except ValueError as error:
@@ -63,11 +67,21 @@ def run_inspect(args, result):
     current = result.data['copy']
     result.revision = current['revision']
     result.data.update(target=target, **row)
-    result.summary = '%s top, local XY %s. Earth and grass. %d stroke(s), %d bytes of paint. %d vertices, %d triangles.' % (
-        target, row['bounds'], row['cost']['strokes'], row['cost']['paintBytes'], row['cost']['vertices'], row['cost']['triangles'])
-    if row['generatedVersion'] != row['editVersion']:
+    counts = row.get('forecast', row['cost'])
+    result.summary = '%s top, %s %s. %d stroke(s), %d bytes of paint. %s%d vertices, %d triangles.' % (
+        target, row['frame'], row['bounds'], row['cost']['strokes'], row['cost']['paintBytes'],
+        'If assigned, ' if row.get('assigned') is False else '', counts['vertices'], counts['triangles'])
+    if row.get('assigned') is False:
+        result.note('assignment', 'This is the stock ground. Assign the dirt and grass base before painting.')
+    else:
+        result.note('layers', 'Paint earth or grass on this surface.')
+    if row.get('generatedVersion') != row.get('editVersion'):
         result.note('paint-upgrade', 'Painting this tile-drawn patch will keep its dimensions in free-form ground version 5.')
-    if 'sample' in row:
+    if row.get('skipped'):
+        result.warn('skipped-blocks', '%d starter block(s) are inactive. See data.skipped for locations and reasons.' % len(row['skipped']))
+    if (row.get('sample') or {}).get('skipped'):
+        result.warn('skipped-sample', 'The sample is on an inactive starter block.')
+    elif 'sample' in row and row.get('assigned') is not False:
         sample = row['sample']
         result.note('sample', 'At %s the red control is %d. Brush weights %s. The shader also uses texture alpha.'
                     % (sample['at'], sample['red'], sample['weights']))
@@ -82,7 +96,7 @@ def _candidate(doc, changes, result):
     candidate = copy.deepcopy(doc)
     edits = []
     for i, c in enumerate(changes.changes):
-        if c['op'] != 'paint' or not c['target'].startswith('piece:'):
+        if c['op'] != 'paint' or not c['target'].startswith('piece:') or 'assign' in c:
             raise Stop(USAGE, 'changes[%d] must be a paint operation on piece:<actor>.' % i, code='usage')
         try:
             piece = _prefab_piece(candidate, c['target'])
@@ -175,12 +189,12 @@ def run_apply(args, result):
 
 def add_commands(commands):
     commands.group('paint', 'Inspect native ground strokes and edit workspace prefabs')
-    p = commands.leaf('inspect', run_inspect, 'Inspect the top of a ground patch and optionally sample local XY',
-                      group='paint', description='Show the local bounds, layers, protected channels, cost and saved controls. '
+    p = commands.leaf('inspect', run_inspect, 'Inspect a ground patch or New map starter ground and sample a point',
+                      group='paint', description='Show the bounds, layers, protected channels, cost and saved controls. '
                       'Use mapmaker patch apply to edit a workspace map. Use paint apply --prefab for a workspace prefab.')
     p.add_argument('key', help='workspace map key, or exact workspace prefab name or id with --prefab')
-    p.add_argument('target', nargs='?', help='added:<id> on a map or piece:<actor> in a prefab. Omit to list prefab targets.')
-    p.add_argument('--at', type=float, nargs=2, metavar=('X', 'Y'), help='local game units on the patch')
+    p.add_argument('target', nargs='?', help='starter:ground or added:<id> on a map, piece:<actor> in a prefab. Omit to list prefab targets.')
+    p.add_argument('--at', type=float, nargs=2, metavar=('X', 'Y'), help='world XY for starter ground, patch-local XY otherwise')
     p.add_argument('--prefab', action='store_true', help='read the saved workspace prefab')
     p = commands.leaf('apply', run_apply, 'Apply a paint list to a saved workspace prefab', group='paint',
                       description='Use a mapmaker-changes v1 list as in mapmaker patch apply --help. Only paint operations '

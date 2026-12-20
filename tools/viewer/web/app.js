@@ -5,7 +5,7 @@ import { createPieceBrowser } from './pieces.js';
 import { createPickStep } from './pick_step.js';
 import { createPointerWiring } from './pointer_wiring.js';
 import { joinGizmo } from './view_gizmo.js';
-import { api as projectApi, uuid } from './project.js';
+import { api as projectApi, SCHEMA_VERSION, uuid } from './project.js';
 import { createProjectDialog } from './project_files.js';
 import { createProjectManager } from './manager.js';
 import { createQueueController } from './build_queue.js';
@@ -341,7 +341,7 @@ function editChanged(reason) {
   // A nested command may have changed the document underneath the outer refresh.
   try { return editChangedNow(picking ? PICK : undefined); } finally {
     setEventMemo(nested ? {} : null);
-    if (!nested && !picking && data) tactical.changed();
+    if (!nested && !picking && data) { tactical.changed(); paint.changed(); }
   }
 }
 // The hint line under the view (hints.js): while a gizmo handle is held, a short notice, and with nothing else to say
@@ -622,8 +622,12 @@ const { followBuild, followQueueForProject, landHere, openBuild, openPrefabTest,
   setZones: (next, words) => setZones(next, words), showSpawn: (actor, stream) => showSpawn(actor, stream),
   // (what the user's assets add: the open document's records as the Build reads them, those it carries for a map the
   // install lacks too, and its map (KB-194); and the asset view made further down)
-  weightRecords: () => (builderMode ? { pieces: builderDocument().pieces }
-    : { added: [...editState().added, ...(project?.carried?.added ?? [])], map: activeMapId }),
+  weightRecords: () => {
+    if (builderMode) return { pieces: builderDocument().pieces };
+    const { added, stage, starterSurface } = editState();
+    return { added: [...added, ...(project?.carried?.added ?? [])], map: activeMapId, starterSurface, stage,
+             source: project?.doc.source, blankBase: project?.doc.blankBase, schemaVersion: SCHEMA_VERSION };
+  },
   openAsset: id => assetView.open(id) });
 // The game install and the editor's checks (setup.js): a first run asks for the install before anything else.
 const setupDialog = createSetupDialog({
@@ -1091,12 +1095,13 @@ const { cancelSizeDrag, endSizeDrag, hoverSizeHandle, moveSizeDrag, resetSize, s
 // The piece panel's sections of a made piece (made_panel.js): the Wall, Floor, Ground and Room sections, with the
 // openings and holes, and what their buttons do.
 const paint = createGroundPaint({ $, assetUrl, camera, controls, flashHint, gizmo, handleWall, paintVisible, preparePaint,
+                                  drawLook, editState, gltfLoader, libraryTemplate, projectChanged, wakeView, touchShadows, refreshBaked,
                                   projector, rayAt, renderer, setWall, wallState, world });
 const { addWallOpening, deleteWallOpening, groundPanel, roomOfSelection, slabPanel,
         wallPanel } = createMadePanel({
   $, boxOf, changeWall, flashHint, gizmo, handleWall, isMadeGround, isMadeSlab, isMadeWall, isPlain, liveKeys,
   liveMembers, lookRow, madeRoot, madeWallRoot, matchFace, openLookPicker, originalOf, plainLook, selectionGroup, setMadeLook,
-  setWall, setWallFace, showFace, slabTilesOf, texturePanel, paintPanel: paint.panel, wallLookOf, wallPiecesWords, wallState, zones: zoneRows,
+  setWall, setWallFace, showFace, slabTilesOf, texturePanel, paintPanel: paint.panel, paintSelect: paint.select, wallLookOf, wallPiecesWords, wallState, zones: zoneRows,
   removeCap: root => deleteNow(true, [root]),
   // (made further down: called through, since it is not made yet while this runs)
   breakRow: (kind, g, keeps) => breakRow(kind, g, keeps),

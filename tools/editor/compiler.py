@@ -265,7 +265,8 @@ SCHEMA = 'xcom-map-workshop/project'
 # free-form wall's face entries in `sides`, {base?, surface?, band?}, and `materials` on a wall, a slab and a ground
 # shape: tools/viewer/made_materials.py, made_zones.py; the asset library plan, 11.1); a project of schema 23 builds
 # as it did. 25 adds optional surfacePaint beside generated on a free ground patch.
-SCHEMA_VERSION = 25
+# 26 adds starterSurface, a New map's original planes painted in place.
+SCHEMA_VERSION = 26
 READ_VERSIONS = tuple(range(1, SCHEMA_VERSION + 1))
 # The families whose pieces can come from another map (private/plans/done/cross-map-assets-implementation-plan.md): plain
 # scenery since EXP-37; destructible props, collectibles, fracturing pieces, doors (one actor: a leaf, or a door
@@ -858,6 +859,15 @@ class Compiler:
         import projects
         try:
             projects.check_paint(d, 'added', 25)
+            if 'starterSurface' in d:
+                import starter_surface
+                self.starter_layout = starter_surface.layout(d, self.scene)
+                if self.starter_layout['skipped']:
+                    self.warn('starter-inactive', 'Paint stays inactive on %d starter blocks. %s' % (
+                        len(self.starter_layout['skipped']), self.starter_layout['skipped'][0]['reason']))
+        except ValueError as error:
+            self.error('starter-surface', str(error))
+            return False
         except projects.ProjectError as error:
             self.error('surface-paint', str(error))
             return False
@@ -2555,7 +2565,7 @@ class Compiler:
             return True
         return any(self.doc.get(k) for k in ('overrides', 'added', 'areaLightBindings', 'buildings', 'cleared',
                                              'landingZones', 'stage', 'spawnRules', 'backgroundSound', 'lwrMapInfo',
-                                             'mapIdentity', 'blankBase',
+                                             'mapIdentity', 'blankBase', 'starterSurface',
                                              'diagonalCover', 'atmosphere', 'sun', 'skyranger', 'patches', 'exaltCleanup'))
 
     # ---------------------------------------------------------------- the mission family's, by name

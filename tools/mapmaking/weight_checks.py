@@ -435,6 +435,9 @@ def forecast_size(ws, key):
         result.revision, mb(box['disk']), mb(box['memory']))]
     paint = box.get('surfacePaint')
     if paint:
+        if paint.get('starter'):
+            lines.append('Paint upper bound including %(blocks)d starter blocks and %(overrideBytes)d bytes of '
+                         'starter colours. Inactive blocks are included.' % paint['starter'])
         lines.append('Painted ground on %(placements)d patch(es) uses %(vertices)d vertices and %(triangles)d triangles. '
                      'Paint adds %(extraVertices)d vertices and %(extraTriangles)d triangles.' % paint)
     for row in box['assets']:

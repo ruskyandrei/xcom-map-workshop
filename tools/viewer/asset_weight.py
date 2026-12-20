@@ -414,23 +414,34 @@ def _last_light(last, pid, aid, digest, scale, offset=None):
 
 
 def _paint_counts(document):
-    """Exact placed render counts beside the asset estimates. A plain patch has 20 vertices and 10 triangles."""
+    """Exact drawn patch counts, plus an upper bound over the original and grown starter layout."""
     import paint_mesh
-    import surface_paint
+    import starter_surface
     from projects import ProjectError
     painted = [r for key in ('added', 'pieces') for r in (document or {}).get(key) or []
                if isinstance(r, dict) and 'surfacePaint' in r and not r.get('deleted')]
-    if not painted:
+    has_starter = isinstance(document, dict) and 'starterSurface' in document
+    if not painted and not has_starter:
         return {}
     try:
-        surface_paint.validate_document(document)
+        starter_surface.validate(document)
         counts = [paint_mesh.forecast(r['surfacePaint'], r['generated']) for r in painted]
+        starter = starter_surface.forecast(document) if has_starter else None
     except ValueError as error:
         raise ProjectError(422, f'Cannot forecast surface paint. {error}') from None
     vertices = sum(c['vertices'] for c in counts)
     triangles = sum(c['triangles'] for c in counts)
-    return dict(surfacePaint=dict(placements=len(painted), vertices=vertices, triangles=triangles,
-                                  extraVertices=vertices - 20 * len(painted), extraTriangles=triangles - 10 * len(painted)))
+    # Each unmodified free patch has 20 vertices and 10 triangles. A stock CFloor_864 has 24 and 12.
+    totals = dict(placements=len(painted), vertices=vertices, triangles=triangles,
+                  extraVertices=vertices - 20 * len(painted), extraTriangles=triangles - 10 * len(painted))
+    if starter:
+        totals['starter'] = starter
+        totals['placements'] += starter['blocks']
+        totals['vertices'] += starter['vertices']
+        totals['triangles'] += starter['triangles']
+        totals['extraVertices'] += starter['vertices'] - 24 * starter['blocks']
+        totals['extraTriangles'] += starter['triangles'] - 12 * starter['blocks']
+    return dict(surfacePaint=totals)
 
 
 def forecast_box(store, cache, document, last=None, instance=None):

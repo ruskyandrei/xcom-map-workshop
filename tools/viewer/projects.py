@@ -70,7 +70,8 @@ SCHEMA = 'xcom-map-workshop/project'
 # placed model's `durability` (its shape as any piece's; whether the model breaks is its asset's to say:
 # asset_breaks.py; the asset library plan, 32.3): a project written before has none and reads and builds as it did.
 # 25 adds surfacePaint on a made ground piece, beside generated.
-SCHEMA_VERSION = 25
+# 26 adds a New map's optional starterSurface, bound to its original package.
+SCHEMA_VERSION = 26
 READ_VERSIONS = tuple(range(1, SCHEMA_VERSION + 1))
 # the parts a clear marks (the compiler's mission_edits.CLEAR_PARTS; the page's clear_parts.js CLEAR_PARTS)
 CLEAR_PARTS = ('pieces', 'lights', 'effects', 'triggers', 'patches')
@@ -185,7 +186,13 @@ def check_paint(document, key, since):
         if not isinstance(version, int) or version < since:
             raise ProjectError(422, f'Surface paint needs schema {since} or later.')
     try:
-        surface_paint.validate_document(document)
+        if 'starterSurface' in document:
+            if key != 'added':
+                raise ValueError('Starter ground belongs to a New map only.')
+            import starter_surface
+            starter_surface.validate(document)
+        else:
+            surface_paint.validate_document(document)
     except ValueError as error:
         raise ProjectError(422, f'Surface paint cannot be used. {error}') from None
 
@@ -838,7 +845,11 @@ class ProjectStore:
                 found.append((state / name, name[9:-5]))
         return found
 
-    def check_draft_paint(self, state):
+    def check_draft_paint(self, state, project_id):
+        # A page keeps its working edits only. Resolve the immutable recipe from the saved project.
+        if isinstance(state, dict) and 'starterSurface' in state:
+            doc = self.load(project_id)
+            state = dict(state, source=doc['source'], blankBase=doc.get('blankBase'))
         check_paint(state, 'added', 25)
 
     def recovery(self, project_id):
@@ -848,7 +859,7 @@ class ProjectStore:
         for path, owner in self._drafts(project_id):
             try:
                 state = self._read(path)
-                self.check_draft_paint(state)
+                self.check_draft_paint(state, project_id)
             except ProjectError: continue
             if isinstance(state, dict): drafts.append(dict(state, owner=owner))
         if not drafts: return None
@@ -872,7 +883,7 @@ class ProjectStore:
         """Keeps a page session's draft (`state.owner`: the session; none: the owner-less file). Answers {ok,
         revision, stale}."""
         if not isinstance(state, dict): raise ProjectError(422, 'Recovery state must be an object.')
-        self.check_draft_paint(state)
+        self.check_draft_paint(state, project_id)
         path = self._draft_path(project_id, state.get('owner'))
         with self.lock:
             if self._find(project_id) is None: raise ProjectError(404, f'No such {self.noun}.')

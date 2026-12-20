@@ -54,6 +54,9 @@ export function setGroups(next) {
 
 // The map's size as the project sets it (project.js validStage): { grid: [nx, ny], ground } or null for the map's own
 // (map_grid.js's setStage sets it and draws it).
+export let starterSurface = null;
+export function setStarterSurface(next) { starterSurface = next; }
+
 export let stage = null;
 export function setStageValue(next) { stage = next; }
 // The parts of the map the project cleared (the clear-by-parts plan; clear_parts.js): null, or { part: { keepOutside? } }

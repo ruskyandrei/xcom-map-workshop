@@ -275,8 +275,12 @@ OPERATIONS = {
     'paint': Operation('P1', 'Paint the top of a patch in GroundForest.Materials.GroundForest_Dirt. '
                        'The first stroke converts a tile-drawn version 2 patch to free-form version 5 at the same size. '
                        'Use an added target or an earlier ground ref. Inspect local XY bounds with mapmaker paint inspect. '
-                       'Snap steps diameters and turns and moves relative to the first hit.',
-                       [TARGET_FIELD, ('stroke', 'object', STROKE_HELP), WAS], required=('target', 'stroke')),
+                       'Snap steps diameters and turns and moves relative to the first hit. '
+                       'On starter:ground use world XY and stroke {"op":"assign"} before painting. '
+                       'Reset keeps the assignment. {"op":"reset","restore":true} restores stock ground.',
+                       [TARGET_FIELD, ('stroke', 'object', STROKE_HELP), WAS,
+                        ('assign', 'bool', 'assign the starter palette and apply the first stroke together')],
+                       required=('target', 'stroke')),
     'material': Operation('7b', 'Name a game material on a zone of a made wall, floor, roof or ground shape, by its path, a '
                           'material made from pictures by {asset, revision} (mapmaker looks material --mine), or '
                           'none (null: the look\'s own again). A wall\'s zones: A and B (a face\'s surface, its band too '

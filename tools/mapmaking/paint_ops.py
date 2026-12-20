@@ -26,14 +26,20 @@ def resolve(pieces, actor):
     return found[0]
 
 
-def _cost(paint, generated):
+def storage(paint):
+    """The editable part of a patch or a whole starter surface, counted once per record."""
     if not paint:
-        return dict(paintBytes=0, strokes=0, points=0, vertices=20, triangles=10)
-    import paint_mesh
+        return dict(paintBytes=0, strokes=0, points=0)
     strokes = paint['surfaces'][0]['strokes']
     points = sum(len(path) for s in strokes for path in s.get('paths', []))
     size = len(json.dumps(paint, separators=(',', ':'), ensure_ascii=False).encode('utf-8'))
-    return dict(paintBytes=size, strokes=len(strokes), points=points, **paint_mesh.forecast(paint, generated))
+    return dict(paintBytes=size, strokes=len(strokes), points=points)
+
+
+def _cost(paint, generated):
+    import paint_mesh
+    counts = paint_mesh.forecast(paint, generated) if paint else dict(vertices=20, triangles=10)
+    return dict(storage(paint), **counts)
 
 
 def _editable(g):
@@ -83,20 +89,29 @@ def inspect(piece, point=None):
                generatedVersion=piece['generated']['version'], editVersion=g['version'], topZ=g['ground']['z1'],
                look=g['ground']['look'], cost=_cost(paint, g), support=support(surface_paint.MATERIAL))
     if point is not None:
-        x, y = point
-        if not (bounds[0] <= x <= bounds[2] and bounds[1] <= y <= bounds[3]):
-            raise ValueError('The sample must lie in this patch, bounds %s.' % bounds)
-        row['sample'] = dict(at=point, red=surface_paint.red(paint, x, y) if paint else 255,
-                             weights=surface_paint.weights(paint, x, y) if paint else dict(original=1, earth=0, grass=0),
-                             shaderContributions=None)
+        row['sample'] = sample(paint, bounds, point)
     return row
 
 
-def _stroke(request, bounds, generated, snap):
+def sample(paint, bounds, point):
+    x, y = point
+    if not (bounds[0] <= x <= bounds[2] and bounds[1] <= y <= bounds[3]):
+        raise ValueError('The sample must lie on the selected surface, bounds %s.' % bounds)
+    return dict(at=point, red=surface_paint.red(paint, x, y) if paint else 255,
+                weights=surface_paint.weights(paint, x, y) if paint else dict(original=1, earth=0, grass=0),
+                shaderContributions=None)
+
+
+def snap_steps(snap):
     import change_lists
-    from change_ops import stepped
     if not isinstance(snap, str) or snap not in change_lists.SNAP_STEPS:
         raise ValueError('Paint Snap must be off, fine or tile.')
+    return change_lists.SNAP_STEPS[snap]
+
+
+def _stroke(request, bounds, generated, snap):
+    from change_ops import stepped
+    steps = snap_steps(snap)
     if not isinstance(request, dict):
         raise ValueError('Supply a paint, erase, fill or reset record.')
     if request == {'op': 'reset'}:
@@ -112,7 +127,6 @@ def _stroke(request, bounds, generated, snap):
     surface_paint.validate(one, generated)
     if 'paths' not in s:
         return copy.deepcopy(s), 0
-    steps = change_lists.SNAP_STEPS[snap]
     anchor = s['paths'][0][0]
     changed = 0
 
@@ -140,9 +154,8 @@ def _stroke(request, bounds, generated, snap):
     return copy.deepcopy(s), changed
 
 
-def apply(piece, request, snap, dry_run=False):
-    """Change one actor only after all checks pass. Return the affected extent and estimated output cost."""
-    g, old, bounds = _target(piece)
+def candidate_for(g, bounds, old, request, snap):
+    """A proposed stroke in the surface frame. The caller checks the full document and output limits."""
     stroke, snapped = _stroke(request, bounds, g, snap)
     area = surface_paint.affected(stroke, bounds) if stroke else bounds
     prior = old['surfaces'][0]['strokes'] if old else []
@@ -155,6 +168,14 @@ def apply(piece, request, snap, dry_run=False):
     else:
         candidate = surface_paint.record([])
         candidate['surfaces'][0]['strokes'] = [*prior, stroke]
+    return candidate, area, stroke, snapped
+
+
+def apply(piece, request, snap, dry_run=False):
+    """Change one actor only after all checks pass. Return the affected extent and estimated output cost."""
+    g, old, bounds = _target(piece)
+    candidate, area, stroke, snapped = candidate_for(g, bounds, old, request, snap)
+    if candidate is not None:
         surface_paint.validate_document(dict(added=[dict(piece, generated=g, surfacePaint=candidate)]))
     cost = _cost(candidate, g)
     changed = candidate != old

@@ -555,21 +555,37 @@ class ThingChanges:
     def op_paint(self, c):
         """Resolve the same target and preconditions as other made edits before appending a local stroke."""
         import paint_ops
-        entry = self.target(c['target'], c.get('was'))
-        if entry.part != 'added':
-            raise PatchError('%s is not an added ground patch.' % entry.target, 'bad-paint')
+        target = c['target']
         try:
-            update = paint_ops.apply(entry.record, c['stroke'], self.changes.snap_name)
+            if target == 'starter:ground':
+                import starter_paint_ops
+                if c.get('was'):
+                    now = starter_paint_ops.inspect(self.doc, self.scene)
+                    if any(now.get(k) != v for k, v in c['was'].items()):
+                        raise PatchError('The starter ground changed since inspection.', 'target-changed')
+                update = starter_paint_ops.apply(self.doc, self.scene, c['stroke'], self.changes.snap_name,
+                                                 assign=c.get('assign', False))
+            else:
+                entry = self.target(target, c.get('was'))
+                if entry.part != 'added' or 'assign' in c:
+                    raise PatchError('Use an added patch for paint or starter:ground for assignment.', 'bad-paint')
+                target = entry.target
+                update = paint_ops.apply(entry.record, c['stroke'], self.changes.snap_name)
+        except PatchError:
+            raise
         except ValueError as error:
-            raise PatchError('%s: %s' % (entry.target, error), 'bad-paint') from None
-        self.paint.append(dict(target=entry.target, **update))
+            raise PatchError('%s: %s' % (target, error), 'bad-paint') from None
+        self.paint.append(dict(target=target, **update))
+        if update.get('skipped'):
+            self.warn('%s skipped %d missing or inactive block(s). See data.paint for their locations and reasons.'
+                      % (target, len(update['skipped'])))
         if update['upgrade']:
-            self.say('%s keeps its dimensions in free-form ground version 5' % entry.target)
+            self.say('%s keeps its dimensions in free-form ground version 5' % target)
         if update['snapped']:
             self.snapped.append('%s: %d values stepped (%s). See data.paint for the resolved stroke.'
                                 % (self.where, update['snapped'], self.changes.snap_name))
         self.say('%s top %s, %s stroke(s), affected bounds %s' %
-                 (entry.target, update['op'], update['cost']['strokes'], update['bounds']))
+                 (target, update['op'], update['cost']['strokes'], update['bounds']))
 
     def op_material(self, c):
         """A zone of a made wall, floor, roof or ground shape names a game material by its path, or none (the record's

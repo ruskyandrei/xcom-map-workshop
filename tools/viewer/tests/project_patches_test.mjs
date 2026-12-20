@@ -9,7 +9,7 @@ import { SCHEMA_VERSION, sortState, stateKey, tidyPatches, validArea, validOverr
 
 const cases = JSON.parse(readFileSync(new URL('./project_patches_cases.json', import.meta.url), 'utf8'));
 
-assert.equal(SCHEMA_VERSION, 25);
+assert.equal(SCHEMA_VERSION, 26);
 
 // the whole record: whether the server takes it, and what the page saves of it
 assert.ok(cases.patches.length >= 15);

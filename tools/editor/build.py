@@ -997,6 +997,7 @@ class Build:
         # the game materials its made pieces name on their zones (build_materials.py): the capture, their sources as
         # chosen and what the staging step brought
         self.named = self.named_chosen = self.named_brought = None
+        self.starter_layout = self.starter_source = self.starter_result = None
         self.asset_weight = None    # what they add to the map (weigh_assets: model_weight's table), or None
         self.breaks_brought = None  # the transplant's `breakAssets` rows: what it brought for breaking models
         self.udk = Path(inputs.udk) if inputs.udk else None
@@ -1220,6 +1221,14 @@ class Build:
         self.capture_assets()
         # (and the game materials its made pieces name on their zones: build_materials.py)
         self.named = build_materials.capture(self.doc, self.cache, self.lwr, self.imported)
+        if 'starterSurface' in self.doc:
+            import starter_surface
+            try:
+                self.starter_layout = starter_surface.layout(self.doc, self.scene)
+                if self.starter_layout['blocks']:
+                    self.starter_source = build_materials.starter_source(settings_module.game_cooked(self.lwr))
+            except (OSError, ValueError) as error:
+                raise BuildError(f'Cannot prepare starter paint. {error}') from None
         if self.named is not None:
             self.echo('named materials: %d asked%s' % (
                 len(made_materials.document_paths(self.doc)), '' if self.named['indexed'] else
@@ -2039,18 +2048,39 @@ class Build:
         """The sources of the game materials the native edit's copies name on their slots (build_materials.choose, on
         the attempt's capture), written into the edit; True where one is to be brought into the map (the staging step
         must run). A material no source is had for is taken off its slots, said in the log and the manifest."""
-        if not any(c.get('materialSlots') for c in self.natives or []):
+        if not self.starter_source and not any(c.get('materialSlots') for c in self.natives or []):
             return False
         if self.named_chosen is not None:
             # (a try after a copy was dropped: the sources stay as chosen, in the rows)
-            return build_materials.brings(self.natives)
+            return bool(self.starter_source) or build_materials.brings(self.natives)
         self.named_chosen = build_materials.choose(self.natives, self.named, self.base, self.install_cooked, self.lwr,
-                                                   self.imported)
+                                                   self.imported, starter=self.starter_source)
+        if self.starter_source:
+            import surface_paint
+            source = {k: self.starter_source[k] for k in build_materials.SOURCE_KEYS}
+            slot = dict(slot=1, material=dict(path=surface_paint.MATERIAL, source=source))
+            self.native['starterGround'] = dict(materialSlots=[slot])
         for row in self.named_chosen['left']:
             self.echo('warning: %s%s is left off (the pieces keep their look\'s own material there): %s'
                       % (row['path'], ', the destroyed twin of %s,' % row['twinOf'] if row.get('twinOf') else '', row['words']))
         compiler.write_json(self.copies, self.native)
         return self.named_chosen['bring']
+
+    def apply_starter(self):
+        """After the shell and donor staging, before any native edit or light calculation."""
+        if not self.starter_source:
+            return
+        import starter_draw
+        target = self.work / 'starter' / self.source.name
+        try:
+            result = starter_draw.write(self.source, target, self.doc, self.starter_layout)
+            edit = json.loads(self.copies.read_bytes())
+            edit['starterGround']['actors'] = [row['actor'] for row in result['placements']]
+            compiler.write_json(self.copies, edit)
+        except (OSError, ValueError, KeyError, struct.error, RuntimeError) as error:
+            raise BuildError(f'Cannot apply starter paint. {error}') from None
+        self.source, self.starter_result = target, result
+        self.echo('Starter ground painted on %d planes with %d drawing meshes' % (result['blocks'], result['meshes']))
 
     def light(self):
         self.lit = self.work / 'lit'
@@ -2059,7 +2089,7 @@ class Build:
         # New map's static sun is in the lightmaps. Changing its colour or intensity
         # also needs a relight. Only dominant lights have separate sun shadow maps.
         relight_sun = self.sun_turned or (self.sun or {}).get('static')
-        if not (self.natives or self.native['hides'] or self.hidden_pieces or self.has_lights or self.any_buildings or self.cleared
+        if not (self.starter_result or self.natives or self.native['hides'] or self.hidden_pieces or self.has_lights or self.any_buildings or self.cleared
                 or self.moves_landings or self.skyranger_edit or self.has_patch or self.flags_edit or self.effects_edit
                 or self.marks_edit or relight_sun or self.states_edit):
             # landing-zone lines alone (Clear map plan, section 4), a spawn rule (spawns plan, SP8), or a larger grid
@@ -2070,7 +2100,7 @@ class Build:
             return self.edit_unbaked(unchanged=True)
         if (self.hidden_pieces or self.any_buildings or self.cleared or self.flags_edit or self.effects_edit
                 or self.marks_edit) and not (
-                self.natives or self.native['hides'] or self.has_lights or self.clears_lights or self.has_patch
+                self.starter_result or self.natives or self.native['hides'] or self.has_lights or self.clears_lights or self.has_patch
                 or self.moves_landings or self.skyranger_edit or relight_sun or self.states_edit):
             # cover blocks alone: hidden pieces change no baked light (a hidden actor casts no baked shadow,
             # shadows.py), so there is nothing to relight. The map is made as a quick build makes it and keeps the
@@ -2093,8 +2123,9 @@ class Build:
         self.cache_name = cache_name(self.variant)
         # the relit pieces of this project's last baked build are kept, and taken again where the new edit leaves a
         # piece's lights and reaching edits as they were (relight.py PieceCache; faster-bake plan, 3.7)
-        pieces = ['--piece-cache', self.output / '.work' / 'pieces' / self.variant, '--base', sha256(self.base)]
-        if (self.natives or self.native['hides'] or self.hidden_pieces or self.has_lights or self.clears_lights or self.any_buildings
+        pieces = ['--piece-cache', self.output / '.work' / 'pieces' / self.variant, '--base',
+                  sha256(self.source if self.starter_result else self.base)]
+        if (self.starter_result or self.natives or self.native['hides'] or self.hidden_pieces or self.has_lights or self.clears_lights or self.any_buildings
                 or self.moves_landings or self.skyranger_edit or self.stream_tiles or self.flags_edit or relight_sun or self.states_edit):
             # the edit made in the map (copies, hides, light edits), lit there; anything left in the patch modelled
             # as an edit
@@ -2387,7 +2418,7 @@ class Build:
         as baked with the lighting unchanged, as a full build of cover blocks alone records it."""
         self.cache_name = None
         self.unchanged = unchanged
-        if (self.natives or self.native['hides'] or self.hidden_pieces or self.has_lights or self.any_buildings or self.cleared
+        if (self.starter_result or self.natives or self.native['hides'] or self.hidden_pieces or self.has_lights or self.any_buildings or self.cleared
                 or self.moves_landings or self.skyranger_edit or self.stream_tiles or self.flags_edit or self.effects_edit or self.marks_edit
                 or self.states_edit):
             # light edits too: the same actor and component changes as a full build's, receivers' lightmap lists left
@@ -3031,6 +3062,7 @@ class Build:
                  # the game materials named on its made pieces' zones: where each came from, what it brought
                  # (build_materials.py; asset_pins.build_changes reads its maps' digests)
                  **({'namedMaterials': named} if named else {}),
+                 **({'starterSurface': self.starter_result} if self.starter_result else {}),
                  # (and what they added to the package this one replaces: the Build window's change since the last build)
                  **({'assetWeightBefore': weight_before} if weight_before is not None else {}),
                  **({'shell': self.shelled} if self.shelled else {}),
@@ -3176,6 +3208,7 @@ class Build:
             while True:
                 try:
                     self.transplant()
+                    self.apply_starter()
                     self.light()
                     break
                 except BuildError as error:

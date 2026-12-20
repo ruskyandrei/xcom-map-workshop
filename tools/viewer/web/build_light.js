@@ -16,7 +16,7 @@
 // - View options says so under the look: the Build's time and how many pieces changed since.
 // Without such a Build, the map's lightmaps light the map's pieces and every edited one is lit live (plan's `built`
 // null: B4's first half).
-import { buildWords, builtComponent, changedSince, lightPlace, movedAsBuilt, recordsByKey } from './build_light_rules.js';
+import { buildWords, builtComponent, changedSince, lightPlace, movedAsBuilt, recordsByKey, sameRecord } from './build_light_rules.js';
 import { data, lastBuild, lightRoots, lightsSinceBuild, project, roots, setLightsDirty, setLightsSinceBuild } from './editor_state.js';
 import { isModel } from './made_models.js';
 import { isStream } from './piece_records.js';
@@ -82,12 +82,15 @@ export function createBuildLight({ $, bakedLight, editState, modelLight, reached
     sync(baked);
     if (!light || baked !== scene) { since(null); changed = 0; show(); modelsLive(); return { live: relitPieces(), built: null }; }
     const now = editState(), records = recordsByKey(light.project), differ = changedSince(now, light.project);
+    const changedGround = (now.starterSurface || light.project.starterSurface)
+      && (!sameRecord(now.starterSurface, light.project.starterSurface) || !sameRecord(now.stage ?? null, light.project.stage ?? null));
     const live = new Set(), built = new Map(), pieceKeys = new Set(), models = [];
     for (const root of roots.values()) {
       const o = root.userData.source;
       if (!o || isStream(o) || o.layer === 'inherited') continue;
       const key = keyOf(o);
       pieceKeys.add(key);
+      if (changedGround && !o.added && data.meshes[o.mesh]?.name === 'Level_Design_Construction_Kit.Meshes.CFloor_864') differ.add(key);
       // (a placed model is decided as a whole once the lights changed since are known: model_light.js)
       if (isModel(o)) { if (!root.userData.deleted) models.push([root, key]); continue; }
       if (differ.has(key)) { live.add(o.id); continue; }

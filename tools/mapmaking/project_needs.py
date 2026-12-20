@@ -100,6 +100,12 @@ def named_packages(document):
         elif isinstance(value, list):
             for inner in value: walk(inner)
     walk({k: v for k, v in document.items() if k != 'sun'} if isinstance(document, dict) else document)
+    if isinstance(document, dict) and document.get('starterSurface'):
+        # Even a starter-only map with no added copies stages a real foreign material.
+        import paths
+        paths.use('bake')
+        import starter_surface
+        count(starter_surface.HOLDER)
     dome = ((document.get('sun') or {}).get('dome') or {}) if isinstance(document, dict) and isinstance(document.get('sun'), dict) else {}
     if isinstance(dome, dict): count(dome.get('map'))
     return found

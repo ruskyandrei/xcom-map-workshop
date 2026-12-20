@@ -47,7 +47,8 @@ nothing.
 ## 2. Write the change list
 
 The [paint operation](ground.md#paint-a-ground-patch) appends a stroke to a supported added
-patch or resets its paint. Read back the local bounds and check a point before and after.
+patch or resets its paint. Use world XY for [starter ground](ground.md#paint-the-original-new-map-ground)
+on a New map, local XY for an added patch. Check the bounds and read a point before and after.
 Review any change list with `mapmaker patch apply <key> <changes.json> --dry-run --json`
 without saving the working copy or consuming the operation name.
 

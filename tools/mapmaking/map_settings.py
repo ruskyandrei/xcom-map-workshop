@@ -328,7 +328,7 @@ def hour_members(document):
 # names them (each generation writes those anew from the base)
 NOT_SETTINGS = SERVER_KEYS + ('created', 'schema', 'schemaVersion', 'id', 'name', 'mode', 'source', 'output', 'blankBase', 'view', 'picture',
                               'added', 'overrides', 'groups', 'buildings', 'nextSerial', 'areaLightBindings', 'diagonalCover',
-                              'exaltCleanup')
+                              'exaltCleanup', 'starterSurface')
 
 
 SOUND_FIELDS = ('backgroundSound',)         # what settings sound writes

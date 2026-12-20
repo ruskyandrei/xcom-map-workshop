@@ -61,13 +61,58 @@ the game shows.
 - **Check the depth the player sees from the rim** of anything sunk or terraced: look at all the bends in one low
   view, number the decks, and leave room on each intermediate bench for a squad to change routes.
 
+## Paint the original New map ground
+
+An LWR New map has one map-wide target, `starter:ground`. Use
+`mapmaker paint inspect <key> starter:ground --json` to see the world XY bounds, active
+blocks, skipped locations and the cost of assigning its dirt and grass palette.
+The brush crosses the original floor planes without adding a piece. A new assignment
+changes the whole active surface to grass. It uses the GroundForest look from
+`CLrgScout_Stonewall` with a 192-unit world repeat. Leave the map source and recipe alone.
+
+This generator example runs the track across a nine-tile join on a map at least 12 tiles
+across. The stroke uses world game units measured from the map's origin. For a patch,
+the same numbers would be local to that piece.
+
+```api
+d = ctx.doc
+road = dict(op='paint', layer='earth', size=[192, 192],
+            paths=[[[d.x(6), d.y(3)], [d.x(9), d.y(2)], [d.x(11), d.y(3)]]])
+review = d.paint('starter', road, assign=True, snap='off', dry_run=True)
+d.paint('starter', road, assign=True, snap='off')
+```
+
+For a saved map, take the project id and copy values from the inspection above. Here
+the first change assigns the palette alone and expects stock ground. Omit it if already
+assigned. Alternatively, put `"assign":true` beside the first change's `stroke` to assign
+and paint at once.
+
+```changes
+{"format":"mapmaker-changes","version":1,"operation":"starter-road","snap":"off",
+ "project":"00000000-0000-4000-8000-000000000001",
+ "copy":{"revision":1,"sha256":"0000000000000000000000000000000000000000000000000000000000000000"},
+ "changes":[{"op":"paint","target":"starter:ground","was":{"assigned":false},"stroke":{"op":"assign"}},
+            {"op":"paint","target":"starter:ground","stroke":{"op":"paint","layer":"earth",
+             "paths":[[[-1536,-1056],[-1248,-1152],[-1056,-1056]]]}}]}
+```
+
+Run `mapmaker patch apply <key> <changes.json> --dry-run --json`. Review the diff, cost and
+any skipped blocks before applying the same list without `--dry-run`. A moved, hidden or
+removed plane keeps its old marks for later. New strokes exclude its missing area. Check
+`mapmaker paint inspect <key> starter:ground --at -1248 -1152 --json` for red 0 at the join
+in the example. Check points either side too, then rebuild and check movement.
+
+Use `{"op":"reset"}` as the stroke to clear painted marks and keep grass. Use
+`{"op":"reset","restore":true}` to remove the whole assignment and return to the stock ground.
+Only maps have this field. In a prefab, paint the patches themselves.
+
 ## Paint a ground patch
 
 Use the patch look `GroundForest.Materials.GroundForest_Dirt` on `grassPlanes.grassPlaneFlat`.
 Two looks share the display name Ground Forest Dirt. Resolve by full path with
 `mapmaker looks ground GroundForest.Materials.GroundForest_Dirt`. The tested LWR blend has
-`earth` and `grass` on top. Leave its zone material alone. Starter planes, floors, other looks
-and picture materials do not accept these strokes. A stroke leaves floor and cover settings alone.
+`earth` and `grass` on top. Leave its zone material alone. Floors, other looks and picture
+materials do not accept these strokes. A stroke leaves floor and cover settings alone.
 
 On a patch drawn with tile Snap, inspection may show ground version 2. Its first effective
 stroke saves the same footprint and plate heights in free-form version 5. Check `upgrade` in

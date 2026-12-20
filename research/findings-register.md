@@ -645,6 +645,14 @@ The same module's prefab import already checks a proposal reference.
 
 ## Rendering
 
+### F-1016 · One field spans the original planes of a flat New map
+
+**Measured and played** (20 December 2026, [EXP-222](experiments/EXP-222-starter-ground-paint.md), LWR).
+A baked 45 × 54 map kept all thirty plane owners. Four mesh phases preserved the texture at
+every join. The painted road crossed a four-plane junction, the soldier traversed both
+boundaries and the tactical world matched the plain control. The 37 × 41 resize also
+matched duplicate controls after native readback.
+
 ### F-1015 · An editable dirt road reached battle on a single patch
 
 **Measured and played** (20 December 2026, [EXP-221](experiments/EXP-221-editable-ground-paint.md), LWR).

@@ -109,7 +109,7 @@ class Gates(unittest.TestCase):
         # and colour), 11 (a piece listed with its building's floor), 12 (a prop built broken) and 13 (Long War's
         # patch levels cleared on their own) and 14 (a piece sized or mirrored) read them as 3 does; a schema past them
         # is refused
-        self.assertEqual((compiler.SCHEMA_VERSION, compiler.READ_VERSIONS), (25, tuple(range(1, 26))))
+        self.assertEqual((compiler.SCHEMA_VERSION, compiler.READ_VERSIONS), (26, tuple(range(1, 27))))
         _, report = compile_project(document([], schemaVersion=compiler.SCHEMA_VERSION + 1), effects_scene())
         self.assertEqual(codes(report), ['schema'])
 

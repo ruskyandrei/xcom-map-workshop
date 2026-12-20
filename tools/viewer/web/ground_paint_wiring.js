@@ -1,17 +1,33 @@
 // Paint shares the piece inspector, the made-piece undo path and the Build's ground mesh.
 import * as THREE from 'three';
-import { assetOpen, builder, builderMode, data, lookPicking, project, roots, selected, setTileKey, snapMode, tacticalOn } from './editor_state.js';
+import { assetOpen, builder, builderMode, data, lookPicking, project, roots, selected, setTileKey, snapMode, starterSurface, tacticalOn } from './editor_state.js';
 import { surfaceSteps } from './made_mapping.js';
 import { paintFits } from './surface_paint.js';
 import { addPoint, brushProblem, brushSize, newStroke, paintRequest, withStroke } from './ground_brush.js';
 import { groundBrushView } from './ground_brush_view.js';
+import { starterGround } from './starter_ground.js';
 import { paintQueue } from './paint_queue.js';
 
-export function createGroundPaint({ $, assetUrl, camera, controls, flashHint, gizmo, handleWall, paintVisible,
-                                    preparePaint, projector, rayAt, renderer, setWall, wallState, world }) {
+export function createGroundPaint(options) {
+  const { $, assetUrl, camera, controls, flashHint, gizmo, handleWall, paintVisible,
+                                    preparePaint, projector, rayAt, renderer, setWall, wallState, world } = options;
   const el = renderer.domElement, fold = $('paintFold'), view = groundBrushView(world, camera, projector);
   const brush = { mode: 'paint', layer: 'earth', size: 192, strength: 100, hardness: 50 };
   let owner = null, problem = '', held = false, draft = null, anchor = null, centre = null;
+  const starter = starterGround(options, () => {
+    if (starter.eligible(owner) && owner === roots.get(selected)) panel(owner);
+  });
+  const shape = root => starter.eligible(root) ? starter.generated() : paintRequest(root.userData.source.added.generated);
+  const frame = root => starter.eligible(root) ? starter.proxy : root;
+  const home = fold.parentElement, sibling = fold.nextElementSibling;
+  function select(root) {
+    const plane = starter.eligible(root);
+    $('starterBox').hidden = !plane;
+    if (plane) {
+      if (fold.parentElement !== $('starterBox')) $('starterBox').append(fold);
+      panel(root);
+    } else if (fold.parentElement !== home) home.insertBefore(fold, sibling);
+  }
   const queue = paintQueue(commit, count => {
     if (!count && !draft) view.clear();
     if (owner && owner === roots.get(selected)) panel(owner);
@@ -19,8 +35,8 @@ export function createGroundPaint({ $, assetUrl, camera, controls, flashHint, gi
   const pending = () => queue.size() > 0;
   const busy = () => Boolean(draft || pending());
   const active = root => Boolean(root && owner === root && fold.open && !problem && !tacticalOn && !assetOpen && !lookPicking);
-  const current = () => active(owner) && handleWall() === owner ? owner : null;
-  const strokes = root => root?.userData.source.added.surfacePaint?.surfaces[0].strokes ?? [];
+  const current = () => active(owner) && (starter.eligible(owner) || handleWall() === owner) ? owner : null;
+  const strokes = root => (starter.eligible(root) ? starterSurface : root?.userData.source.added)?.surfacePaint?.surfaces[0].strokes ?? [];
   const field = key => $('paint' + key[0].toUpperCase() + key.slice(1));
 
   function syncFields() {
@@ -41,7 +57,8 @@ export function createGroundPaint({ $, assetUrl, camera, controls, flashHint, gi
     $('paintDone').disabled = pending();
   }
   function panel(root) {
-    const { source: o, parts } = root.userData, g = o.added.generated.ground;
+    const { source: o, parts } = root.userData, g = shape(root).ground;
+    const plane = starter.eligible(root) ? starter.panel(root) : null;
     if (owner !== root) {
       cancel();
       owner = root;
@@ -49,9 +66,9 @@ export function createGroundPaint({ $, assetUrl, camera, controls, flashHint, gi
       anchor = null;
     }
     if (!anchor || anchor[0] < g.x0 || anchor[0] > g.x1 || anchor[1] < g.y0 || anchor[1] > g.y1)
-      anchor = [(g.x0 + g.x1) / 2, (g.y0 + g.y1) / 2];
-    const material = data.materials[o.materials[0]];
-    problem = brushProblem(paintRequest(o.added.generated), material);
+      anchor = plane?.block?.location.slice(0, 2) ?? [(g.x0 + g.x1) / 2, (g.y0 + g.y1) / 2];
+    const material = plane?.material ?? data.materials[o.materials[0]];
+    problem = plane ? plane.why : brushProblem(shape(root), material);
     $('paintTools').hidden = Boolean(problem);
     $('paintWhy').textContent = problem;
     $('paintWhy').hidden = !problem;
@@ -72,11 +89,12 @@ export function createGroundPaint({ $, assetUrl, camera, controls, flashHint, gi
     $('paintCount').textContent = count === 1 ? '1 stroke' : `${count} strokes`;
     const triangles = (parts ?? []).reduce((n, p) => n + (p.geometry.index ?? p.geometry.attributes.position).count / 3, 0);
     $('paintCost').textContent = draft?.stroke ? 'Brush preview' : pending() ? `Checking… ${queue.size()}`
-      : count ? `+${Math.max(0, triangles - 10)} triangles` : '';
+      : plane ? `${plane.cost} triangles` : count ? `+${Math.max(0, triangles - 10)} triangles` : '';
     syncFields();
   }
 
   function update() {
+    starter.update();
     if (!owner || !fold.open) {
       if (held) stop();
       return;
@@ -89,7 +107,7 @@ export function createGroundPaint({ $, assetUrl, camera, controls, flashHint, gi
     const root = current();
     if (!root) { if (held) stop(); return; }
     if (!held) { gizmo.hold(true, 'paint'); held = true; setTileKey(null); }
-    view.draw(root, centre, anchor, brush, Boolean(draft?.stroke));
+    view.draw(frame(root), centre, anchor, brush, Boolean(draft?.stroke));
   }
   function stop() {
     cancel();
@@ -110,7 +128,7 @@ export function createGroundPaint({ $, assetUrl, camera, controls, flashHint, gi
   $('paintDone').onclick = () => { fold.open = false; stop(); };
   $('paintFill').onclick = () => {
     const root = current();
-    if (root) queue.push({ root, stroke: newStroke(root.userData.source.added.generated.ground, brush, true) });
+    if (root) queue.push({ root, stroke: newStroke(shape(root).ground, brush, true) });
   };
   $('paintReset').onclick = () => { if (current()) queue.push({ root: owner, stroke: null }); };
   fold.querySelectorAll('[data-mode], [data-layer]').forEach(b => {
@@ -137,11 +155,12 @@ export function createGroundPaint({ $, assetUrl, camera, controls, flashHint, gi
   // A different selection, pose, edit, undo or document invalidates the waiting result.
   async function commit({ root, stroke }, valid) {
     if (root !== current()) return;
+    if (starter.eligible(root)) return starter.commit(stroke, () => valid() && root === current());
     const before = wallState(root), previous = before.surfacePaint;
     const next = stroke ? withStroke(previous, stroke) : null;
     if (previous === next) return;
     const after = { ...before, generated: paintRequest(before.generated), surfacePaint: next };
-    if (!paintFits(roots, [after], { replace: [root], kept: builderMode ? builder.kept : project?.carried?.added })) {
+    if (!paintFits(roots, [after], { starter: starterSurface, replace: [root], kept: builderMode ? builder.kept : project?.carried?.added })) {
       flashHint('This stroke exceeds the paint limit. Use a shorter path or reset paint.');
       return;
     }
@@ -156,12 +175,13 @@ export function createGroundPaint({ $, assetUrl, camera, controls, flashHint, gi
   }
 
   function point(root, x, y) {
-    const g = paintRequest(root.userData.source.added.generated).ground;
-    const ray = rayAt(x, y), local = ray.ray.clone().applyMatrix4(root.matrixWorld.clone().invert());
+    const g = shape(root).ground;
+    const ray = rayAt(x, y), local = ray.ray.clone().applyMatrix4(frame(root).matrixWorld.clone().invert());
     if (local.direction.y >= 0 || local.origin.y < g.z1) return null;
     const p = local.at((g.z1 - local.origin.y) / local.direction.y, new THREE.Vector3());
     if (p.x < g.x0 || p.x > g.x1 || p.z < g.y0 || p.z > g.y1) return null;
-    if (!paintVisible(ray, root, p.clone().applyMatrix4(root.matrixWorld))) return null;
+    if (starter.eligible(root) && !starter.contains(p.x, p.z)) return null;
+    if (!paintVisible(ray, root, p.clone().applyMatrix4(frame(root).matrixWorld))) return null;
     return [p.x, p.z];
   }
   function dab(hit) {
@@ -174,13 +194,13 @@ export function createGroundPaint({ $, assetUrl, camera, controls, flashHint, gi
     if (draft) return true;
     const root = current();
     if (!root || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return false;
-    const g = paintRequest(root.userData.source.added.generated).ground, size = view.near(root, e);
+    const g = shape(root).ground, size = view.near(frame(root), e);
     const hit = point(root, e.clientX, e.clientY);
     if (!size && !hit) return true;
-    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -g.z1).applyMatrix4(root.matrixWorld);
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -g.z1).applyMatrix4(frame(root).matrixWorld);
     const local = ev => {
       const p = rayAt(ev.clientX, ev.clientY).ray.intersectPlane(plane, new THREE.Vector3());
-      return p && root.worldToLocal(p).x;
+      return p && frame(root).worldToLocal(p).x;
     };
     draft = { root, pointer: e.pointerId, x: e.clientX, y: e.clientY, controls: controls.enabled, snap: snapMode,
               steps: surfaceSteps('ground', 'top', snapMode), local, start: local(e), size: brush.size };
@@ -189,7 +209,7 @@ export function createGroundPaint({ $, assetUrl, camera, controls, flashHint, gi
     if (size) centre = anchor;
     else {
       draft.stroke = newStroke(g, brush);
-      view.begin(root, g, draft.stroke);
+      view.begin(frame(root), g, draft.stroke);
       dab(hit);
       $('paintCost').textContent = 'Brush preview';
     }
@@ -199,7 +219,7 @@ export function createGroundPaint({ $, assetUrl, camera, controls, flashHint, gi
     if (!draft) {
       const root = current();
       if (root && !e.buttons)
-        centre = view.near(root, e) ? anchor : point(root, e.clientX, e.clientY);
+        centre = view.near(frame(root), e) ? anchor : point(root, e.clientX, e.clientY);
       return false;
     }
     const d = draft;
@@ -265,5 +285,5 @@ export function createGroundPaint({ $, assetUrl, camera, controls, flashHint, gi
     if (e.ctrlKey || e.metaKey || ['delete', 'backspace', 'g', 'r', 'h', 'v'].includes(name)) { cancel(); return false; }
     return true;
   }
-  return { active, busy, panel, key, start, move, release, cancel, update };
+  return { active, busy, panel, select, changed: starter.changed, key, start, move, release, cancel, update };
 }

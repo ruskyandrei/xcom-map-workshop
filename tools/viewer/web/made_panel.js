@@ -40,7 +40,7 @@ import { slabBreaks } from './piece_records.js';
 export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, gizmo, handleWall, isMadeGround,
                                   isMadeSlab, isMadeWall, isPlain, liveKeys, liveMembers, lookRow, madeRoot,
                                   madeWallRoot, matchFace, openLookPicker, originalOf, plainLook, removeCap, selectionGroup,
-                                  setMadeLook, setWall, setWallFace, showFace, slabTilesOf, texturePanel, paintPanel, wallLookOf,
+                                  setMadeLook, setWall, setWallFace, showFace, slabTilesOf, texturePanel, paintPanel, paintSelect, wallLookOf,
                                   wallPiecesWords, wallState, zones, savedSide = () => null }) {
   // ---- the piece panel's Wall section
   // A made wall's look name, for its Wall section and its room: its look's, its catalogue entry's or its donor's mesh
@@ -512,6 +512,7 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
     $('wallBox').hidden = !isMadeWall(root?.userData.source);
     $('slabBox').hidden = !isMadeSlab(root?.userData.source);
     $('groundBox').hidden = !isMadeGround(root?.userData.source);
+    paintSelect(root);
     $('shellBox').hidden = root?.userData.source?.added?.generated?.kind !== 'shell';
   });
   onHub('select-piece', 'made', (root, obj) => {

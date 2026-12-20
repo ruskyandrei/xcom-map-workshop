@@ -23,7 +23,7 @@ import { areaBindings, builder, builderMode, clearedParts, copySerial, data, eff
          setClearedParts, setCopySerial, setDiagonalCarriedOver, setGroups, setLandingZones,
          setLiveCache, setLoadErrorCount, setMergedBuildings, setPatchAreas, setProjectAtmosphere, setProjectBackgroundSound, setProjectPatches, setProjectCleanup, setProjectSun,
          setProjectSkyranger, setProjectDiagonal, setProjectMapInfo,
-         setProjectMissions, setProjectPicture, setProjectSpawnRules, stage, volumeRoots } from './editor_state.js';
+         setProjectMissions, setProjectPicture, setProjectSpawnRules, stage, starterSurface, setStarterSurface, volumeRoots } from './editor_state.js';
 import { handFromSaved, savedDiagonal } from './diagonal_marks.js';
 import { cloneBlasts, isStream, optionsOf, recordOf, sourceKey, stateOfRoot } from './piece_records.js';
 import { offered } from './prop_breaking.js';
@@ -98,7 +98,7 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
                       spawnRules: projectSpawnRules, picture: projectPicture, backgroundSound: projectBackgroundSound,
                       lwrMapInfo: projectMapInfo, atmosphere: projectAtmosphere, sun: projectSun, skyranger: projectSkyranger,
                       diagonalCover: savedDiagonal(projectDiagonal, diagonalCarried, diagonalCarriedOver), patches: projectPatches,
-                      exaltCleanup: projectCleanup, mapIdentity: projectIdentity, loadoutArea: projectLoadoutArea });
+                      exaltCleanup: projectCleanup, mapIdentity: projectIdentity, loadoutArea: projectLoadoutArea, starterSurface });
   }
   // A Long War patch level's rework areas the project places, sizes or deletes (the patch levels plan, Part D:
   // editor_state patchAreas), as its overrides: { target, area } or { target, deleted }.
@@ -137,6 +137,7 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     setClearedParts(clearedPartsOf(state)); setMergedBuildings(null);
     setProjectBackgroundSound(state.backgroundSound ?? null);
     setProjectMapInfo(state.lwrMapInfo ?? null);
+    setStarterSurface(state.starterSurface ?? null);
     setProjectIdentity(state.mapIdentity ?? null);
     setProjectLoadoutArea(state.loadoutArea ?? null);
     setProjectAtmosphere(state.atmosphere ?? null);
@@ -382,6 +383,7 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     setProjectSpawnRules(null); syncSpawnRule();
     setMissionMoves(new Map());
     setProjectPatches(null); setProjectCleanup(null); setPatchAreas(new Map());
+    setStarterSurface(null);
     setProjectIdentity(null);
     setProjectLoadoutArea(null);
     setStage(null);
@@ -408,7 +410,7 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     for (const root of lightRoots.values()) if (!isStream(root.userData.source) && root.userData.source.role !== 'area' && lightEdited(root)) lights++;
     let effects = 0;
     for (const root of effectRoots.values()) if (effectEdited(root)) effects++;
-    const grid = stage ? 1 : 0, zones = landingZones ? 1 : 0;
+    const grid = Number(Boolean(stage)), starter = Number(Boolean(starterSurface)), zones = landingZones ? 1 : 0;
     // the buildings the project saves: its own, and the map's it changed or deleted
     const built = data ? savedBuildings().length : 0;
     // a mission's objects moved in their streams (mission types plan, Part E), and the base spawn points edited (SP6)
@@ -431,9 +433,9 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     const identity = projectIdentity || projectLoadoutArea != null ? 1 : 0;
     const patches = patchAreas.size + Object.values(projectPatches ?? {})
       .reduce((n, r) => n + (r.off ? 1 : 0) + (r.script === false ? 1 : 0) + (r.skip?.length ?? 0), 0);
-    return { moved, added, deleted, lights, effects, grid, zones, buildings: built, missions, spawns, sound, info, atmosphere, sun, skyranger, diagonal, patches, cleanup,
+    return { moved, added, deleted, lights, effects, grid, starter, zones, buildings: built, missions, spawns, sound, info, atmosphere, sun, skyranger, diagonal, patches, cleanup,
              identity, flags: flagged.size, broken: broken.size, durability: durability.size,
-             total: moved + added + deleted + lights + effects + areaBindings.size + grid + zones + built + missions + spawns + sound + info + atmosphere + sun + skyranger + diagonal
+             total: moved + added + deleted + lights + effects + areaBindings.size + grid + starter + zones + built + missions + spawns + sound + info + atmosphere + sun + skyranger + diagonal
                + patches + cleanup + identity + flagged.size + broken.size + durability.size };
   }
 

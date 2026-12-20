@@ -71,7 +71,7 @@ export function withStroke(previous, stroke) {
   if (previous) paint.surfaces[0].strokes = previous.surfaces[0].strokes.slice();
   const strokes = paint.surfaces[0].strokes;
   if (stroke.op === 'fill' && strokes.at(-1)?.op === 'fill' && strokes.at(-1).layer === stroke.layer
-      && stroke.clip.bounds.every((v, i) => v === strokes.at(-1).clip.bounds[i])) return previous;
+      && JSON.stringify(stroke.clip) === JSON.stringify(strokes.at(-1).clip)) return previous;
   strokes.push(stroke);
   return paint;
 }
