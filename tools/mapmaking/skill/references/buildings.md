@@ -29,6 +29,13 @@ join the storeys they claim to. For pasting a game building whole, read [prefabs
   hides.**
 - **The Build lists a piece on every floor whose box it touches with its bottom more than 20 units under that box's
   top.** A copy whose source building matches keeps what its map saved.
+- **A copied wall can have collision and still inherit an empty floor list.** If a rear wall stays visible when
+  its storey cuts away, check for `not-listed` in `mapmaker check build <key> --only floors`. Check that the
+  wall belongs in the floor box. Use *Hides with its building's floor* in Flags or add
+  `{"op":"flags","target":"added:<id>","flags":{"hidesWithFloor":true}}` to a change list for
+  `mapmaker patch apply <key> <changes.json>`. This requests cutaway without changing walking or cover.
+  Set `hidesWithFloor` to false or null to return to automatic listing. Rebuild, check that the wall no longer
+  appears under `not-listed` or `two-floors`, and compare the cutaway from both storeys.
 - So: floor boxes meet at the upper floor's deck underside; a deck, ceiling or roof starts above the lower box's top
   less 20; a made floor laid within 20 units under the upper floor's bottom is listed on the upper floor alone.
 - **A one-piece deck or roof that reaches down to the ground never hides** (a bookstore's mezzanine, a container's

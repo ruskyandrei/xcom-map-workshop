@@ -142,7 +142,9 @@ OPERATIONS = {
                           ('keepCover', 'bool', 'as delete\'s')],
                          required=('targets', 'with')),
     'flags': Operation('7a', 'Set a piece\'s flags as the editor\'s Flags panel does: each of walking, cover, sight, floor, '
-                       'mouse true or false, or null to take it back to the piece\'s own.',
+                       'mouse true or false, or null to take it back to the piece\'s own. For a copied or base piece, '
+                       'flags.hidesWithFloor true requests inclusion in its building floor cutaway. False or null restores '
+                       'automatic listing. This leaves the walkable floor setting alone.',
                        [TARGET_FIELD, ('flags', 'object', '{role: true, false or null}'), WAS], required=('target', 'flags')),
     'group': Operation('7a', 'Group two or more things (pieces, lights, buildings, groups), as Ctrl+G does: each leaves '
                        'the group it was in. `together`: they break together.',

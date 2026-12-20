@@ -1099,7 +1099,7 @@ def check_flags_closes_tile(browser, url, open_viewer):
 FLOOR_LISTABLE = """async () => {
   const { LISTED_CLASSES, touchedFloors } = await import('/floors.js');
   const buildings = viewer.data.buildings ?? [];
-  const found = { loose: null, listed: null };
+  const found = { loose: null, listed: null, omitted: null };
   for (const r of viewer.roots.values()) {
     const o = r.userData.source;
     if (o.added || o.layer !== 'base' || o.hidden || o.environment || !o.pieceFlags || !LISTED_CLASSES.has(o.actorClass) || !r.visible) continue;
@@ -1109,7 +1109,9 @@ FLOOR_LISTABLE = """async () => {
     if (!hit) continue;
     if (o.collides === false && !(o.floors ?? []).length) found.loose ??= { id: o.id, actor: o.actor, building: hit.id };
     if (o.collides !== false && (o.floors ?? []).length) found.listed ??= { id: o.id, actor: o.actor, building: hit.id };
-    if (found.loose && found.listed) break;
+    if (o.collides !== false && !(o.floors ?? []).length && !viewer.listingsNow(o.id).length)
+      found.omitted ??= { id: o.id, actor: o.actor, building: hit.id };
+    if (found.loose && found.listed && found.omitted) break;
   }
   return found;
 }"""
@@ -1144,13 +1146,26 @@ def check_floor_listing(browser, url, open_viewer):
     page.keyboard.press('Control+y')
     assert page.evaluate(LISTED_RECORD, loose['actor']) is True and in_building()
     out = dict(piece=loose['actor'], building=loose['building'])
-    # a piece that collides is listed anyway: the tick shows ticked and greyed, with its why
+    # Collision does not guarantee inclusion. Test a saved omission as well as an existing listing.
+    omitted = found['omitted']
+    if omitted:
+        page.evaluate('id => viewer.select(id)', omitted['id'])
+        tick = flag_row(page, LISTING_WORDS)
+        assert tick.is_enabled() and not tick.is_checked()
+        tick.click()
+        assert tick.is_checked() and tick.is_enabled()
+        assert page.evaluate(LISTED_RECORD, omitted['actor']) is True
+        assert any(l['building'] == omitted['building'] for l in page.evaluate('id => viewer.listingsNow(id)', omitted['id']))
+        page.evaluate('document.activeElement?.blur?.()')
+        page.keyboard.press('Control+z')
+        assert not tick.is_checked() and not page.evaluate('id => viewer.listingsNow(id)', omitted['id'])
+        out['omitted'] = omitted['actor']
     if listed:
         page.evaluate('id => viewer.select(id)', listed['id'])
         rows = {r[0]: r for r in page.evaluate(FLAG_ROWS)}
         assert rows.get(LISTING_WORDS) and rows[LISTING_WORDS][1:] == [True, False, True], rows
         why = page.locator('#flagsRows .flaglisting').get_attribute('data-why')
-        assert why == 'It collides, so the floor it stands in lists it anyway.', why
+        assert why == 'The piece is already listed with its floor.', why
         out['collides'] = listed['actor']
     page.close()
     assert not errors, errors

@@ -611,6 +611,35 @@ class CoverBlocks(Editing):
 
 
 class Operations(Editing):
+    def test_hides_with_floor_requests_cutaway_separately_from_the_floor_flag(self):
+        copy, base = 'added:' + CRATE1, 'base:XComDestructibleActor_70'
+        before = self.now()[0]
+        code, answer = self.apply([dict(op='flags', target=copy, flags=dict(hidesWithFloor=True, floor=False)),
+                                   dict(op='flags', target=base, flags=dict(hidesWithFloor=True))], 'cutaway')
+        self.assertEqual(code, 0, answer)
+        code, answer = self.mm('inspect', 'depot', '--target', copy, '--target', base)
+        self.assertEqual(code, 0, answer)
+        crate, fence = answer['data']['entries']
+        self.assertTrue(crate['hidesWithFloor'] and fence['hidesWithFloor'])
+        self.assertEqual(crate['record'], dict(ef.by_actor(before, 'XComLevelActor_7_copy1'),
+                                               hidesWithFloor=True, flags=dict(floor=False)))
+        self.assertNotIn('flags', fence['record'])
+        code, answer = self.apply([dict(op='flags', target=copy, flags=dict(hidesWithFloor=False), was=dict(hidesWithFloor=True)),
+                                   dict(op='flags', target=base, flags=dict(hidesWithFloor=None))], 'automatic')
+        self.assertEqual(code, 0, answer)
+        after = self.now()[0]
+        self.assertEqual(ef.by_actor(after, 'XComLevelActor_7_copy1'),
+                         dict(ef.by_actor(before, 'XComLevelActor_7_copy1'), flags=dict(floor=False)))
+        self.assertEqual(after['overrides'], before['overrides'])
+        self.assertEqual(after['groups'], before['groups'])
+
+    def test_hides_with_floor_refuses_a_cover_block_and_non_boolean_values(self):
+        before = self.now()[1]
+        for target, value, error in [('added:' + BLOCK, True, 'not-flaggable'), ('added:' + CRATE1, 1, 'bad-flags')]:
+            code, answer = self.apply([dict(op='flags', target=target, flags=dict(hidesWithFloor=value))], error)
+            self.assertEqual((code, answer['data']['code']), (1, error), answer)
+            self.assertEqual(self.now()[1], before)
+
     def test_building_preserves_fractional_corners_and_bottom(self):
         box = [0.125, 3000.5, -31.25, 192.625, 3192.75, 160.75]
         code, answer = self.apply([dict(op='building', name='Raised shed', floors=[[box]])])

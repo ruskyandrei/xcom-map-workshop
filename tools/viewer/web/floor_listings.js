@@ -46,7 +46,9 @@ export function createFloorListings({ allBuildings, boxOf, mapEdits, mapIdOf, mo
     // `collides`; review finding 11c. The rule its donor's map saved a listing by, carried in a changed map building,
     // tests its donor's, as the Build's edit does)
     const own = listCollides(o.added?.generated, o.collides);
-    const forced = root.userData.hidesWithFloor === true && !own;
+    // A colliding copy can also inherit an empty floor list. Like buildings.members, use the
+    // explicit request in that case while keeping any actual listings the source supplied.
+    const forced = root.userData.hidesWithFloor === true;
     const collides = own || forced, donorCollides = o.collides !== false || forced;
     const ruleOf = lists => (at, floors) => (lists ? ruleListing(touchedFloors(at, floors), Boolean(o.cutout)).map(l => [l.floor, l.cutdownFloor]) : []);
     const rule = ruleOf(collides), donorRule = ruleOf(donorCollides);
@@ -101,7 +103,7 @@ export function createFloorListings({ allBuildings, boxOf, mapEdits, mapIdOf, mo
   // native_copy.list_forced): with what is listed already (`have`).
   function withForced(root, have) {
     const o = root.userData.source;
-    if (!root.userData.hidesWithFloor || o.collides !== false || !data.buildings?.length) return have;
+    if (!root.userData.hidesWithFloor || !data.buildings?.length) return have;
     const edits = mapEdits(), box = boxOf(root, true)?.slice();
     if (!box) return have;
     const out = [...have];

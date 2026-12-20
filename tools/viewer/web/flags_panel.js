@@ -27,7 +27,7 @@ import { lowPiece, lowScenery, made as madeFlags, normalize as normalizeFlags, p
          ROLES as FLAG_ROLES, roles as flagRoles, sceneryFloor } from './piece_flags.js';
 import { isStream, sourceKey } from './piece_records.js';
 
-export function createFlagsPanel({ $, allBuildings, boxOf, flashHint, gizmo, ownSize, select, tileCorner }) {
+export function createFlagsPanel({ $, allBuildings, boxOf, flashHint, gizmo, listingsNow, ownSize, select, tileCorner }) {
   const durability = createDurability({ $, flashHint, gizmo, refresh: flagsChanged });
   // Piece flags (piece flags plan; piece_flags.js): the five settings of a piece that decide how the game's tiles and
   // mouse use it (Blocks walking, Gives cover, Blocks sight, Floor, Mouse picks it), edited actor by actor for the
@@ -218,20 +218,22 @@ export function createFlagsPanel({ $, allBuildings, boxOf, flashHint, gizmo, own
     $('flagsTargets').textContent = flagSentences(lines);
     $('flagsReset').disabled = !usable.some(t => t.roots[0]?.userData.flags);
   }
-  // Hides with its building's floor (F-148): for each piece a floor can list, whether the tick is its to set (it collides
-  // with nothing and stands in a building floor's boxes), or why not: it collides, so the floor lists it anyway; it
-  // stands in no building floor. A piece ticked before it was moved out of every floor can still be unticked. [{ t,
-  // why, anyway, settable }]
+  // A floor may omit a colliding piece in the source map. Offer the tick when a listing
+  // is missing, and always allow an explicit request to be cleared after a move.
   const LISTING_WORDS = "Hides with its building's floor";
   function listingTargets(usable) {
     const out = [];
     for (const t of usable) {
       const o = t.source;
       if (!LISTED_CLASSES.has(o.actorClass) || o.cover || o.ladder) continue;
-      if (o.collides !== false) { out.push({ t, why: 'it collides, so the floor it stands in lists it anyway', anyway: true }); continue; }
+      const forced = Boolean(t.roots[0]?.userData.hidesWithFloor);
+      if (!forced && o.collides !== false && (o.added?.generated || t.roots.some(r => listingsNow(r).length))) {
+        out.push({ t, why: 'the piece is already listed with its floor', anyway: true });
+        continue;
+      }
       const boxes = t.roots.map(r => boxOf(r)).filter(Boolean);
       const inside = boxes.some(b => allBuildings().some(bd => touchedFloors(b, bd.floors).length));
-      out.push({ t, why: inside ? '' : 'it stands in no building floor', settable: inside || Boolean(t.roots[0]?.userData.hidesWithFloor) });
+      out.push({ t, why: inside ? '' : 'it stands in no building floor', settable: inside || forced });
     }
     return out;
   }
@@ -255,8 +257,7 @@ export function createFlagsPanel({ $, allBuildings, boxOf, flashHint, gizmo, own
     const whys = [...new Set(all.filter(x => x.why).map(x => x.why))].join('; ');
     const notes = !whys ? [] : eligible.length && eligible.length < all.length ? [`${eligible.length} of ${all.length} pieces: ${whys}`] : [whys];
     const why = flagSentences(notes);
-    input.title = `${LISTING_WORDS}: lists it with the floor it stands in, so it hides when that floor does. A piece that `
-      + 'collides with nothing is on no floor\'s list otherwise.';
+    input.title = 'Include this piece in the cutaway if its building floor leaves it out, even when the piece has collision.';
     input.onchange = () => listingClick();
     label.dataset.name = LISTING_WORDS;
     label.dataset.why = why;

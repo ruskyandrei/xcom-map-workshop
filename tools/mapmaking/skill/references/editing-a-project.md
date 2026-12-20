@@ -93,7 +93,8 @@ What the editor does is what a change does:
   (the shape tools' numbers). Use `made` for the numbers of a wall, slab or ground, `opening` for a wall's
   opening or a floor's hole, and `shell-collision` for a made shape's collision.
 - Buildings: `building` adds one from its floor boxes, `floors` sets them (the cutaway's floors), `merge-buildings`
-  makes two one.
+  makes two one. Use [hidesWithFloor](buildings.md#how-the-cutaway-works) in a `flags` change to include a
+  copied piece or a base piece that its building left off a floor list.
 - `paste` places a prefab of the workspace's library (`mapmaker prefab list`) by the editor's own paste: the page
   pastes it into a disposable copy of the project, and what it made (pieces, links, buildings, the prefab's group) is
   taken in only when every piece was placed.

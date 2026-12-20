@@ -280,7 +280,7 @@ groupChip.hidden = true;
 const { flagContract, flagKey, flagSource, resetFlags } = createFlagsPanel({
   $, boxOf, gizmo, tileCorner, allBuildings: () => allBuildings(), flashHint: message => flashHint(message),
   // (made further down: called through, since they are not made yet while this runs)
-  ownSize: () => ownSize(), select: (id, add, keep) => select(id, add, keep) });
+  ownSize: () => ownSize(), listingsNow: root => listingsNow(root), select: (id, add, keep) => select(id, add, keep) });
 const poseInputs = ['posX','posY','posZ','rotP','rotY','rotR'].map($);
 // After any trial edit, undo or selection: the highlight, the pose fields, the tool states and the edit status.
 // Undo, redo and the "not saved" chip appear only once something has changed.

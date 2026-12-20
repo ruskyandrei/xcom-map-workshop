@@ -148,6 +148,8 @@ class Entry:
                 out[key] = value
         if self.box is None and self.box_why:
             out['boxWhy'] = self.box_why
+        if self.kind == 'piece' and (self.record or {}).get('hidesWithFloor') is True:
+            out['hidesWithFloor'] = True
         if self.durability is not None:
             out.update(durability=self.durability, defaultDurability=self.default_durability,
                        effectiveDurability=self.default_durability if self.durability == 'default' else self.durability)
