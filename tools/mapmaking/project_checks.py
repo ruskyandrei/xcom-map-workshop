@@ -1127,7 +1127,11 @@ def check_models(result, pieces, origin, corner=None):
             continue
         rotation = p['record'].get('rotation') or [0, 0, 0]
         # (on the tiles the game counts, a unit under the level volume's grid, as the compiler's: KB-135)
-        f = model_tiles.forecast(elements, p['record']['location'], rotation, corner[:2], p['box'][4], p['roles'])
+        try:
+            f = model_tiles.forecast(elements, p['record']['location'], rotation, corner[:2], p['box'][4], p['roles'])
+        except model_tiles.ForecastLimit as error:      # (KB-163: refused before any tile is made)
+            result.skip('model-forecast', '%s: %s' % (p['label'], error), actor=p['actor'])
+            continue
         forecast += 1
         for gap in f['gaps']:
             gaps += 1

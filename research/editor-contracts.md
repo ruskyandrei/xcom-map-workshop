@@ -2429,7 +2429,11 @@ placement out with that code.
   every axis, `compiler_tables.tile_corner`; a side a unit or two from a tile's middle line is met or missed by the
   cover sweep as the game's grid has it, KB-135), by `mapmaker asset show` and `asset check` (one placement at its pivot on a tile
   corner: `data.collision`, `data.tiles`) and by `mapmaker check project`'s `models` part; the page may call it through
-  a route of its own.
+  a route of its own. It is bounded before it makes a tile (KB-163): a region (`model_tiles.region`: the solids' box,
+  two tiles round it, the levels to two over its top) of more than `model_tiles.TILES` tiles (131,072) is
+  `ForecastLimit`, a `made_model.ModelBuildError` of code `limit-forecast-tiles` with `numbers {limit, found, dims}`:
+  an error of `asset show` and `asset check`, a 422 of the Tiles route, a note of the compile (the placement built as
+  any), a skip of `check project`'s `model-forecast`.
 - **Own boxes in the Build** (stage C1): mode `own` is a mode as the others are: its solids are in the variant's mesh
   (the content digest holds the boxes, so two placements of one asset and signed scale share one mesh and its body
   setup, and a change of the boxes alone makes a build stale, `asset_pins.build_changes`), baked under the placement's
@@ -3006,7 +3010,8 @@ digest); a write is behind the server's same-origin check and answered with `Cac
   words, filled, partly, gaps [{tile, at, ways}], covers {low: [ways], high: [ways]}}`, or with no solid `{id, mode,
   cell, none: true, counts: null, words}`. The forecast is `model_tiles.of_asset` (the Build's tile emulation:
   tile_build's two passes, tile_rule's cover step), the same `mapmaker asset show` says. A mode or cell the store does
-  not take is a 400, a model it lacks a 404; it writes nothing.
+  not take is a 400, a model it lacks a 404, a collision whose forecast is past its bound (`limit-forecast-tiles`,
+  section 26.3's forecast) a 422 saying both numbers; it writes nothing.
 - **A slot's glow strength** is an edit (`PUT /assets/models/<id>.json`, section 27a): `changes.slots` a list of
   `{name, glow}` (`EDITABLE` gains `slots`), only a slot's `glow` (0 to 16, `asset_store.SLOT_GLOW`); 1 takes it out of
   the record, as an import leaves it; another field of a slot or an unknown slot is a 400. The record the page reads

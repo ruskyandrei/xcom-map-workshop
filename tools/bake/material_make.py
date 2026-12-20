@@ -22,8 +22,10 @@ What a slot's pictures become (glTF's metal and roughness model against the game
                    reads an alpha from it (PROP_DifOpc_Nrm's cut-out, PROP_DifEms_Nrm's glow) DXT5, the alpha linear,
                    with no CompressionNoAlpha (the install's DXT5 colour textures save none: F-690)
   Normal           the normal map with its green channel turned round (glTF's points up the picture, the game's
-                   down), each mip's normals made unit length again: DXT1, linear (SRGB false), TC_Normalmap,
-                   TEXTUREGROUP_WorldNormalMap, UnpackMin -1 on its first three channels, as the game's own
+                   down), its x and y times the file's normal scale where it gives one (glTF's normalTexture.scale,
+                   before the normal is made unit), each mip's normals made unit length again: DXT1, linear (SRGB
+                   false), TC_Normalmap, TEXTUREGROUP_WorldNormalMap, UnpackMin -1 on its first three channels, as the
+                   game's own
   Spc_Ems_Mpc_Opc  red the shine (1 - roughness, raised where metallic: model_slots.shine), green the glow mask (the
                    emission's brightest channel, its factor and strength applied, clipped to 1), blue nothing: values
                    filtered as they are and stored sRGB as the game's packed masks are
@@ -34,10 +36,14 @@ What a slot's pictures become (glTF's metal and roughness model against the game
                    stored sRGB), a single 4 by 4 block and its mips, which the glass samples by the view's direction
   EmsValue         the slot's glow strength, 1 unless its record says (the proof's 3 clipped: the plan's 8.4)
 
-A cut-out's alpha (the base colour picture's alpha times its factor's) is mapped so that the file's cutoff falls on the
-masters' folded threshold of 1/3 (`cut`): below the cutoff a to a / c / 3, above it 1/3 + (a - c) / (1 - c) * 2/3. Each
-mip below the first is box filtered and then scaled so that the share of its texels at or past 1/3 is the first mip's
-(`keep_coverage`), so a fence's bars thin no further at a distance than they are (the plan's 8.2).
+A cut-out's alpha (the base colour picture's alpha times its factor's times its vertex colours' alpha, as glTF's
+COLOR_0 multiplies it: one value into the factor, varying ones painted through the texture coordinates as varying
+colours are, the texture's side raised for them as for colours: vertex_alpha) is mapped so that the file's cutoff
+falls on the masters' folded threshold of 1/3 (`cut`): below the cutoff a to a / c / 3, above it
+1/3 + (a - c) / (1 - c) * 2/3; a cutoff of 0 keeps every texel (a to 1/3 + a * 2/3) and one past 1 none (a to a / 6),
+as glTF's alphaCutoff does. Each mip below the first is box filtered and then scaled so that the share of its texels
+at or past 1/3 is the first mip's (`keep_coverage`), so a fence's bars thin no further at a distance than they are
+(the plan's 8.2).
 
 Sides: a power of two from MIN_SIDE up to the role's limit (LIMITS: 1024 colour and normal, 512 the packed mask; F-388's
 cap for the world groups), the largest under the longer side of the role's largest picture; square in this stage
@@ -116,10 +122,21 @@ def side_of(role, images):
 
 def cut(alpha, cutoff, threshold=material_bases.THRESHOLD):
     """A cut-out's alpha with the file's `cutoff` mapped onto the base's `threshold` (the module's notes): a texel the
-    file keeps (alpha >= cutoff) is at or past the threshold, one it cuts is below it."""
+    file keeps (alpha >= cutoff) is at or past the threshold, one it cuts is below it. A cutoff of 0 keeps every texel
+    and one past 1 none, as glTF's alphaCutoff does (KB-174)."""
     a = np.clip(np.asarray(alpha, np.float64), 0.0, 1.0)
+    if float(cutoff) <= 0.0:
+        return threshold + a * (1.0 - threshold)
+    if float(cutoff) > 1.0:
+        return a * threshold * 0.5
     c = min(max(float(cutoff), 1e-4), 1.0 - 1e-4)
     return np.where(a < c, a / c * threshold, threshold + (a - c) / (1.0 - c) * (1.0 - threshold))
+
+
+def _cut_changed(cutoff):
+    """Whether the cut's texels at `cutoff` are other than before KB-174's fix (0 kept nothing at 0 alpha, past 1 kept
+    a whole alpha): its textures' keys then say so, so a texture the cache holds from then is made again."""
+    return float(cutoff) <= 0.0 or float(cutoff) > 1.0
 
 
 def coverage(alpha, threshold=material_bases.THRESHOLD):
@@ -157,6 +174,30 @@ def keep_coverage(alpha, target, threshold=material_bases.THRESHOLD):
     return np.clip(a * (threshold / q), 0.0, 1.0)
 
 
+def vertex_alpha(model, source):
+    """None (the file gives no vertex colours, or the slot's alphas are all 1), ('one', alpha) where the slot's corners'
+    alphas are one value, else ('many', uvs (n, 3, 2), alphas (n, 3)) of the slot's triangles: the alpha its vertex
+    colours (COLOR_0) multiply its base colour's by, as model_slots.vertex_colours gives their colour."""
+    colours = model.get('colors')
+    if colours is None:
+        return None
+    pick = model_slots.triangles_of(model, source)
+    a = np.asarray(colours)[pick][:, :, 3]
+    if not len(a) or np.abs(a - 1.0).max() <= model_slots.ONE_COLOUR:
+        return None
+    mean = float(a.mean())
+    if np.abs(a - mean).max() <= model_slots.ONE_COLOUR:
+        return ('one', mean)
+    return ('many', np.asarray(model['uvs'])[pick], a)
+
+
+def painted_alpha(faded, side):
+    """(side, side) a slot's varying vertex alphas (vertex_alpha's 'many') painted where its triangles lie in texture
+    space, as model_slots.paint_colours paints colours."""
+    alphas = np.repeat(np.asarray(faded[2], np.float64)[:, :, None], 3, 2)
+    return model_slots.paint_colours(faded[1], alphas, side)[0][:, :, 0]
+
+
 def slot_textures(model, source, plan=None):
     """{role: dict(key, side, make, alpha, format)} of a slot (the module's notes): `make()` gives the top mip as the
     role's values, colour in linear light, the normal as unit vectors in 0..1, the mask as its values, a fourth
@@ -185,6 +226,13 @@ def slot_textures(model, source, plan=None):
     cutting = plan['draws'] == 'cutout'
     cutoff = plan.get('cutoff') if plan.get('cutoff') is not None else 0.5
     alpha_factor = float(f['baseColor'][3]) if len(f['baseColor']) > 3 else 1.0
+    # (a cut-out's vertex alpha is in its coverage, as glTF multiplies the base colour's alpha by COLOR_0's: one value
+    # into the factor, varying ones painted through the texture coordinates as varying colours are; KB-175)
+    vertex = vertex_alpha(model, source) if cutting else None
+    if vertex is not None and vertex[0] == 'one':
+        alpha_factor *= vertex[1]
+    faded = vertex if vertex is not None and vertex[0] == 'many' else None
+    normal_scale = float((material or {}).get('normalScale', 1.0)) if normal is not None else 1.0
     roles = [r for _, r in material_bases.BASES[base]['textures']]
     sides = dict(Diffuse=side_of('Diffuse', [p for p in (basep, glow) if p]),
                  Normal=side_of('Normal', [p for p in (normal,) if p]),
@@ -192,6 +240,9 @@ def slot_textures(model, source, plan=None):
                  Tint=TINT_SIDE)
     if painted is not None:
         sides['Diffuse'] = max(sides['Diffuse'], min(model_slots.colour_side(len(painted[1])), LIMITS['Diffuse']))
+    cut_role = material_bases.BASES[base]['cut'] if cutting else None
+    if faded is not None and cut_role in sides:
+        sides[cut_role] = max(sides[cut_role], min(model_slots.colour_side(len(faded[1])), LIMITS[cut_role]))
 
     def colour(p, side, default):
         return to_linear(_picture(p['data'], side)) if p else np.full((side, side, 3), default, np.float64)
@@ -201,6 +252,8 @@ def slot_textures(model, source, plan=None):
 
     def opacity(side):
         a = model_slots.picture_alpha(basep['data'], side) if basep else np.ones((side, side))
+        if faded is not None:
+            a = a * painted_alpha(faded, side)
         return cut(a * alpha_factor, cutoff)
 
     def lit_colour(s):
@@ -231,6 +284,11 @@ def slot_textures(model, source, plan=None):
             return out * 0.5 + 0.5
         n = _picture(normal['data'], s)
         n[:, :, 1] = 1.0 - n[:, :, 1]
+        if normal_scale != 1.0:
+            # (glTF's normal scale: the picture's x and y times it before the normal is made unit again; KB-175)
+            v = n * 2.0 - 1.0
+            v[:, :, :2] *= normal_scale
+            n = v * 0.5 + 0.5
         return _unit(n)
 
     def mask():
@@ -258,12 +316,18 @@ def slot_textures(model, source, plan=None):
     if painted is not None:
         painted_key = hashlib.sha256(np.ascontiguousarray(painted[1], np.float64).tobytes()
                                      + np.ascontiguousarray(painted[2], np.float64).tobytes()).hexdigest()
-    cut_key = [float(cutoff), alpha_factor] if cutting else None
+    faded_key = None
+    if faded is not None:
+        faded_key = hashlib.sha256(np.ascontiguousarray(faded[1], np.float64).tobytes()
+                                   + np.ascontiguousarray(faded[2], np.float64).tobytes()).hexdigest()
+    cut_key = ([float(cutoff), alpha_factor] + (['gltf'] if _cut_changed(cutoff) else [])
+               + ([faded_key] if faded_key else [])) if cutting else None
     inputs = dict(Diffuse=(diffuse, dict(pictures=digest(basep, glow), base=[float(v) for v in factor],
                                          glow=f['emissive'] if glows and material_bases.BASES[base]['glow'] else None,
                                          painted=painted_key, alpha=diffuse_alpha, cut=cut_key if diffuse_alpha == 'cut' else None),
                            diffuse_alpha),
-                  Normal=(normal_map, dict(pictures=digest(normal)), None),
+                  Normal=(normal_map, dict(pictures=digest(normal), **({'scale': normal_scale} if normal_scale != 1.0
+                                                                         else {})), None),
                   Spc_Ems_Mpc_Opc=(mask, dict(pictures=digest(mr, glow) + (digest(basep) if mask_alpha else []),
                                               roughness=f['roughness'], metallic=f['metallic'],
                                               glow=f['emissive'] if glows else None,
@@ -559,5 +623,5 @@ def control_texture(g, p, base, walker):
 
 __all__ = ['FORMATS', 'GLOW', 'LIMITS', 'MIN_SIDE', 'POWER', 'ROLES', 'ROLE_PROPERTIES', 'SUFFIX', 'TINT_SIDE',
            'WRITER_VERSION', 'control_rows', 'control_texture', 'coverage', 'cut', 'encode', 'encoded', 'format_of',
-           'instance_data', 'keep_coverage', 'levels', 'lighting_guid', 'picture_textures', 'side_of', 'slot_textures',
-           'slot_values', 'texture_data', 'to_linear', 'to_srgb']
+           'instance_data', 'keep_coverage', 'levels', 'lighting_guid', 'painted_alpha', 'picture_textures', 'side_of',
+           'slot_textures', 'slot_values', 'texture_data', 'to_linear', 'to_srgb', 'vertex_alpha']

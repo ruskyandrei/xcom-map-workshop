@@ -87,11 +87,13 @@ normal, one shine and one glow mask). `mapmaker asset import` and `mapmaker asse
   emission brighter than 1 is clipped (`slot-glow-bright`, with the glow strength that keeps it): `mapmaker asset set
   <id> --glow <slot>=<strength>` sets it, `--reset-slot <slot>` gives the file's own back.
 - **Vertex colours** are multiplied into the colour once (`slot-vertex-colour`); faces that share texels and have other
-  colours are averaged there (`slot-vertex-colour-shared`).
+  colours are averaged there (`slot-vertex-colour-shared`). A cut-out's vertex alpha is in its coverage as glTF has
+  it (the picture's alpha times it), and a normal picture's scale (glTF's `normalTexture.scale`) is kept.
 - **Metal** keeps its colour, with a white highlight and no reflections (`slot-metal`).
 - **Its base**, by default: an opaque slot on `PROP_Objects` (or on `PROP_DifEms_Nrm`, lighter, with `--base
   <slot>=PROP_DifEms_Nrm`); a cut-out (alpha mode MASK) on `PROP_DifOpc_Nrm`, cut by its colour picture's alpha at the
-  colour's size, its cutoff kept (`slot-cutout`); `--base <slot>=PROP_Objects` cuts it by the packed mask instead (at
+  colour's size, its cutoff kept (`slot-cutout`: a cutoff of 0 keeps every texel, one past 1 none, as glTF's does; one
+  below 0 is no glTF and the import refuses it); `--base <slot>=PROP_Objects` cuts it by the packed mask instead (at
   most 512 a side) and keeps its glow and its shine texel by texel. A double-sided slot is drawn from its front only
   (`slot-one-sided`) unless `--backs <slot>=on` gives it backs (`slot-backs`: twice its triangles and light).
 - **Not yet drawn in the game**: a base is offered once a game run has drawn it. A see-through slot (BLEND) is built
@@ -117,7 +119,8 @@ What a soldier walks into, stands on and takes cover behind is the model's colli
   that the model's triangles touch, filled inside and joined into boxes. A doorway or passage narrower than a few
   cells can be closed by them (`collision-closed`, a warning that says where); a hollow open through a gap is filled
   only where the flood can't reach (`collision-leak`, a note).
-- **A hull round each part** (`hulls`): one convex shape a part, which swallows a part's hollows and low steps.
+- **A hull round each part** (`hulls`): one convex shape a part (a node of the file, whatever materials it is drawn
+  in), which swallows a part's hollows and low steps.
 - **Boxes of its own** (`own`): boxes given for it, each where it was asked for.
   `mapmaker asset set <id> --solids <file.json>` (or `mapmaker asset import <file> --solids <file.json>`) reads them
   from a JSON list of
@@ -136,7 +139,11 @@ boxes in `data.solids`, as `--solids` takes them) and what one
 placement at its pivot on a tile corner does to the tiles (`data.tiles`: the tiles it fills, the cover it gives each
 way, the tiles a side 32 to 56 units into its tile leaves without cover), from the Build's own tile rule; `mapmaker
 asset check <id>` warns of a closed passage and such a cover gap. A different place on the grid, a turn or a scale
-change the gaps: the compile and `mapmaker check project <key>` forecast each placement where it stands. A plant whose
+change the gaps: the compile and `mapmaker check project <key>` forecast each placement where it stands. A forecast
+looks at no more than 131,072 tiles round the collision: one past that (a box given in centimetres or metres for game
+units, a model sized a hundred times) is refused at once with both numbers (`limit-forecast-tiles`, an error of
+`asset show` and `asset check`, a note of the compile; `check project` skips that placement's forecast, saying why),
+and the placement is built as any: check its boxes' sizes. A plant whose
 boxes fill it (a cactus, a shrub) is a cover piece: turn it by quarter turns, as [placement](placement.md) says of
 every cover piece, and get the natural scatter from where plants stand, not their turn; cacti turned 40 and 120
 degrees left tiles beside them with no cover (`mapmaker check cover <key>`: `side-no-cover`). A tree that collides by

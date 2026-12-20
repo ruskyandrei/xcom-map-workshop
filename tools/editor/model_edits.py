@@ -237,7 +237,12 @@ class ModelEdits:
         corners = [model_tiles._turned(model_collision.corners_of(e), loc, rot) for e in elements]
         foot = min(float(c[:, 2].min()) for c in corners)
         # (on the tiles the game counts, a unit under the level volume's grid: KB-135)
-        f = model_tiles.forecast(elements, loc, rot, game_tiles(self.c.scene), foot, flags)
+        try:
+            f = model_tiles.forecast(elements, loc, rot, game_tiles(self.c.scene), foot, flags)
+        except model_tiles.ForecastLimit as error:
+            # (a collision too large to forecast, refused before any tile is made: KB-163; the Build places it as any)
+            self.c.note(error.code, '%s: %s' % (short(out), error), **where)
+            return
         self.forecasts[short(out)] = f
         if broken:
             # (its tiles as built: its wreck's, said as a breaking placement's wreck tiles are)

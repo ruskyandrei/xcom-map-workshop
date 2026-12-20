@@ -236,50 +236,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Finding.** Branch review at `6fee271a`. Two slots named Metal with source indices 0 and 1 imported successfully.
   Saving a glow of 2 for Metal changed only source 1.
 
-### KB-175 · A cutout can lose vertex transparency and a normal map can be too strong
-
-- **What happens.** A model relying on vertex alpha for cutouts or on reduced normal strength can look different
-  after import without a warning.
-- **Since.** The introduction of model material conversion on the asset library branch (December 2026).
-- **Workaround.** Bake the intended transparency into the colour picture and adjust the normal picture before
-  export.
-- **Cause.** [`material_make.py`](tools/bake/material_make.py#L202) — Opacity uses picture alpha and the colour
-  factor only. The material reader in `model_file.py` also drops `normalTexture.scale`.
-- **Finding.** Branch review at `6fee271a`. Changing all vertex alpha from one to zero kept full cutout coverage.
-  Normal scales zero and one produced the same non-flat normal and cache key.
-
-### KB-174 · A cutout with a zero threshold imports but cannot build
-
-- **What happens.** A file with alpha mode MASK and `alphaCutoff` zero can pass import and compilation but fail in
-  the model writer.
-- **Since.** The introduction of cutout materials on the asset library branch (December 2026).
-- **Workaround.** Export as opaque when every texel should be kept.
-- **Cause.** [`model_writer.py`](tools/bake/model_writer.py#L107) — The reader and slot planner accept zero. The
-  writer requires a positive threshold, and the opacity conversion also assumes one.
-- **Finding.** Branch review at `6fee271a`. A box with a zero cutoff passed the import preview and slot planner,
-  then failed `model_writer.check`.
-
-### KB-173 · An unused detail level can make a model fail the check for back faces
-
-- **What happens.** A model that enables backs only on a material used by a different detail level can fail with a
-  request to compile again. Recompiling makes no difference.
-- **Since.** The introduction of model detail selection on the asset library branch (December 2026).
-- **Workaround.** Turn off backs on unused slots or export just the chosen level.
-- **Cause.** [`model_writer.py`](tools/bake/model_writer.py#L183) — The writer compares the backs requested by every
-  slot with the triangles retained for the chosen level.
-- **Finding.** Branch review at `6fee271a`. Two levels used different slots. Selecting level 0 with backs enabled on
-  level 1 alone made `Models.mesh` reject the geometry.
-
-### KB-169 · Splitting a mesh into materials can remove its collision hull
-
-- **What happens.** With Hulls selected, a cube with a separate material on each face can have no collision at all.
-- **Since.** The introduction of per-part hulls on the asset library branch (December 2026).
-- **Workaround.** Use filled boxes or explicit collision helpers and check the collision overlay.
-- **Cause.** [`model_file.py`](tools/bake/model_file.py#L598) — Each drawing primitive gets a separate part.
-  `model_collision.part_hulls` expects one part per node, so each face is too flat to make a hull.
-- **Finding.** Branch review at `6fee271a`. One cube node with one material gave one solid. The same node with six
-  material primitives gave six flat-part notices and zero solids.
-
 ### KB-167 · A check overlapping a save can cache the wrong model size
 
 - **What happens.** A later check or build can keep using the old mesh after an asset has been resized, even when
@@ -328,17 +284,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   later remap.
 - **Finding.** Branch review at `6fee271a`. Separate model and look imports between scratch libraries both left
   `sand-2` unreferenced.
-
-### KB-163 · A large collision box can exhaust memory during a tile forecast
-
-- **What happens.** Inspecting a model, asking for its tiles or compiling a placement can stall the editor or
-  exhaust memory.
-- **Since.** The introduction of model collision forecasts on the asset library branch (December 2026).
-- **Workaround.** Keep collision boxes close to the model and check their units before asking for tiles.
-- **Cause.** [`model_tiles.py`](tools/bake/model_tiles.py#L94) — `forecast` builds a list of every tile across the
-  full extents, then several arrays of that size. There is no volume limit.
-- **Finding.** Branch review at `6fee271a`. A validated box with sides of 100,000 units gave 1,046 × 1,046 × 1,565
-  tiles. The probe stopped before allocating the 1,712,291,540 entries.
 
 ### KB-161 · A coping laid as its own made wall stays in the air when the wall under it breaks
 

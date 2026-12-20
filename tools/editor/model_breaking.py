@@ -243,7 +243,12 @@ class ModelBreaks:
         foot = float(model_tiles._turned(corners, loc, rot)[:, 2].min())
         own = rec.get('flags') if isinstance(rec.get('flags'), dict) else None
         from model_edits import game_tiles
-        f = model_tiles.forecast(elements, loc, rot, game_tiles(self.c.scene), foot, model_tiles.wreck_roles(record, own))
+        try:
+            f = model_tiles.forecast(elements, loc, rot, game_tiles(self.c.scene), foot, model_tiles.wreck_roles(record, own))
+        except model_tiles.ForecastLimit as error:
+            # (KB-163: a wreck too large to forecast, refused before any tile is made)
+            self.c.note(error.code, '%s, after it breaks, its wreck: %s' % (short(out), error), **where)
+            return
         self.e.forecasts[short(out) + '#wreck'] = f
         self.c.note('model-wreck-tiles', '%s, after it breaks, its wreck: %s' % (short(out), model_tiles.words(f)),
                     **where)

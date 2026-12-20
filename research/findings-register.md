@@ -7381,6 +7381,26 @@ truck stop's convenience store window, a pane facing away from the sun).
   the three corners nearest the first, and a face's diagonal can be nearer than the height); it now tries every three
   of the seven others.
 
+## The branch review's model-file cases (the asset library review, stage R3)
+
+### F-930 · The model reader made a part of each primitive, so a node drawn in several materials was several parts
+**Fixed** offline (20 December 2026; KB-169;
+[test_model_review_cases.py](../tools/bake/tests/test_model_review_cases.py) `PartsByNode`).
+- glTF draws each material of a mesh as a primitive of it: Blender exports an object of several materials as one
+  node whose mesh has a primitive a material. `model_file.read` began a part at each primitive it read, so a node
+  of six materials was six parts of one name, where its notes say a part is an instance.
+- Everything that reads a part took a primitive for the node, not only the hulls the review saw (a cube drawn in a
+  material a face: six flat parts, `collision-part-flat` six times, no solid): the light charts (`model_charts`'
+  islands, the second unwrap's overlap test and the split by direction are each within a part) never joined a node's
+  faces across its materials; a detail level's parts (`model_detail`) were counted in primitives; a slot's backs
+  (`asset_model.with_backs`) made a `(back)` part of each primitive.
+- **Fix**: one part an instance (a node with its transform), its primitives' triangles in it. A model whose nodes draw
+  in one material each reads the same parts and builds the same bytes. One whose node draws in several gets the
+  node's hull, and its light charts join across its materials where an edge is shared in place and in texture
+  coordinates (a box of two materials unwrapped as one strip: one island where it was two), so its lightmap is laid
+  out anew at its next build. Every cache of a model's geometry, page mesh, light layout and weight is named by the
+  reader's code and makes its entry again.
+
 ## The closing test map (the asset library plan, section 41)
 
 ### F-872 · Ground laid over a New map's floor, or in its place, leaves the build with no stored links

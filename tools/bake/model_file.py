@@ -21,9 +21,10 @@ streams, indices and the pictures as PNG or JPEG). `read(path or bytes)` gives
   material    (n,) the file's material of each triangle, or -1 for none (the neutral slot)
   parts       the drawing nodes' names, one an instance
   slots       the materials the triangles take, in the order they first come (-1: none)
-  materials   [dict(name, images {role: index into `images`}, factors, alpha, cutoff, doubleSided)]: role one of
-              'baseColor', 'normal', 'metallicRoughness' (glTF packs occlusion in red, roughness in green, metallic in
-              blue), 'emissive', 'occlusion'
+  materials   [dict(name, images {role: index into `images`}, factors, alpha, cutoff, doubleSided, normalScale?)]: role
+              one of 'baseColor', 'normal', 'metallicRoughness' (glTF packs occlusion in red, roughness in green,
+              metallic in blue), 'emissive', 'occlusion'; `normalScale` the normal picture's scale where the file gives
+              one
   images      [dict(name, mime, data, width, height)]: the pictures' own bytes, their sides read from their headers
   notes       [dict(code, message, where)]: what was read otherwise than drawn (zero-area triangles dropped, points
               and lines, data kept in the file and not read yet, animations, a file naming no scene)
@@ -595,9 +596,13 @@ def read(source, limits=None):
             'has_colors')
     out = dict({k: [] for k in keys}, parts=[], instances=[])
     dropped = 0
+    # (one part an instance, whatever materials its mesh's primitives draw in: a part's hull, light charts and detail
+    # level are the node's, KB-169)
+    part_of = {}
     for k, world, p, what, count in plan:
-        part = _part(f, k, world, out)
-        made, gone = _primitive(f, world, p, what, materials, part)
+        if k not in part_of:
+            part_of[k] = _part(f, k, world, out)
+        made, gone = _primitive(f, world, p, what, materials, part_of[k])
         dropped += gone
         if made is not None:
             for key in keys:
@@ -866,6 +871,11 @@ def _materials(f):
         if not (_numbers(base, 4) and _numbers(emissive, 3) and _number(metallic) and _number(roughness)
                 and _number(strength) and strength >= 0 and _number(cutoff)):
             raise ModelError('material', 'its factors are not finite numbers', where=_named('material', k, m))
+        if cutoff < 0:
+            # (glTF's alphaCutoff is 0 or more: at 0 every texel is kept, past 1 none; KB-174)
+            raise ModelError('material', 'its alphaCutoff is %g, and glTF\'s is 0 or more' % cutoff,
+                             where=_named('material', k, m), remedy='Set its alpha clip threshold to 0 to 1 (0 keeps '
+                             'every texel) and export it again.')
         if m.get('alphaMode', 'OPAQUE') not in ('OPAQUE', 'MASK', 'BLEND'):
             raise ModelError('material', 'its alpha mode is none of glTF\'s', where=_named('material', k, m))
         name = m.get('name') if isinstance(m.get('name'), str) else ''
@@ -873,6 +883,13 @@ def _materials(f):
                         cutoff=cutoff, doubleSided=bool(m.get('doubleSided', False)),
                         factors=dict(baseColor=base, metallic=metallic, roughness=roughness,
                                      emissive=[v * strength for v in emissive])))
+        if 'normal' in images and 'scale' in m['normalTexture']:
+            # (glTF scales the normal picture's x and y by it before they are made unit again; KB-175)
+            scale = m['normalTexture']['scale']
+            if not _number(scale):
+                raise ModelError('material', 'its normal picture\'s scale is not a finite number',
+                                 where=_named('material', k, m))
+            out[-1]['normalScale'] = float(scale)
     return out
 
 
