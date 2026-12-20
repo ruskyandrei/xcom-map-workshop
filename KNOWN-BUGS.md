@@ -9,31 +9,20 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
-### KB-203 · Saved looks named Draft or Applied are listed but cannot be opened, renamed or deleted
+### KB-207 · A material's Replace in the Import window says nothing of what it changes
 
-- **What happens.** A look saved as Draft or Applied is given the id `draft` or `applied` and is listed on the Assets
-  side, but reading it answers 404, and renaming or deleting it answers "Not allowed".
-- **Since.** The introduction of saved looks on the asset library branch (December 2026).
-- **Workaround.** Use another name when saving a look. For one saved so already, save the look again under another
-  name from a wall dressed in it.
-- **Cause.** [`look_writes.py`](tools/viewer/look_writes.py#L276) — `look_part` reserves `draft.json` and
-  `applied.json` for every method, though their own routes are a POST's alone (the same fault as KB-192's in the
-  material routes).
-- **Finding.** Stage R5 of the review fixes. A scratch server saved a look named Draft as `draft`, listed it, and
-  answered 404 to its GET and 405 to its PUT and DELETE.
-
-### KB-202 · The cutaway preview can list a placed model on its hint's floor in an edited building
-
-- **What happens.** In one of the map's buildings that the project changes, the editor can draw a made shape or a
-  placed model as hiding with the floor its map lists the record's `from` piece on, where the Build lists the model by
-  its own box (KB-170's fix). On URB_Bar the deck XComLevelActor_4 is saved on floor 2 where the rule gives floor 1: by
-  the page's code, a model on floor 1 whose `from` names it previews on floor 2 while the bar is changed.
-- **Since.** The introduction of placed models on the asset library branch (December 2026).
-- **Workaround.** Read the built lists with `mapmaker check build <key> --only floors`, or check the floor in a build.
-- **Cause.** [`floor_listings.js`](tools/viewer/web/floor_listings.js#L62) — `projectListings` carries the saved
-  listing of `originalOf(o)`, the record's `from` hint, for a made piece in a changed map building, as the Build did
-  for models before KB-170 and still does for made shapes (KB-201).
-- **Finding.** [F-940](research/findings-register.md). Read from the page's code against the Build's `buildings.edit`.
+- **What happens.** In the Import window, a bundle's material from pictures in conflict with one of the library
+  offers Keep both and Replace yours, but Replace shows no note of the maps and prefabs that use the material, saved or
+  open, as a model's Replace does: the user is not told what takes the new pictures.
+- **Since.** The introduction of materials in bundles on the asset library branch (December 2026).
+- **Workaround.** `mapmaker asset import <bundle.zip> --preview` gives each conflict's `uses` (the saved projects and
+  prefabs, counted through zones, slots and wrecks' slots); or choose Keep both.
+- **Cause.** [`asset_import.js`](tools/viewer/web/asset_import.js#L214) — `bundleFound` adds the replace note to a
+  model's row alone, `asset_exchange_words.replaceWords` is worded for a model, and the page keeps no count of what is
+  open that uses a material through placed models' slots or their wrecks' slots (a wreck's record is read only when it
+  is drawn).
+- **Finding.** Found while fixing KB-195 (stage R7 of the review fixes), reading the window's rows: the plan's material
+  rows carry `uses` (KB-180's fix), which no part of the page shows.
 
 ### KB-201 · A made shape can be listed with its building's floor by its donor
 
@@ -50,20 +39,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Finding.** [F-940](research/findings-register.md). On URB_Bar, a plate on XComLevelActor_4 at z 220 to 236 in the
   edited bar was listed on floor 2, not floor 1. A plate with no collision at x 1100 to 1164 was listed in
   XComBuildingVolume_8, whose floor starts at x 1444.
-
-### KB-195 · The replace note can miss what is open that uses a model only as its wreck
-
-- **What happens.** In the Import window, Replace on a conflicting model counts "placements in what is open" by the
-  model's own placements only. A map or prefab that is open, unsaved, and places a model leaving the conflicting one
-  as its wreck is not counted, so the note can say nothing open places it.
-- **Since.** The introduction of bundle replacement warnings on the asset library branch (December 2026).
-- **Workaround.** Save the open map or prefab before importing: the note's saved-work part counts placements through
-  wrecks and slots (KB-180's fix).
-- **Cause.** [`model_wiring.js`](tools/viewer/web/model_wiring.js#L356) — `placements(aid)` counts the open
-  document's placements whose request names `aid`; it does not follow the library's wreck references, as the server's
-  `asset_exchange.uses_of` now does for saved work.
-- **Finding.** Found while fixing KB-180 (stage R1 of the review fixes): read through the window's `placements`
-  callback (`map_menu.js`, `app.js`) to `model_wiring.js`.
 
 ### KB-161 · A coping laid as its own made wall stays in the air when the wall under it breaks
 

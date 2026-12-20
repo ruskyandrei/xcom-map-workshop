@@ -13,7 +13,10 @@ first under the picker's Mine (drawn, one undo step, undone, redone) and its ban
 the band: KB-142); a material saved again offering its zone "Update to revision 2", never on its own; a made ground on
 the Bar's floor look drawn in its donor's three materials, its top (slot 2) given a material from pictures (KB-148); a
 model's slot bound to one under Choose… (Mine only), drawn, Reset, bound again and saved; a model's name typed in the
-model view and saved by Ctrl+S (KB-189); `mapmaker shots asset`'s page steps for a material; and where a game install
+model view and saved by Ctrl+S (KB-189), the Bake preview's look asked as it opened held in flight meanwhile and none
+refused (F-971); the first material deleted from its card and restored from Deleted, the wall,
+the ground and the placed model naming it drawn without it meanwhile and in it again after; `mapmaker shots asset`'s
+page steps for a material; and where a game install
 is set, the project set up only through the page saved, built quick, and its built map read back: the wall's face,
 the ground's top and the model's slot each hold the material's instance.
 
@@ -342,13 +345,36 @@ def check_typed_saved(page, stamp):
     return dict(id=m['id'], revision=record['revision'])
 
 
+# The page's Bake preview requests (POST /assets/bakes) held until the model `aid`'s save has been answered, or 3 s, and
+# each answer's status kept (window.bakesSeen): a look asked as the model opens is then in flight while the name typed
+# is saved, as a slow look meets it, every time (F-971). window.bakesHeld() puts fetch back.
+HOLD_BAKES = """aid => {
+  const real = window.fetch; let landed; const put = new Promise(r => { landed = r; });
+  window.bakesSeen = [];
+  window.fetch = async (url, init = {}) => {
+    const path = String(url), method = init.method ?? 'GET';
+    if (path === '/assets/bakes' && method === 'POST') {
+      await Promise.race([put, new Promise(r => setTimeout(r, 3000))]);
+      const answer = await real(url, init); window.bakesSeen.push(answer.status); return answer;
+    }
+    const answer = await real(url, init);
+    if (method === 'PUT' && path === `/assets/models/${aid}.json`) landed();
+    return answer;
+  };
+  window.bakesHeld = () => { window.fetch = real; return window.bakesSeen; };
+}"""
+
+
 def check_model_typed(page, stamp):
     """KB-189, the model view: a copy of the fixture model opened, a name typed and Ctrl+S pressed in the field saves
-    it under that name (a revision more); Ctrl and C, V, X or A in the field are the field's own."""
+    it under that name (a revision more); Ctrl and C, V, X or A in the field are the field's own. The Bake preview's look
+    asked as it opens is held in flight while the name is saved: the save waits for it, so no look of the revision it
+    replaces is refused (F-971)."""
     from browser_models import FIXTURE
     name = f'Smoke{stamp} typed crate'
     aid = page.evaluate("""([fixture, name]) => fetch(`/assets/models/${fixture}/duplicate`, { method: 'POST',
         headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) }).then(r => r.json()).then(j => j.id)""", [FIXTURE, name])
+    page.evaluate(HOLD_BAKES, aid)
     page.evaluate(f"() => viewer.assetView.open({aid!r})")
     page.wait_for_function(f"() => viewer.assetView.info()?.id === {aid!r}", timeout=60000)
     assert page.evaluate(FIELD_KEYS, ['#assetPanel input.assetname', ['c', 'v', 'x', 'a', 'o']]) == ['o']
@@ -357,6 +383,10 @@ def check_model_typed(page, stamp):
     page.wait_for_function(f"r => fetch('/assets/models/{aid}.json', {{ cache: 'no-store' }}).then(x => x.json()).then(x => x.revision > r)",
                            arg=revision, timeout=60000)
     page.wait_for_function('() => !viewer.assetView.info().dirty', timeout=60000)
+    # (the look asked as it opened, then the one of the revision saved: neither refused)
+    page.wait_for_function('() => window.bakesSeen.length >= 2', timeout=30000)
+    seen = page.evaluate('() => window.bakesHeld()')
+    assert 409 not in seen, seen
     record = page.evaluate(f"() => fetch('/assets/models/{aid}.json', {{ cache: 'no-store' }}).then(r => r.json())")
     assert record['name'] == f'{name} 2', record['name']
     page.locator('#assetButton').click()
@@ -541,7 +571,8 @@ def check_ground(page, first):
 
 def check_slot(page, first, stamp):
     """A copy of the fixture model: its slot bound to the material under Choose… (Mine only), drawn; Reset; bound again
-    and saved, the record keeping {asset, revision}. Gives the copy's id and name."""
+    and saved, the record keeping {asset, revision}; its Materials fold opened as the panel is redrawn stays open
+    (F-972). Gives the copy's id and name."""
     from browser_models import FIXTURE
     name = f'Smoke{stamp} crate'
     aid = page.evaluate("""([fixture, name]) => fetch(`/assets/models/${fixture}/duplicate`, { method: 'POST',
@@ -553,8 +584,13 @@ def check_slot(page, first, stamp):
           body: JSON.stringify({ expectedRevision: r.revision, changes: { slots: r.slots.map(s => ({ name: s.name, glow: s.glow, material: null })) } }) }); }""", aid)
     page.evaluate(f"() => viewer.assetView.open({aid!r})")
     page.wait_for_function(f"() => viewer.assetView.info()?.id === {aid!r}", timeout=60000)
+    # (the panel redrawn at once, before the fold's toggle event, as the weight's or the light layout's answer can, once
+    # every answer that redraws it has come: the fold stays open, F-972)
+    page.wait_for_function("""() => { const p = document.querySelector('#assetPanel'), t = p.textContent;
+        const w = [...p.querySelectorAll('details')].find(d => d.querySelector('.headname')?.textContent === 'Weight');
+        return w && w.querySelector('.foldval').textContent !== '…' && !/working it out|Working out/.test(t); }""", timeout=60000)
     page.evaluate("""() => { const f = [...document.querySelectorAll('#assetPanel details')].find(d => d.querySelector('.headname')?.textContent === 'Materials');
-        if (f) f.open = true; }""")
+        if (f) f.open = true; viewer.assetView.setCollision(false); }""")
     row = page.locator('#assetPanel .slotbind').first
     row.wait_for(timeout=30000)
     assert "the file's own" in row.inner_text(), row.inner_text()
@@ -592,6 +628,56 @@ def check_slot(page, first, stamp):
     page.locator('#assetClose').click()
     page.wait_for_function('() => !viewer.assetView.isOpen', timeout=60000)
     return aid, name
+
+
+def check_card_delete(page, first, made, crate):
+    """The first material deleted from its card on the Assets side, then restored from Deleted: the made pieces naming
+    it (`made`: [(id, zone)]) are drawn in their look's own there meanwhile and the placed crate bound to it in its
+    file's own, as the document opened again draws them; restored, each in the material again (KB-187's rule for a
+    model, a material's card's too)."""
+    mine = f'asset:{first["id"]}:'
+    zone_is = """([id, zone, mine, on]) => { const d = viewer.zoneMaterialOf(id, zone)?.drawn ?? [];
+      return d.length > 0 && d.some(x => [x.id, x.name].some(v => String(v).startsWith(mine))) === on; }"""
+    # (its material gone: the zone's row says so and no slot of the piece is drawn in it)
+    zone_gone = """([id, zone, mine]) => viewer.zoneMaterialOf(id, zone)?.row?.status === 'missing'
+      && !(viewer.roots.get(id)?.userData.source.materials ?? []).some(m => String(m).startsWith(mine))"""
+    placed = page.evaluate("""aid => [...viewer.roots.values()].find(r => !r.userData.deleted
+      && r.userData.source.added?.generated?.model?.asset === aid)?.userData.source.id""", crate)
+    record = page.evaluate(f"() => fetch('/assets/models/{crate}.json', {{ cache: 'no-store' }}).then(r => r.json())")
+    bound = next(s for s in record['slots'] if s.get('binding'))
+    drawn = bound['material']
+    holds = "([id, m]) => (viewer.roots.get(id)?.userData.source.materials ?? []).includes(m)"
+    for pid, zone in made:
+        assert page.evaluate(zone_is, [pid, zone, mine, True]), (zone, page.evaluate("([id, z]) => viewer.zoneMaterialOf(id, z)", [pid, zone]))
+    assert placed and page.evaluate(holds, [placed, drawn]), page.evaluate('id => viewer.roots.get(id)?.userData.source.materials', placed)
+    card = lambda key: page.locator(f'#openAssetCards .card[data-id="{key}"]')     # noqa: E731
+    act = lambda label: page.locator('#openAssetActs button', has_text=label).first      # noqa: E731
+    page.evaluate("() => viewer.showOpen('assets')")
+    page.wait_for_selector('#openAssetDialog:not([hidden])', timeout=20000)
+    page.wait_for_function("() => viewer.assetWindow.count !== null", timeout=30000)
+    page.evaluate("() => viewer.assetWindow.setChip('materials')")
+    card(f'material:{first["id"]}').click()
+    act('Delete').click()
+    act('Delete it').click()
+    page.wait_for_function(f"id => ({MATERIALS})().then(ms => !ms.some(m => m.id === id))", arg=first['id'], timeout=30000)
+    for pid, zone in made:
+        page.wait_for_function(zone_gone, arg=[pid, zone, mine], timeout=30000)
+    # (the slot drawn in the file's own, as the server's page record names it now its material is gone)
+    now = page.evaluate(f"() => fetch('/assets/models/{crate}.json', {{ cache: 'no-store' }}).then(r => r.json())")
+    left = next(s for s in now['slots'] if s.get('bound') == first['id'])['material']
+    assert left != drawn, (left, drawn)
+    page.wait_for_function(holds, arg=[placed, left], timeout=30000)
+    assert not page.evaluate(holds, [placed, drawn])
+    gone = next(d for d in page.evaluate(DELETED) if d['id'] == first['id'])
+    page.evaluate("() => viewer.assetWindow.setChip('deleted')")
+    card(gone['entry']).click()
+    act('Restore').click()
+    page.wait_for_function(f"id => ({MATERIALS})().then(ms => ms.some(m => m.id === id))", arg=first['id'], timeout=30000)
+    for pid, zone in made:
+        page.wait_for_function(zone_is, arg=[pid, zone, mine, True], timeout=30000)
+    page.wait_for_function(holds, arg=[placed, drawn], timeout=30000)
+    page.locator('#openAssetClose').click()
+    page.wait_for_selector('#openAssetDialog', state='hidden', timeout=10000)
 
 
 def check_shots_steps(page, first):
@@ -702,6 +788,7 @@ def check_material_view(ctx):
         from browser_breaking import place
         place(page, crate_name, (0.5, 0.55))
         out['model'] = check_model_typed(page, stamp)
+        check_card_delete(page, first, [(wall, 'A.surface')] + ([(out['ground'], 'top')] if out['ground'] else []), crate)
         check_shots_steps(page, first)
         out['build'] = check_build(page, first, stamp)
         out.update(first=first['id'], dado=dado['id'], crate=crate)

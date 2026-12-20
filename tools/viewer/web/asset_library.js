@@ -19,7 +19,8 @@
 // (projectId(): a card's weight takes a placement's light from its last build), opening a model (onOpen(id); opensWhy():
 // why one can't be opened now, a map or a prefab being needed, or null), the hint
 // line and the counts painted elsewhere (onCounts(n)), what follows a card's delete or restore of an asset (onChanged(kind,
-// id): its placements drawn again, KB-187); for materials `materials`: { pictureOf(row), open(id),
+// id): a model's placements drawn again, KB-187; a material's made pieces and bound models as a save draws them); for
+// materials `materials`: { pictureOf(row), open(id),
 // pictures(files), here(id) }; for saved looks `looks`: { pictureOf(row), open(id), here(row, left) }. Its own state is
 // the listings, the deleted ones and the choice.
 import { bundleAddress, deleteLook, deleteMaterial, deleteModel, deletedModels, duplicateLook, duplicateMaterial, duplicateModel, exportSummary,
@@ -262,6 +263,8 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
       } else if (m.kind === 'material') {
         const gone = await deleteMaterial(m.id, m.revision);
         hint(`Deleted ${m.name ?? m.id}: it waits under Deleted${gone.words ? `; ${gone.words}` : ''}`);
+        // (the made pieces naming it in their look's own, the models bound to it in their file's own, now)
+        onChanged('material', m.id);
       } else {
         await deleteModel(m.id, m.revision);
         const here = placements(m.id);

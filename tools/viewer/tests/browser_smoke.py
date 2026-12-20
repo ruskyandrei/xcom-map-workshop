@@ -203,12 +203,13 @@ CHECKS = (
           'Drop to Surface on a ramp, with End and Align, on a map and in the prefab builder', when=ON_BAR, full=False),
     Check('models', lambda c: __import__('browser_models').check_models(c),
           'a model of the user\'s assets placed from the Models tab on the Bar and in the builder, sized, mirrored, saved '
-          'and opened again; a missing one kept as its box', needs=('projects',), when=ON_BAR, full=False),
+          'and opened again; a missing one kept as its box; one on the bar\'s deck in the cutaway by its own box', needs=('projects',),
+          when=ON_BAR, full=False),
     Check('assets', lambda c: __import__('browser_assets').check_assets(c),
           'the user\'s asset library: a model imported on the Assets side, opened in the asset view, sized and its pivot '
           'moved by handles, saved, placed, built with what it adds shown; a refused file; delete and restore; a reimport '
           'previewed and saved, the Tiles view drawn and redrawn, a bundle exported and imported into a second library '
-          '(--second-port), a conflict kept as both',
+          '(--second-port), Replace counting an unsaved placement that leaves it as its wreck, a conflict kept as both',
           needs=('projects',), when=ON_BAR, full=False),
     Check('asset-light', lambda c: __import__('browser_assets').check_asset_light(c),
           'the asset view\'s light and looks (stage L3b): Source look and Compare\'s divider, Game camera, the Lightmap '
@@ -233,7 +234,8 @@ CHECKS = (
           'draft (its reading, the normal\'s green, a size and its cost), the repeat\'s dot dragged Snap off and on, a '
           'draft\'s close asked, saved and saved as new Along; the Assets side\'s Materials and In this map; a wall\'s '
           'face and band given them under Mine (the band\'s handles on the band), Update to revision 2; a ground on the '
-          'Bar\'s floor look drawn, its top given one; a model\'s slot bound, Reset and saved; `shots asset`\'s steps; '
+          'Bar\'s floor look drawn, its top given one; a model\'s slot bound, Reset and saved; the material deleted from '
+          'its card and restored, what names it drawn without it and with it again; `shots asset`\'s steps; '
           'where an install is set a quick Build read back',
           needs=('projects',), when=ON_BAR, full=False),
     Check('saved-looks', lambda c: __import__('browser_saved_looks').check_saved_looks(c),

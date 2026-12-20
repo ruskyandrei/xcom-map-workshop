@@ -11,7 +11,7 @@ import { brokenControls, brokenNext, brokenWhy } from '../web/asset_breaks_rules
 import { validAdded } from '../web/project.js';
 import { pieceState, recordFields, stateOf } from '../web/piece_records.js';
 import { blastWarning, burnsOf, coverWords, foldValue, hitPointsTyped, leftOf, leftOutWords, movedOffset, offsetOf, offsetRecord, offsetWords,
-         placedRings, placedWords, presetLists, presetRowShown, presetsWeight, ringsOf, shadowOf, sizedOffset, tilesReached, tilesWords, turnedOffset, withBlast, withBurns,
+         placedRings, placedWords, presetLists, presetRowShown, presetsWeight, ringsOf, shadowOf, sizedOffset, tilesReached, tilesWords, turnedOffset, usesOf, withBlast, withBurns,
          withEffect, withHitPoints, withLeft, withOffset, withShadow, withWreck, wreckPoint, wreckPose } from '../web/asset_breaks_rules.js';
 import { changesOf, dirtyOf, editOf } from '../web/asset_view_rules.js';
 import { bakeRequest, staleReasons } from '../web/asset_bake_rules.js';
@@ -31,6 +31,10 @@ for (const c of cases.offsets) {
   near([page[0], page[2], page[1]], c.expected, `page ${JSON.stringify(c.offset)}`);
 }
 assert.equal(hitPointsTyped('5000', 4000), null);
+// (the placements that use a model, its wreck's too: asset_exchange.users_among holds saved work to the same cases)
+for (const [aid, want] of Object.entries(cases.uses.counts)) {
+  assert.equal(usesOf(cases.uses.placed, aid, id => cases.uses.records[id] ?? null), want, `uses of ${aid}`);
+}
 
 // ---- what is left, and the edits of each choice
 assert.equal(leftOf(null), 'whole');

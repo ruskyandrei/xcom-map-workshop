@@ -4,7 +4,8 @@
 // shows on the chip with Cancel, and once it is ready the model is lit by it, part by part as a placed model is
 // (baked_light.js with `stage`: its own atlases, lent to the shared uniforms only while the view draws: hold). Nothing
 // is baked unless asked (decision D18): opening a model, or changing what it is baked from, only looks for a kept
-// preview of exactly those inputs. A preview whose inputs differ from the view's now is stale: the model is lit live
+// preview of exactly those inputs; a save of the model waits for the looks in flight and holds the next back until it
+// has ended (saving, saved: F-971). A preview whose inputs differ from the view's now is stale: the model is lit live
 // and the chip says why. The rules are asset_bake_rules.js.
 //
 // createAssetBake takes what it needs as one argument object, made by asset_view.js: `now()` the model open
@@ -97,13 +98,20 @@ export function createAssetBake({ $, flashHint, hasExtension, now, parts, stage,
     look_();
   }
   // a kept preview of exactly the view's inputs, where the server has one (a look: nothing is built)
-  let lookToken = 0;
+  // (the looks asked and not answered yet; a save of the model under way, from saving to saved, and whether a look waits
+  // for it: the server answers a bake of the revision a save replaces 409, asset-changed, which the browser logs, so no
+  // look is in flight while a save is sent nor asked while one is: F-971)
+  let lookToken = 0, saveDone = null, endSave = null, lookAfterSave = false;
+  const inFlight = new Set();
   function look_() {
+    if (saveDone) { lookAfterSave = true; return; }
     const v = now(), req = requestNow();
     if (!v || !req) { draw(); return; }
     if (newest && !staleReasons(newest.request, req).length) { void settle(); return; }
     const mine = ++lookToken, aid = v.aid;
-    void startBake(aid, { ...req, look: true }).then(answer => {
+    const asking = startBake(aid, { ...req, look: true });
+    inFlight.add(asking);
+    void asking.finally(() => inFlight.delete(asking)).then(answer => {
       if (mine !== lookToken || now()?.aid !== aid) return;
       if (answer.state === 'ready') { newest = { request: req, preview: answer.preview, kept: true }; error = null; }
       return settle();
@@ -118,11 +126,25 @@ export function createAssetBake({ $, flashHint, hasExtension, now, parts, stage,
     changeTimer = setTimeout(look_, 250);
     void settle();
   }
-  /** A save begins: no kept preview is looked for meanwhile, so none is asked of the revision the save replaces (the
-   *  server answered such a look 409, asset-changed); the model read again after it looks (loaded). */
-  function saving() { clearTimeout(changeTimer); lookToken++; }
-  /** The dock's Bake preview: the job started (or the kept preview of the same inputs found). */
+  /** A save begins (asset_view.js save): no kept preview is looked for until it ends (saved), and the answer comes once
+   *  every look asked before it is answered, so the save is sent with none in flight: none is asked of the revision the
+   *  save replaces (the server answers such a look 409, asset-changed; F-971). */
+  function saving() {
+    clearTimeout(changeTimer); lookToken++;
+    if (!saveDone) saveDone = new Promise(resolve => { endSave = resolve; });
+    return Promise.allSettled([...inFlight]);
+  }
+  /** The save ended, saved or not (the model read again after it, loaded): the look it held back asked now, of the
+   *  model as the view has it, and a Bake preview pressed meanwhile started. */
+  function saved() {
+    if (!saveDone) return;
+    endSave(); saveDone = endSave = null;
+    if (lookAfterSave) { lookAfterSave = false; look_(); }
+  }
+  /** The dock's Bake preview: the job started (or the kept preview of the same inputs found); pressed while the model is
+   *  saved, once the save has ended, of the revision it gave. */
   async function bake() {
+    if (saveDone) await saveDone;
     const v = now(), why = startProblem({ open: Boolean(v), readOnly: v?.readOnly });
     if (why) { flashHint(why); return; }
     if (job?.state === 'running') { flashHint('A Bake preview is running: Cancel it first'); return; }
@@ -186,7 +208,7 @@ export function createAssetBake({ $, flashHint, hasExtension, now, parts, stage,
   $('assetBakeCancel').onclick = () => void cancel();
 
   return {
-    loaded, changed, closed, bake, cancel, draw, saving,
+    loaded, changed, closed, bake, cancel, draw, saving, saved,
     /** The Lightmap view on (true: the preview's light taken off the parts, none put on) or off (put back). */
     suspend: on => { suspended = Boolean(on); void settle(); },
     /** The view drawn with the preview's light lent to the shared uniforms (only while it lights the model). */

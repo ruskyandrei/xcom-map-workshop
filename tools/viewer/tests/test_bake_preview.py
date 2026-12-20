@@ -4,6 +4,7 @@ slot from its start to ready, cancelled while it builds, refused while the slot 
 again since the page read it refused; the routes; the files a /cache-assets/ address may name; and the blank stage's
 one directional light as the sun a time of day sets."""
 import json
+import os
 import sys
 import tempfile
 import time
@@ -400,7 +401,15 @@ class BoundMaterials(Jobs):
         """Another install, or the install's blank stage changed: a new bake; the same bytes elsewhere: the same."""
         stage = self.root / 'XEW' / 'XComGame' / 'CookedPCConsole' / 'CB2_MP_Blank.upk'
         stage.parent.mkdir(parents=True)
-        stage.write_bytes(b'blank stage, one')
+        # (each version written a second after the last, as a map is replaced: the map's digest is kept by its path, size
+        # and time, and two writes of the same size within one tick of the file system's clock, which a loaded run's can
+        # give, look alike to it)
+        when = time.time_ns()
+
+        def write(data, k):
+            stage.write_bytes(data)
+            os.utime(stage, ns=(when + k * 10 ** 9,) * 2)
+        write(b'blank stage, one', 0)
         none = self.look()
         self.gate.write_text('go')
         status, view = self.previews.start('box', self.request(), self.store)
@@ -408,9 +417,9 @@ class BoundMaterials(Jobs):
         self.assertTrue(self.cleared(view['id']))
         self.assertEqual((none, self.look()), ('none', 'ready'))
         self.assertEqual(self.previews.jobs[view['id']]['inputs']['stageMap'], bake_preview.stage_digest(self.root))
-        stage.write_bytes(b'blank stage, two')
+        write(b'blank stage, two', 1)
         self.assertEqual(self.look(), 'none')
-        stage.write_bytes(b'blank stage, one')
+        write(b'blank stage, one', 2)
         self.assertEqual(self.look(), 'ready')
 
     def test_a_model_bound_to_none_keeps_the_key_it_had(self):

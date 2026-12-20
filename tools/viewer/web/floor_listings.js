@@ -1,7 +1,8 @@
 // The building floors a piece is listed on, as the Build lists it (refactor stage P8; floors.js holds the rules:
 // touchedFloors, ruleListing, copyFloors, floorAt, carriedListing; tools/bake/buildings.py the Build's side). Here:
 // - where the project's buildings list a piece, by the game editor's rule from the box of what is drawn of it where it
-//   stands, the map's own buildings changed carrying what the map saved (projectListings);
+//   stands, the map's own buildings changed carrying what the map saved (projectListings; never to a placed model,
+//   listed by its own box and collision);
 // - where the map's own buildings that are not changed list it: its saved listings, or a copy's moved to the floor it
 //   stands in (mapListings), a made shape's and a placed model's by its own box (shellListings); both together
 //   (listingsNow);
@@ -58,8 +59,11 @@ export function createFloorListings({ allBuildings, boxOf, mapEdits, mapIdOf, mo
         if (!b.project) continue;
         if (b.map) {
           // one of the map's own, changed (map buildings plan, section 3): what the map saved where the rule's answer
-          // did not change, with the old boxes at the piece's old pose against the new boxes at its new pose
-          const original = o.foreign ? null : originalOf(o);
+          // did not change, with the old boxes at the piece's old pose against the new boxes at its new pose. A placed
+          // model is not its record's `from`, a hint: nothing the map saved of that piece is carried, and the rule's
+          // answer by its own box and collision is its listing, as the Build's buildings.edit gives a `made` candidate
+          // (KB-170, KB-202). A made shape still carries its donor's, as the Build does (KB-201).
+          const original = o.foreign || o.added?.generated?.kind === 'model' ? null : originalOf(o);
           const saved = (original?.floors ?? []).filter(l => l.building === b.map.id).map(l => [l.floor, l.cutdownFloor]);
           if (!saved.length && !touchedFloors(rough, b.floors, -Infinity).length) continue;
           box ??= boxOf(root, true)?.slice();

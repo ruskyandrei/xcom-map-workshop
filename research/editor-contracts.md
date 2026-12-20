@@ -2333,7 +2333,10 @@ A model of the user's assets (section 24) stands in a map or a prefab as a made 
   or loot, and its flags are its roles (below) with its own over them. It is listed in a building floor as a made shape
   of the structure role is (KB-170): by that box and its asset's collision, never its donor's box, collision or saved
   listing, in the map's buildings left as they are (`list_made_walls`), made and edited; with `hidesWithFloor: true`
-  (section 15, carried to each of its copies) though it collides with nothing. One that neither collides nor is asked,
+  (section 15, carried to each of its copies) though it collides with nothing. Its copy keeps its donor's component,
+  and so its cutout flag: a floor lists it by that flag (on its lowest floor, cut down to its highest). The editor's
+  cutaway lists it the same way (`floor_listings.js`; its template's `cutout` its donor's, `model_wiring.js`
+  modelSource; KB-202). One that neither collides nor is asked,
   standing in a building floor of the map, is warned of (`building-floor`): it stays drawn when that floor hides.
   One that collides with its Floor on is a deck (`made_cursors.is_deck`): the compiler's cursor floors and the
   Build's (`build_slabs`, the manifest's `nativeCopies.madeCursors`) break under it over its box (KB-172).
@@ -3135,7 +3138,9 @@ digest); a write is behind the server's same-origin check and answered with `Cac
     - `conflict`: its id holds another model. `keepAs` is a free id; `choices` are `keep` and `replace`, or `keep`
       alone where the model here is newer or can't be read; `uses` lists the saved prefabs and projects that use it,
       for what a replace changes: `placements` counts the pieces placing it or a model that leaves it as its wreck
-      (`asset_exchange.uses_of`, following the library's records).
+      (`asset_exchange.uses_of`, following the library's records). The Import window's Replace adds the placements
+      in what is open that use it by the same rule (`model_wiring.js` `usesHere`, on the page records it has read of
+      the placed models: `asset_breaks_rules.js` `usesOf`, both held to `break_cases.json`'s `uses`, KB-195).
     - A larger revision number never decides anything.
     - **Content** is judged with each slot's material from pictures read as that material's content (the bundle's
       where it carries it, else the library's) and the wreck's reference as the wreck's, for the library's models as
@@ -3207,7 +3212,9 @@ digest); a write is behind the server's same-origin check and answered with `Cac
     - with `look`, 200 `{state: none, key, asset}` when nothing is kept: a look never starts a job.
 
     Its refusals:
-    - 409 `asset-changed`: the store's revision or record digest is not the one the page read.
+    - 409 `asset-changed`: the store's revision or record digest is not the one the page read. The asset view never
+      meets it from its own save (asset_bake.js `saving`, `saved`; F-971): a save is sent once every look asked
+      before it is answered, and no look or bake is asked until the save has ended and the model is read again.
     - 409 `bake-busy`: another preview is running (`job`).
     - 409 `build-slot`: a build holds the shared slot (`building`).
     - 409 `install-unavailable`.
@@ -3625,7 +3632,10 @@ check; each an `asset` line of the editor log):
   DELETE of them names the material whose id is `reading` or `draft`, as a name Reading or Draft gives (KB-192).
 - `POST /assets/materials/<id>/duplicate {name?}`, `POST /assets/materials/<id>/favourite {on}`, `DELETE
   /assets/materials/<id>.json?expectedRevision=` (moved to the deleted assets, naming what names it), and asset_writes'
-  restore and deleted list, each row with its `kind`.
+  restore and deleted list, each row with its `kind`. A material deleted or restored from its card on the Assets side
+  is followed at once as a save is (app.js `materialChanged`): the made pieces naming it asked their zones again (a
+  gone one's drawn in their look's own), the models bound to it read again (a gone one's slots in their file's own),
+  as the document opened again draws them.
 
 **The material view** ([material_view.js](../tools/viewer/web/material_view.js), its pure rules
 [material_view_rules.js](../tools/viewer/web/material_view_rules.js), its stage
@@ -3768,7 +3778,7 @@ logged as an `asset` line with `assetKind: "look"`; the page keeps no rule of wh
 | Route | Answer |
 | --- | --- |
 | `GET /assets/looks.json?q=<words>` | `{version: 1, looks: [row], left: [field], folder, deleted}`: a row is the store's summary with `choices`, `base` (`{mesh, id, name, setting, catalogued, plain}`), `materials` (each zone's `{zone, game}` or `{zone, asset, revision, name, state: held\|missing}`), `keeps` (the words), `licence`, `credits`, `digest`, `drawn` (what its sample shows and is kept by: `asset_page.drawn_of` of its digest and the materials from pictures it names) and `favourite`; `left` the fields each wall keeps of its own |
-| `GET /assets/looks/<id>.json` | the row with its `record` and `leaves` |
+| `GET /assets/looks/<id>.json` | the row with its `record` and `leaves`. `draft.json` and `applied.json` are routes of their own for a POST alone: a GET, a PUT or a DELETE of them names the look whose id is `draft` or `applied`, as a name Draft or Applied gives (KB-203) |
 | `POST /assets/looks/draft.json {generated}` | what a look saved from this wall would keep: `{choices, base, materials, keeps, leaves, notes}`; nothing written. 400 `look-piece` for a piece that is no made wall, 422 `look-choices` for numbers the rule refuses |
 | `POST /assets/looks.json {name, tags?, setting?, licence?, credits?, generated}` | 201 `{kind: "look", id, name, revision, digest, notes}`: a material from pictures the library lacks is a note `look-material-missing` (the look keeps the reference), never a refusal |
 | `POST /assets/looks/applied.json {look, targets: [generated]}` | `{look: {id, revision, name, base, choices}, applied: [{generated, notes} \| {problem: {code, words}}]}`, one entry a target (at most 256) |

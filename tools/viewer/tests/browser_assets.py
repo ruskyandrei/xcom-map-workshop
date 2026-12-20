@@ -19,8 +19,9 @@ from its card with one slot, the preview saying the slot kept and the slot gone 
 its placement then drawn in the new file's mesh (KB-187); the Tiles
 view (Shift+I) drawn, drawn again for another collision mode and for a quarter turn (R); the model exported from its
 card as a bundle and imported into a second scratch library on a second test server (--second-port, which --all gives:
-the other port of its pair), then imported again there after that library changed the model, the conflict kept as
-both.
+the other port of its pair), then imported again there after that library changed the model and placed, unsaved, a
+cart that leaves it as its wreck: Replace's note counts that placement in what is open (KB-195), and the conflict is
+kept as both.
 
 Its run's server starts with an empty scratch assets folder (never the owner's): a server whose library is not empty
 skips the empty side's part.
@@ -558,9 +559,37 @@ def second_server(ctx):
     return port, proc, log, smoke
 
 
+def check_wreck_placed(page, wreck, folder):
+    """A cart that leaves the model `wreck` as its wreck (sent, saved and set to break through the server's routes
+    before the page reads it), placed on the map from the Models tab and not saved, the wreck placed nowhere of its own:
+    the cart's id."""
+    data = base64.b64encode(slotted(['Wood'], size=(1.5, 1.0, 1.0))).decode('ascii')
+    revision = next(m['revision'] for m in listing(page)['models'] if m['id'] == wreck)
+    saved = page.evaluate("""async ([data, wreck, revision]) => {
+      const json = { 'Content-Type': 'application/json' };
+      const sent = await fetch('/assets/uploads?name=smoke-cart.glb', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' },
+                                                                        body: Uint8Array.from(atob(data), c => c.charCodeAt(0)) }).then(r => r.json());
+      const made = await fetch(`/assets/uploads/${sent.upload}/save`, { method: 'POST', headers: json,
+                                                                         body: JSON.stringify({ name: 'Smoke cart', tags: [] }) }).then(r => r.json());
+      return fetch(`/assets/models/${made.id}.json`, { method: 'PUT', headers: json, body: JSON.stringify({ expectedRevision: made.revision,
+        changes: { breaks: { hitPoints: 20, wreck: { asset: wreck, revision } } } }) }).then(r => r.json());
+    }""", [data, wreck, revision])
+    assert saved.get('revision') == 2, saved
+    cart = saved['id']
+    if page.locator('#openAssetDialog').is_visible():
+        page.locator('#openAssetClose').click()
+        page.wait_for_selector('#openAssetDialog', state='hidden', timeout=20000)
+    page.evaluate('() => viewer.modelsTab.refresh()')
+    place_model(page, 'Smoke cart', (0.5, 0.6))
+    assert page.evaluate("id => [...viewer.roots.values()].filter(r => !r.userData.deleted && r.userData.source.added?.generated?.model?.asset === id).length",
+                         wreck) == 0
+    return cart
+
+
 def check_exchange(ctx, page, aid, folder):
     """The model exported from its card, imported into a second library on a second server; imported there again after
-    that library changed the model, the conflict kept as both."""
+    that library changed the model and placed a cart leaving it as its wreck, unsaved: Replace's note counts the cart
+    in what is open (KB-195), and the conflict is kept as both."""
     assets_side(page)
     page.locator(f'#openAssetCards .card[data-id="{aid}"]').click()
     with page.expect_download() as download:
@@ -589,13 +618,21 @@ def check_exchange(ctx, page, aid, folder):
         # the second library changes it, then takes the bundle again: a conflict, kept as both (the window's start)
         other.evaluate(f"() => fetch('/assets/models/{aid}.json', {{ method: 'PUT', headers: {{ 'Content-Type': 'application/json' }}, "
                        f"body: JSON.stringify({{ expectedRevision: 1, changes: {{ size: 2 }} }}) }}).then(r => r.json())")
+        cart = check_wreck_placed(other, aid, folder)
+        assets_side(other)
         import_file(other, bundle)
         row = other.locator(f'#assetImportFound .importrow[data-key="model/{aid}"]')
         assert row.locator('.bundlechoice button.on').inner_text() == 'Keep both', row.inner_text()
         assert 'Replace yours' in row.inner_text()
+        # Replace counts what is open that uses it: the cart placed, unsaved, leaving it as its wreck (KB-195)
+        row.locator('.bundlechoice button', has_text='Replace yours').click()
+        said = row.locator('.replacenote').inner_text()
+        assert said.startswith('Replacing it changes 1 placement in what is open'), said
+        row.locator('.bundlechoice button', has_text='Keep both').click()
+        assert row.locator('.replacenote').count() == 0, row.inner_text()
         other.locator('#assetImportOk').click()
         other.wait_for_selector('#assetImportDialog', state='hidden', timeout=60000)
-        assert sorted(m['id'] for m in listing(other)['models']) == [aid, f'{aid}-2'], listing(other)
+        assert sorted(m['id'] for m in listing(other)['models']) == sorted([aid, f'{aid}-2', cart]), listing(other)
         assert not errors, errors
     finally:
         if other is not None:

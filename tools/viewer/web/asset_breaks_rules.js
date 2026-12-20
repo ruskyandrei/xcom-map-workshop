@@ -4,7 +4,8 @@
 // server says are offered: tools/bake/break_presets.py OFFERED; no other is listed or named, but one the record already
 // names, in its own row), a blast's warning and its rings, the
 // tiles a ring reaches (on the stage or the map's grid), where the wreck stands against the model (tools/bake/model_wrecks.py, one rule for both: the
-// shared cases tests/break_cases.json) and what the break adds to a map's weight. The record's own rules (which model
+// shared cases tests/break_cases.json), what the break adds to a map's weight and the placements that use a model,
+// through the wrecks they leave too (usesOf, on the same cases as the server's count of saved work). The record's own rules (which model
 // may be a wreck, what a save refuses) are the server's (asset_breaks.py, asked through asset_break_page.py): none is
 // kept here. The wiring is asset_breaking.js and asset_wreck_view.js; the node tests read this
 // (tests/asset_breaks_rules_test.mjs).
@@ -33,6 +34,11 @@ const n = v => Number(v).toLocaleString('en-GB');
 
 /** What is left of it: 'whole' (no breaks), 'nothing' or 'wreck'. */
 export const leftOf = breaks => (!breaks ? 'whole' : breaks.wreck ? 'wreck' : 'nothing');
+
+/** How many of the placements `placed` (each its asset's id) use the model `aid`: each placing it, or placing a model
+ *  whose record (`recordOf(id)`: its page record or its stored one; null where none is read) leaves it as its wreck. The
+ *  server counts saved work by the same rule (asset_exchange.users_among; the shared cases' `uses`). */
+export const usesOf = (placed, aid, recordOf) => placed.filter(id => id === aid || recordOf(id)?.breaks?.wreck?.asset === aid).length;
 
 /** The edit's breaks with what is left chosen: null (it stays whole), or the break without a wreck (nothing; a new one
  *  starts at `hitPoints`). A wreck is chosen in the pop-over: withWreck. */

@@ -99,5 +99,17 @@ class ReplaceUses(Exchange):
         self.assertEqual(self.row(self.judged(data), 'material/sand')['uses'], dict(prefabs=[], projects=[]))
 
 
+class SharedRule(unittest.TestCase):
+    def test_the_placements_using_a_model_are_counted_as_the_page_counts_them(self):
+        """break_cases.json `uses`: the rule the page's Import window counts what is open by (asset_breaks_rules.js
+        usesOf, KB-195), held to the one saved work is counted by."""
+        import json
+        cases = json.loads((HERE / 'break_cases.json').read_text(encoding='utf-8'))['uses']
+        through = asset_exchange.users_among(list(cases['counts']), 'model', cases['records'])
+        for aid, want in cases['counts'].items():
+            with self.subTest(aid):
+                self.assertEqual(sum(1 for placed in cases['placed'] if placed in through[aid]), want)
+
+
 if __name__ == '__main__':
     unittest.main()

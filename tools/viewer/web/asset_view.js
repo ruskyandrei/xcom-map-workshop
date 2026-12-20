@@ -394,7 +394,13 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   }
 
   // ---- the panel (design 2A's inspector): folded sections, each with its value beside its name
+  // (the model whose panel is drawn: a fold opened or shut there whose toggle event has not come yet is drawn again as
+  // it shows, since an answer that redraws the panel, the weight's or the light layout's, can come first: F-972)
+  let panelFor = null;
   const fold = (name, value, open, ...body) => {
+    const shown = state && panelFor === state.aid
+      ? [...$('assetPanel').children].find(x => x.tagName === 'DETAILS' && x.querySelector(':scope > summary .headname')?.textContent === name) : null;
+    if (shown && shown.open !== open) { open = shown.open; state.open[name] = open; }
     const d = el('details', { className: 'fold assetfold', open });
     d.append(el('summary', {}, el('span', { className: 'headname', textContent: name }), el('span', { className: 'foldval', textContent: value })), ...body);
     // (a fold made open queues its toggle event: one that comes after the view closed has no state to keep it in)
@@ -550,6 +556,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
       ...(counts ? [] : [el('p', { className: 'lightnote', textContent: 'Working out what the Build makes of its mesh…' })]),
       el('p', { className: 'lightnote', textContent: `From ${record.origin?.file ?? 'a file'}${record.origin?.at ? `, imported ${when(record.origin.at)}` : ''} · ${mb(record.bytes ?? 0)} · ${state.aid}` }));
     panel.replaceChildren(...head, sizeFold, matFold, colFold, flagFold, breaking.fold(e, readOnly), lightFold, weightFold, noteFold);
+    panelFor = state.aid;
     renderMenu();
   }
 
@@ -614,10 +621,11 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     const changes = changesOf(state.base, state.edit);
     if (!asNew && !Object.keys(changes).length) { flashHint('Nothing to save: the model is as saved'); return true; }
     saving = true;
-    bake.saving();
-    const aid = state.aid, name = state.edit.name;
+    const aid = state.aid, name = state.edit.name, revision = over ?? state.record.revision;
     try {
-      const saved = await saveModel(aid, over ?? state.record.revision, changes, asNew ? { name: asNew } : null);
+      // (sent once the Bake preview's looks of the revision it replaces are answered, none asked until it ends: F-971)
+      await bake.saving();
+      const saved = await saveModel(aid, revision, changes, asNew ? { name: asNew } : null);
       flashHint(asNew ? `Saved as ${asNew} (a new model)` : `Saved ${name} (revision ${saved.revision})`);
       onSaved(saved.id);
       await reopen(saved.id);
@@ -630,7 +638,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
           ['Open the saved one', () => reopen(aid)]]);
       } else banner(`${name} was not saved: ${error.message}`);
       return false;
-    } finally { saving = false; }
+    } finally { saving = false; bake.saved(); }
   }
   // the model read again after a save (or the saved one opened): the view keeps its place
   async function reopen(aid) {
@@ -815,6 +823,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     setAssetOpen(false);
     document.body.classList.remove('assetmode', 'materialmode');
     $('assetPanel').hidden = true; $('assetButton').hidden = true; $('materialButton').hidden = true; $('mapButton').hidden = false;
+    panelFor = null;      // (opened again, a model's folds are its defaults)
     $('projectButton').disabled = false; $('projectButton').title = 'Project: save, save as, open (Ctrl+S saves, Ctrl+O opens)';
     hint('');
     ['editUndo', 'editRedo'].forEach((id, i) => { [$(id).hidden, $(id).disabled] = kept.undo[i]; });

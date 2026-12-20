@@ -19,6 +19,7 @@
 // records read and the roots waiting for their mesh.
 import * as THREE from 'three';
 import { call } from './api.js';
+import { usesOf } from './asset_breaks_rules.js';
 import { builderMode, chooseToken, clipboard, data, geometryCache, libraryScope, nextChooseToken, pieces, roots, selected,
          setClipboard } from './editor_state.js';
 import { movedMatrix } from './gizmo.js';
@@ -294,7 +295,9 @@ export function createModelWiring({ buildRoot, flashHint, gizmo, gltfLoader, loa
       mesh: boxMesh(`loading:${aid}`, box, { loading: null, asset: aid, name: model.name }), materials: [LOADING],
       location: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1], matrix: [...IDENTITY], tint: [1, 1, 1, 1],
       componentTransform: AXES.map(r => [...r]), prefab: null, partner: null, referencedBy: [], breaks: [], destruction: null,
-      environment: false, cutout: false, hidden: false, floors: [], areaLights: [],
+      // (its copy keeps its donor's component and so its cutout flag, cloned with it, native_copy: a floor lists it and
+      // the cutaway cuts it by that flag, as the Build lists it; KB-202)
+      environment: false, cutout: Boolean(lend?.cutout), hidden: false, floors: [], areaLights: [],
       // (what the Build makes of it: a level piece whose flags are its roles, collision as its asset's mode)
       pieceFlags: lend?.pieceFlags ?? { family: 'level', raw: {}, collides: model.collision.mode !== 'none', bodySetup: true },
       collides: model.collision.mode !== 'none', model };
@@ -364,9 +367,15 @@ export function createModelWiring({ buildRoot, flashHint, gizmo, gltfLoader, loa
   }
   /** The listing of the user's models (the Add panel's Models scope). */
   const listing = (words = '') => call('GET', `/assets/models.json${words ? `?q=${encodeURIComponent(words)}` : ''}`);
+  /** The asset id of each placed model in what is open now, a placement an entry. */
+  const placedAssets = () => [...roots.values()].filter(r => !r.userData.deleted && isModel(r.userData.source))
+    .map(r => r.userData.source.added.generated.model.asset);
   /** How many times this map places the asset `aid` now. */
-  const placements = aid => [...roots.values()].filter(r => !r.userData.deleted && isModel(r.userData.source)
-    && r.userData.source.added.generated.model.asset === aid).length;
+  const placements = aid => placedAssets().filter(id => id === aid).length;
+  /** How many placements in what is open use the asset `aid`: placing it, or placing a model whose record, as the page
+   *  has read it (every placement's is read as it is drawn), leaves it as its wreck. The Import window's Replace counts
+   *  these, as the server counts saved work (asset_breaks_rules.js usesOf, KB-195). */
+  const usesHere = aid => usesOf(placedAssets(), aid, recordOf);
   /** A model at scale one ready to draw (its record, mesh and materials read): { parts (a clip's entries), box (its
    *  box, the view's axes), name }, or null where it can't be read. The Models tab's picture and its placing. */
   async function picture(aid) {
@@ -400,5 +409,5 @@ export function createModelWiring({ buildRoot, flashHint, gizmo, gltfLoader, loa
   }
 
   return { applyModel, builtModel, chooseModel, donorWhy, entryOf, listing, meshFor, meshReady, modelShape, modelSource, modelsOf,
-           materialSaved, picture, placements, readAhead, readModels, recordOf, refreshAsset, solidsOf };
+           materialSaved, picture, placements, readAhead, readModels, recordOf, refreshAsset, solidsOf, usesHere };
 }
