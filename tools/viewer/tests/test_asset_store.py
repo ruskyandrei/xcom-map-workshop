@@ -285,6 +285,43 @@ class Interrupted(Library):
         self.assertEqual(files_of(self.root / 'models'), before)
 
 
+class Concurrent(Library):
+    def test_two_saves_making_each_model_the_others_wreck_never_both_land(self):
+        # (KB-181: two editors, each saving one model to break into the other, both checked before either writes)
+        import threading
+        import asset_breaks
+        for aid in ('cart', 'barrow'):
+            self.store.import_model(box_model(), name=aid.title(), asset_id=aid, file_name=aid + '.glb')
+        real, checked = asset_breaks.references, threading.Barrier(2, timeout=1.5)
+
+        def references(store, aid, record, also=None):
+            notes = real(store, aid, record, also)
+            try:
+                checked.wait()          # (where the check is made outside the lock, both pass it here)
+            except threading.BrokenBarrierError:
+                pass
+            return notes
+        results = {}
+
+        def save(aid, wreck):
+            store = AssetStore(self.root)
+            record = {k: v for k, v in store.load('model', aid).items() if k != 'files'}
+            record['breaks'] = dict(hitPoints=20, wreck=dict(asset=wreck, revision=1))
+            try:
+                results[aid] = store.save('model', aid, record, expected=1)['revision']
+            except ProjectError as error:
+                results[aid] = error.extra.get('code')
+        with mock.patch.object(asset_breaks, 'references', references):
+            threads = [threading.Thread(target=save, args=pair) for pair in (('cart', 'barrow'), ('barrow', 'cart'))]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join(60)
+        self.assertEqual(sorted(map(str, results.values())), ['2', 'wreck-breaks'])
+        for aid in ('cart', 'barrow'):
+            self.assertIsNone(asset_breaks.wreck_refusal(self.store, aid, self.store.load('model', aid))[0])
+
+
 class Deleting(Library):
     def test_a_deleted_asset_is_kept_and_put_back(self):
         self.imported()

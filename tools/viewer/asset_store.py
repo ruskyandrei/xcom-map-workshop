@@ -674,11 +674,6 @@ class AssetStore:
                                        where=error.where, **error.numbers) from None
             _same_slots(record, [s if s >= 0 else None for s in model['slots']])
             _same_detail(record, model)
-        notes = []
-        if kind == 'model':
-            self._slot_materials(record)
-            # (its wreck and whether it is one: asset_breaks.references, refused with the remedy, or said)
-            notes = asset_breaks.references(self, asset_id, record)
         self.recover()
         with self.locked():
             current = self._current(kind, asset_id)
@@ -686,6 +681,13 @@ class AssetStore:
             if expected != revision:
                 raise ProjectError(409, f'This {kind} was saved elsewhere since (revision {revision}).', revision=revision,
                                    code='conflict')
+            notes = []
+            if kind == 'model':
+                # (the rules across assets, in the lock: a save of another model between this check and this write
+                # can't make the two each other's wreck, KB-181)
+                self._slot_materials(record)
+                # (its wreck and whether it is one: asset_breaks.references, refused with the remedy, or said)
+                notes = asset_breaks.references(self, asset_id, record)
             required = self.require(kind, asset_id, require, current) if require is not None else None
             stamp = now()
             document = {k: v for k, v in record.items() if k not in ('schema', 'schemaVersion', 'id', 'revision', 'savedAt',
@@ -1111,7 +1113,6 @@ class AssetStore:
         document = {k: v for k, v in record.items() if k != 'files'}
         document['id'] = asset_id
         validate(kind, dict(document, files=record['files']), asset_id, writing=True)
-        notes = asset_breaks.references(self, asset_id, document) if kind == 'model' else []
         self.recover()
         with self.locked():
             current = self._current(kind, asset_id)
@@ -1119,6 +1120,7 @@ class AssetStore:
             if expected != revision:
                 raise ProjectError(409, f'This {kind} was saved here since (revision {revision}).', revision=revision,
                                    code='conflict')
+            notes = asset_breaks.references(self, asset_id, document) if kind == 'model' else []     # (in the lock)
             answer = self._save_folder(kind, asset_id, document, files, current, None)
             return dict(answer, notes=notes) if notes else answer
 
