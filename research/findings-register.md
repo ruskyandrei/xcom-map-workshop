@@ -9274,6 +9274,16 @@ the looks in flight are answered, and none is asked, nor a Bake preview pressed 
 ended and the model is read again (`asset_bake.js` `saving`, `saved`). The server's refusal is as it was. A check held
 the open's look until the save's answer (`browser_material_view.py` HOLD_BAKES): refused every time without the change.
 
+### F-972 · A fold of the asset view's panel opened just as an answer redrew the panel was drawn shut
+**Fixed** (20 December 2026, offline; seen once in five `material-view` runs). The model's panel keeps which folds are
+open from each fold's toggle event, which the browser fires a moment after the fold opens. The weight's and the light
+layout's answers redraw the whole panel as they come; one that came in that moment drew the fold as it was, shut, and
+nothing drew it again, so the Materials fold the check had opened stayed shut. A person would see a fold they had just
+opened shut itself. Now a fold is drawn as the panel shows it where that differs from what was kept, for the same
+model's panel (`asset_view.js` `fold`, `panelFor`); a model opened again starts with its folds as before. A check
+opens the Materials fold and redraws the panel in the same moment, once every answer has come
+(`browser_material_view.py` `check_slot`): the fold drawn shut every time without the change.
+
 ## Fire
 
 ### F-13: How map cars catch fire and explode

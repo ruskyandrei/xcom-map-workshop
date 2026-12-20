@@ -571,7 +571,8 @@ def check_ground(page, first):
 
 def check_slot(page, first, stamp):
     """A copy of the fixture model: its slot bound to the material under Choose… (Mine only), drawn; Reset; bound again
-    and saved, the record keeping {asset, revision}. Gives the copy's id and name."""
+    and saved, the record keeping {asset, revision}; its Materials fold opened as the panel is redrawn stays open
+    (F-972). Gives the copy's id and name."""
     from browser_models import FIXTURE
     name = f'Smoke{stamp} crate'
     aid = page.evaluate("""([fixture, name]) => fetch(`/assets/models/${fixture}/duplicate`, { method: 'POST',
@@ -583,8 +584,13 @@ def check_slot(page, first, stamp):
           body: JSON.stringify({ expectedRevision: r.revision, changes: { slots: r.slots.map(s => ({ name: s.name, glow: s.glow, material: null })) } }) }); }""", aid)
     page.evaluate(f"() => viewer.assetView.open({aid!r})")
     page.wait_for_function(f"() => viewer.assetView.info()?.id === {aid!r}", timeout=60000)
+    # (the panel redrawn at once, before the fold's toggle event, as the weight's or the light layout's answer can, once
+    # every answer that redraws it has come: the fold stays open, F-972)
+    page.wait_for_function("""() => { const p = document.querySelector('#assetPanel'), t = p.textContent;
+        const w = [...p.querySelectorAll('details')].find(d => d.querySelector('.headname')?.textContent === 'Weight');
+        return w && w.querySelector('.foldval').textContent !== '…' && !/working it out|Working out/.test(t); }""", timeout=60000)
     page.evaluate("""() => { const f = [...document.querySelectorAll('#assetPanel details')].find(d => d.querySelector('.headname')?.textContent === 'Materials');
-        if (f) f.open = true; }""")
+        if (f) f.open = true; viewer.assetView.setCollision(false); }""")
     row = page.locator('#assetPanel .slotbind').first
     row.wait_for(timeout=30000)
     assert "the file's own" in row.inner_text(), row.inner_text()
