@@ -4,7 +4,7 @@
 // the tile and cover forecast's lines.
 // Run: node tools/viewer/tests/asset_view_test.mjs
 import assert from 'node:assert/strict';
-import { changesOf, collisionLine, collisionShort, dirtyOf, editOf, factorLine, fileBox, flagsWith, glowTyped, glowWith, liveBox, liveTransform,
+import { boundWith, changesOf, collisionLine, collisionShort, dirtyOf, editOf, factorLine, fileBox, flagsWith, glowTyped, glowWith, liveBox, liveTransform,
          pivotCommand, pivotLine, pivotMoved, rolesLine, rolesOf, sizeDragged, sizeLine, tileLines } from '../web/asset_view_rules.js';
 
 // a model saved at size 2 with its pivot at (10, 0, 5): its mesh's box as the server gives it
@@ -76,16 +76,26 @@ assert.deepEqual(boxed.collision, { mode: 'boxes', cell: 24 });
 assert.deepEqual(changesOf(boxed, { ...boxed, collision: { mode: 'boxes', cell: 12 } }), { collision: { mode: 'boxes', cell: 12 } });
 
 // a slot's glow strength: 1 where the record leaves it out, kept in 0 to 16 and never rounded; only a changed slot sent
-const glowing = editOf({ ...record, slots: [{ name: 'Body', glow: 2 }, { name: 'Lamp' }] });
-assert.deepEqual(glowing.slots, [{ name: 'Body', glow: 2 }, { name: 'Lamp', glow: 1 }]);
+const glowing = editOf({ ...record, slots: [{ name: 'Body', source: 0, glow: 2 }, { name: 'Lamp', source: 1 }] });
+assert.deepEqual(glowing.slots, [{ name: 'Body', source: 0, glow: 2 }, { name: 'Lamp', source: 1, glow: 1 }]);
 assert.equal(glowTyped('3.25'), 3.25);
 assert.equal(glowTyped('40'), 16);
 assert.equal(glowTyped('-1'), 0);
 assert.equal(glowTyped(''), null);
 assert.equal(glowTyped('bright'), null);
-assert.deepEqual(changesOf(glowing, glowWith(glowing, 'Lamp', 6.5)), { slots: [{ name: 'Lamp', glow: 6.5 }] });
-assert.deepEqual(changesOf(glowing, glowWith(glowing, 'Body', 2)), {});
+// (a slot is edited by its place, sent with its source: the file's material it is, KB-176)
+assert.deepEqual(changesOf(glowing, glowWith(glowing, 1, 6.5)), { slots: [{ name: 'Lamp', source: 1, glow: 6.5 }] });
+assert.deepEqual(changesOf(glowing, glowWith(glowing, 0, 2)), {});
 assert.deepEqual(editOf(record).slots, []);
+// two slots named alike (two of the file's materials named Metal): a glow or a binding on one is on it alone
+const twins = editOf({ ...record, slots: [{ name: 'Metal', source: 0 }, { name: 'Metal', source: 1 }] });
+assert.deepEqual(glowWith(twins, 0, 2).slots.map(s => s.glow), [2, 1]);
+assert.deepEqual(changesOf(twins, glowWith(twins, 0, 2)), { slots: [{ name: 'Metal', source: 0, glow: 2 }] });
+const steel = { asset: 'steel', revision: 1 };
+assert.deepEqual(boundWith(twins, 1, steel).slots.map(s => s.material ?? null), [null, steel]);
+assert.deepEqual(changesOf(twins, boundWith(twins, 1, steel)), { slots: [{ name: 'Metal', source: 1, glow: 1, material: steel }] });
+// (the triangles with no material are a slot of their own, source null)
+assert.deepEqual(editOf({ ...record, slots: [{ name: 'No material', source: null }] }).slots, [{ name: 'No material', source: null, glow: 1 }]);
 
 // the forecast in words: tiles filled and in part, the sides given high and low cover, the floor, the gaps
 assert.deepEqual(tileLines(null), []);

@@ -3001,9 +3001,13 @@ digest); a write is behind the server's same-origin check and answered with `Cac
   tile_build's two passes, tile_rule's cover step), the same `mapmaker asset show` says. A mode or cell the store does
   not take is a 400, a model it lacks a 404; it writes nothing.
 - **A slot's glow strength** is an edit (`PUT /assets/models/<id>.json`, section 27a): `changes.slots` a list of
-  `{name, glow}` (`EDITABLE` gains `slots`), only a slot's `glow` (0 to 16, `asset_store.SLOT_GLOW`); 1 takes it out of
-  the record, as an import leaves it; another field of a slot or an unknown slot is a 400. The record the page reads
-  gives each slot's `glow` (`slots: [{name, material, glow}]`), and its material's `scalars.EmsValue` is that strength.
+  `{source, name?, glow}` (`EDITABLE` gains `slots`), only a slot's `glow` (0 to 16, `asset_store.SLOT_GLOW`); 1 takes it out of
+  the record, as an import leaves it; another field of a slot or an unknown slot is a 400. A slot is named by its
+  `source`, the file's material it is (its place in the file, which no two slots share; null for the triangles with
+  none), a `name` beside it checked against it; a name alone names a slot only where no other has it, and one two
+  slots share is a 400 asking for the source (two of a file's materials may be named alike, KB-176). The record the
+  page reads gives each slot's `source` and its own `glow` and binding, by its place (`slots: [{name, source, material,
+  glow}]`, the record's slots in order), and its material's `scalars.EmsValue` is that strength.
   The page's program for the control is sliced once at `material_make.GLOW`, its constants that `EmsValue` feeds marked
   with `scalars` (`asset_page.live_scalar`: one uniform expression a component, `material_program.js` `constantAt`), so
   each slot's material works its glow out from its own `EmsValue`, on its first frame and again when it changes; the
@@ -3151,7 +3155,7 @@ digest); a write is behind the server's same-origin check and answered with `Cac
     (`errorCode`, such as `bake-build`, `bake-export`, `bake-layout`, `stage-unprepared` or `stage-donor`) or
     cancelled. An unknown job is 404 `bake-job`. **`POST /assets/bakes/<job>/cancel`** stops it.
   - **Inputs:**
-    - `changes` holds the asset view's unsaved edits (asset_writes.EDITABLE: size, pivot, `slots` as `{name, glow}`,
+    - `changes` holds the asset view's unsaved edits (asset_writes.EDITABLE: size, pivot, `slots` as `{source, glow}`,
       collision, light, flags).
     - `stage` is `{sun: {rotation [three whole units], color [three bytes], brightness 0 to 100}, light: {location,
       color, brightness 0 to 16, radius 16 to 4096} | null}`. The blank stage has no sky light, so it has no sky.
@@ -3603,7 +3607,8 @@ library's revision and its row can offer the update.
 **A model's slot** ([asset_slot_materials.js](../tools/viewer/web/asset_slot_materials.js), asset_view.js's Materials
 fold): each slot's row says what it is drawn in, Choose… (the picker on Mine alone: `POST /materials/offer.json {on:
 'slot'}` gives no game rows, since the Build builds a bound slot from a material from pictures only) and Reset. The
-edit is `slots[k].material {asset, revision}` (asset_view_rules.js `boundWith`), saved by the model's PUT
+edit is `slots[k].material {asset, revision}` (asset_view_rules.js `boundWith`, the slot by its place k, sent with its
+`source`), saved by the model's PUT
 (asset_writes: null takes the binding away, a game material is a 400); the stage draws the bound slot from the
 material's page record, and the model's page record gives a bound slot `binding {asset, revision}` beside `bound`,
 and `own`, the file's own material for it: a slot saved bound and Reset in the edit is drawn in that at once, before

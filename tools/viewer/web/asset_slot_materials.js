@@ -7,7 +7,8 @@
 // own material, which the page record gives beside the bound one (`slots[k].own`).
 //
 // createSlotMaterials takes what it needs of the asset view and app.js as one argument object; asset_view.js calls
-// rows(slot) as it draws the fold and draw(state) after each edit.
+// rows(state, k, slot) as it draws the fold (k the slot's place in the record's slots: two may be named alike) and
+// draw(state) after each edit.
 import { call } from './api.js';
 import { readMaterial } from './asset_api.js';
 import { data, lookPicker } from './editor_state.js';
@@ -30,21 +31,22 @@ export function createSlotMaterials({ holder, material, materialCache, materialK
     return pages.get(key);
   }
   /** The slot's row in the Materials fold: what it is drawn in, Choose… and Reset (`state`: the asset view's model
-   *  open; `slot`: the page record's slot). */
-  function rows(state, slot, readOnly) {
-    const bound = state.edit.slots?.find(s => s.name === slot.name)?.material ?? null;
+   *  open; `k`: the slot's place in the record's slots, which onBind names it by, two slots maybe being named alike;
+   *  `slot`: the page record's slot). */
+  function rows(state, k, slot, readOnly) {
+    const bound = state.edit.slots?.[k]?.material ?? null;
     const words = bound ? `Yours: ${names.get(bound.asset) ?? bound.asset} (revision ${bound.revision})` : "the file's own";
     const choose = el('button', { type: 'button', textContent: 'Choose…', disabled: readOnly,
                                   title: `One of your materials made from pictures for the slot "${slot.name}", in place of the file's own` });
-    choose.onclick = () => openPicker(state, slot.name, bound);
+    choose.onclick = () => openPicker(k, slot.name, bound);
     const reset = el('button', { type: 'button', textContent: 'Reset', hidden: !bound, disabled: readOnly,
                                  title: `The file's own material again on "${slot.name}" (one undo step)` });
-    reset.onclick = () => onBind(slot.name, null);
+    reset.onclick = () => onBind(k, null);
     const row = el('div', { className: 'row slotbind' }, el('span', { className: 'lightnote', textContent: `Drawn in ${words}` }), choose, reset);
     row.dataset.slot = slot.name;
     return [row];
   }
-  function openPicker(state, name, bound) {
+  function openPicker(k, name, bound) {
     lookPicker.open({ kind: 'slot', side: 'materials', materials: {
       title: `A material for the slot "${name}"`, on: 'slot', chip: 'mine',
       list: () => call('POST', '/materials/offer.json', { on: 'slot' }).then(a => {
@@ -54,24 +56,26 @@ export function createSlotMaterials({ holder, material, materialCache, materialK
       prepare: row => prepare('slot', row), project: new Set(), current: bound ? `asset:${bound.asset}` : null, here: '',
       zoneWords: `the slot "${name}"`, noun: "a model's slot",
       does: "A material from your pictures in place of the file's own; Reset gives the file's own back",
-      onChoose: row => onBind(name, { asset: row.asset, revision: row.revision }),
+      onChoose: row => onBind(k, { asset: row.asset, revision: row.revision }),
     } });
   }
-  // (the stage's parts, each with its slot: a part's slot is its mesh section's)
+  // (the stage's parts, each with its slot and that slot's place: a part's slot is its mesh section's)
   function partsOf(state) {
     const sections = state.record.mesh?.sections ?? [];
     let i = 0;
     const parts = [];
-    holder.traverse(o => { if (o.isMesh && !o.userData.lightmapLine) parts.push([o, state.record.slots?.[sections[i++]] ?? null]); });
+    holder.traverse(o => {
+      if (!o.isMesh || o.userData.lightmapLine) return;
+      const k = sections[i++];
+      parts.push([o, state.record.slots?.[k] ?? null, k]);
+    });
     return parts;
   }
   /** The stage's parts drawn in the materials the edit binds their slots to (`record` the page record), and a slot
    *  bound in the record and Reset in the edit in the file's own (the record's `own` for it), each at once. */
   async function draw(state) {
-    const want = new Map();
-    for (const s of state.edit.slots ?? []) if (s.material) want.set(s.name, s.material);
-    for (const [part, slot] of partsOf(state)) {
-      const ref = slot ? want.get(slot.name) ?? null : null;
+    for (const [part, slot, k] of partsOf(state)) {
+      const ref = slot ? state.edit.slots?.[k]?.material ?? null : null;
       const saved = slot?.binding ?? null;
       if (ref ? saved && saved.asset === ref.asset && saved.revision === ref.revision : !saved) {
         // (as saved: the picture's own drawing, in the bound material or the file's own)

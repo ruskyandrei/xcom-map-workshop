@@ -309,6 +309,51 @@ class Writes(unittest.TestCase):
             self.assertEqual(self.ask('PUT', '/assets/models/crate.json', dict(expectedRevision=3, changes=dict(slots=[bad])))[0], code, bad)
         self.assertEqual(self.store.load('model', 'crate')['revision'], 3)
 
+    def test_two_slots_named_alike_are_edited_by_their_place_in_the_file(self):
+        # (KB-176: two of the file's materials both named Metal, sources 0 and 1; a glow given to one is saved on it
+        # alone, by its source, and the page record shows each slot's own; a name two slots share names neither)
+        g = sf.Glb()
+        mats = [g.material('Metal', base=g.picture(sf.png_bytes(c), 'p%d' % k)) for k, c in enumerate(((90, 90, 95), (160, 60, 40)))]
+        roots = []
+        for k, m in enumerate(mats):
+            pos, nrm, uv, idx = sf.box_arrays((1.0, 1.0, 1.0))
+            roots.append(g.node(g.mesh(pos, idx, nrm, uv, m), name='Part%d' % k, translation=[k * 1.5, 0.0, 0.0]))
+        g.scene(roots)
+        self.store.import_model(g.data(), name='Twins', asset_id='twins', file_name='twins.glb')
+        record = self.store.load('model', 'twins')
+        self.assertEqual([(s['name'], s['source']) for s in record['slots']], [('Metal', 0), ('Metal', 1)])
+        # a name both slots have, sent alone, is refused with what to send instead, and nothing written (it saved the
+        # glow on the last of them alone)
+        status, said = self.ask('PUT', '/assets/models/twins.json', dict(expectedRevision=1, changes=dict(
+            slots=[dict(name='Metal', glow=5)])))
+        self.assertEqual(status, 400, said)
+        self.assertIn('source', said['error'])
+        self.assertEqual(self.store.load('model', 'twins')['revision'], 1)
+        rec = self.ask('GET', '/assets/models/twins.json')[1]
+        self.assertEqual([s.get('source') for s in rec['slots']], [0, 1])
+        status, saved = self.ask('PUT', '/assets/models/twins.json', dict(expectedRevision=1, changes=dict(
+            slots=[dict(name='Metal', source=0, glow=2)])))
+        self.assertEqual((status, saved.get('revision')), (200, 2), saved)
+        slots = self.store.load('model', 'twins')['slots']
+        self.assertEqual([s.get('glow') for s in slots], [2, None], slots)
+        rec = self.ask('GET', '/assets/models/twins.json')[1]
+        self.assertEqual([s['glow'] for s in rec['slots']], [2.0, 1.0], rec['slots'])
+        self.assertEqual([rec['materials'][s['material']]['scalars']['EmsValue'] for s in rec['slots']], [2.0, 1.0])
+        # a source the model has not, or one whose slot has another name, is refused too
+        for bad in (dict(source=7, glow=3), dict(name='Glass', source=1, glow=3), dict(source=True, glow=3)):
+            self.assertEqual(self.ask('PUT', '/assets/models/twins.json', dict(expectedRevision=2, changes=dict(slots=[bad])))[0], 400, bad)
+        self.assertEqual(self.store.load('model', 'twins')['revision'], 2)
+        # the other slot by its source, bound to a material of the user's: the first keeps its glow and stays unbound
+        sf.save_material(self.store, 'steel')
+        status, saved = self.ask('PUT', '/assets/models/twins.json', dict(expectedRevision=2, changes=dict(
+            slots=[dict(name='Metal', source=1, material=dict(asset='steel', revision=1))])))
+        self.assertEqual(status, 200, saved)
+        slots = self.store.load('model', 'twins')['slots']
+        self.assertEqual([(s.get('glow'), s.get('material')) for s in slots], [(2, None), (None, dict(asset='steel', revision=1))])
+        rec = self.ask('GET', '/assets/models/twins.json')[1]
+        self.assertEqual([s.get('binding') for s in rec['slots']], [None, dict(asset='steel', revision=1)], rec['slots'])
+        self.assertEqual([s.get('bound') for s in rec['slots']], [None, 'steel'])
+
 
 if __name__ == '__main__':
     unittest.main()

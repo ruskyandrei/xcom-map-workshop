@@ -82,8 +82,10 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   const turnGroup = new THREE.Group(); stage.add(turnGroup);
   const holder = new THREE.Group(); turnGroup.add(holder);
   // (a slot bound to one of the user's materials from pictures, its Choose… and Reset: asset_slot_materials.js, L4b)
-  const slotMaterials = slotDeps && createSlotMaterials({ holder, flashHint, ...slotDeps, onBind: (name, ref) => {
-    edit(x => boundWith(x, name, ref), null);
+  // (a slot by its place in the record's slots, its name for the words: two may be named alike, KB-176)
+  const slotMaterials = slotDeps && createSlotMaterials({ holder, flashHint, ...slotDeps, onBind: (k, ref) => {
+    const name = state?.edit.slots?.[k]?.name ?? 'The slot';
+    edit(x => boundWith(x, k, ref), null);
     flashHint(ref ? `${name}: ${slotMaterials.nameOf(ref.asset) ?? ref.asset} (revision ${ref.revision}) · Ctrl+Z puts it back`
       : `${name}: the file's own material again · Ctrl+Z puts it back`);
   } });
@@ -336,8 +338,8 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   // from where its shader follows it (asset_page.live_scalar); the saved strengths put back on leaving)
   function glowNow(edit) {
     let moved = false;
-    for (const s of edit.slots ?? []) {
-      const info = data?.materials[state.record.slots.find(x => x.name === s.name)?.material];
+    for (const [k, s] of (edit.slots ?? []).entries()) {
+      const info = data?.materials[state.record.slots[k]?.material];
       if (info?.scalars && info.scalars.EmsValue !== s.glow) { info.scalars.EmsValue = s.glow; moved = true; }
     }
     if (moved && programFrame) programFrame.still = false;
@@ -462,17 +464,19 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
          el('span', { className: 'v', textContent: textureLine(tx) })),
       el('div', { className: 'seg costseg', title: `Stored at ${tx.side} × ${tx.side} for the game (its limit ${tx.limit}): what each size holds in memory, every mip counted` },
          ...pictureSizes(tx).map(c => el('span', { className: c.on ? 'on' : '' }, String(c.side), el('small', { textContent: mb(c.bytes, 2) })))));
-    // (each slot's glow strength, 0 to 16, one undo step a change: the game's EmsValue its material instance takes)
-    const glowRow = name => {
-      const s = e.slots?.find(x => x.name === name);
+    // (each slot's glow strength, 0 to 16, one undo step a change: the game's EmsValue its material instance takes; the
+    // slot by its place, k)
+    const glowRow = k => {
+      const s = e.slots?.[k];
       if (!s) return [];
+      const name = s.name;
       const input = el('input', { type: 'number', min: GLOW_LOW, max: GLOW_HIGH, step: 0.1, value: String(s.glow), className: 'glowinput', disabled: readOnly,
                                   title: `How strongly its glow map lights it in the game (${GLOW_LOW} to ${GLOW_HIGH}; 1 as the game's own control material)` });
       input.setAttribute('aria-label', `${name}'s glow strength`);
       input.onchange = () => {
         const v = glowTyped(input.value);
         if (v == null || v === s.glow) { render(); return; }
-        edit(x => glowWith(x, name, v), null);
+        edit(x => glowWith(x, k, v), null);
         flashHint(`${name}: glow strength ${v}`);
       };
       input.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); input.blur(); } };
@@ -481,8 +485,9 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     const flat = (record.slots ?? []).filter(s => !followsGlow(s.material)).map(s => s.name);
     const matFold = fold('Materials', `${record.slots.length} ${record.slots.length === 1 ? 'slot' : 'slots'} · ${pictureCount} ${pictureCount === 1 ? 'picture' : 'pictures'}`,
       state.open.Materials ?? false,
-      ...(record.pictures ?? []).flatMap(s => [el('div', { className: 'slotname', textContent: s.name }), ...glowRow(s.name),
-        ...(slotMaterials ? slotMaterials.rows(state, record.slots.find(x => x.name === s.name) ?? { name: s.name }, readOnly) : []), ...s.textures.map(textureRow)]),
+      // (record.pictures is the record's slots in order: the slot at place k)
+      ...(record.pictures ?? []).flatMap((s, k) => [el('div', { className: 'slotname', textContent: s.name }), ...glowRow(k),
+        ...(slotMaterials ? slotMaterials.rows(state, k, record.slots[k] ?? { name: s.name }, readOnly) : []), ...s.textures.map(textureRow)]),
       ...(flat.length ? [el('p', { className: 'lightnote', textContent: `The view draws ${flat.length === record.slots.length ? 'it' : flat.join(', ')} at a glow of 1: `
                                                                          + 'its shader here has no glow strength to follow. A Build makes it at the strength set.' })] : []),
       el('p', { className: 'lightnote', textContent: 'The pictures are stored as the import chose, each at the largest size the game takes for it.' }));

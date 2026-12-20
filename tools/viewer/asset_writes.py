@@ -22,7 +22,8 @@ reads, behind the server's same-origin check); each write names the asset in the
                                                let go by the next one.
     save_edit(store, aid, body)                PUT /assets/models/<id>.json {expectedRevision, changes, asNew?}: the
                                                saved record with `changes` (EDITABLE fields only; `slots` a list of
-                                               {name, glow}, a slot's glow strength, the asset view's; `breaks` the
+                                               {source, glow} or {source, material}, a slot named by the file's
+                                               material it is, the asset view's; `breaks` the
                                                whole of it or null, the Breaking fold's) over
                                                it, as the next
                                                revision, or (asNew: {name}) as a new model with the same file. Fields
@@ -368,23 +369,46 @@ def merged_record(current, changes):
     return record
 
 
+def _slot_of(slots, change):
+    """The slot of `slots` a change names: by its `source`, the file's material it is (its place in the file, which no
+    two slots share: null for the triangles with none), its `name` beside it checked; by its name alone only where no
+    other slot has that name (two of a file's materials may be named alike, KB-176). A 400 for any other."""
+    if 'source' in change:
+        source = change['source']
+        if isinstance(source, bool) or not (source is None or isinstance(source, int)):
+            raise ProjectError(400, 'A slot\'s source is the number of the file\'s material it is, or null.')
+        found = [s for s in slots if s.get('source') == source]
+        if not found:
+            raise ProjectError(400, f'The model has no slot of its file\'s material {source}.')
+        if 'name' in change and found[0].get('name') != change['name']:
+            raise ProjectError(400, f'The slot of its file\'s material {source} is {found[0].get("name")!r}, not '
+                                    f'{change["name"]!r}.')
+        return found[0]
+    found = [s for s in slots if s.get('name') == change.get('name')]
+    if not found:
+        raise ProjectError(400, f'The model has no slot {change.get("name")!r}.')
+    if len(found) > 1:
+        raise ProjectError(400, f'{len(found)} of the model\'s slots are named {change.get("name")!r}: send the source of '
+                                'the one meant (the file\'s material it is: %s).' % ', '.join(str(s.get('source')) for s in found))
+    return found[0]
+
+
 def _slot_glows(slots, changes):
-    """The record's slots with the glow strength and the library material of each one `changes` names (a list of {name,
-    glow?, material?}: what of a slot the asset view edits; a glow of 1, the EmsValue the game's control material has,
-    taken out; a material {asset, revision} of the user's made from pictures, or null for the file's own back, stage
-    L4b), every other field of a slot, and every slot not named, kept as read. The store's validator holds the range
-    (asset_store.SLOT_GLOW) and that the material is one it holds (asset_store's slot-material)."""
+    """The record's slots with the glow strength and the library material of each one `changes` names (a list of
+    {source, name?, glow?, material?}, each slot named by its place in the file: _slot_of; what of a slot the asset view
+    edits; a glow of 1, the EmsValue the game's control material has, taken out; a material {asset, revision} of the
+    user's made from pictures, or null for the file's own back, stage L4b), every other field of a slot, and every slot
+    not named, kept as read. The store's validator holds the range (asset_store.SLOT_GLOW) and that the material is one
+    it holds (asset_store's slot-material)."""
     if not isinstance(changes, list):
-        raise ProjectError(400, 'slots is a list of {name, glow?, material?}: a slot\'s glow strength and its material.')
+        raise ProjectError(400, 'slots is a list of {source, glow?, material?}: a slot\'s glow strength and its material.')
     out = [dict(s) for s in slots]
-    by_name = {s.get('name'): s for s in out}
     for change in changes:
-        if not isinstance(change, dict) or set(change) - {'name', 'glow', 'material'} or not {'glow', 'material'} & set(change):
-            raise ProjectError(400, 'This editor changes a slot\'s glow strength and its material: send {name, glow} '
-                                    'or {name, material} for each.')
-        slot = by_name.get(change.get('name'))
-        if slot is None:
-            raise ProjectError(400, f'The model has no slot {change.get("name")!r}.')
+        if (not isinstance(change, dict) or set(change) - {'name', 'source', 'glow', 'material'}
+                or not {'glow', 'material'} & set(change) or not {'name', 'source'} & set(change)):
+            raise ProjectError(400, 'This editor changes a slot\'s glow strength and its material: send {source, glow} '
+                                    'or {source, material} for each, its source the file\'s material it is.')
+        slot = _slot_of(out, change)
         if 'glow' in change:
             glow = change['glow']
             if isinstance(glow, bool) or not isinstance(glow, (int, float)):
