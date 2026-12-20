@@ -66,6 +66,20 @@ assert.equal(dirtyOf(base, base), false);
 assert.deepEqual(changesOf(base, { ...base, name: 'Lime' }), { changes: { name: 'Lime' } });
 const moved = changesOf(base, { ...base, repeat: [288, 288] });
 assert.deepEqual([moved.changes, moved.pictures, moved.fields.repeat], [undefined, { colour: { kept: true } }, [288, 288]]);
+// (KB-168) a picture put on a saved one's slot from the reading of it (its row's token is its `key`, as the reading
+// says it and as a drop on the view or on a slot passes it): the picture sent, never the saved one kept; a role the
+// saved one has no picture for taken the same way
+{
+  const row = { key: 'u7', fileName: 'Limewash_64.png', kind: 'png', width: 64, height: 64, role: 'colour', by: 'name', why: 'its name' };
+  const replaced = withPicture(base, 'colour', row);
+  assert.deepEqual([replaced.pictures.colour.upload, replaced.pictures.colour.kept, replaced.pictures.colour.width], ['u7', undefined, 64]);
+  assert.deepEqual(changesOf(base, replaced).pictures, { colour: { upload: 'u7' } });
+  assert.equal(dirtyOf(base, replaced), true);
+  const added = withPicture(base, 'normal', { key: 'u8', fileName: 'Limewash_nrm.png', role: 'normal' }, { normal: { green: 'directx', by: 'name' } });
+  assert.deepEqual(changesOf(base, added).pictures, { colour: { kept: true }, normal: { upload: 'u8' } });
+  // (a picture put is always one sent: a row with no token is a fault, never taken as the saved one kept)
+  assert.throws(() => withPicture(base, 'normal', { fileName: 'n.png' }), /sent/);
+}
 
 // ---- the repeat: the dot dragged, Snap off continuous and never rounded, Snap on by its step from where it was
 assert.deepEqual(repeatDragged([192, 192], [24.5, 3], 0), [216.5, 216.5]);

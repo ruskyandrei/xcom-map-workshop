@@ -4,7 +4,8 @@ remedy, nothing opened; a colour picture and an OpenGL normal map dropped on the
 picture's reading said, the normal's green guessed from its name and changed (one undo step), a texture's size chosen
 with its cost; the repeat's white dot dragged with Snap off (nothing rounded) and Snap on (the step), undone; a draft
 closed asks first and says it is not kept; saved, then saved again as a new material mapped Along (fitted once up);
-the Assets side's Materials chip and In this map; a made wall's face given the first under the picker's Mine (drawn,
+on that one a smaller colour picture and a first shine picture dropped on their slots and saved with their own bytes
+(KB-168); the Assets side's Materials chip and In this map; a made wall's face given the first under the picker's Mine (drawn,
 one undo step, undone, redone) and its band the second (its texture handles on the band: KB-142); a material saved
 again offering its zone "Update to revision 2", never on its own; a made ground on the Bar's floor look drawn in its
 donor's three materials, its top (slot 2) given a material from pictures (KB-148); a model's slot bound to one under
@@ -215,6 +216,26 @@ def check_save_as_along(page, stamp):
     page.locator('#materialSaveAsOk').click()
     page.wait_for_function(f"() => {INFO}?.edit.name === 'Smoke{stamp} dado' && !{INFO}.dirty", timeout=120000)
     return info(page)
+
+
+def check_replace(page, stamp):
+    """KB-168: on the saved material open, a smaller colour picture dropped on its slot and a shine picture on the
+    empty Shine slot (a role it had none of): each the picture sent, never the saved one kept; saved, the server's
+    record has the new colour's sides and the shine."""
+    aid = info(page)['id']
+    before = page.evaluate(f"() => fetch('/assets/materials/{aid}.json', {{ cache: 'no-store' }}).then(r => r.json())")
+    small = before['pictures']['colour']['width'] // 4
+    for role, spec in (('colour', [f'Smoke{stamp}_small.png', 'brick', small, small]), ('shine', [f'Smoke{stamp}_shine.png', 'normal', 64, 64])):
+        drop(page, [spec], f'#assetPanel .matslot[data-role="{role}"]')
+        page.wait_for_function(f"() => {INFO}?.edit.pictures[{role!r}]?.fileName === {spec[0]!r}", timeout=60000)
+        picture = info(page)['edit']['pictures'][role]
+        assert picture.get('upload') and not picture.get('kept'), (role, picture)
+    page.wait_for_function(f"() => {INFO}?.drawnNow", timeout=120000)
+    saved = save(page)
+    after = page.evaluate(f"() => fetch('/assets/materials/{aid}.json', {{ cache: 'no-store' }}).then(r => r.json())")
+    assert saved['revision'] == before['revision'] + 1 and after['pictures']['colour']['width'] == small, (before['pictures'], after['pictures'])
+    assert 'shine' in after['pictures'], after['pictures']
+    return dict(colour=[before['pictures']['colour']['width'], small], roles=sorted(after['pictures']))
 
 
 def close_view(page):
@@ -536,6 +557,7 @@ def check_material_view(ctx):
         assert first['id'] and first['revision'] == 1 and not first['draft'], first
         dado = check_save_as_along(page, stamp)
         assert dado['id'] != first['id'] and dado['edit']['mapping'] == 'along', dado
+        out['replace'] = check_replace(page, stamp)
         close_view(page)
         state = assets_cards(page, 'materials')
         keys = {c['key'] for c in state['cards']}

@@ -172,6 +172,38 @@ class Writes(unittest.TestCase):
         status, copy = self.ask('POST', '/assets/materials/dado/duplicate', {})
         self.assertEqual((status, copy['id'], copy['name']), (201, 'dado-copy', 'Dado copy'))
 
+    def test_a_picture_replaced_or_added_is_saved_with_its_bytes(self):
+        """KB-168: a saved material's colour picture replaced by one sent is saved with the bytes sent, and a role it
+        had no picture for is added; a picture kept where nothing is saved to keep is refused, never left out quietly;
+        an upload that is gone says which picture it was and what to do, never keeping the saved one."""
+        sf.save_material(self.store, 'dado', 'Blue dado', colour=(40, 70, 160), size=(128, 64), normal=False)
+        small = sf.png_bytes((200, 30, 30), (64, 64))
+        colour, normal = self.send(small, 'dado_64.png'), self.send(FLAT, 'dado_normal_dx.png')
+        status, saved = self.ask('PUT', '/assets/materials/dado.json', dict(
+            expectedRevision=1, pictures=dict(colour=dict(upload=colour), normal=dict(upload=normal)), fields=dict(repeat=[192, 192])))
+        self.assertEqual((status, saved['revision']), (200, 2), saved)
+        record, files, _ = self.store.capture('material', 'dado')
+        self.assertEqual((files[record['pictures']['colour']], sorted(record['pictures'])), (small, ['colour', 'normal']))
+        self.assertEqual(self.ask('GET', '/assets/materials/dado.json')[1]['pictures']['colour']['width'], 64)
+        # a picture kept where nothing is saved to keep: a new material's, a draft's, a role the saved one lacks
+        colour = self.send(small, 'new_colour.png')
+        for path, body in (('/assets/materials/draft.json', dict(pictures=dict(colour=dict(upload=colour), shine=dict(kept=True)))),
+                           ('/assets/materials.json', dict(name='New', pictures=dict(colour=dict(upload=colour), shine=dict(kept=True)))),
+                           ('/assets/materials/dado.json', dict(expectedRevision=2, pictures=dict(colour=dict(kept=True), shine=dict(kept=True))))):
+            with self.subTest(path):
+                status, said = self.ask('PUT' if path.startswith('/assets/materials/dado') else 'POST', path, body)
+                self.assertEqual((status, said.get('code')), (400, 'material-kept'), said)
+                self.assertIn('shine', said['error'])
+        self.assertEqual(self.store.load('material', 'dado')['revision'], 2)
+        # an upload that is gone (let go, or left longer than pictures wait): the picture named, what to do said
+        self.assertEqual(self.ask('DELETE', f'/assets/pictures/{colour}')[0], 200)
+        status, said = self.ask('PUT', '/assets/materials/dado.json', dict(expectedRevision=2, pictures=dict(colour=dict(upload=colour)),
+                                                                          fields=dict(repeat=[192, 192])))
+        self.assertEqual((status, said['code']), (404, 'missing'), said)
+        self.assertIn('colour picture', said['error'])
+        self.assertIn('again', said['remedy'])
+        self.assertEqual(self.store.load('material', 'dado')['revision'], 2)
+
     def test_favourites_delete_the_deleted_list_and_restore(self):
         sf.save_material(self.store, 'dado', 'Blue dado')
         self.store.import_model(sf.box_model(), name='Crate', asset_id='crate', file_name='crate.glb')

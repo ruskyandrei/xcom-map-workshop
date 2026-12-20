@@ -3545,7 +3545,9 @@ check; each an `asset` line of the editor log):
   (material_page.page_record: section 27g's page record, its material id `asset:draft:material:<digest16>`), so the
   view draws what the Build would write before anything is saved. `pictures` {role: {upload} | {kept: true}} (kept: a
   saved material's own, with `source` {id, revision}); `fields` {normal, repeat, mapping, surface, sizes, values,
-  roughness}.
+  roughness}. A picture replaced or added is always `{upload}`: a `{kept: true}` with no source, or for a role the
+  source has no picture of, is a 400 `material-kept`; an upload no longer waiting is a 404 `missing` naming its `role`,
+  with a remedy (drop it on its slot again), on this route and on both saves (KB-168).
 - `POST /assets/materials.json {name, tags, licence?, credits?, pictures, fields}` saved as a new material (201,
   `{id, revision 1, ...}`); `PUT /assets/materials/<id>.json {expectedRevision, changes, pictures?, fields?, asNew?}`
   an edit saved as its next revision, or as a new material (Save as new); a revision not the one edited is a 409
