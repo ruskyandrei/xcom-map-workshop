@@ -12,6 +12,13 @@ Statuses:
 
 ## Open now
 
+- F-881 (20 December, [EXP-205](experiments/EXP-205-the-closing-test-map-in-the-game.md), the asset library's
+  closing test map by day). It loads from its README's lines with its sky and ground (F-873), matches the editor's
+  pictures at the kit's two angles (F-874), the arch is walked through and under with cover from both legs (F-875),
+  the trunks collide from boxes written by hand and the crowns are walked under (F-876), the cover is the offline
+  read's (F-877), the five models' light is clean at their chart edges (F-878), the materials from pictures read as
+  made (F-879, F-880) and a load keeps it all (F-882). Left: the low wall's cut faces draw black (F-881, KB-158); the
+  plaster's and the sand's normal maps' direction; the arch's corner line; plain Enemy Within and the quick build.
 - F-857, F-859, F-861 (19 December, [EXP-203](experiments/EXP-203-wall-trims-fragments-and-inside-by-day.md), stage
   M3b's made walls by day). Per-face trims, Trims None, the Fragments presets, the inside zone's own mapping and a
   mitred corner drew, broke, gave cover and saved as built (F-852 to F-858, F-860); the band's end returns are fixed
@@ -8793,6 +8800,125 @@ built broken (F-776's fix), and a block whose side stands off the game's tile mi
   twelve's mean would be 6.61.
 - **Left as it is.** The look is not tuned here; whether the view should hide a crown near the camera as the game does
   is open.
+
+## The closing test map played (EXP-205)
+
+The asset library plan's closing test map (a walled desert yard on a New map: five imported models, five materials
+made from pictures, built baked) in one hidden run on lab3 with a quicksave and a load:
+[EXP-205](experiments/EXP-205-the-closing-test-map-in-the-game.md).
+
+### F-873 · An independent map staged by its README's two lines loads clean: its landing, its ground, a daylight dome
+**Verified** (20 December 2026, [EXP-205](experiments/EXP-205-the-closing-test-map-in-the-game.md)). F-872, KB-155.
+- Staged by the package's README alone: both files into `CookedPCConsole`, its `Maps=` line into `DefaultMaps.ini`'s
+  map manager list, its `LZArray` line into `DefaultLZMutator.ini`; `open <map>` loaded it, the squad at its own
+  landing (the six soldiers on tiles 10 to 12 by 28 to 30).
+- The sand covers the New map's floor everywhere looked at; no piece of the base at its old landing by the arch.
+- The sky: a pale blue dome with thin cloud, brighter toward the horizon, the map's flat sand edge against a pale haze;
+  no black horizon (EXP-173's), before and after the load.
+
+### F-874 · The game's pictures at the kit's two angles match the editor's Game look; what differs
+**Seen** (20 December 2026, [EXP-205](experiments/EXP-205-the-closing-test-map-in-the-game.md)). F-883.
+- At the notes' targets, distances and pitches, with the game's yaw 90 and 100 (F-883), both pictures frame the yard
+  as the editor's: the west wall with the band coming toward the camera, the arch whole in the north wall, the palm
+  and the tall cactus before it, the acacia by the low wall, the sandstone wall with its crown, the flagstones under
+  the arch, the path north. Shadows fall the same way in both (toward -x and +y: the sun on the +x, -y side).
+- What differs: the game's sand is a more saturated orange with stronger ripples; its shadows are softer at their
+  edges and, on the open sand under the trees, blocky (a few large steps); its sky is a pale blue dome where the
+  editor's is flat light blue; the game shows soldiers, bodies, live Sectoids and the interface's blue move line and
+  cover marks, which `UIToggleVisibility` does not hide. The plaster (cream with rust patches) and the band (teal)
+  read alike in both.
+
+### F-875 · A model on walk-through hulls: walked through both ways, a stop under it with high cover from both legs
+**Verified** (20 December 2026, [EXP-205](experiments/EXP-205-the-closing-test-map-in-the-game.md)).
+- The arch at (12, 10): a soldier walked from 12, 12 to 12, 10 and stood under it at z 71.9 (its flagstones; open
+  ground reads 71.2), not on its top, in high cover east and west (value 50, flags 0xCC0C); then on to 12, 9.
+- Back the next turn from 12, 9 to 12, 12; with a hole broken in the wall beside it by then, the game's path line
+  (`DebugPaths`, from 12, 12 toward 12, 6) runs through the passage, not the hole.
+- Beside its legs: 11, 11 high toward the wall (0x2002); 13, 11 high toward the wall and low toward the small cactus
+  (0x201313); 11, 9 and 13, 9 high toward the wall (0x101, 0x1001).
+
+### F-876 · Trunks collide from boxes written by hand; the crowns are walked under
+**Verified** (20 December 2026, [EXP-205](experiments/EXP-205-the-closing-test-map-in-the-game.md)).
+- High cover beside the palm's trunk (9, 12: 0xCC0C, toward the trunk and the tall cactus) and beside the acacia's
+  (16, 14: 0x202; 16, 12: high toward it, 0x1009889).
+- Soldiers walked by `goto` onto 9, 11 and 9, 13 under the palm's crown and 15, 13 and 16, 12 under the acacia's; each
+  stood there (leaning to cover inside the tile where there was some).
+
+### F-877 · Cover at the plaster walls, the low wall and the cacti is the offline read's
+**Verified** (20 December 2026, [EXP-205](experiments/EXP-205-the-closing-test-map-in-the-game.md)).
+- 10, 11 at the band: high toward the wall and toward the tall cactus (0x1103); 8, 15 inside the west wall: high
+  (0x4); 16, 12 and 18, 12 either side of the low wall: low toward it (0x1009889's low bit; 18, 12 value 30, 0x804444);
+  11, 12: high toward the tall cactus (0x4404); 12, 12 and 14, 12: high toward the small cactus (0x8808, 0x4404);
+  13, 13: low toward it (value 30, 0x402222).
+- The flags read as four direction bits (N +y, S -y, E -x, W +x) with the same directions' low bits over them; a
+  direction without its low bit is high.
+
+### F-878 · The baked light of five imported models is clean at their chart edges; one dark line on the arch
+**Verified** (20 December 2026, [EXP-205](experiments/EXP-205-the-closing-test-map-in-the-game.md)). F-745, F-821.
+- Close pictures (narrow lens) of the palm (87% of its surface in thin charts), the acacia, the arch, the tall cactus
+  and the small cactus: their faces shade smoothly; no dark smudge or blotch at an edge or a corner. Shaded sides are
+  lit by the sky, never black. Every model's shadow falls the same way as the walls'.
+- One thin black line runs down the arch's west leg's front outer corner, from under its impost moulding to its
+  plinth, and a short dark crack sits at that leg's top inner corner; whether it is a light chart seam or the
+  passage's dark seen past the corner was not told.
+
+### F-879 · Materials from pictures on a whole map: the band fitted once at its zone, the plaster's colour, hard ground edges
+**Verified** (20 December 2026, [EXP-205](experiments/EXP-205-the-closing-test-map-in-the-game.md)). F-855.
+- The north wall's inside face straight on: a teal band at the foot, over it a pale strip with one row of teal
+  diamonds and a thin teal line, limewash above; not repeated up the wall. On a column of the picture the wall is 323
+  pixels from its foot to under its crown (208 units): the teal about 37 units, the frieze about 12 over it.
+- The plaster: a warm beige, a little grey, on the shaded inside faces (RGB about 118, 103, 83), a warm cream white
+  in the sun, rust-brown where chipped; not pink. The west wall's outside, in shade, reads a warmer orange-tan.
+- The sandstone: coursed blocks in tan and pink-orange, dark joints, the plaster coping over them.
+- The sand and the packed earth meet at a straight hard edge, no blend.
+
+### F-880 · The sandstone's normal map lights its blocks' top edges; the plaster's and the sand's could not be told
+**Seen** (20 December 2026, [EXP-205](experiments/EXP-205-the-closing-test-map-in-the-game.md)). F-813.
+- On the low wall's sunlit face each block's top edge under a joint reads bright and the joint dark (brightness down
+  a column: 222 in the joint, 424 to 465 just under it, 350 to 363 just over it): lit from above, as a raised block is
+  with the green kept.
+- The sand's ripples and the plaster's patches carry shading painted into their pictures; which side the normal map
+  lights could not be told from the pictures taken, and the plaster's sunlit face was behind trees from both cameras
+  tried.
+
+### F-881 · A made wall's break on the closing test map: black cut faces on the low wall, the plaster's upper part left hanging
+**Open** (20 December 2026, [EXP-205](experiments/EXP-205-the-closing-test-map-in-the-game.md)); KB-158. F-781,
+F-831, F-837.
+- `ExplodeIt 96 0 35` at the low wall (72 high, sandstone with a plaster coping, under the acacia's crown): it broke
+  through about two tiles wide. The two pieces left keep their blocks and coping on their outer faces, but **both cut
+  faces draw pure black** (RGB 0, 0, 4), with or without blood decals on them, before and after a load. The ground
+  where the wall stood is dark (about 24, 14, 12) under the acacia's shadow.
+- The same at the plaster wall's foot at 10, 11: the wall between the palm and the arch broke from its foot up; its
+  upper part, crown and all, stays hanging over the hole in two pieces with slanted lower edges. Their outer faces
+  keep the plaster; the left piece's broad cut face reads a very dark olive-grey (about 43 to 57, 40 to 54, 30 to 39),
+  the right piece's the plaster's beige (118, 103, 81).
+- EXP-200 saw a made wall's cut faces turned from the sun dark but textured (luma about 22) and those turned to it lit
+  (F-837). Here both of the low wall's cut faces lie in the acacia's shadow. Not told: whether that shadow and their
+  turn from the sun make the black, or the bake of the low wall's inside faces (its height is no storey's) lights
+  them with nothing (F-831's relight).
+- The save keeps both breaks: tile 10, 10 and tile 17, 12 open floors after it (F-882).
+
+### F-882 · A quicksave and a load keep the closing test map, its breaks and every unit
+**Verified** (20 December 2026, [EXP-205](experiments/EXP-205-the-closing-test-map-in-the-game.md)).
+- After the load every soldier and Sectoid stood where it stood before the save; the pictures matched the ones before
+  it (only the bodies' poses and the blood decals differed); the hanging plaster pieces and the black cut faces as
+  before; the daylight dome.
+- `save_tiles.py` on the save: tile 10, 10 of the north wall and 17, 12 of the low wall went from occupied to open
+  floors; the arch's legs (11, 10 and 13, 10) stay occupied. Also changed: 7, 12 and 7, 13 of the west wall gain the
+  floor bit beside the occupied one (not explained).
+
+### F-883 · Hidden runs: an independent map stages by its README's lines; the yaw on it; the hidden interface hides the load list
+**Seen** (20 December 2026, [EXP-205](experiments/EXP-205-the-closing-test-map-in-the-game.md)). F-485, F-646.
+- An independent map (a New map's build) has no test slot record: stage it by its package's README (the two files,
+  the `Maps=` line in `DefaultMaps.ini`'s map manager list, the `LZArray` line in `DefaultLZMutator.ini`), keep copies
+  of both ini files and put them back after; `--map <map>` opens it, and the run puts back the generated
+  `XComMaps.ini` and `XComLZMutator.ini` itself.
+- `SetCameraYaw` on this map: the game's yaw for the editor's camera yaw θ (0 toward +x, 90 toward +y) was θ - 150
+  (240 gave 90, 250 gave 100); 240 itself looked toward +x, 60 and 30 about toward -x.
+- With the interface hidden by `UIToggleVisibility`, the pause menu and the Load Game list are hidden too (a shot shows
+  the battle only); `console UIToggleVisibility` again shows them. The list opened on an old Ironman game's tab, as
+  F-485 says; `key Q` reached the run's quicksave.
+- `console set XGUnit m_iMovesActionsPerformed 0` gives no move back to a soldier out of Tab's round.
 
 ## Fire
 

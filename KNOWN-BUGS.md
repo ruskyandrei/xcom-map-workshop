@@ -9,6 +9,19 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-158 · A made wall's break can show pure black cut faces
+
+- **What happens.** On the closing test map a blast at the low sandstone wall (72 high, under a tree's crown) broke
+  it through; the two pieces left keep their stone and coping outside, but both faces where the wall was cut draw
+  pure black in the game, and stay black after a load. A taller plaster wall's larger cut face on the same map reads
+  very dark olive, nearly black.
+- **Since.** Seen on 20 December 2026 (EXP-205), on the asset library branch's baked build; EXP-200 had seen made
+  walls' cut faces dark but textured where they turn from the sun.
+- **Workaround.** None known: look at a made wall's break in the game before publishing a map that relies on it.
+- **Cause.** Not read: either the tree's shadow over faces turned from the sun, or the bake leaving the low wall's
+  inside faces with no light (its height is no storey's; F-831's relight).
+- **Finding.** [F-881](research/findings-register.md).
+
 ### KB-157 · No mapmaker command forecasts what a map's own assets will weigh before its build
 
 - **What happens.** The Build options window shows what the map's imported models and materials from pictures will
