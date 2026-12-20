@@ -192,5 +192,67 @@ class ShellsOnTheirDonors(unittest.TestCase):
                 self.assertAlmostEqual(a['box'][k], v, 2)
 
 
+@unittest.skipUnless(BAR and BAR.exists(), NO_BAR)
+class ShapeFloors(unittest.TestCase):
+    """KB-201. Read back the Bar's edited floor lists, the original building next door and a new one."""
+
+    @classmethod
+    def setUpClass(cls):
+        import buildings
+        import native_copy
+        from package import Package
+        from test_model_floors import edit_of
+        p = Package(BAR)
+        before = {b['name']: b for b in buildings.survey(p)}
+        comp = p.own(p.by_name[PL + 'XComLevelActor_131'], 'StaticMeshComponent')
+        skin = dict(look=dict(mesh='x', material=p.name(p.refs(p.effective(comp, 'Materials'))[0])), map=dict(repeat=256))
+        plate = dict(PLATE, outline=[[0, 0], [64, 0], [64, 64], [0, 64]])
+
+        def copy(label, location, donor=131, hide=False, **fields):
+            request = dict(kind='shell', version=1, shell=dict(skins=[skin], parts=[plate], **fields))
+            return dict(actor='XComLevelActor_%d' % donor, label=label, location=location, rotation=[0, 0, 0],
+                        generated=request, **(dict(hidesWithFloor=True) if hide else {}))
+
+        ghost = dict(collision=dict(mode='none'))
+        copies = [
+            copy('Deck', [-1000, 600, 220], donor=4),
+            copy('MarkedDeck', [-1000, 700, 220], donor=4, hide=True, **ghost),
+            copy('FlatDeck', [-1000, 800, 220], donor=4, **ghost),
+            copy('Away', [1100, 1300, 4], hide=True, **ghost),
+            copy('Inside', [1500, 1300, 4], hide=True, **ghost),
+            copy('Land', [1500, 1300, 4], hide=True, role='ground', **ghost),
+            copy('Shed', [1500, -680, 4], hide=True, **ghost),
+            copy('ShedAway', [1200, -680, 4], hide=True, **ghost)]
+        shed = dict(id='b1', name='Shed', kind='building', floors=[dict(boxes=[[1400, -700, 0, 1600, -500, 192]])])
+        with tempfile.TemporaryDirectory() as folder:
+            result = native_copy.build(native_copy.BuildState(
+                str(BAR), Path(folder), 'ShapeFloors', copies, tiles=False, buildings=[shed],
+                building_edits=[edit_of(before, 'XComBuildingVolume_0')]))
+            q = Package(Path(folder) / 'ShapeFloors.upk')
+            cls.floors = {b['name']: b['floors'] for b in buildings.survey(q)}
+            cls.names = {c['label']: q.name(c['export']).split('.')[-1] for c in result['nativeCopies']['copies']}
+            cls.shed = result['nativeCopies']['buildings'][0]['copy']
+
+    def listed(self, building, name):
+        return [k for k, f in enumerate(self.floors[building]) for m in f['members'] if m['actor'] == name]
+
+    def test_in_an_edited_building_the_shape_has_no_saved_listing_to_carry(self):
+        bar = 'XComBuildingVolume_0'
+        self.assertEqual(self.listed(bar, 'XComLevelActor_4'), [2])
+        self.assertEqual(self.listed(bar, self.names['Deck']), [1])
+        self.assertEqual(self.listed(bar, self.names['MarkedDeck']), [1])
+        self.assertEqual(self.listed(bar, self.names['FlatDeck']), [])
+
+    def test_a_forced_structure_uses_its_own_box_in_an_unchanged_building(self):
+        house = 'XComBuildingVolume_8'
+        self.assertEqual(self.listed(house, self.names['Inside']), [0])
+        self.assertEqual(self.listed(house, self.names['Away']), [])
+        self.assertEqual(self.listed(house, self.names['Land']), [])
+
+    def test_forced_shapes_in_a_new_building_are_listed_by_their_own_box(self):
+        self.assertEqual(self.listed(self.shed, self.names['Shed']), [0])
+        self.assertEqual(self.listed(self.shed, self.names['ShedAway']), [])
+
+
 if __name__ == '__main__':
     unittest.main()

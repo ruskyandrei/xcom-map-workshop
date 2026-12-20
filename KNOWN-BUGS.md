@@ -24,22 +24,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Finding.** Found while fixing KB-195 (stage R7 of the review fixes), reading the window's rows: the plan's material
   rows carry `uses` (KB-180's fix), which no part of the page shows.
 
-### KB-201 · A made shape can be listed with its building's floor by its donor
-
-- **What happens.** A made shape in one of the map's buildings that the project changes can be listed on the floor its
-  donor's map lists the donor on, not the one its own box stands in. A made shape whose collision mode is `none` and
-  that is set to hide with its floor is listed by its donor's box: it can hide with a building it stands outside.
-- **Since.** The introduction of made shapes (December 2026); placed models were fixed by KB-170's fix.
-- **Workaround.** Check `mapmaker check build <key> --only floors` and move the shape's floor boxes, or give the shape
-  collision.
-- **Cause.** [`native_copy.py`](tools/bake/native_copy.py#L4127) — `edit_buildings` gives a shape's candidate its own
-  box and collision but not `made`, so `buildings.edit` carries its donor's saved listing, and its `forced_pieces`
-  give `list_forced` no box, so its donor's mesh at the shape's pose is used. Fixing it changes the bytes of projects
-  with made shapes.
-- **Finding.** [F-940](research/findings-register.md). On URB_Bar, a plate on XComLevelActor_4 at z 220 to 236 in the
-  edited bar was listed on floor 2, not floor 1. A plate with no collision at x 1100 to 1164 was listed in
-  XComBuildingVolume_8, whose floor starts at x 1444.
-
 ### KB-161 · A coping laid as its own made wall stays in the air when the wall under it breaks
 
 - **What happens.** On the control trial a blast broke a low wall away over three tiles; the coping laid on it as a

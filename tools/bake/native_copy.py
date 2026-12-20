@@ -2618,14 +2618,13 @@ def list_forced(g, p, pieces, replaced=None):
     return out
 
 
-def models(records):
-    """{copy: the fields a placed model's building floor candidate takes} (frac_walls.add_walls' `records`): its own
-    world box and collision (its asset's), whatever its donor's; `made`, that no listing of its donor's map is carried
-    to it (buildings.edit); and `cls`, its class where the Build made it another than its donor's (a StaticMeshActor's
-    copy is an XComLevelActor, which a floor lists). KB-170."""
+def shape_candidates(records):
+    """Fields for each placed model or made shape on a building floor (KB-170, KB-201). Each mesh has its own
+    world box and collision. `made` prevents buildings.edit carrying a donor's saved listing, and `cls` records
+    the retyped class where a StaticMeshActor became an XComLevelActor."""
     return {r['copy']: dict(box=list(r['box']), collides=bool(r['collides']), made=True,
                             **({'cls': r['retyped']} if r.get('retyped') else {}))
-            for r in records if r.get('kind') == 'model'}
+            for r in records if r.get('kind') in ('model', 'shell')}
 
 
 def building_lists(p, i):
@@ -4152,15 +4151,15 @@ def edit_buildings(st):
     # test, in the buildings made and edited (`forced` on a candidate) and in the map's others (list_forced)
     listed_names = {e['name'] for e in st.floor_listings}
     gone = {h['export'] for h in hidden}
-    # (a placed model stands in its own box and collides as its asset says, whatever its donor, and its donor's map
-    # saved no listing of it: models() gives its candidate's own fields; KB-170)
-    own = models(generated_records)
+    # A ground-role shape stays off every floor list, including a forced listing in an unchanged building.
+    land = {r['copy'] for r in generated_records if r['kind'] == 'shell' and r.get('role') == 'ground'}
+    own = shape_candidates(generated_records)
     forced_pieces = [dict(actor=i, source=i, name=p.name(i).split('.')[-1], forced=True)
                      for i in (p.by_name.get(PL + n) for n in sorted(listed_names)) if i and i not in gone]
     forced_pieces += [dict(actor=copy, source=original, location=after[0], rotation=after[1], label=m['label'],
                            name=m['label'] if copy in own else 'copy of ' + p.name(original).split('.')[-1], forced=True,
                            **({'sizeBy': after[2]} if after[2] is not None else {}), **own.get(copy, {}))
-                      for m, (original, copy, _, after, _) in zip(made, poses) if m.get('hidesWithFloor')]
+                      for m, (original, copy, _, after, _) in zip(made, poses) if m.get('hidesWithFloor') and copy not in land]
     st.forced_listings = list_forced(g, p, forced_pieces, replaced)
     for d in st.forced_listings:
         print("    %s: hides with %s's %s" % (d['piece'], d['building'], ', '.join(
@@ -4175,16 +4174,11 @@ def edit_buildings(st):
                       for i in level_actors(p)
                       if i > 0 and i not in gone and p.exports[i - 1]['outer'] == level_index
                       and not p.effective(i, 'bHidden', False)]
-        made_boxes = {r['copy']: r['box'] for r in generated_records if r['kind'] in ('fracWall', 'fracSlab', 'ground', 'shell')}
-        # (a made shape of the ground role is in no building's floors: made shells plan, 6.8; one of the structure role
-        # is listed by its own collision, not its donor's: buildings.rule's `collides`)
-        land = {r['copy'] for r in generated_records if r['kind'] == 'shell' and r.get('role') == 'ground'}
-        shaped = {r['copy']: r['collides'] for r in generated_records if r['kind'] == 'shell'}
+        made_boxes = {r['copy']: r['box'] for r in generated_records if r['kind'] in ('fracWall', 'fracSlab', 'ground')}
         candidates += [dict(actor=copy, source=original, location=after[0], rotation=after[1], label=m['label'],
                             name=m['label'] if copy in own else 'copy of ' + p.name(original).split('.')[-1],
                             **({'sizeBy': after[2]} if after[2] is not None else {}),
                             **({'box': made_boxes[copy]} if copy in made_boxes else {}),
-                            **({'collides': shaped[copy]} if copy in shaped else {}),
                             **own.get(copy, {}),
                             **({'forced': True} if m.get('hidesWithFloor') else {}))
                        for m, (original, copy, _, after, _) in zip(made, poses) if copy not in land]

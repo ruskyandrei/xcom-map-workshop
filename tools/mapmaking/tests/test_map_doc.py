@@ -206,6 +206,31 @@ class Placing(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'durability'):
             d.piece('CrateA', 0, 0, durability=77)  # scenery
 
+    def test_a_shape_can_be_listed_with_its_floor_in_maps_as_in_prefabs(self):
+        shape = dict(skins=[dict(look=dict(mesh='x', material='Bricks.Warehouse'), map=dict(repeat=256))],
+                     parts=[dict(kind='plate', outline=[[0, 0], [96, 0], [96, 96], [0, 96]], z0=0, z1=8)],
+                     collision=dict(mode='none'))
+        self.doc.sources.kept['sources']['plate'] = sf.source(sf.Library(), 'plate', [(sf.MAP, 'XComLevelActor_2')])
+        wanted = {}
+        for hide in (True, False):
+            actor = self.doc.shell('plate', shape, self.doc.x(4 if hide else 6), self.doc.y(6), self.doc.z(0), hides=hide)
+            wanted[game_scene.short(actor)] = hide
+            record = self.record(actor)
+            self.assertIs(record.get('hidesWithFloor'), True if hide else None)
+            prefabs.check_piece({k: v for k, v in record.items() if k != 'id'}, actor)
+        document = self.doc.document()
+        projects.validate(document, ID)
+        data = sf.scene_data()
+        objects = [dict(o, sourcePackage=sf.MAP, layer='base') for o in data['objects']]
+        scene = dict(data, objects=objects, lights=[], lightMetadata=dict(version=1, areaMatcher=1), diagnostics=[])
+        spec, report = compiler.compile_project(document, scene)
+        self.assertTrue(report['ok'], report['errors'])
+        _, native = compiler.native_split(spec)
+        self.assertEqual({c['label']: bool(c.get('hidesWithFloor')) for c in native['copies']}, wanted)
+        code, answer, _ = sf.run_main('api', 'shell')
+        self.assertEqual(code, 0)
+        self.assertIn('hides=False', answer['summary'])
+
     def test_made_pieces(self):
         d, sources = self.doc, self.doc.sources
         brick = sources.get('look:wall:Warehouse Brick')

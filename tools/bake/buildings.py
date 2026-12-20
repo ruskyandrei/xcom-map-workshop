@@ -267,7 +267,8 @@ def rule(p, source, box, floors, forced=False, collides=None):
 
 def listed_class(p, piece):
     """A candidate's class, which LISTED is held to: its own where the Build made it another than its source's (`cls`:
-    a placed model's copy of a StaticMeshActor is an XComLevelActor, native_copy.models), else its source's."""
+    a placed model or made shape on a StaticMeshActor becomes an XComLevelActor, native_copy.shape_candidates),
+    else its source's."""
     return piece.get('cls') or p.cls(piece['source'])
 
 
@@ -586,8 +587,7 @@ def edit(g, p, edits, pieces, gone=(), copies=None):
             source = piece['source']
             if listed_class(p, piece) not in LISTED:
                 continue
-            # (a placed model is not its donor, `made`: neither its donor's listing nor its donor's box is its own, so the
-            # rule lists it by its own box alone; KB-170)
+            # A placed model or made shape starts with its own box and no saved listing (KB-170, KB-201).
             made = bool(piece.get('made'))
             mine = [] if made else saved.get(source, [])
             after = piece_box(p, piece, meshes)
@@ -604,8 +604,7 @@ def edit(g, p, edits, pieces, gone=(), copies=None):
             new_rule = rule(p, source, after, new_floors, bool(piece.get('forced')), piece.get('collides'))
             entries, kept = carried([(k, cut) for k, cut, _ in mine], old_rule, new_rule, fmap)
             if (piece.get('forced') or made) and not mine:
-                # (a piece listed with its floor though it collides with nothing, F-148, or a placed model: the map saved
-                # no listing of it to carry, so the rule's answer)
+                # A forced entry or a made piece with no saved listing takes the rule's answer.
                 entries, kept = sorted(new_rule), False
             if not entries:
                 continue

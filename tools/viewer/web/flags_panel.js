@@ -20,7 +20,7 @@ import { LEVEL, TILE } from './constants.js';
 import { isFloor } from './cover.js';
 import { createDurability } from './durability.js';
 import { plural, sentence, text } from './dom_words.js';
-import { LISTED_CLASSES, touchedFloors } from './floors.js';
+import { floorCandidate, listCollides, touchedFloors } from './floors.js';
 import { onHub } from './edit_hub.js';
 import { cleared, data, families, lightsOn, roots, selected, stage, volumesOn, zonesOn } from './editor_state.js';
 import { lowPiece, lowScenery, made as madeFlags, normalize as normalizeFlags, plan as planFlags, rawOf as flagRaw,
@@ -214,8 +214,11 @@ export function createFlagsPanel({ $, allBuildings, boxOf, flashHint, gizmo, ope
     const out = [];
     for (const t of usable) {
       const o = t.source;
-      if (!LISTED_CLASSES.has(o.actorClass) || o.cover || o.ladder) continue;
-      if (o.collides !== false) { out.push({ t, why: 'it collides, so the floor it stands in lists it anyway', anyway: true }); continue; }
+      if (!floorCandidate(o)) continue;
+      if (listCollides(o.added?.generated, o.collides) && !t.roots[0]?.userData.hidesWithFloor) {
+        out.push({ t, why: 'it collides, so the floor it stands in lists it anyway', anyway: true });
+        continue;
+      }
       const boxes = t.roots.map(r => boxOf(r)).filter(Boolean);
       const inside = boxes.some(b => allBuildings().some(bd => touchedFloors(b, bd.floors).length));
       out.push({ t, why: inside ? '' : 'it stands in no building floor', settable: inside || Boolean(t.roots[0]?.userData.hidesWithFloor) });

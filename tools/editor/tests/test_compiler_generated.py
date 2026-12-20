@@ -992,6 +992,22 @@ class ShapePreparation(unittest.TestCase):
 
 
 class MadeShapes(unittest.TestCase):
+    def test_the_shells_own_collision_and_request_decide_its_floor_warning(self):
+        s = scene()
+        s['buildings'] = [dict(name=PL + 'XComBuildingVolume_7', floors=[
+            dict(index=0, boxes=[dict(min=[-200, 300, 0], max=[200, 800, 192])], members=[])])]
+        ghost = dict(SHELL, shell=dict(SHELL['shell'], collision=dict(mode='none')))
+        for g, hide, warning in ((SHELL, False, False), (ghost, True, False), (ghost, False, True)):
+            record = made(g, name='XComLevelActor_1')
+            if hide:
+                record['hidesWithFloor'] = True
+            spec, report = compile_project(document(added=[record]), s)
+            self.assertTrue(report['ok'], refused(report))
+            self.assertEqual(bool(compiler.native_split(spec)[1]['copies'][0].get('hidesWithFloor')), hide)
+            self.assertEqual([w['code'] for w in report['warnings'] + report['notes']
+                              if w['code'] in ('building-floor', 'floor-listing-collides')],
+                             ['building-floor'] if warning else [])
+
     def test_a_made_shape_copies_a_plain_piece_in_its_own_box(self):
         spec, report = compiled([made(SHELL, name='XComLevelActor_1', at=(10, 20, 30))])
         self.assertTrue(report['ok'], refused(report))
@@ -1031,12 +1047,18 @@ class MadeShapes(unittest.TestCase):
         copies = native['copies']
         self.assertGreaterEqual(len(copies), 2)
         n = len(copies)
+        self.assertFalse(any(c.get('hidesWithFloor') for c in copies))
         self.assertEqual([c['generated']['shell']['cut'] for c in copies], [[k, n] for k in range(n)])
         self.assertEqual([c['label'] for c in copies], [c['label'].rsplit('_part', 1)[0] + '_part%d' % (k + 1) for k, c in enumerate(copies)])
         self.assertEqual(len({c['label'].rsplit('_part', 1)[0] for c in copies}), 1)
         # each copy stands in its own mesh's box, end to end along the kerb
         boxes = [c['box'] for c in copies]
         self.assertTrue(all(a[1] <= b[1] for a, b in zip(boxes, boxes[1:])))
+        # The request on a non-colliding shape reaches every mesh under its own copy label.
+        ghost = dict(big, shell=dict(big['shell'], collision=dict(mode='none')))
+        spec, report = compiled([dict(made(ghost, name='XComLevelActor_1'), hidesWithFloor=True)])
+        self.assertTrue(report['ok'], refused(report))
+        self.assertEqual([c.get('hidesWithFloor') for c in compiler.native_split(spec)[1]['copies']], [True] * n)
 
     def test_a_cut_written_in_a_record_is_refused(self):
         spec, report = compiled([made(dict(SHELL, shell=dict(SHELL['shell'], cut=[0, 2])), name='XComLevelActor_1')])

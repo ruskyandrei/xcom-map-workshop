@@ -128,9 +128,8 @@ option), or the light checks look for lighting the quick build never made.
 
 ## Making a shape
 
-A shape or a model? A made shape fits the game's own pieces, takes the game's materials and can break; a model of the
-workspace's assets ([models.md](models.md)) is drawn in its own textures and never breaks. Make from numbers what
-joins the map's walls, floors and ground; place a model for a thing with a form of its own, whose file exists.
+Use a made shape for geometry that joins the map's walls, floors and ground. Use a [model](models.md) to place
+an asset from a file with its own textures and optional break settings.
 
 A made shape is a record of kind `shell` on a copy of a plain game piece (its donor): numbers the Build turns into a
 mesh with its own collision, lightmap and flags. A generator writes those numbers with the shape tools' libraries
@@ -148,9 +147,10 @@ d.shell(GROUND_DONOR, numbers, x, y, z)                                 # checke
 
 - **The editor shows, moves, copies and groups a made shape;** Mirror and Size leave it to its script (a size is
   refused). Change its numbers and rerun the generator.
-- **Pick the donor with care.** A made shape takes its class from its donor: make ground shapes on a donor that
-  collides (one on a backdrop plane is left off the building floors' lists and never hides), and on a donor whose
-  actor is not sized (a sized donor with an offset mesh is drawn beside where it is built).
+- **Check the cutaway.** Each mesh of a structure hides with the building floors its own box touches when it has
+  collision. For a structure without collision, use `hides=True` on `d.shell` or `p.shell` to list it with those
+  floors. Ground-role shapes stay off the lists. Verify with `mapmaker check build <key> --only floors`.
+- **Pick an unscaled donor.** A sized donor with an offset mesh can put the editor's drawing beside the built piece.
 - **Keep a working shape's seed stable.** A fracture or roughness seed taken from the copy serial changes when a piece
   is inserted before it; add new pieces after the established ones so tested shapes keep their seeds.
 - **Before relying on a new kind of shape, test it on a prefab** (see [prefabs](prefabs.md#testing-a-prefab)), then

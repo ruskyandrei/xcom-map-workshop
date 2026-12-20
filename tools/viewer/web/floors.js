@@ -189,6 +189,14 @@ export function copyFloors(listings, here, there, floorCount) {
  *  finding 55): a StaticMeshActor never hides. */
 export const LISTED_CLASSES = new Set(['XComLevelActor', 'XComOpacityFadeLevelActor', 'XComDestructibleActor', 'XComFracLevelActor',
                                        'XComDecoFracLevelActor', 'XComInteractiveLevelActor', 'XComLadder', 'XComCollectible', 'KAsset']);
+/** Whether a floor can list this piece. The Build retypes a made shape's StaticMeshActor donor as an XComLevelActor
+ *  and keeps ground-role shapes off every floor list (native_copy.shape_candidates and edit_buildings). */
+export function floorCandidate(o) {
+  if (o.cover || o.ladder) return false;
+  const g = o.added?.generated;
+  if (g?.kind === 'shell') return g.shell?.role !== 'ground' && (o.actorClass === 'StaticMeshActor' || LISTED_CLASSES.has(o.actorClass));
+  return LISTED_CLASSES.has(o.actorClass);
+}
 // The game editor's own rule for which floors of a building list a piece (findings register F-87), as the Build
 // applies it to a project's buildings (tools/bake/buildings.py, audit_buildings.touched and listing).
 // The cursor's floors (the map's cursor volumes, export 20): which floor a height is to the cursor, and so where the

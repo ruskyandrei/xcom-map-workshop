@@ -1831,11 +1831,11 @@ class Compiler:
                 continue
             if (rec.get('generated') or {}).get('kind') == 'model':
                 # a placed model of the user's assets, on a donor the map lends it (model_edits; the asset library plan),
-                # in the building floors' cutaway as a made shape is (model_floors; KB-170)
+                # in the building floors' cutaway as a made shape is (made_floors, KB-170)
                 listed = self.floor_edits.hides_with_floor(rec, short(out), where)
                 first = len(self.copies)
                 self.model_edits.model_add(rec, where)
-                self.model_floors(self.copies[first:], short(out), listed, where)
+                self.made_floors(self.copies[first:], short(out), listed, where)
                 continue
             if not self.state_edits.state_valid(rec, where, short(out)):
                 continue
@@ -1924,17 +1924,19 @@ class Compiler:
             if items:
                 self.assembly_added(assembly, items)
 
-    def model_floors(self, made, name, listed, where):
-        """A placed model's copies (`made`, one a mesh; `name` the placement's) in the building floors' cutaway (KB-170):
-        the Build lists each in every floor it touches by its own box, as a made shape of the structure role, where it
-        collides by its asset's collision or is asked to hide with its floor though it does not (`listed`, its record's
-        hidesWithFloor: every copy carries it, mark_listed_copies, and the floor notes check it once, by the box of all
-        its meshes). One that does neither, standing in a building floor of the map or of the project's own buildings
-        (F-982), stays drawn when that floor hides: a warning."""
+    def made_floors(self, made, name, listed, where):
+        """A model or made shape in the cutaway (KB-170, KB-201). The Build judges each mesh by its own box
+        and collision. Carry a request to hide with the floor to every mesh and check the whole placement once.
+        Warn when a non-colliding structure will stay visible in a map or project building (F-982)."""
         if not made:
             return
+        g = made[0]['generated']
+        if g['kind'] == 'shell' and made_shell.role_of(g['shell']) == 'ground':
+            if listed:
+                self.note('floor-listing-none', '%s has the ground role, so it stays off building floor lists' % name, **where)
+            return
         box = [f(c['box'][k] for c in made) for k, f in zip(range(6), (min, max) * 3)]
-        collides = bool(made[0]['generated']['build']['collides'])
+        collides = piece_flags.shell_collides(g['shell']) if g['kind'] == 'shell' else bool(g['build']['collides'])
         if listed:
             self.floor_edits.listed_copy(made[0]['label'], name, box, dict(collides=collides), where)
             self.floor_edits.listed_labels.update(c['label'] for c in made[1:])
@@ -1992,6 +1994,7 @@ class Compiler:
                 return
         if made and made['kind'] == 'shell' and not piece:
             # (a made shape too large for one mesh is made as several, a copy each: made shells plan, 6.6)
+            listed = self.pending_listed.pop(short(out), None) is not None
             try:
                 meshes = made_shell.cut_count(made['shell'])
             except made_shell.ShellError as error:
@@ -1999,7 +2002,9 @@ class Compiler:
                            **where)
                 return
             if meshes > 1:
+                first = len(self.copies)
                 self.made_edits.split_shell(rec, where, parts, pose, extra, meshes)
+                self.made_floors(self.copies[first:], short(out), listed, where)
                 return
         # a wall made from numbers stands in its own box, not its template's: its solid, its ends in from its tile edges
         along = made_wall_along(made['wall']) if made and made['kind'] == 'fracWall' else None
@@ -2049,14 +2054,12 @@ class Compiler:
         elif model:
             # (a model is listed in the building it stands in by its own box, never its donor's, and takes none of its
             # donor's lights: its donor lends it a class and a component's settings only; its floors' note is
-            # model_floors', once its every mesh is made)
+            # made_floors', once its every mesh is made)
             pass
         elif not piece or piece == 1:
             # (a made piece's pieces: once, for the whole)
-            if not (made and made['kind'] == 'ground') and not (made and made['kind'] == 'shell'
-                                                                and made_shell.role_of(made['shell']) == 'ground'):
-                # (a ground shape is listed in the building it stands in by its own box, as a made wall is; a made
-                # shape of the ground role is in no building's floors: made shells plan, 6.8)
+            if not (made and made['kind'] in ('ground', 'shell')):
+                # The ground and made shapes use their own bounds and have no inherited floor listing.
                 self.floor_edits.floor_note(whole or short(out), src, new, where, self.boxes(parts, src['location'], src['rotation']),
                                             family=extra.get('family'))
             self.light_edits.owner_edits.append(('copy', rec['from']['actor'], out,
@@ -2142,6 +2145,8 @@ class Compiler:
         if (rec.get('generated') or {}).get('kind') == 'shell':
             # (each mesh of a made shape: its floor, and whether it is a deck, once its flags are planned)
             self.made_edits.shell_floor(self.copies[-1], where)
+            if not piece:
+                self.made_floors(self.copies[-1:], short(out), listed, where)
         elif model:
             self.model_edits.floor(self.copies[-1], where)
         self.cover_gap_warning(short(out), src, self.copies[-1], size, where)

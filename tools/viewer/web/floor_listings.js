@@ -1,8 +1,8 @@
 // The building floors a piece is listed on, as the Build lists it (refactor stage P8; floors.js holds the rules:
 // touchedFloors, ruleListing, copyFloors, floorAt, carriedListing; tools/bake/buildings.py the Build's side). Here:
 // - where the project's buildings list a piece, by the game editor's rule from the box of what is drawn of it where it
-//   stands, the map's own buildings changed carrying what the map saved (projectListings; never to a placed model,
-//   listed by its own box and collision);
+//   stands, the map's own buildings changed carrying what the map saved (projectListings). Made shapes and placed
+//   models use their own box and collision in every building.
 // - where the map's own buildings that are not changed list it: its saved listings, or a copy's moved to the floor it
 //   stands in (mapListings), a made shape's and a placed model's by its own box (shellListings); both together
 //   (listingsNow);
@@ -12,7 +12,7 @@
 // the map's buildings changed, a piece's box and its original's carried to where it stands. It keeps no state of its
 // own: what it works out for a piece is kept on the piece's root (its listings and their key).
 import { buildings, buildingsVersion, data, foreignTemplates, roots } from './editor_state.js';
-import { carriedListing, copyFloors, floorAt, floorMapOf, floorsOf, listCollides, LISTED_CLASSES, madeShapeListings,
+import { carriedListing, copyFloors, floorAt, floorCandidate, floorMapOf, floorsOf, listCollides, madeShapeListings,
          ruleListing, sourceFloorMatch, touchedFloors } from './floors.js';
 import { placedPose } from './gizmo.js';
 import { MADE_KINDS } from './piece_records.js';
@@ -20,17 +20,18 @@ import { targetKey } from './project.js';
 import { short } from './dom_words.js';
 
 export function createFloorListings({ allBuildings, boxOf, mapEdits, mapIdOf, movedBox, originalOf, vertexBox }) {
-  // (the classes a building floor lists: floors.js LISTED_CLASSES)
   // Where the project's buildings list a piece, by the game editor's rule as the Build applies it (floors.js
   // touchedFloors and ruleListing; tools/bake/buildings.py): from the box of what is drawn of it where it stands.
   function projectListings(root) {
     const o = root.userData.source;
-    if (!allBuildings().some(b => b.project) || o.cover || o.ladder || o.hidden || !LISTED_CLASSES.has(o.actorClass)) return [];
-    // (a made shape of the ground role is in no building's floors: the made shells plan, 6.8)
-    if (o.added?.generated?.kind === 'shell' && o.added.generated.shell?.role === 'ground') return [];
-    const key = `${buildingsVersion}|${root.matrix.elements.join(',')}|${root.userData.hidesWithFloor ? 'h' : ''}`;
+    if (!allBuildings().some(b => b.project) || o.hidden || !floorCandidate(o)) return [];
+    const independent = ['model', 'shell'].includes(o.added?.generated?.kind);
+    // A mesh can be loaded or replaced without moving the root. Its bounds and collision then change the answer.
+    const extent = independent && boxOf(root)?.slice();
+    const shapeKey = independent ? `${extent?.join(',')}|${listCollides(o.added.generated, o.collides)}` : '';
+    const key = `${buildingsVersion}|${root.matrix.elements.join(',')}|${root.userData.hidesWithFloor ? 'h' : ''}|${shapeKey}`;
     if (root.userData.ownListingsKey === key) return root.userData.ownListings;
-    const out = [], rough = boxOf(root)?.slice();
+    const out = [], rough = independent ? extent : boxOf(root)?.slice();
     // (a piece made from numbers is not its donor: the rule lists it by its own box, and nothing its donor's map saved
     // of the donor is carried, as the compiler's carry leaves it out: building_edits.py; F-278)
     const made = MADE_KINDS.has(o.added?.generated?.kind);
@@ -44,9 +45,7 @@ export function createFloorListings({ allBuildings, boxOf, mapEdits, mapIdOf, mo
     // false in exports that carry it, the Build's native_copy.collides).
     // (a piece the project lists with its floor though it collides with nothing, F-148: the rule without that test, and
     // with no listing of the map's to carry, the rule's answer: buildings.py rule, forced)
-    // (a made shape collides by its own collision mode, whatever its donor: floors.js listCollides, buildings.rule's
-    // `collides`; review finding 11c. The rule its donor's map saved a listing by, carried in a changed map building,
-    // tests its donor's, as the Build's edit does)
+    // (a made shape collides by its own collision mode: floors.js listCollides, buildings.rule's `collides`)
     const own = listCollides(o.added?.generated, o.collides);
     const forced = root.userData.hidesWithFloor === true && !own;
     const collides = own || forced, donorCollides = o.collides !== false || forced;
@@ -57,13 +56,11 @@ export function createFloorListings({ allBuildings, boxOf, mapEdits, mapIdOf, mo
       let box = null;
       for (const b of allBuildings()) {
         if (!b.project) continue;
-        if (b.map) {
+        if (b.map && !independent) {
           // one of the map's own, changed (map buildings plan, section 3): what the map saved where the rule's answer
-          // did not change, with the old boxes at the piece's old pose against the new boxes at its new pose. A placed
-          // model is not its record's `from`, a hint: nothing the map saved of that piece is carried, and the rule's
-          // answer by its own box and collision is its listing, as the Build's buildings.edit gives a `made` candidate
-          // (KB-170, KB-202). A made shape still carries its donor's, as the Build does (KB-201).
-          const original = o.foreign || o.added?.generated?.kind === 'model' ? null : originalOf(o);
+          // did not change, with the old boxes at the piece's old pose against the new boxes at its new pose.
+          // Models and made shapes skip this step and use their own box below (KB-170, KB-201, KB-202).
+          const original = o.foreign ? null : originalOf(o);
           const saved = (original?.floors ?? []).filter(l => l.building === b.map.id).map(l => [l.floor, l.cutdownFloor]);
           if (!saved.length && !touchedFloors(rough, b.floors, -Infinity).length) continue;
           box ??= boxOf(root, true)?.slice();

@@ -274,8 +274,8 @@ class FloorLists(unittest.TestCase):
 
     def test_a_flat_model_not_listed_is_told_its_own_argument(self):
         # (F-982) a placed model that collides with nothing is asked to hide by d.model(..., hides=True), which takes no
-        # extra=; a copy by the extra= of d.piece, d.like and d.at_tile (p.copy's hides=True); a made shape by p.shell's
-        # hides=True (d.shell takes neither); a piece of the map's own by an override
+        # extra=; a copy by the extra= of d.piece, d.like and d.at_tile (p.copy's hides=True); a made shape by hides=True
+        # in maps and prefabs, a piece of the map's own by an override
         def advice(record, label='the sign'):
             result, _ = self.check([[], []], {'Sign': fx.piece([300, 364, 300, 316, 258, 354], label, collides=False,
                                                                record=record)})
@@ -289,7 +289,10 @@ class FloorLists(unittest.TestCase):
         self.assertIn('p.copy(..., hides=True)', words)
         words = advice({'actor': 'TheWorld.PersistentLevel.Hull_copy1', 'generated': {'kind': 'shell'}})
         self.assertIn('p.shell(..., hides=True)', words)
-        self.assertNotIn('d.', words)
+        self.assertIn('d.shell(..., hides=True)', words)
+        words = advice({'actor': 'TheWorld.PersistentLevel.Bank_copy1', 'generated': {'kind': 'shell', 'shell': {'role': 'ground'}}})
+        self.assertNotIn('hides=True', words)
+        self.assertIn('ground shapes', words)
         self.assertIn('an override of it with hidesWithFloor', advice(None))
 
     def test_a_piece_on_a_low_floor_standing_into_the_next(self):

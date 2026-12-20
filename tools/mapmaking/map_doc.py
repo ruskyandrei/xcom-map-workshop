@@ -193,7 +193,8 @@ class Doc:
                           z - lo[2], deg, **more)
 
     # ---- pieces made from numbers ------------------------------------------------------------------------------------
-    def _made(self, look, generated, x, y, z, deg, tag, flags=None, blasts=None, further=None, pitch=0, roll=0, box=None, durability=None):
+    def _made(self, look, generated, x, y, z, deg, tag, flags=None, blasts=None, further=None, pitch=0, roll=0, box=None,
+              durability=None, hides=False):
         strength = durability_field(durability)
         part = self.sources.get(look['donor'] if isinstance(look, dict) and look.get('donor') else look)['parts'][0]
         actor = self._actor(part['actor'])
@@ -201,6 +202,7 @@ class Doc:
                   'components': [part['component']], 'location': [x, y, z], 'rotation': [yaw(pitch), yaw(deg), yaw(roll)],
                   'prefab': None, 'partner': None, 'generated': generated, **strength}
         if flags: record['flags'] = dict(flags)
+        if hides: record['hidesWithFloor'] = True
         if blasts: generated['blasts'] = blasts         # (a made piece's blasts are part of what it is made from)
         if further is not None and blasts: generated['breaksFurther'] = further
         self.added.append(record)
@@ -254,10 +256,11 @@ class Doc:
         return self._made(look, zoned({'kind': 'ground', 'version': 5, 'ground': g}, materials, tag), x, y, z, deg, tag, flags=flags,
                           box=[0, sx, 0, sy, z0, z1])
 
-    def shell(self, donor, shell, x, y, z, deg=0, tag='shell', flags=None, check=True):
+    def shell(self, donor, shell, x, y, z, deg=0, tag='shell', flags=None, check=True, hides=False):
         """A made shape: its numbers `shell` (tools/shapes/make.py's shell(...)) cloned from `donor`, a plain piece of
         a map, its frame at (x, y, z) turned `deg`. Checked first by the compiler's own rule, as the Build builds it:
-        ValueError with its reasons where it is refused, unless check is False."""
+        ValueError with its reasons where it is refused, unless check is False. Use hides=True for a structure
+        without collision that should hide with its building floor. A ground shape always stays visible."""
         g = {'kind': 'shell', 'version': 1, 'shell': shell}
         box = None
         if check:
@@ -268,7 +271,7 @@ class Doc:
             if not report['ok']:
                 raise ValueError('%s: the made shape is refused: %s' % (tag, '; '.join('%s: %s' % e for e in report['errors'])))
             box = report.get('box')
-        return self._made(donor, g, x, y, z, deg, tag, flags=flags, box=box)
+        return self._made(donor, g, x, y, z, deg, tag, flags=flags, box=box, hides=hides)
 
     def model(self, asset, x, y, z, deg=0, scale=None, tag=None, flags=None, durability=None, state=None, hides=False):
         """A model of the workspace's assets (`mapmaker asset list`; `mapmaker asset import <file.glb>` brings one in):
