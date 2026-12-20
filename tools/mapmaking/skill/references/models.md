@@ -231,8 +231,10 @@ nothing or another model of the workspace as its wreck where it stood, with an e
 
 ## What to check
 
-- `mapmaker check project <key>`: its box is its asset's at its scale; it is in the overlap, support and doorway
-  lists, and a model whose asset the workspace lacks is named (`model-missing`) with the ids it has. Its `models`
+- `mapmaker check project <key>`: its box is its asset's at its scale; it is in the support and doorway lists by
+  that box, and in the overlap list by what it collides with (a tree with boxes of its own by its trunk: a crown over
+  a wall or another plant is listed only to judge, `overlap-drawn`, so look at it in a picture), and a model whose
+  asset the workspace lacks is named (`model-missing`) with the ids it has. Its `models`
   part forecasts each placement's tiles from its collision and warns of a cover gap (`cover-gap`) before any build,
   and of a breaking model's wreck the workspace lacks (`model-wreck-missing`), a slot bound to a material from
   pictures the workspace lacks (`model-slot-material-missing`: the Build builds that slot in its file's own until the

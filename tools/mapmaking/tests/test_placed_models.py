@@ -302,6 +302,34 @@ class Checks(unittest.TestCase):
         self.assertEqual(len(floats), 1)
         self.assertIn('high', floats[0]['message'])
 
+    def test_a_tree_is_judged_by_its_trunk_not_its_crown(self):
+        """A model whose collision is a trunk inside a crown (boxes of its own) overlaps what its trunk meets, and only
+        a judging of what its crown reaches: a palm's crown over a wall is meant (the closing map's palm)."""
+        import command_results
+        import project_checks
+        assets = store_with_models(self, 'market-stall', 'tree')
+        record = copy.deepcopy(assets.model('tree')['record'])
+        record['collision'] = dict(mode='own', boxes=[dict(centre=[64.0, 128.0, 32.0], size=[20.0, 20.0, 64.0])])
+        assets.store.save('model', 'tree', record, expected=record['revision'])
+        assets = model_assets.Assets(assets.root, assets.cache)
+        d = Doc(base(), self.scene, sf.kept_sources(), assets=assets)
+        d.model('tree', 0, 0, 0, tag='tree')                     # its drawn box 0..128 by 0..256, its trunk 54..74 by 118..138
+        d.model('market-stall', 100, 0, 0, tag='stall')          # within the crown's box, clear of the trunk
+        pieces = project_checks.Pieces(d.document(), None, None, d.tags, assets=assets)
+        result = command_results.Result('check project', 'yard')
+        project_checks.check_overlaps(result, pieces, [0, 0, 0])
+        self.assertEqual([f['code'] for f in result.findings], ['overlap-drawn'], result.findings)
+        self.assertEqual(result.findings[0]['level'], 'judge')
+        self.assertIn('tree', result.findings[0]['message'])
+        trunk = next(p for p in pieces.items if p['asset'] == 'tree')['solidBox']
+        for got, want in zip(trunk, [54, 74, 118, 138, 0, 64]):
+            self.assertAlmostEqual(got, want, places=3)
+        # the stall moved onto the trunk: an overlap again
+        d.model('market-stall', 40, 100, 0, tag='stall on the trunk')
+        result = command_results.Result('check project', 'yard')
+        project_checks.check_overlaps(result, project_checks.Pieces(d.document(), None, None, d.tags, assets=assets), [0, 0, 0])
+        self.assertIn('overlap', [f['code'] for f in result.findings if f['level'] == 'error'])
+
     def test_a_missing_asset_is_named_and_nothing_crashes(self):
         import command_results
         import project_checks
