@@ -1,0 +1,112 @@
+"""The cases the asset library branch's review found in reading a model file and writing its mesh, each class
+under the known bug it holds fixed (KNOWN-BUGS.md's KB-163, KB-169, KB-173, KB-174 and KB-175 as the review left
+them). Every model and picture is made in code."""
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+sys.path.insert(0, str(HERE.parents[1] / 'tests'))
+import paths  # noqa: E402,F401
+import asset_model  # noqa: E402
+import made_model  # noqa: E402
+import material_bases  # noqa: E402
+import material_make  # noqa: E402
+import model_file  # noqa: E402
+import model_tiles  # noqa: E402
+import model_writer  # noqa: E402
+import shared_fixtures as sf  # noqa: E402
+
+PL = 'TheWorld.PersistentLevel.'
+
+
+def record(mode='hulls', **more):
+    return dict(dict(size=1.0, pivot=[0, 0, 0], collision=dict(mode=mode), light=dict(density=0.2)), **more)
+
+
+def faces_cube(name='Cube', side=1.0, materials=True, nodes=1):
+    """A .glb of one cube whose mesh draws each of its six faces in a primitive of its own, each in a material of its
+    own (`materials`; else none), drawn by `nodes` nodes a little apart (each an instance of the one mesh)."""
+    g = sf.Glb()
+    mats = [g.material('Face%d' % k) for k in range(6)] if materials else [None] * 6
+    pos, nrm, uv, idx = sf.box_arrays((side, side, side))
+    prims = []
+    for k in range(6):
+        m = g.mesh(pos[4 * k:4 * k + 4], [i - 4 * k for i in idx[6 * k:6 * k + 6]], nrm[4 * k:4 * k + 4],
+                   uv[4 * k:4 * k + 4], mats[k])
+        prims.append(g.doc['meshes'][m]['primitives'][0])
+    g.doc['meshes'] = [dict(primitives=prims)]
+    g.scene([g.node(0, name=name if nodes == 1 else '%s%d' % (name, n), translation=[3.0 * n, 0.0, 0.0])
+             for n in range(nodes)])
+    return g.data()
+
+
+def one_cube(name='Cube', side=1.0):
+    g = sf.Glb()
+    pos, nrm, uv, idx = sf.box_arrays((side, side, side))
+    g.scene([g.node(g.mesh(pos, idx, nrm, uv), name=name)])
+    return g.data()
+
+
+# ---------------------------------------------------------------- KB-163: the tile forecast's bound
+class ForecastBound(unittest.TestCase):
+    ROLES = dict(walking=True, cover=True, sight=True, floor=False)
+
+    def test_at_the_bound_it_is_forecast_and_one_over_refused_before_any_tile_is_made(self):
+        box = ([0.0, 0.0, 0.0], [192.0, 192.0, 64.0])
+        _, _, dims = model_tiles.region([box])
+        count = int(np.prod(dims))
+        with mock.patch.object(model_tiles, 'TILES', count):
+            f = model_tiles.forecast([box], roles=self.ROLES)
+        self.assertEqual(f['counts']['filled'], 4)
+        with mock.patch.object(model_tiles, 'TILES', count - 1), \
+                mock.patch.object(model_tiles.tile_batch, 'occupancy', side_effect=AssertionError('a tile was made')):
+            with self.assertRaises(model_tiles.ForecastLimit) as refused:
+                model_tiles.forecast([box], roles=self.ROLES)
+        e = refused.exception
+        self.assertEqual((e.code, e.numbers['limit'], e.numbers['found'], e.numbers['dims']),
+                         ('limit-forecast-tiles', count - 1, count, list(dims)))
+        # (a refusal the Build's callers already take: what a collision that can't be made is)
+        self.assertIsInstance(e, made_model.ModelBuildError)
+        self.assertIn('%d' % count, str(e))
+
+    def test_a_box_two_hundred_tiles_a_side_is_refused_with_the_limit_said(self):
+        box = ([0.0, 0.0, 0.0], [96.0 * 200, 96.0 * 200, 640.0])
+        start = time.perf_counter()
+        with self.assertRaises(model_tiles.ForecastLimit) as refused:
+            model_tiles.forecast([box], roles=self.ROLES)
+        self.assertLess(time.perf_counter() - start, 1.0)
+        self.assertEqual(refused.exception.numbers['limit'], model_tiles.TILES)
+        self.assertIn('%s' % format(model_tiles.TILES, ','), str(refused.exception))
+
+    def test_the_reviews_box_of_a_hundred_thousand_units_is_refused_at_once(self):
+        box = ([0.0, 0.0, 0.0], [100000.0, 100000.0, 100000.0])
+        start = time.perf_counter()
+        with self.assertRaises(model_tiles.ForecastLimit) as refused:
+            model_tiles.forecast([box], roles=self.ROLES)
+        self.assertLess(time.perf_counter() - start, 0.5)
+        n = refused.exception.numbers
+        self.assertEqual(n['dims'], [1046, 1046, 1565])
+        self.assertEqual(n['found'], 1_712_291_540)
+
+    def test_a_models_own_box_written_by_hand_is_refused_through_its_asset(self):
+        rec = record('own', collision=dict(mode='own', boxes=[dict(centre=[0, 0, 50000], size=[100000, 100000, 100000])]))
+        geo = asset_model.geometry(rec, one_cube())
+        start = time.perf_counter()
+        with self.assertRaises(model_tiles.ForecastLimit) as refused:
+            model_tiles.of_asset(rec, geo)
+        self.assertLess(time.perf_counter() - start, 1.0)
+        self.assertIn('units', str(refused.exception))
+        # (a box of its own of a sensible size is forecast as before)
+        rec = record('own', collision=dict(mode='own', boxes=[dict(centre=[32, 32, 32], size=[64, 64, 64])]))
+        self.assertEqual(model_tiles.of_asset(rec, asset_model.geometry(rec, one_cube()))['counts']['filled'], 1)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -23,6 +23,15 @@ traces: research/native/cover-build.md) run on the model's solids at its place a
         the cover its edges give the tiles beside it. None where the wreck has no solid
     wreck_solids(record, wreck_record, wreck_geo, scale)
         the wreck's placed collision (made_model.solids' elements) at a placement's signed scale
+    region(solids, location, rotation, origin, floor, margin)
+        (the solids' corners placed, the region's corner, its dims): the tiles a forecast looks at, worked out from
+        the solids' corners alone
+
+A forecast is bounded before it makes a tile (KB-163): its region, the solids' box with `margin` tiles round it and
+every level from the ground to two over its top, holds at most TILES tiles (about a second and a half of work and a
+few tens of MiB; a map holds at most 256 by 256 tiles and 36 levels, a model's own box far fewer), else ForecastLimit
+(a made_model.ModelBuildError, which every caller that makes the solids already takes) says both numbers and what to
+do. A box of the user's own is held to it as any collision is: the bound is on what is placed, whatever made it.
 
 Each tile of the answer: dict(tile [i, j, level] of the region, at (its middle's x, y and its floor's z, world units),
 filled (fully occupied: nobody stands there), partly, floor (somewhere to stand), cover {way: 'low' | 'high'}, gaps
@@ -39,6 +48,7 @@ import math
 
 import numpy as np
 
+import made_model
 import model_collision
 import tile_batch
 import tile_build
@@ -50,6 +60,21 @@ TILE, LEVEL = 96.0, 64.0
 WAYS = {'N': '+Y', 'S': '-Y', 'E': '-X', 'W': '+X'}       # cover-build.md section 4's directions as world axes
 GAP_STEP = 'location outside the tile'
 MARGIN = 2
+TILES = 1 << 17             # the most tiles one forecast looks at (the module's notes: 131,072, 1.3 s for 114,075)
+
+
+class ForecastLimit(made_model.ModelBuildError):
+    """A forecast whose region holds more than TILES tiles, refused before any tile is made: `numbers` its limit,
+    what it found and the region's dims (tiles across x, across y and levels up)."""
+
+    def __init__(self, dims, limit):
+        dims = [int(d) for d in dims]
+        found = dims[0] * dims[1] * dims[2]
+        super().__init__('limit-forecast-tiles', 'its tiles are not forecast: the tiles round its collision as placed '
+                         'come to %s by %s tiles and %s levels (%s tiles), more than the %s one forecast looks at. Its '
+                         'solids are in game units (96 a tile, 64 a level): check its boxes\' sizes and the model\'s '
+                         'size, or set another collision mode' % tuple(format(v, ',') for v in dims + [found, int(limit)]))
+        self.numbers = dict(limit=int(limit), found=found, dims=dims)
 
 
 def _turned(points, location, rotation):
@@ -64,9 +89,9 @@ def model_flags(roles):
                 bBlockUnitVisibility=bool(roles['sight']), bPathColliding=bool(roles['floor']), bCanStepUpOn=True)
 
 
-def forecast(solids, location=(0.0, 0.0, 0.0), rotation=(0.0, 0.0, 0.0), origin=(0.0, 0.0), floor=0.0, roles=None,
-             margin=MARGIN):
-    """The tiles round a placed model (the module's notes)."""
+def region(solids, location=(0.0, 0.0, 0.0), rotation=(0.0, 0.0, 0.0), origin=(0.0, 0.0), floor=0.0, margin=MARGIN):
+    """(each solid's corners placed, the region's corner, its dims) of the tiles a forecast looks at (the module's
+    notes), from the solids' corners alone: nothing the size of the region is made."""
     world_solids = [_turned(model_collision.corners_of(e), location, rotation) for e in solids]
     if world_solids:
         allpts = np.concatenate(world_solids)
@@ -80,7 +105,15 @@ def forecast(solids, location=(0.0, 0.0, 0.0), rotation=(0.0, 0.0, 0.0), origin=
     levels = max(1, int(math.ceil((max(hi[2], floor) - floor) / LEVEL)) + 2)
     # (a map's grid corner, WorldBounds.Min, lies one unit under its level volume: cover-build.md section 0)
     corner = (origin[0] + i0 * TILE, origin[1] + j0 * TILE, floor - 1.0)
-    dims = (i1 - i0, j1 - j0, levels)
+    return world_solids, corner, (i1 - i0, j1 - j0, levels)
+
+
+def forecast(solids, location=(0.0, 0.0, 0.0), rotation=(0.0, 0.0, 0.0), origin=(0.0, 0.0), floor=0.0, roles=None,
+             margin=MARGIN):
+    """The tiles round a placed model (the module's notes); ForecastLimit past TILES, before any tile is made."""
+    world_solids, corner, dims = region(solids, location, rotation, origin, floor, margin)
+    if dims[0] * dims[1] * dims[2] > TILES:
+        raise ForecastLimit(dims, TILES)
     scene = tile_world.World.empty()
     g0, g1 = np.array([corner[0] - TILE, corner[1] - TILE, floor - 16.0]), \
         np.array([corner[0] + (dims[0] + 1) * TILE, corner[1] + (dims[1] + 1) * TILE, floor])
@@ -153,7 +186,6 @@ def _answer(view, order, covers, stops, piece, ground, corner, dims):
 
 def of_asset(record, geo, mode=None, cell=None):
     """The forecast of one placement of the asset (the module's notes), or None where its collision has no solid."""
-    import made_model
     import piece_flags
     mode = mode or record['collision']['mode']
     cell = cell if cell is not None else (record['collision'].get('cell') if mode == record['collision']['mode'] else None)
@@ -176,7 +208,6 @@ def wreck_roles(record, own=None):
 
 def wreck_solids(record, wreck_record, wreck_geo, scale=(1.0, 1.0, 1.0)):
     """The wreck's placed collision (the module's notes)."""
-    import made_model
     import model_wrecks
     geo = model_wrecks.placed(wreck_geo, model_wrecks.offset_of(record.get('breaks')), wreck_record)
     coll = wreck_record['collision']
@@ -203,5 +234,5 @@ def words(f):
         % (c['gaps'], '' if c['gaps'] == 1 else 's') if c['gaps'] else ''))
 
 
-__all__ = ['GAP_STEP', 'WAYS', 'forecast', 'model_flags', 'of_asset', 'of_wreck', 'words', 'wreck_roles',
-           'wreck_solids']
+__all__ = ['ForecastLimit', 'GAP_STEP', 'TILES', 'WAYS', 'forecast', 'model_flags', 'of_asset', 'of_wreck', 'region',
+           'words', 'wreck_roles', 'wreck_solids']
