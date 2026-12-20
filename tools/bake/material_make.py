@@ -39,11 +39,11 @@ What a slot's pictures become (glTF's metal and roughness model against the game
 A cut-out's alpha (the base colour picture's alpha times its factor's times its vertex colours' alpha, as glTF's
 COLOR_0 multiplies it: one value into the factor, varying ones painted through the texture coordinates as varying
 colours are, the texture's side raised for them as for colours: vertex_alpha) is mapped so that the file's cutoff
-falls on the masters' folded threshold of 1/3 (`cut`): below the cutoff a to a / c / 3, above it 1/3 + (a - c) /
-(1 - c) * 2/3; a
-cutoff of 0 keeps every texel (a to 1/3 + a * 2/3) and one past 1 none (a to a / 6), as glTF's alphaCutoff does. Each
-mip below the first is box filtered and then scaled so that the share of its texels at or past 1/3 is the first mip's
-(`keep_coverage`), so a fence's bars thin no further at a distance than they are (the plan's 8.2).
+falls on the masters' folded threshold of 1/3 (`cut`): below the cutoff a to a / c / 3, above it
+1/3 + (a - c) / (1 - c) * 2/3; a cutoff of 0 keeps every texel (a to 1/3 + a * 2/3) and one past 1 none (a to a / 6),
+as glTF's alphaCutoff does. Each mip below the first is box filtered and then scaled so that the share of its texels
+at or past 1/3 is the first mip's (`keep_coverage`), so a fence's bars thin no further at a distance than they are
+(the plan's 8.2).
 
 Sides: a power of two from MIN_SIDE up to the role's limit (LIMITS: 1024 colour and normal, 512 the packed mask; F-388's
 cap for the world groups), the largest under the longer side of the role's largest picture; square in this stage
@@ -194,7 +194,8 @@ def vertex_alpha(model, source):
 def painted_alpha(faded, side):
     """(side, side) a slot's varying vertex alphas (vertex_alpha's 'many') painted where its triangles lie in texture
     space, as model_slots.paint_colours paints colours."""
-    return model_slots.paint_colours(faded[1], np.repeat(np.asarray(faded[2], np.float64)[:, :, None], 3, 2), side)[0][:, :, 0]
+    alphas = np.repeat(np.asarray(faded[2], np.float64)[:, :, None], 3, 2)
+    return model_slots.paint_colours(faded[1], alphas, side)[0][:, :, 0]
 
 
 def slot_textures(model, source, plan=None):

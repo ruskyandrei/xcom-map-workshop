@@ -29,9 +29,10 @@ traces: research/native/cover-build.md) run on the model's solids at its place a
 
 A forecast is bounded before it makes a tile (KB-163): its region, the solids' box with `margin` tiles round it and
 every level from the ground to two over its top, holds at most TILES tiles (about a second and a half of work and a
-few tens of MiB; a map holds at most 256 by 256 tiles and 36 levels, a model's own box far fewer), else ForecastLimit
-(a made_model.ModelBuildError, which every caller that makes the solids already takes) says both numbers and what to
-do. A box of the user's own is held to it as any collision is: the bound is on what is placed, whatever made it.
+hundred MiB at the most; a map holds at most 256 by 256 tiles and 36 levels, a model's own box far fewer), else
+ForecastLimit (a made_model.ModelBuildError, which every caller that makes the solids already takes) says both numbers
+and what to do. A box of the user's own is held to it as any collision is: the bound is on what is placed, whatever
+made it.
 
 Each tile of the answer: dict(tile [i, j, level] of the region, at (its middle's x, y and its floor's z, world units),
 filled (fully occupied: nobody stands there), partly, floor (somewhere to stand), cover {way: 'low' | 'high'}, gaps
