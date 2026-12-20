@@ -193,9 +193,9 @@ A made wall, floor, roof or ground shape takes its look's materials. It can also
 - **A wall:** each face's surface (`A`, `B`), the band at its foot apart (`A.band`, `B.band`: naming the surface alone
   takes the band too), each face's trims alone (`A.trim`, `B.trim`: its strips and the crown on its side, whichever
   look they come from), the wall's top and the trims no face names (`trim`), and the inside faces a break shows
-  (`inside`: the jambs and sills round a hole, at the material's own repeat laid on each face; a baked build lights
-  them where the sun or a light falls on them through the wall, and leaves them dark where none does, as the game's
-  walls).
+  (`inside`, including jambs and sills around a hole). A baked build lights a break through the wall and
+  gives shaded cuts a little reflected light from that wall's exterior. The material uses its own repeat
+  on each face. See [lighting](light-weather.md).
 - **A floor or roof:** its `top` (with its edges) and its `underside`.
 - **A ground shape:** its `top` (with its sides).
 

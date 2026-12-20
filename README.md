@@ -18,6 +18,9 @@ The editor builds into a separate folder and leaves the game's files alone until
   **Mission default** preserves each mission's original text.
 
 - **Edit a map's pieces and lights:** move, turn, delete and copy them, and add pieces from any other map.
+- **Bring your own assets.** Use **Map → An asset…** to import a static `.glb` model or make a
+  material from pictures. Place a model from **Add a piece → Models** (P). Reuse a wall finish
+  by saving a look. For Blender, see [Models from Blender](tools/release/BLENDER-EXPORT.md).
 - **Shape the map:** prefabs you save and reuse, buildings whose floors cut away, invisible cover blocks, floors
   and ladders, landing zones, a larger grid, or a cleared map to build on.
 - **Pick the missions** a map is used for and place their objects. Preview which pieces and effects the

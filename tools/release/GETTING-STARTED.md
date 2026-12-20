@@ -325,10 +325,27 @@ What to know:
 - **If the agent doesn't find the skill**, tell it: "Read AGENTS.md in this folder and follow the map-making skill
   it names."
 
+## Using your own models and materials
+
+1. In a map, choose **Map → An asset…**. Drop a static `.glb` model into the window or use
+   **Import…**. The editor checks the file before saving it. For Blender, see `Models from Blender.md`.
+2. Open the model to check its size, pivot, collision and materials. Save your changes, return to the
+   map and press **P**. Pick **Models**, choose the model and click to place it.
+3. To make a material, drop pictures on the **Assets** side of the Open window. Save the draft, then
+   choose the material for a model slot or a surface on a wall, floor, roof or ground shape.
+   Save a wall's look to reuse the finish while keeping each wall's dimensions, cap and openings.
+
+**Back up your assets with your projects.** Project and prefab JSON files refer to the library by ID.
+When you share an editable project, export the assets it uses from **Open → Assets** and send the ZIP
+files too. A player using the built map needs only the build.
+
 ## Using prefabs
 
 Open **Add a piece → Prefabs → New** for a blank prefab workspace, or save a selection from a map. Prefabs can
-be edited, shared as JSON and placed in other maps. In the builder, **Prefab → Test in game** tests the current
+be edited, shared and placed in other maps. To share one, choose **Open → Prefabs**, select its card
+and click **Export**. Leave **Include assets** checked to send the prefab, models and picture materials in
+one ZIP. Check for any missing files. A JSON file alone requires the recipient to have the same assets.
+In the builder, **Prefab → Test in game** tests the current
 workspace on a lit stage. When you open or place a prefab with missing pieces, the editor looks for the same
 recipes in your install and warns about any it can't load. After scanning **All maps**, you can retry with
 **Prefab → Find missing pieces** in the builder.
@@ -462,7 +479,8 @@ records are out of rotation.
 | What | Where |
 | --- | --- |
 | Settings | `Documents\XCOM Map Workshop\settings.json` |
-| Projects | `<editor folder>\projects\` (one `.json` file each: share a project by sending it) |
+| Projects | `<editor folder>\projects\` (one `.json` file each) |
+| Models, picture materials and saved looks | `Documents\XCOM Map Workshop\assets\` by default, shared by installed and portable copies |
 | Prefabs | Beside projects by default (one `.json` file each) |
 | Builds | `<editor folder>\builds\` |
 | Imported maps | Beside projects by default (`Imported maps\`, one folder a map; a map removed is kept in its `.workshop\deleted\`) |
@@ -477,7 +495,9 @@ Upgrading keeps your projects, builds and prefabs. The exceptions use `Documents
 - projects, builds or a prefab library left in Documents by an earlier version.
 
 `python\python.exe tools\viewer\viewer.py settings --prefabs <folder>`, run in the editor folder, sets a custom
-prefab folder. Use `--projects` for projects, `--output` for builds or `--imported` for imported maps. With the zip, unpack a new version over the
+prefab folder. Use `--projects` for projects, `--output` for builds, `--assets` for the asset library
+or `--imported` for imported maps. Changing a folder setting leaves the existing files in place.
+With the zip, unpack a new version over the
 old folder, or move `projects`, `builds` and `prefabs` into the new one.
 
 ## Reporting a problem
@@ -498,9 +518,11 @@ The log itself is kept in `Documents\XCOM Map Workshop\logs`, one file per start
 
 1. Run **Game maps… → Undo everything** (the Game menu, on Play's arrow) first, if you played or installed a project
    in the game.
-2. Uninstall **XCOM Map Workshop** from Windows' Settings → Apps. It leaves your projects, builds and prefabs in the
-   editor folder; delete that folder too if you don't need them. With the zip, delete its folder.
-3. `Documents\XCOM Map Workshop` keeps the settings and the opened maps: delete it if you don't need them.
+2. Back up your projects, prefabs, builds, imported maps and asset library. Check the folders in use
+   under **Game install and checks…** before removing an editor folder or unpacked ZIP.
+3. Uninstall **XCOM Map Workshop** from Windows' Settings → Apps. Your library stays on disk.
+   Keep `Documents\XCOM Map Workshop\assets` if you want to use your models, materials and looks again.
+   The `cache` folder beside it holds prepared maps that the editor can recreate.
 
 ## Licence
 
