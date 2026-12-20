@@ -35,12 +35,16 @@ or the picture that shows it. The pages beside this one say why each matters ([b
   the quick build. Inspect each one-way or blocked result. Include both landings and test shots from the
   side and underneath with [the slope checks](cover-audit.md#sloping-roofs-and-ramps). Keep an existing
   clear pair, a blocked pair through solid material and direct steps both ways as regression checks.
+  At each [cover position on a slope](cover-audit.md#cover-on-a-slope), check the stored shield toward
+  the obstacle, the floor height, working leans and a return path after any repair.
 - **Sight.** Test the named sight lines from the actual floor heights (zero on a road too), ordered pairs across both
   floors. A straight ray about 99 over the floor is a layout check only: the battle adds step-outs, range and fog, and a
   short aisle that checks well can still leave a sight line through a whole market.
-- **Cover:** the cover audit (`references/cover-audit.md`); trees and tall cover 4 tiles apart, nothing lined up,
-  nothing in the outer two tiles; every area has places to stop and no open run longer than a move; high cover the
-  lesser part; nothing indestructible as cover unless it would be.
+- **Cover.** Run the [cover audit](cover-audit.md). Aim for four tiles between tall pieces. Stagger loose
+  half cover with two clear tiles to other cover where practical. Keep deliberate groups intact. Check
+  [one move at 8.0 Mobility](placement.md#laying-out-cover) between successive protected stops along the
+  approaches from every landing. Keep the outer two tiles clear, high cover the lesser part and only
+  genuinely indestructible objects unbreakable.
 - **Corner leans:** `mapmaker check cover <key>` on a build made after the last change to geometry, and after a
   fetched project changes, for every variant and prefab test; each `corner-lean` item read with
   `mapmaker cover why <key> <i> <j> <level>`, then fixed on the user's word (its `cover-lost` items read) or reported

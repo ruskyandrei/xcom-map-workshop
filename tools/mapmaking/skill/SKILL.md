@@ -134,7 +134,11 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
    `mapmaker check project <key>`.
 7. **Quick build and its checks**: `mapmaker build <key> --quick`, then `mapmaker check build <key>`,
    `mapmaker check cover <key>` ([cover-audit.md](references/cover-audit.md)) and `mapmaker check play <key>`.
-   Fix in the generator, generate, build and check again. Run `mapmaker check cover <key>` after the last change to geometry,
+   Keep loose half cover sparse. Leave two clear tiles between pieces where practical, except in deliberate
+   groups. Check [cover to cover at 8.0 Mobility](references/placement.md#laying-out-cover) from each landing.
+   For a missing shield on a hill, [check the soldier's footing](references/cover-audit.md#cover-on-a-slope).
+   Fix a new map in its generator. For a [published project](references/published-projects.md), patch the
+   fetched copy. Build again and run `mapmaker check cover <key>` after the last change to geometry,
    on every variant, and read its corner leans (a full shield with no lean down an open lane:
    [cover-audit.md](references/cover-audit.md#corner-leans)) before the map is handed over.
    `mapmaker check size <key> --forecast` estimates the saved project's models and picture materials before a build.
@@ -207,8 +211,9 @@ when soldiers can walk the slope. Review one-way shots first. Also check diagona
 with the pair command and verify the space beneath the landing. Follow the
 [ramp checks](references/cover-audit.md#sloping-roofs-and-ramps).
 
-Use `mapmaker tactical range <key> --from 3 8 0 --mobility-tiles 8.6 --basis predicted --json` for reachable stops.
-Give range or route the Mobility shown in LWR. The equivalent internal stat here is --mobility 13.
+Use `mapmaker tactical range <key> --from 3 8 0 --mobility-tiles 8.0 --basis predicted --json` for reachable stops.
+Give range or route the Mobility shown in LWR. The equivalent internal stat here is --mobility 12.
+Use band 1 to check a single move to the next protected stop. Band 2 includes the dash.
 LWR truncates the internal stat times 2.4 before converting the dash distance to link costs.
 Use --budgets for explicit cost limits instead.
 Try `mapmaker tactical route <key> --from 3 8 0 --via 4 7 0 --to 4 3 0 --basis predicted --json`, then reverse

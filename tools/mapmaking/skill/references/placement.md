@@ -175,9 +175,23 @@ cover on some sides and can close tiles it only touches.
 
 Loose cover decides how a map plays. Lay it as a player would expect to find it, then check it on a build.
 
-- **Cover stands where it is used, in groups with a reason.** One crate or barrel every few tiles over a whole map
-  reads as sprinkled. Name each group for what happens there, its pieces touching or a tile apart, with a tile-wide
-  way through:
+- **Keep loose half cover sparse.** Where practical, leave two clear tiles between it and other cover, low or
+  full. Measure from the nearest occupied tiles of both pieces, including diagonals. A long piece's pivot
+  can hide a tight gap at its end. Thin clusters first, keeping the stops that let soldiers cross open ground.
+  Move or remove each breakable prop with its [paired block](cover-audit.md#cover-blocks).
+- **Check one move at a time on a fresh build.** For a soldier showing 8.0 Mobility in LWR, use
+  `mapmaker tactical range <key> --landing 1 1 --mobility-tiles 8.0 --basis predicted --json`.
+  Repeat for each start, including `--landing 2 1` for the first soldier in a second landing zone.
+  In `data.result.tiles` count only stops in band 1. Band 2 needs a dash. Check a candidate with
+  `mapmaker tactical tile <key> 3 8 0 --json`. Look for half or full cover facing the likely threat in
+  `data.result.faces`. Repeat the range check from that stop with `--from 3 8 0` in place of the landing.
+- **Check the path both ways.** Try
+  `mapmaker tactical route <key> --from 3 8 0 --to 8 11 0 --mobility-tiles 8.0 --basis predicted --json`
+  with the actual standing tiles, then swap them. Aim for a path cost of 6 to 7 to allow a detour.
+  One move costs at most 8. A diagonal step costs about 1.41 and `withinBudget` alone allows a dash.
+  If thinning breaks a route, move a piece to bridge the gap and check again.
+- **Keep deliberate groups together.** Pieces serving one purpose can touch or stand a tile apart.
+  Leave a tile-wide way through or around the group. Examples include
   - a gate: two road barriers as a chicane (`MilitaryBarrierB`, three tiles), sandbags either side, stores by the
     booth;
   - a lorry being unloaded: pallets and crates in a row beside it, a forklift (`ForkLift`, `EWI_HQAssault`), a
@@ -199,9 +213,9 @@ Loose cover decides how a map plays. Lay it as a player would expect to find it,
   a wood from its undergrowth, logs, stumps and the tree line past the grid; trunks inside the grid are cover first.
   A grove is a few trees 4 to 6 tiles apart with brush between.
 - **Cover is staggered, not lined up.** Two or more cover pieces on one row or column within about six tiles make a
-  wall with no way round and a firing lane beside it. Step each piece a tile or two off its neighbours' line (a
-  knight's move apart, not a rook's). A generator's lattice (`range(i0, i1, 2)`) lines things up by itself. A fence,
-  hedge or train is a line on purpose; loose cover is not.
+  wall with no way round and a firing lane beside it. Step each piece a tile or two off its neighbours' line.
+  A generator's lattice (`range(i0, i1, 2)`) lines things up by itself. Fences, hedges and trains form lines
+  on purpose.
 - **No cover on the play area's edge.** Keep the outer two tiles of the grid free of cover: a unit there can't be
   flanked from behind, and half the piece's cover faces tiles nobody stands on. Mark the edge past the edge line
   instead (see [ground](ground.md#mark-where-the-play-area-ends)).

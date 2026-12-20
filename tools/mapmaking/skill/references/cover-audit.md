@@ -25,6 +25,37 @@ faces -X,+Y. Its left lean looks from the tile at +Y. Check the reverse shot too
 An intent can add `"pairs":[{"from":[3,8,0],"to":[4,3,0],"los":"clear","effectiveCover":"low"}]`.
 This uses the package. The existing sight assertions still trace collision. Unknown evidence is skipped.
 
+## Cover on a slope
+
+1. **Check the standing tile.** On a fresh build, use
+   `mapmaker cover why <key> 3 8 0 --hits --json` with each reachable tile beside the obstacle.
+   In `data.tiles` read the floor height, flags and the way pointing into the obstacle. The ramp bit
+   (`0x4000`) skips the shield even when the hit would give cover. Check `stored` as well as `rule`.
+   A taller rock or a forced cover block alone cannot fix that skip.
+2. **Keep the visible slope.** Try an invisible floor under the soldier's feet on the affected tile
+   only. Fit each top just above the measured surface at that tile's centre. Leave the intervening
+   slopes walkable. For example, if the floor is at 34.5 world units, try a top at 36.5. Use the
+   current project and copy from `mapmaker inspect <key>` in a [patch](editing-a-project.md).
+
+<!-- changes -->
+```json
+{"format": "mapmaker-changes", "version": 1,
+ "project": "b3d62c40-96b0-4108-846e-a42dd244be4f",
+ "copy": {"sha256": "4f55762b22365320fe97efb22ec755804f365d1e23dc339dbe9a517de5c3abc5", "revision": 7},
+ "operation": "slope-footing", "snap": "off",
+ "changes": [{"op": "cover", "kind": "floor", "tile": [3, 8], "z": 36.5, "size": [96, 96]}]}
+```
+
+3. **Rebuild and compare.** Check the same faces and neighbouring leans. If a full tile interferes
+   with a step out, try a 48 by 48 floor centred on the tile. Use `at` in place of `tile` and `z`,
+   adding 24 to both world coordinates of the tile's low corner and keeping the measured top.
+   If the ramp flag clears but the sweep misses, check for buried collision. Adjust the prop only
+   enough to match its visible height, keeping its base seated in the slope.
+4. **Check movement and sight.** Compare stops and return paths from each landing, including the tiles
+   just beyond the fix. Check [both directions on the slope](#sloping-roofs-and-ramps) and inspect
+   from the side for floating feet, visible ledges or a second floor. If the grade is too steep for a
+   convincing stance, move the cover to a natural shoulder and repeat the checks.
+
 ## Sloping roofs and ramps
 
 Whenever you add or change stairs or a ramp, check sight as well as movement. On a fresh quick
@@ -143,9 +174,8 @@ check can run before the battle restores a ladder link.
 
 - **Check the floor under the soldier first.** A ramp can be a destination but gets no cover. In
   `mapmaker cover why <key> <i> <j> <level>`, check the stored flags for the ramp bit (`0x4000`).
-  A directional sweep can hit a face even when the game skips cover on that tile. On a gently pitched
-  roof, a thin invisible floor just above the surface can give the standing row a flat footing. Check
-  the stored cover, the floor height, both ways onto the row and the tiles past its ends after building.
+  A directional sweep can hit a face even when the game skips cover on that tile. Follow the
+  [slope repair and checks](#cover-on-a-slope) for a hillside, ramp or pitched roof.
 - **Check made outcrops one exposed tile edge at a time.** The piece list skips made shapes. Read the
   occupied tiles on the build and check each neighbouring stop facing the rock. If a sloping face misses,
   keep the drawing and fit upright collision faces to the occupied tiles using the shape's `given` solids.
