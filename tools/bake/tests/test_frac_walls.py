@@ -32,6 +32,7 @@ POLICE, NO_POLICE = labpaths.install_map('URB_PoliceStation')
 DEMOLITION, NO_DEMOLITION = labpaths.install_map('URB_Demolition_EWI')
 ALLEY, NO_ALLEY = labpaths.install_map('URB_CommercialAlley')
 ROADHOUSE, NO_ROADHOUSE = labpaths.install_map('CSmallScout_Roadhouse')
+RESTAURANT, NO_RESTAURANT = labpaths.install_map('URB_CommercialRestaurant')
 PL = 'TheWorld.PersistentLevel.'
 DONOR = 'XComDecoFracLevelActor_17'
 DOOR = dict(x0=96.0, x1=192.0, z0=-16.0, z1=160.0)
@@ -92,6 +93,55 @@ class SharedPart(fixtures.SharedPart):
 
 
 class PaintQueries(unittest.TestCase):
+    def test_wood_keeps_damage_channels_and_another_slots_paint(self):
+        from types import SimpleNamespace
+
+        def texture(name):
+            return [{('ParameterName', 0): dict(value=name), ('ParameterValue', 0): dict(value=7)}]
+
+        p = SimpleNamespace(effective=lambda comp, key: [1, 2], refs=lambda raw: raw, structs=lambda raw: raw,
+                            own=lambda mat, key: texture('Diffuse_Mod' if mat == 1 else 'Diffuse_Base'),
+                            name=lambda tex: 'TexLibrary_Floor.Textures.WoodFloorA_Charred_DIF')
+        lod = dict(sections=[dict(first=0, slot=1, triangles=1), dict(first=3, slot=0, triangles=1)],
+                   indices=(2, [3, 4, 5, 0, 1, 2]))
+        boards, other = bytes.fromhex('08112233'), bytes.fromhex('fe557799')
+        colours = [boards] * 3 + [other] * 3
+        frac_walls.clean_wood(colours, frac_walls.wood_vertices(p, 3, lod))
+        self.assertEqual(colours, [bytes.fromhex('0811ff33')] * 3 + [other] * 3)
+
+    @unittest.skipUnless(RESTAURANT.exists(), NO_RESTAURANT)
+    def test_restaurant_wood_slabs_keep_the_preview_boards_in_the_written_map(self):
+        import looks
+        names = ('BalconyLow', 'BalconyHigh', 'Roof384Deck')
+        copies = []
+        for i, name in enumerate(names):
+            mesh = 'URB_CommercialRestaurant_FRAC.Meshes.URBComRest%s_FRACTURED' % name
+            entry = looks.entry('slab', mesh)
+            slab = dict(free=1, x0=0, y0=0, x1=768, y1=768, z0=-8, z1=0, seed=1, look=dict(mesh=mesh, measure=1))
+            copies.append(dict(actor=entry['actor'], label=name, location=[-960 + i * 960, 0, 592], rotation=[0, 0, 0],
+                               generated=dict(kind='fracSlab', version=3, slab=slab)))
+        with tempfile.TemporaryDirectory() as folder:
+            made = fixtures.copies_build(RESTAURANT, 'WoodSlabs')(Path(folder), {'wood': copies})
+            q = made['q']
+            rows = made['manifest']['nativeCopies']['copies']
+            self.assertEqual([c['label'] for c in rows], list(names))
+            for copy, row in zip(copies, rows):
+                with self.subTest(look=copy['label']):
+                    old = q.own(q.by_name[PL + copy['actor']], 'FracturedStaticMeshComponent')
+                    donor = frac_walls.donor_paint(q, old, gen_mesh.read(q, q.own(old, 'StaticMesh')))
+                    comp = q.own(row['export'], 'FracturedStaticMeshComponent')
+                    mesh = gen_mesh.read(q, q.own(comp, 'StaticMesh'))
+                    transferred = frac_walls.painted(donor, dict(mesh=mesh))
+                    saved = frac_walls.donor_paint(q, comp, mesh)
+                    slot = 4 if row['label'] == 'Roof384Deck' else 0
+                    wood = np.flatnonzero(saved['slots'] == slot)
+                    self.assertLess(min(transferred[k][2] for k in wood), 255)
+                    self.assertEqual({mesh['lods'][0]['colours'][k][2] for k in wood}, {255})
+                    for k in wood:
+                        blue, green, _, alpha = transferred[k]
+                        transferred[k] = bytes((blue, green, 255, alpha))
+                    self.assertEqual(saved['colours'], transferred)
+
     def test_match_each_slot_and_keep_the_first_donor_in_a_tie(self):
         import numpy as np
         rng = np.random.default_rng(1709)

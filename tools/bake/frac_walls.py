@@ -47,7 +47,8 @@ columns moved by move_columns), then add_walls changes it:
                    M5), made as a wall is (its mesh by frac_slab.build, its body setup, its component, light and shadow
                    map), on a copy of one of the game's slabs (which keeps its floor flags, bPathColliding and
                    bCanStepUpOn, and its component's), the donor's painted-out fragments (EditorPaintedVisibleFragments)
-                   dropped, at scale 1 whatever its donor's (as a ground shape's: unscale); its FragmentColumns by the
+                   dropped, at scale 1 whatever its donor's (as a ground shape's: unscale). Wood with a charred
+                   secondary texture starts clean (wood_vertices). Its FragmentColumns follow the
                    slabs' rule (slab_columns: the piece's own 96 x 96 x 192 grid from its lowest corner less one unit,
                    a column for every cell, research/evidence/slab-audit.py). An explicit durability sets whether it
                    breaks in battle. Otherwise it holds unless its request's
@@ -577,6 +578,30 @@ def _lod_colours(data, at, objects):
     return lod['overrideVertexColorsOffset'], lod['overrideVertexColorsEnd']
 
 
+def wood_vertices(p, comp, lod):
+    """Vertices of a made slab where red blends in charred wood (F-991). Both the masked and unmasked
+    materials bind the charred texture as Diffuse_Mod. Other slots can use red for a different blend."""
+    slots = set()
+    for slot, mat in enumerate(p.refs(p.effective(comp, 'Materials'))):
+        if mat <= 0:
+            continue
+        for row in p.structs(p.own(mat, 'TextureParameterValues')):
+            if row.get(('ParameterName', 0), {}).get('value') == 'Diffuse_Mod':
+                tex = row.get(('ParameterValue', 0), {}).get('value')
+                if tex and p.name(tex) == 'TexLibrary_Floor.Textures.WoodFloorA_Charred_DIF':
+                    slots.add(slot)
+    return {v for s in lod['sections'] if s['slot'] in slots
+            for v in lod['indices'][1][s['first']:s['first'] + 3 * s['triangles']]}
+
+
+def clean_wood(colours, vertices):
+    """Use the intact boards in both the mesh and the component override. BGRA stores red third.
+    Keep the separate damage mask and all other channels as painted."""
+    for v in vertices:
+        c = colours[v]
+        colours[v] = c[:2] + b'\xff' + c[3:]
+
+
 def painted(donor, built, faces=None):
     """One painted colour for each vertex of the generated mesh: the donor's override at its nearest vertex of the
     same slot (`donor`: dict(positions, colours, slots), the donor mesh's and its component's; with a measured look's
@@ -611,6 +636,7 @@ def painted(donor, built, faces=None):
                  {F: f['side']} if f['side'] != F else None, f.get('frame'))
     if donor is not None:
         _nearest(donor, pos, slot_of, np.flatnonzero(own), out, built.get('whole'), built.get('sides'), donor.get('frame'))
+    clean_wood(out, built.get('cleanWood', ()))
     return out
 
 
@@ -1683,6 +1709,9 @@ def add_walls(g, p, items, grid, bake=True, assets=None, cache=None, report=None
             # (one that holds in battle saves its fragments not destroyable, a mesh of its own name: B1's L2)
             hold = holds_in_battle(item)
             out, name = frac_slab.build(gen['slab'], template, hold=hold), frac_slab.mesh_name(gen['slab'], hold=hold)
+            lod = out['mesh']['lods'][0]
+            out['cleanWood'] = wood_vertices(p, comp_old, lod)
+            clean_wood(lod['colours'], out['cleanWood'])
         else:
             out, name = frac_wall.build(gen['wall'], template), frac_wall.mesh_name(gen['wall'])
         built.append((item, comp_old, donor_mesh, template, *broken_made(item, p, comp_old, out, name)))

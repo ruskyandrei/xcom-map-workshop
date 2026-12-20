@@ -35,10 +35,11 @@ quarter, (x, y) -> (y, -x)) and measures, from LOD 0:
               gives `storey` (and `storeyB` when the -y side's split elsewhere)
   texture     u = a x + b z + c and v = d x + e z + f over each face slot's triangles on its plane, the slopes the
               median of each triangle's own gradient and the offset the commonest, then least squares with each
-              vertex's whole-number shift taken off (islands shifted by whole numbers draw the same): faceRepeat
+              vertex's whole-number shift taken off for the fit: faceRepeat
               (1 / |a| along, 1 / |e| up), faceU (c), faceV (f, per side); the trims' u = a x + c on their sloping and
               upright strips (trimRepeat, trimU as frac_wall writes them, u = -side (x / trimRepeat + trimU)); the
-              top and bottom caps' v = c0 + c1 y (topV, bottomV)
+              top and bottom caps' v = c0 + c1 y (topV, bottomV). The look's uvPeriods record the material slots
+              where a shift of one UV unit would change which part of the texture is drawn.
   colours     the vertex colours (B, G, R, A, as hex) of the outside and of the inside faces: one value (a constant) or
               how many, with the commonest; the rule (constant or varying) is the outside faces'
   cell        the fragment grid that matches the donor: counts along and up (nx, nz) whose product is nearest the
@@ -69,6 +70,7 @@ measured again, each key that makes the look against the recipe. The same donor 
 file is written.
 """
 from collections import Counter
+from fractions import Fraction
 import math
 from pathlib import Path
 import re
@@ -569,6 +571,27 @@ def materials_of(p, comp):
     raw = p.own(comp, 'Materials')
     refs = p.refs(raw) if raw is not None else []
     return {k: (p.name(r) if r else None) for k, r in enumerate(refs)}
+
+
+def uv_periods(p, materials):
+    """Whole UV units that preserve the material's pattern when centring a polygon for half floats (F-432).
+    The exporter's material profile includes the building shader's TileXY. Its fractional scales on the game's
+    walls are 1.25, 1.5 and 1.2. Recover their small denominators from the cooked floats (1.2 reads 1.20000005).
+    The common multiple keeps both axes and any layer that uses the mesh coordinates directly in phase."""
+    import albedo
+    resolver = albedo._Resolver(p)      # the exporter's material lookup without writing textures
+    periods = {}
+    for slot, name in materials.items():
+        index = p.by_name.get(name, 0)
+        if index <= 0:
+            continue
+        info = resolver.materials[resolver.material(index)]
+        uv = info['render'].get('uv') or {}
+        if uv.get('channel', 0) == 0:
+            period = math.lcm(*(Fraction(scale).limit_denominator(1024).denominator for scale in uv.get('scale', ())))
+            if period > 1:
+                periods[str(slot)] = period
+    return periods
 
 
 # ---------------------------------------------------------------------------------------------------- texture
@@ -1391,6 +1414,9 @@ def measure(package, what):
     g, ctx = donor(package, what)
     raw, state = _measure(g, ctx)
     recipe, made = recipe_of(raw, state, g)
+    periods = uv_periods(package, ctx['materials'])
+    if periods:
+        recipe['uvPeriods'] = periods
     return dict(recipe=recipe, warnings=warnings_of(raw, recipe, made), facts=facts_of(raw, recipe, made, g['name']))
 
 

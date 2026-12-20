@@ -24,7 +24,7 @@ namedMaterials: each material once a map, where it came from, the objects and by
 
 `sources lightest` weighs each piece the map copies by the lighting a copy of its source carries (the Build's crop
 rule: the part of each lightmap and shadow map its records read), against every other placing of the same mesh, class,
-scale, materials and flags in the maps prepared in the workspace only, and says what switching would save and how
+scale, materials, collision and flags in the maps prepared in the workspace only, and says what switching would save and how
 many of the install's maps with pieces are not prepared (preparing more may find lighter placings). `--apply` keeps
 the lighter placings in the map's sources.json (its `lighter` choices, which a generator's pieces of one part copy
 from at the next `generate`); nothing else is changed.
@@ -551,6 +551,7 @@ def alike(a, b, mesh_a, mesh_b):
     return (mesh_a == mesh_b and a.get('actorClass') == b.get('actorClass') and not b.get('hidden')
             and all(abs(x - y) < 1e-3 for x, y in zip(a.get('scale') or [1, 1, 1], b.get('scale') or [1, 1, 1]))
             and a.get('materials') == b.get('materials') and a.get('archetype') == b.get('archetype')
+            and (a.get('pieceFlags') or {}).get('collides') == (b.get('pieceFlags') or {}).get('collides')
             and (a.get('pieceFlags') or {}).get('roles') == (b.get('pieceFlags') or {}).get('roles')
             and not b.get('partner') and not b.get('prefab'))
 

@@ -988,20 +988,39 @@ def check_flags_scenery_floor(browser, url, open_viewer):
     # (a limit of several rows is said once, under them)
     under = lambda: page.locator('#flagsTargets').inner_text()                   # noqa: E731
     # where the map has it, outside the grid the project keeps: the Build leaves it as it is, Floor off
-    assert floor() is False and 'the Build' not in why() and 'collides with nothing, so no trace meets it' in under(), \
+    assert floor() is False and 'the Build' not in why() and 'collides with nothing, so no trace meets it' in why() + under(), \
         (found, page.evaluate(FLAG_ROWS), why(), under())
+    # The warning follows the checked role, even with Flags folded. Undo leaves the map as found.
+    warning = page.locator('#flagsCoverWarning')
+    cover_tick = flag_row(page, 'Gives cover')
+    original = cover_tick.is_checked()
+    for ticked in (original, not original):
+        if ticked != original:
+            cover_tick.click()
+        assert warning.is_visible() == ticked
+        assert page.locator('#flagsRows use[href="#i-warn"]').count() == int(ticked)
+        if ticked:
+            assert 'cover block' in page.evaluate(FLAG_WHY, 'Gives cover')
+            page.evaluate("document.getElementById('flagsBox').open = false")
+            assert warning.is_visible() and warning.inner_text().strip() == 'No cover'
+            page.evaluate("document.getElementById('flagsBox').open = true")
+    page.evaluate('document.activeElement?.blur?.()')
+    page.keyboard.press('Control+z')
+    assert cover_tick.is_checked() == original and warning.is_visible() == original
     # moved into the grid (the reported body): a moved piece there, which the Build gives collision (F-100), so units
     # stand on it: Floor on, and the row says why
     page.evaluate("async d => { const T = await import('three'); viewer.gizmo.moveBy(new T.Matrix4().makeTranslation(d[0], 0, d[1])); }",
                   found['move'])
     page.evaluate('id => viewer.select(id)', found['id'])
     assert floor() is True and 'the Build gives it collision as low scenery' in why(), why()
+    assert not warning.is_visible()
     assert page.evaluate(MOVED_FLAGS, found['actor']) is None
     depth = page.evaluate('viewer.gizmo.undoDepth()')
     # turned off: kept in the project, the row off and saying it keeps no collision, one undo step
     flag_row(page, 'Floor').click()
     assert page.evaluate(MOVED_FLAGS, found['actor']) == dict(floor=False), page.evaluate(MOVED_FLAGS, found['actor'])
     assert floor() is False and 'keeps so: units walk through it' in why(), why()
+    assert warning.is_visible() == original
     assert page.evaluate('viewer.gizmo.undoDepth()') == depth + 1
     # on again: the request goes, the Build's floor being the piece's own
     flag_row(page, 'Floor').click()
@@ -1011,6 +1030,7 @@ def check_flags_scenery_floor(browser, url, open_viewer):
     flag_row(page, 'Gives cover').click()
     assert page.evaluate(MOVED_FLAGS, found['actor']) == dict(cover=not cover) and floor() is True
     assert 'no trace meets it' not in (page.evaluate(FLAG_WHY, 'Gives cover') or '') + under(), under()
+    assert not warning.is_visible()
     page.evaluate('document.activeElement?.blur?.()')
     for _ in range(3):
         page.keyboard.press('Control+z')
@@ -1080,7 +1100,7 @@ def check_flags_closes_tile(browser, url, open_viewer):
 FLOOR_LISTABLE = """async () => {
   const { LISTED_CLASSES, touchedFloors } = await import('/floors.js');
   const buildings = viewer.data.buildings ?? [];
-  const found = { loose: null, listed: null };
+  const found = { loose: null, listed: null, omitted: null };
   for (const r of viewer.roots.values()) {
     const o = r.userData.source;
     if (o.added || o.layer !== 'base' || o.hidden || o.environment || !o.pieceFlags || !LISTED_CLASSES.has(o.actorClass) || !r.visible) continue;
@@ -1090,7 +1110,9 @@ FLOOR_LISTABLE = """async () => {
     if (!hit) continue;
     if (o.collides === false && !(o.floors ?? []).length) found.loose ??= { id: o.id, actor: o.actor, building: hit.id };
     if (o.collides !== false && (o.floors ?? []).length) found.listed ??= { id: o.id, actor: o.actor, building: hit.id };
-    if (found.loose && found.listed) break;
+    if (o.collides !== false && !(o.floors ?? []).length && !viewer.listingsNow(o.id).length)
+      found.omitted ??= { id: o.id, actor: o.actor, building: hit.id };
+    if (found.loose && found.listed && found.omitted) break;
   }
   return found;
 }"""
@@ -1125,13 +1147,26 @@ def check_floor_listing(browser, url, open_viewer):
     page.keyboard.press('Control+y')
     assert page.evaluate(LISTED_RECORD, loose['actor']) is True and in_building()
     out = dict(piece=loose['actor'], building=loose['building'])
-    # a piece that collides is listed anyway: the tick shows ticked and greyed, with its why
+    # Collision does not guarantee inclusion. Test a saved omission as well as an existing listing.
+    omitted = found['omitted']
+    if omitted:
+        page.evaluate('id => viewer.select(id)', omitted['id'])
+        tick = flag_row(page, LISTING_WORDS)
+        assert tick.is_enabled() and not tick.is_checked()
+        tick.click()
+        assert tick.is_checked() and tick.is_enabled()
+        assert page.evaluate(LISTED_RECORD, omitted['actor']) is True
+        assert any(l['building'] == omitted['building'] for l in page.evaluate('id => viewer.listingsNow(id)', omitted['id']))
+        page.evaluate('document.activeElement?.blur?.()')
+        page.keyboard.press('Control+z')
+        assert not tick.is_checked() and not page.evaluate('id => viewer.listingsNow(id)', omitted['id'])
+        out['omitted'] = omitted['actor']
     if listed:
         page.evaluate('id => viewer.select(id)', listed['id'])
         rows = {r[0]: r for r in page.evaluate(FLAG_ROWS)}
         assert rows.get(LISTING_WORDS) and rows[LISTING_WORDS][1:] == [True, False, True], rows
         why = page.locator('#flagsRows .flaglisting').get_attribute('data-why')
-        assert why == 'It collides, so the floor it stands in lists it anyway.', why
+        assert why == 'The piece is already listed with its floor.', why
         out['collides'] = listed['actor']
     page.close()
     assert not errors, errors

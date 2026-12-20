@@ -415,12 +415,33 @@ class Edit(ThingChanges, MissionChanges, FeatureChanges):
             overrides.append(new)
         patch_ops.sort_records(self.doc)
 
+    def set_floor_listing(self, entry, enabled):
+        """The cutaway request lives beside flags in the project, and is absent for automatic listing."""
+        paths.use('bake')
+        import buildings
+        source = (entry.record.get('from') or {}) if entry.part == 'added' else {}
+        cls = (entry.export or {}).get('actorClass') or patch_ops.actor_class(source.get('actor'))
+        if entry.kind != 'piece' or entry.part not in ('base', 'added') or cls not in buildings.LISTED:
+            raise PatchError('%s cannot be listed with a building floor' % entry.target, 'not-flaggable')
+        if entry.part == 'base':
+            self.set_override_field(entry.key, 'hidesWithFloor', True if enabled else None)
+        elif enabled:
+            entry.record['hidesWithFloor'] = True
+        else:
+            entry.record.pop('hidesWithFloor', None)
+        self.say('%s floor listing %s' % (entry.target, 'requested' if enabled else 'automatic'))
+
     def op_flags(self, c):
         entry = self.target(c['target'], c.get('was'))
-        flags = c['flags']
-        wrong = [k for k, v in flags.items() if k not in piece_flags.ROLES or v not in (True, False, None)]
+        flags = dict(c['flags'])
+        roles = (*piece_flags.ROLES, 'hidesWithFloor')
+        wrong = [k for k, v in flags.items() if k not in roles or (v is not None and not isinstance(v, bool))]
         if wrong:
-            raise PatchError('flags are %s, each true, false or null: not %s' % (', '.join(piece_flags.ROLES), ', '.join(wrong)), 'bad-flags')
+            raise PatchError('flags are %s, each true, false or null: not %s' % (', '.join(roles), ', '.join(wrong)), 'bad-flags')
+        if 'hidesWithFloor' in flags:
+            self.set_floor_listing(entry, flags.pop('hidesWithFloor'))
+            if not flags:
+                return
         current = dict(entry.flags or {})
         for k, v in flags.items():
             if v is None: current.pop(k, None)

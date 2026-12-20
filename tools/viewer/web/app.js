@@ -319,7 +319,7 @@ groupChip.hidden = true;
 const { flagContract, flagKey, flagSource, resetFlags } = createFlagsPanel({
   $, boxOf, gizmo, tileCorner, allBuildings: () => allBuildings(), flashHint: message => flashHint(message),
   // (made further down: called through, since they are not made yet while this runs)
-  ownSize: () => ownSize(), select: (id, add, keep) => select(id, add, keep),
+  ownSize: () => ownSize(), listingsNow: root => listingsNow(root), select: (id, add, keep) => select(id, add, keep),
   // (a placed model that stays whole: its Durability row opens its asset, made further down)
   openAsset: id => assetView.open(id) });
 const poseInputs = ['posX','posY','posZ','rotP','rotY','rotR'].map($);

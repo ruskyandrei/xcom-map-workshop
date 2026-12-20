@@ -29,6 +29,13 @@ join the storeys they claim to. For pasting a game building whole, read [prefabs
   hides.**
 - **The Build lists a piece on every floor whose box it touches with its bottom more than 20 units under that box's
   top.** A copy whose source building matches keeps what its map saved.
+- **A copied wall can have collision and still inherit an empty floor list.** If a rear wall stays visible when
+  its storey cuts away, check for `not-listed` in `mapmaker check build <key> --only floors`. Check that the
+  wall belongs in the floor box. Use *Hides with its building's floor* in Flags or add
+  `{"op":"flags","target":"added:<id>","flags":{"hidesWithFloor":true}}` to a change list for
+  `mapmaker patch apply <key> <changes.json>`. This requests cutaway without changing walking or cover.
+  Set `hidesWithFloor` to false or null to return to automatic listing. Rebuild, check that the wall no longer
+  appears under `not-listed` or `two-floors`, and compare the cutaway from both storeys.
 - So: floor boxes meet at the upper floor's deck underside; a deck, ceiling or roof starts above the lower box's top
   less 20; a made floor laid within 20 units under the upper floor's bottom is listed on the upper floor alone.
 - **A one-piece deck or roof that reaches down to the ground never hides** (a bookstore's mezzanine, a container's
@@ -184,6 +191,11 @@ for k, z in enumerate((16, 208, 400)):                # the storeys of a three-s
 
 ### Wall faces and materials
 
+- **Check a striped wall across the posts and openings at the same height.** The stripe on RO Beta
+  Wall North should run continuously across each face. The grey bands in the original pattern remain.
+- **Use one slab for clean restaurant wood.** URBCom Rest Balcony Low, Balcony High and Roof384 Deck
+  start with clean boards at any size. Copy a stock piece to retain its painted scorch marks.
+  Rebuild older maps before comparing the preview and the package. Check the full surface in both.
 - **Walls have an outside.** A ComKit outside look (`Wall_ExtCROWN`) drawn toward +x shows its outside toward +y,
   so draw a building's walls clockwise seen with x right and y up. Some looks are the other way round: build one
   sample wall and look at both faces before drawing a building.

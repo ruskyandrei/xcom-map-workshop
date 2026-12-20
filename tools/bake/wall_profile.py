@@ -115,7 +115,7 @@ def as_measured(R):
                 splits=dict(A=[float(R['storey'])], B=[float(R['storey'])]), faceUV=dict(sorted(face_uv.items())),
                 caps=caps, colours=dict(R['colours']), cell=[float(v) for v in R['cell']], jitter=float(R['jitter']),
                 collisionHalf=ch, collisionY=[-ch, ch], lightmap=dict(R['lightmap']), sections=6, storeys=2,
-                storey=float(R['storey']))
+                storey=float(R['storey']), uvPeriods=R.get('uvPeriods', {}))
 
 
 def thickened(R, y0, y1, check=True):
@@ -466,18 +466,27 @@ def faced(R, others, y0, y1, z0, z1, band, sides, trims=None):
     body = _shape(R, y0, y1, z0, z1, band, sides, check=False)
     profile, strips, splits, slots = dict(body['profile']), dict(body['strips']), dict(body['splits']), dict(body['slots'])
     face_uv = dict(body['faceUV'])
+    periods = dict(body.get('uvPeriods', {}))
     shift = float(body.get('uvShiftZ', 0.0))
     shifts = dict(A=shift, B=shift)
     offsets, total, faces = {}, int(body.get('sections', 6)), {}
+
+    def offset_for(look, recipe):
+        """A face and its trims share one set of slots and UV periods per donor mesh."""
+        nonlocal total
+        if look['mesh'] not in offsets:
+            offsets[look['mesh']] = total
+            for slot, period in recipe.get('uvPeriods', {}).items():
+                periods[str(total + int(slot))] = period
+            total += int(recipe.get('sections', 6))
+        return offsets[look['mesh']]
+
     for X in 'AB':
         if X not in others:
             continue
         look, S = others[X]
         L = _shape(look['recipe'], y0, y1, z0, z1, band, {X: S}, check=False)
-        if look['mesh'] not in offsets:
-            offsets[look['mesh']] = total
-            total += int(L.get('sections', 6))
-        off = offsets[look['mesh']]
+        off = offset_for(look, L)
 
         def moved(slot):
             return None if slot is None else int(slot) + off
@@ -505,11 +514,7 @@ def faced(R, others, y0, y1, z0, z1, band, sides, trims=None):
         L = _shape(R if look is None else look['recipe'], y0, y1, z0, z1, band, {X: S}, check=False)
         off = 0
         if look is not None:
-            # (its slots are the mesh's wherever it is named, so every reader counts them alike)
-            if look['mesh'] not in offsets:
-                offsets[look['mesh']] = total
-                total += int(L.get('sections', 6))
-            off = offsets[look['mesh']]
+            off = offset_for(look, L)
             if not any(f['mesh'] == look['mesh'] for f in faces.values()):
                 faces[X + '.trims'] = dict(mesh=look['mesh'], side=S, offset=off, sections=int(L.get('sections', 6)),
                                            frame=L.get('frame'), colours=dict(L.get('colours') or {}), face=X)
@@ -523,7 +528,7 @@ def faced(R, others, y0, y1, z0, z1, band, sides, trims=None):
                           slot=None if s.get('slot') is None else int(s['slot']) + off)
                      for k, s in enumerate(L['strips'][X])]
     out = dict(body, profile=profile, strips=strips, splits=splits, slots=slots, faceUV=dict(sorted(face_uv.items())),
-               sections=total, uvShiftZSides=shifts, faces=faces)
+               sections=total, uvShiftZSides=shifts, uvPeriods=periods, faces=faces)
     least, at = thinnest(out)
     if least < THINNEST:
         raise NumbersError('thickness', "a wall whose faces show sides of other looks, with its faces %g..%g, leaves its "

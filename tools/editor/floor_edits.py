@@ -549,8 +549,8 @@ class FloorEdits:
 
     def floor_listing_notes(self):
         """Notes (no warnings: neither can do harm in the game) for a piece asked to be listed with its floor: one that
-        stands in no building floor has nothing to be listed with (floor-listing-none); one that collides is listed by
-        the rule anyway (floor-listing-collides). The buildings as the project has them: the map's (floor_at) and the
+        stands in no building floor has nothing to be listed with (floor-listing-none); one that collides may still
+        inherit an empty list (floor-listing-collides). The buildings as the project has them: the map's (floor_at) and the
         ones made from nothing."""
         made = [[[*b[:3]], [*b[3:]]] for building in self.c.building_edits.new_buildings
                 for f in building.get('floors') or [] for b in f.get('boxes') or []]
@@ -561,8 +561,8 @@ class FloorEdits:
                 self.c.note('floor-listing-none', "%s is set to hide with its building's floor, but it stands in no "
                             "building floor: nothing lists it" % name, **where)
             elif src.get('collides') is not False:
-                self.c.note('floor-listing-collides', "%s collides, so the floor it stands in lists it anyway: Hides with "
-                            "its building's floor changes nothing for it" % name, **where)
+                self.c.note('floor-listing-collides', "%s has collision. Hides with its building's floor includes it "
+                            "if the source building left it off the floor list." % name, **where)
 
     def floor_now(self):
         """The map's saved floor tiles whose piece is still where it was: a deleted or moved piece takes its floor

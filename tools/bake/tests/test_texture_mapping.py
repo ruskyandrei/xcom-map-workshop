@@ -9,7 +9,7 @@ the frame's place in the world), whole repeats aside (each face's are held near 
 resized piece keeping its repeats' size or their count; a split wall's and slab's pieces reading the whole's frame and
 extent, so the pattern goes on across the cuts; a gap or a hole leaving the pattern where it was; the tangents
 following a turned mapping; nothing but the listed surfaces' texture coordinates changing; and free numbers without a
-mapping building byte for byte as on the commit stage 4 started from (dd6f094)."""
+mapping building byte for byte as on the commit stage 4 started from (dd6f094) except the brick UVs fixed by F-432."""
 import hashlib
 import json
 import math
@@ -331,6 +331,51 @@ class WallFaces(Checks, unittest.TestCase):
             frac_wall.build(mapped(WALL, faces=size(0.05, 96)))
         self.assertEqual(e.exception.code, 'half-floats')
 
+    def check_scaled_phase(self, wall, slot, face_y, scale, want):
+        # Compare the written half floats at every corner of the face with one continuous pattern.
+        # A jump of exactly one UV unit is easy to miss until the material applies its own scale.
+        mesh = frac_wall.build(wall)['mesh']
+        data = gen_mesh.write(dict(mesh, bodySetup=0), 0)
+        lod = gen_mesh.read_native(data, 0, len(data), fractured=True)['lods'][0]
+        section = lod['sections'][slot]
+        start = section['first']
+        checked = 0
+        for i in set(lod['indices'][1][start:start + 3 * section['triangles']]):
+            x, y, z = lod['positions'][i]
+            if abs(y - face_y) > 1e-3 or abs(unpacked(lod['vertices'][i][1])[1]) < 0.99:
+                continue
+            for got, expected in zip(lod['vertices'][i][2][0], want(x, z)):
+                delta = (got - expected) * scale
+                self.assertAlmostEqual(delta, round(delta), delta=0.003, msg=(x, y, z, got, expected))
+            checked += 1
+        self.assertGreater(checked, 20)
+
+    def test_the_outpost_stripe_runs_across_fragments_and_corner_posts(self):
+        look = looks.resolve('wall', dict(mesh='URB_ResearchOutpost_FRAC.Meshes.ROBetaWallNorth_FRACTURED', measure=1))
+        look.pop('warnings')
+        wall = dict(free=1, x0=0.0, x1=960.0, y0=-12.0, y1=12.0, z0=-8.0, z1=184.0, seed=1,
+                    posts=[[0.0, 32.0], [928.0, 960.0]])
+        # F-432: at z=150 the post sampled grey at 0.075 while the adjoining bricks sampled orange at 0.325.
+        fit = look['recipe']['faceUV']['0B']
+        self.check_scaled_phase(dict(wall, look=look), 0, -12.0, 1.25,
+                                lambda x, z: [a * x + b * (z - 8) + c for a, b, c in fit])
+        # The same brick on the other face of another wall uses its new slot, even with a custom mapping.
+        other = dict(wall, sides=dict(A=dict(look=look, side='B')))
+        self.check_scaled_phase(mapped(other, faces=size(96, 48)), 6, 12.0, 1.25,
+                                lambda x, z: (x / 96, -z / 48))
+
+    def test_the_bars_upper_bricks_keep_their_pattern_in_a_split_wall(self):
+        wall = dict(free=1, x0=0.0, x1=500.0, seed=7, whole=[450.0, 1050.0, 400.0, 800.0, -50.0])
+        self.check_scaled_phase(wall, 1, 8.0, 1.25, lambda x, z: ((x + 400) / 192 + 0.5, 4 - z / 192))
+
+    def test_older_walls_keep_their_mesh_names_and_bytes(self):
+        look = looks.resolve('wall', dict(mesh='URB_ResearchOutpost_FRAC.Meshes.ROBetaWallNorth_FRACTURED', measure=1))
+        before = dict(look, recipe={k: v for k, v in look['recipe'].items() if k != 'uvPeriods'})
+        wall = dict(x0=0.0, x1=480.0, seed=1, look=look)
+        old = dict(wall, look=before)
+        self.assertEqual(frac_wall.mesh_name(wall), frac_wall.mesh_name(old))
+        self.assertEqual(wall_digest(frac_wall.build(wall)), wall_digest(frac_wall.build(old)))
+
 
 class SlabFaces(Checks, unittest.TestCase):
     def test_top_and_underside_at_their_corners(self):
@@ -505,7 +550,8 @@ class GroundFaces(Checks, unittest.TestCase):
 class Numbers(unittest.TestCase):
     """The mapping's numbers checked by every generator, and free numbers without one built as they were."""
     # digests recorded on dd6f094, before the generators read a mapping (test_frac_wall.py's OldNumbers' form for the
-    # walls, fixtures.made_digest for the slabs and ground shapes)
+    # walls, fixtures.made_digest for the slabs and ground shapes). Only 'piece' changed for F-432:
+    # its slot 1 uses the Bar's upper brick material, checked by test_the_bars_upper_bricks_keep_their_pattern.
     WALLS = {
         'fractional': (dict(free=1, x0=13.25, x1=157.5, y0=-20.0, y1=5.0, z0=0.0, z1=217.25, seed=3,
                             openings=[dict(x0=50.75, x1=88.5, z0=0.0, z1=150.0)]),
@@ -513,7 +559,7 @@ class Numbers(unittest.TestCase):
         'band': (dict(free=1, x0=0.0, x1=500.0, z0=-16.0, z1=1184.0, band=[384.0, 784.0], seed=4, tall='stretch'),
                  '62e31c6809d184fd24dfebdf0eee019b7911b8ab3fcaa566e03be08f87c1d7c7'),
         'piece': (dict(free=1, x0=0.0, x1=500.0, seed=7, whole=[450.0, 1050.0, 400.0, 800.0, -50.0]),
-                  '7ae26907b3cc355bece16d049cae6b2aa70010c5e9d6dfad1645b1ae667c733f'),
+                  '49fd594220dc2af7a8d1a59b649d0aaf6905ddcba355499c77c7175eba7fe6ff'),
         'measured mitre': ('measured', 'cbdeb59ee79dd0c3e4f49c0230f272d79cfd2215d2a075feef48174876ad5a52'),
     }
     SLABS = {

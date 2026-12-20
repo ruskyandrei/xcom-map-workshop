@@ -27,7 +27,7 @@ import { lowPiece, lowScenery, made as madeFlags, normalize as normalizeFlags, p
          ROLES as FLAG_ROLES, roles as flagRoles, sceneryFloor } from './piece_flags.js';
 import { isStream, sourceKey } from './piece_records.js';
 
-export function createFlagsPanel({ $, allBuildings, boxOf, flashHint, gizmo, openAsset = null, ownSize, select, tileCorner }) {
+export function createFlagsPanel({ $, allBuildings, boxOf, flashHint, gizmo, listingsNow, openAsset = null, ownSize, select, tileCorner }) {
   const durability = createDurability({ $, flashHint, gizmo, refresh: flagsChanged, openAsset });
   // Piece flags (piece flags plan; piece_flags.js): the five settings of a piece that decide how the game's tiles and
   // mouse use it (Blocks walking, Gives cover, Blocks sight, Floor, Mouse picks it), edited actor by actor for the
@@ -126,6 +126,18 @@ export function createFlagsPanel({ $, allBuildings, boxOf, flashHint, gizmo, ope
   let flagAsk = null;      // the question open about a prop's pathing gate: { key } (the picks it was asked for)
   const flagSelectionKey = () => gizmo.picks().ids.join('|');
   function closeFlagAsk() { flagAsk = null; $('flagsAsk').hidden = true; $('flagsAsk').replaceChildren(); }
+  // Use the planned role for each actor, including the collision a Build gives low scenery.
+  function coverWarning(views) {
+    const mark = $('flagsCoverWarning');
+    const count = [...views.values()].filter(({ roles: { cover } }) =>
+      cover.state === 'on' && cover.limits?.includes('no-collision')).length;
+    mark.hidden = !count;
+    if (!count) return '';
+    mark.querySelector('b').textContent = views.size === 1 ? 'No cover' : `${count} without cover`;
+    const who = views.size === 1 ? 'this piece' : plural(count, 'selected piece');
+    mark.title = `Collision is off on ${who}. Use a copy with collision or fit a cover block.`;
+    return mark.title;
+  }
   function flagsPanel() {
     const box = $('flagsBox');
     const all = !data || volumesOn || lightsOn || zonesOn ? [] : flagTargets();
@@ -139,6 +151,7 @@ export function createFlagsPanel({ $, allBuildings, boxOf, flashHint, gizmo, ope
       if (why) blocked.set(why, (blocked.get(why) ?? 0) + 1); else usable.push(t);
     }
     const views = new Map(usable.map(t => [t.key, flagView(t)]));
+    const warning = coverWarning(views);
     const rows = $('flagsRows'), whyLine = $('flagsWhy');
     rows.replaceChildren();
     const showWhy = label => { whyLine.textContent = label?.dataset.why ? `${label.dataset.name}: ${label.dataset.why}` : whyLine.dataset.rest; };
@@ -146,7 +159,7 @@ export function createFlagsPanel({ $, allBuildings, boxOf, flashHint, gizmo, ope
     // a limit that holds for several rows of one piece (a prop's gate) is said once, under the rows
     const one = usable.length === 1 ? views.get(usable[0].key) : null, seen = new Map();
     for (const role of FLAG_ROLES) for (const k of one?.roles[role].limits ?? []) seen.set(k, (seen.get(k) ?? 0) + 1);
-    const shared = [...seen].filter(([, n]) => n > 1).map(([k]) => k);
+    const shared = [...seen].filter(([k, n]) => n > 1 && !(warning && k === 'no-collision')).map(([k]) => k);
     for (const role of FLAG_ROLES) {
       const eligible = usable.filter(t => views.get(t.key).plan.after[role] !== 'n/a');
       const states = eligible.map(t => views.get(t.key).plan.after[role]);
@@ -165,15 +178,19 @@ export function createFlagsPanel({ $, allBuildings, boxOf, flashHint, gizmo, ope
       label.classList.toggle('off', !eligible.length);
       label.classList.toggle('changed', eligible.some(t => role in views.get(t.key).request));
       state.textContent = !eligible.length ? '' : same ? FLAG_WORDS[states[0]] : 'mixed';
+      const warn = role === 'cover' && warning;
       if (!eligible.length) {
         why.textContent = flagSentences([usable.length ? views.get(usable[0].key).roles[role].why : [...blocked.keys()][0]]);
       } else {
-        const notes = eligible.length === 1 ? (views.get(eligible[0].key).roles[role].limits ?? []).filter(k => !shared.includes(k)).map(k => c.limits[k]) : [];
+        const limits = eligible.length === 1 ? views.get(eligible[0].key).roles[role].limits ?? [] : [];
+        const notes = limits.filter(k => !shared.includes(k) && !(warn && k === 'no-collision')).map(k => c.limits[k]);
+        if (warn) notes.unshift(warning);
         const without = usable.length - eligible.length;
         if (without) notes.push(`${eligible.length} of ${usable.length} pieces: ${plural(without, 'piece')} ${without === 1 ? 'has' : 'have'} no such setting (${[...new Set(usable.filter(t => !eligible.includes(t)).map(t => views.get(t.key).cls))].join(', ')})`);
         if (eligible.length > 1 && states.includes('partial')) notes.push('partly on: a prop\'s pathing gate passes it by in the sweeps, not in the occupancy step');
         why.textContent = flagSentences(notes);
       }
+      if (warn) label.classList.add('warn');
       input.title = `${c?.labels[role] ?? role}: click to turn it ${flagWant(states) ? 'on' : 'off'} for ${eligible.length === 1 ? 'this piece' : `these ${eligible.length} pieces`}`;
       input.onchange = () => flagClick(role);
       // what limits the row, or why it is greyed: said in the one line under the rows while the pointer or the focus is on it
@@ -182,19 +199,19 @@ export function createFlagsPanel({ $, allBuildings, boxOf, flashHint, gizmo, ope
       if (why.textContent) {
         label.classList.add('haswhy');
         label.title = why.textContent;
-        label.insertAdjacentHTML('beforeend', '<svg class="i whymark" aria-hidden="true"><use href="#i-info"/></svg>');
+        label.insertAdjacentHTML('beforeend', `<svg class="i whymark" aria-hidden="true"><use href="#i-${warn ? 'warn' : 'info'}"/></svg>`);
       }
       label.onmouseenter = () => showWhy(label);
       input.onfocus = () => showWhy(label);
       rows.append(label);
     }
     listingRow(rows, usable, showWhy);
-    whyLine.dataset.rest = rows.querySelector('.haswhy') ? 'Point at a marked flag for what limits it.' : '';
+    whyLine.dataset.rest = warning || (rows.querySelector('.haswhy') ? 'Point at a marked flag for what limits it.' : '');
     showWhy(null);
     const changedRoles = rows.querySelectorAll('.changed').length;
     // (a placed model's are its asset's roles: piece_flags.js modelRoles)
     const own = usable.length && usable.every(t => t.source.added?.generated?.kind === 'model') ? 'as the model has them' : 'as the map has them';
-    $('flagsCount').textContent = [changedRoles ? `${changedRoles} changed` : usable.length ? own : 'not available',
+    $('flagsCount').textContent = [changedRoles ? `${changedRoles} changed` : warning ? '' : usable.length ? own : 'not available',
       all.length > 1 ? plural(usable.length, 'piece') : ''].filter(Boolean).join(' · ');
     $('flagsCount').classList.toggle('changed', changedRoles > 0);
     const lines = [...shared.map(k => c.limits[k]), ...[...blocked].map(([why, n]) => `${all.length > 1 ? `${plural(n, 'piece')}: ` : ''}${why}`)];
@@ -205,23 +222,23 @@ export function createFlagsPanel({ $, allBuildings, boxOf, flashHint, gizmo, ope
     $('flagsTargets').textContent = flagSentences(lines);
     $('flagsReset').disabled = !usable.some(t => t.roots[0]?.userData.flags);
   }
-  // Hides with its building's floor (F-148): for each piece a floor can list, whether the tick is its to set (it collides
-  // with nothing and stands in a building floor's boxes), or why not: it collides, so the floor lists it anyway; it
-  // stands in no building floor. A piece ticked before it was moved out of every floor can still be unticked. [{ t,
-  // why, anyway, settable }]
+  // A floor may omit a colliding piece in the source map. Offer the tick when a listing
+  // is missing, and always allow an explicit request to be cleared after a move.
   const LISTING_WORDS = "Hides with its building's floor";
   function listingTargets(usable) {
     const out = [];
     for (const t of usable) {
       const o = t.source;
       if (!floorCandidate(o)) continue;
-      if (listCollides(o.added?.generated, o.collides) && !t.roots[0]?.userData.hidesWithFloor) {
-        out.push({ t, why: 'it collides, so the floor it stands in lists it anyway', anyway: true });
+      const forced = Boolean(t.roots[0]?.userData.hidesWithFloor);
+      if (!forced && listCollides(o.added?.generated, o.collides)
+          && (o.added?.generated || t.roots.some(r => listingsNow(r).length))) {
+        out.push({ t, why: 'the piece is already listed with its floor', anyway: true });
         continue;
       }
       const boxes = t.roots.map(r => boxOf(r)).filter(Boolean);
       const inside = boxes.some(b => allBuildings().some(bd => touchedFloors(b, bd.floors).length));
-      out.push({ t, why: inside ? '' : 'it stands in no building floor', settable: inside || Boolean(t.roots[0]?.userData.hidesWithFloor) });
+      out.push({ t, why: inside ? '' : 'it stands in no building floor', settable: inside || forced });
     }
     return out;
   }
@@ -245,8 +262,7 @@ export function createFlagsPanel({ $, allBuildings, boxOf, flashHint, gizmo, ope
     const whys = [...new Set(all.filter(x => x.why).map(x => x.why))].join('; ');
     const notes = !whys ? [] : eligible.length && eligible.length < all.length ? [`${eligible.length} of ${all.length} pieces: ${whys}`] : [whys];
     const why = flagSentences(notes);
-    input.title = `${LISTING_WORDS}: lists it with the floor it stands in, so it hides when that floor does. A piece that `
-      + 'collides with nothing is on no floor\'s list otherwise.';
+    input.title = 'Include this piece in the cutaway if its building floor leaves it out, even when the piece has collision.';
     input.onchange = () => listingClick();
     label.dataset.name = LISTING_WORDS;
     label.dataset.why = why;

@@ -95,9 +95,9 @@ def mapping(numbers, what):
         raise NumbersError('mapping', "%s's texture mapping: %s" % (what, error)) from None
 
 
-def held(uvs, what):
-    """`uvs` [(u, v)] of one face with whole repeats taken off each axis, the middle of their range brought to the
-    nearest whole number of 0: the same places in the pattern, as near 0 as they go. NumbersError ('half-floats') when
+def held(uvs, what, period=1):
+    """`uvs` [(u, v)] of one face with whole repeats taken off each axis. Shift by multiples of `period` UV units
+    so that a material that scales the coordinates still sees the same pattern. NumbersError ('half-floats') when
     the face spans so many repeats that its coordinates would still reach HALF_PHASE from 0."""
     out = [[float(u), float(v)] for u, v in uvs]
     for axis in (0, 1):
@@ -105,7 +105,7 @@ def held(uvs, what):
         lo, hi = min(values), max(values)
         if not (math.isfinite(lo) and math.isfinite(hi)):
             raise NumbersError('number', "%s's texture coordinates are not finite" % what)
-        k = math.floor((lo + hi) / 2 + 0.5)
+        k = period * math.floor((lo + hi) / (2 * period) + 0.5)
         if max(hi - k, k - lo) >= HALF_PHASE:
             raise NumbersError('half-floats', "%s spans %.1f repeats of its texture along %s: the mesh's texture "
                                "coordinates are half floats, which keep a place within a repeat only under %d repeats "

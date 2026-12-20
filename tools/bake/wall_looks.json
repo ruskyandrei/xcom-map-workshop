@@ -8,6 +8,7 @@
    "package": "URB_Bar",
    "actor": "XComDecoFracLevelActor_17",
    "donor": "URB_Bar_FRAC.Meshes.URB_BarIntWallB_FRACTURED",
+   "uvPeriods": {"1": 4},
    "lwrOnly": false,
    "words": "one or two storeys: diamond tiles under dark panelling on one side, brick over panelling on the other, with a skirting and a cornice",
    "measured": "research/evidence/wall-look-measure.py --check (22 of 22 keys within tolerance); research/evidence/frac-wall-audit.py",

@@ -65,6 +65,26 @@ def roles_on(o):
     return [r for r in ('walking', 'cover', 'sight', 'floor') if roles.get(r) == 'on']
 
 
+def placing_flags(t):
+    """One source actor's settings. Copies of the same mesh can differ even within a single map."""
+    if t['kind'] != 'piece':
+        return {}
+    o = t['record']
+    roles = roles_on(o)
+    collides = (o.get('pieceFlags') or {}).get('collides')
+    flags = dict(roles=roles, collides=collides)
+    if 'cover' in roles and collides is False:
+        flags['coverWarning'] = 'no-collision'
+    return flags
+
+
+def flag_words(flags):
+    if flags.get('coverWarning'):
+        return 'No cover (Gives cover on, collision off)'
+    collision = {True: 'collides', False: 'collision off', None: 'collision unknown'}[flags['collides']]
+    return ' '.join([*flags['roles'], collision])
+
+
 def sound_name(record):
     """A sound's name: its cue's, or for a cue of its own (most maps' ambient sounds) its first wave's."""
     cue = record.get('cue') or {}
@@ -176,10 +196,12 @@ def piece_groups(scene, found):
                    tiles=[min(tt[0] for tt in tiles), min(tt[1] for tt in tiles), max(tt[0] for tt in tiles), max(tt[1] for tt in tiles)],
                    outside=sum(1 for tt in tiles if not (0 <= tt[0] <= w and 0 <= tt[1] <= h)),
                    placings=[dict(actor=t['actor'], tile=tt, at=[round(v, 1) for v in t['at']], yaw=t['yaw'],
-                                  scale=t['record'].get('scale'), floors=t['record'].get('floors') or [])
+                                  scale=t['record'].get('scale'), floors=t['record'].get('floors') or [], **placing_flags(t))
                              for t, tt in zip(members, tiles)])
         if kind == 'piece':
+            placings = row['placings']
             row.update(size=size_of(scene, first), roles=roles_on(first), collides=(first.get('pieceFlags') or {}).get('collides'),
+                       flagsVary=any(p['collides'] != placings[0]['collides'] or p['roles'] != placings[0]['roles'] for p in placings),
                        scaled=sum(1 for t in members if not unscaled(t['record'])), role=first.get('sceneryRole'),
                        inBuildings=sum(1 for t in members if t['record'].get('floors')))
         elif kind == 'light':
@@ -201,7 +223,7 @@ def where_words(row):
 def group_line(row):
     size = row.get('size')
     if row['kind'] == 'piece':
-        flags = ' '.join(row.get('roles') or []) + (' collides' if row.get('collides') else '')
+        flags = 'flags vary, see --each' if row['flagsVary'] else flag_words(row['placings'][0])
     else:
         flags = row.get('role') or ''
     return '%-6s %-36s %4d  %-24s %-14s turns %-14s level %-10s %s%s%s' % (
@@ -214,9 +236,10 @@ def each_line(scene, t):
     i, j, level = tile_of(scene, t['at'])
     size = size_of(scene, t['record']) if t['kind'] == 'piece' else None
     floors = ', '.join('%s:%s' % (f.get('building'), f.get('floor')) for f in t['record'].get('floors') or [])
-    return '%-6s %-34s (%6.2f, %6.2f) level %5.2f  turn %3d  %-22s %-12s %s%s' % (
+    flags = placing_flags(t)
+    return '%-6s %-34s (%6.2f, %6.2f) level %5.2f  turn %3d  %-22s %-12s %s%s%s' % (
         t['kind'], t['name'][:34], i, j, level, t['yaw'], (t['cls'] or '')[:22], 'x'.join(str(v) for v in size) if size else '',
-        t['actor'], '  floors %s' % floors if floors else '')
+        t['actor'], '  floors %s' % floors if floors else '', '  [%s]' % flag_words(flags) if flags else '')
 
 
 def run_pieces(args):
@@ -332,7 +355,8 @@ def plan_levels(scene):
     for o in scene.objs:
         if o.get('layer', 'base') != 'base' or o.get('environment'): continue
         roles = roles_on(o)
-        cover, blocks = 'cover' in roles, 'walking' in roles and (o.get('pieceFlags') or {}).get('collides')
+        collides = (o.get('pieceFlags') or {}).get('collides')
+        cover, blocks = 'cover' in roles and collides is not False, 'walking' in roles and collides
         if not cover and not blocks: continue
         box = scene.box(o)
         if not box or (box[1] - box[0] > LARGE and box[3] - box[2] > LARGE): continue
@@ -605,7 +629,8 @@ def find_in_map(args, name, path):
     result = Result('scene find', '%s in %s' % (words, name))
     result.data.update(map=name, words=words, placings=[dict(
         kind=t['kind'], name=t['name'], cls=t['cls'], actor=t['actor'], tile=tile_of(scene, t['at']), yaw=t['yaw'],
-        size=size_of(scene, t['record']) if t['kind'] == 'piece' else None, floors=t['record'].get('floors') or []) for t in found])
+        size=size_of(scene, t['record']) if t['kind'] == 'piece' else None, floors=t['record'].get('floors') or [],
+        **placing_flags(t)) for t in found])
     if not found:
         result.summary = '%s places nothing holding "%s".' % (name, words)
         result.next = 'mapmaker scene find %s (every prepared map and the library)' % words
@@ -970,7 +995,9 @@ def add_commands(commands):
                       group='scene', description='List what a prepared map places, one row for each kind (mesh, effect, sound, '
                       'light, decal): how many, its class, its size at no turn (x by y by z), the turns and levels it stands '
                       'at, the tiles it spans and the roles it plays (cover, walking, sight, floor). --each lists every '
-                      'placing instead, with its tile, level, turn and building floor. For an imported build, run '
+                      'placing instead, with its tile, level, turn, building floor and source flags. Check each actor '
+                      'when flags vary. A placing with Gives cover on and collision off shows No cover '
+                      '(coverWarning no-collision in JSON). For an imported build, run '
                       'mapmaker prepare <map> after updating. Removed actors still stored in the package are omitted '
                       'when the level actor list can be read.')
     p.add_argument('map', help='a prepared map')

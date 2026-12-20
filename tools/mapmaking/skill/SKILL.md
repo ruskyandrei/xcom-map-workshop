@@ -280,8 +280,10 @@ def generate(ctx):
   chosen background sound.
 - **Light and weather that suit the brief** ([light-weather.md](references/light-weather.md)): `mapmaker settings
   time <key> <hours>`, kept by every later generation.
-- **Cover that is cover.** A piece gives the cover the game computes for it, not what it looks like. The cover audit
-  on a quick build is part of every map and prefab ([cover-audit.md](references/cover-audit.md)).
+- **Check the exact piece for cover.** The yellow *No cover* warning beside Flags means collision is off even
+  though Gives cover is on. For cover, choose a [matching actor with collision](references/pieces.md#what-a-piece-does-in-battle)
+  or fit a cover block to the piece. Check every exposed side on a quick build of each map and prefab
+  ([cover-audit.md](references/cover-audit.md)).
 - **Things that make sense where they stand**: seats face tables, cars stand along streets, a roof worth a fight has a
   way up ([placement.md](references/placement.md), [buildings.md](references/buildings.md)).
 - **Shapes no game piece gives** (a hull, a curved wall, high ground) are made from numbers

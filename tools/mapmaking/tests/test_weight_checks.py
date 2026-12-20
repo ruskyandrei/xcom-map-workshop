@@ -118,6 +118,14 @@ class Lightest(unittest.TestCase):
         self.assertEqual(rows[0]['best']['actor'], 'Crate_9')
         self.assertFalse(rows[0]['worth'])
 
+    def test_lightest_preserves_collision_when_cover_flags_match(self):
+        scenes = self.scenes()
+        for scene in scenes.values():
+            for piece in scene.objs:
+                piece['pieceFlags'] = dict(roles=dict(cover='on'), collides=scene.map == 'URB_A')
+        row, = wc.lightest({('URB_A', 'Crate_1'): 3}, scenes, self.weigh)
+        self.assertEqual(row['best']['actor'], 'Crate_2')
+
     def test_kept_where_a_generator_copies_from(self):
         rows = wc.lightest({('URB_A', 'Crate_1'): 3}, self.scenes(), self.weigh)
         sources = piece_sources.Sources(None)

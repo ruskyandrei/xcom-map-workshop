@@ -137,7 +137,11 @@ def look_of(wall):
         return recipe
     if name not in LOOKS:
         raise ValueError('a wall in a look not listed in wall_looks.json: %r (they are %s)' % (name, ', '.join(LOOKS)))
-    return LOOKS[name]['recipe']
+    look = LOOKS[name]
+    # Only free walls centre the UVs of each polygon. Keep older walls' recipes and mesh names unchanged.
+    if wall and is_free(wall) and look.get('uvPeriods'):
+        return dict(look['recipe'], uvPeriods=look['uvPeriods'])
+    return look['recipe']
 
 
 def general(R):
@@ -1642,12 +1646,23 @@ def default_template():
                                versions=(3, 1)))
 
 
+def _mesh_numbers(wall):
+    """Pre-free walls never rebase UVs. Omit the new catalogue field from their mesh GUID and name too."""
+    look = wall.get('look')
+    if not is_free(wall) and isinstance(look, dict) and 'uvPeriods' in (look.get('recipe') or {}):
+        recipe = {k: v for k, v in look['recipe'].items() if k != 'uvPeriods'}
+        return dict(wall, look=dict(look, recipe=recipe))
+    return wall
+
+
 def build(wall, template=None):
     """The mesh of `wall` (gen_mesh's form) on the donor's decoded mesh `template` (its fields other than the
     geometry: the stream layouts, versions, the fracturing tail; default_template() when None), with dict(fragments,
     solids, counts), a split piece's `whole` and a free wall's `sides` (tidy) where it has them."""
     if is_free(wall):
         check_free(wall)
+    else:
+        wall = _mesh_numbers(wall)
     R = shaped(wall)
     template = template or default_template()
     numbers = wall
@@ -1685,8 +1700,9 @@ def build(wall, template=None):
     if is_free(wall):
         mapped_faces(faces, numbers)
         mapped_inside(faces, numbers)
+        periods = R.get('uvPeriods', {})
         for poly in faces.polys:
-            poly['uv0'] = free_form.held(poly['uv0'], 'a face of a wall')
+            poly['uv0'] = free_form.held(poly['uv0'], 'a face of a wall', periods.get(str(poly['slot']), 1))
     for rec in records:
         rec['centre'] = (rec['seed'][0], 0.0, rec['seed'][1])
     guid = hashlib.md5(('frac_wall|%r' % (sorted(wall.items(), key=str),)).encode()).digest()
@@ -1703,6 +1719,7 @@ def build(wall, template=None):
 def mesh_name(wall):
     """A name for the wall's mesh from its numbers and the recipe: the same wall is the same mesh in every build, and
     a changed recipe never reuses a name (the meshes are forced exports, one object per name in the game)."""
+    wall = _mesh_numbers(wall)
     digest = hashlib.sha256(repr((sorted((k, repr(v)) for k, v in look_of(wall).items()),
                                   sorted((k, repr(v)) for k, v in wall.items()))).encode()).hexdigest()
     return 'FracWall_%d_%s' % (round(float(wall['x1']) - float(wall['x0'])), digest[:10])

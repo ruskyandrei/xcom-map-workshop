@@ -96,6 +96,14 @@ class TrimsNone(unittest.TestCase):
 
 
 class TrimsOfALook(unittest.TestCase):
+    def test_a_look_used_only_for_trim_keeps_its_material_periods(self):
+        trim = look(BAR)
+        trim['recipe'] = dict(trim['recipe'], uvPeriods={'0': 4, '2': 5})
+        recipe = frac_wall.shaped(wall(trims=dict(B=dict(look=trim, side='A'))))
+        offset = recipe['faces']['B.trims']['offset']
+        self.assertEqual(recipe['uvPeriods'][str(offset)], 4)
+        self.assertEqual(recipe['uvPeriods'][str(offset + 2)], 5)
+
     def test_another_looks_trims_on_a_face(self):
         w = wall(trims=dict(B=dict(look=look(BAR), side='A')))
         R, plain, L = frac_wall.shaped(w), frac_wall.shaped(wall()), looks.entry('wall', BAR)['recipe']

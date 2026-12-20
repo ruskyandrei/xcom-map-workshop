@@ -215,6 +215,7 @@ class Doc:
         """A wall made from numbers in a wall look, drawn from (x, y, z) toward `deg` for `length`, `thick` to each
         side of that line, from `bottom` to `height` about z. `openings`: [{x0, x1, z0, z1}] along it. `sides`: what
         each face shows ({'A': ..., 'B': ...}); face A is the one toward +y of a wall drawn toward +x.
+        The wall keeps stripes aligned across its fragments and corner posts, including scaled brick textures.
         `durability` is 'default', 'indestructible' or 1 to 2147483647 HP per fragment. `materials`: game materials
         on its zones by path, {'A': path, 'B.band': path, 'A.trim': path, 'trim': path, 'inside': path}
         (piece_sources.zoned: a face's surface and band, a face's trims alone, the wall's top and the trims no face
@@ -238,7 +239,9 @@ class Doc:
         """A floor or roof made from numbers in a slab look: sx by sy from its corner (x, y), from z + z0 to z + z1.
         `holes`: [{x0, x1, y0, y1}] in it. `durability` is 'default', 'indestructible' or 1 to 2147483647 HP
         per fragment. Custom HP lets a held slab break in battle. `materials`: game materials on its 'top' (with its
-        edges) and 'underside' by path (piece_sources.zoned)."""
+        edges) and 'underside' by path (piece_sources.zoned).
+        Restaurant wood starts clean even on a
+        single large slab. Copy an original piece with `piece` to keep its painted scorch marks."""
         s = {'x0': 0, 'x1': sx, 'y0': 0, 'y1': sy, 'holes': [dict(h) for h in holes], 'seed': 200000 + self.serial + 1, 'free': 1,
              'z0': z0, 'z1': z1, 'look': {'mesh': look['mesh'], 'measure': 1}}
         if mapping: s['mapping'] = mapping
