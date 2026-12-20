@@ -462,6 +462,23 @@ class Weight(unittest.TestCase):
         self.assertEqual(older['unweighed'], ['market-stall', 'water-tank'])
         self.assertIn('no weight of them', weight_checks.asset_lines(older)[0])
 
+    def test_a_material_from_pictures_is_counted_by_its_zones(self):
+        """A material made from pictures goes on made pieces' zones, never as a placement: its line says the zones the
+        Build put it on (its manifest's namedMaterials.pictured), not '0 placement(s), 0 mesh(es)' (the closing map's
+        five materials read as unused before)."""
+        import weight_checks
+        manifest = dict(self.MANIFEST, namedMaterials=dict(pictured=[dict(asset='limewash', revision=1, zones=[[1, 'A'], [2, 'B'], [3, 'trim']])]))
+        manifest['assetWeight'] = dict(manifest['assetWeight'], assets=manifest['assetWeight']['assets'] + [
+            dict(kind='material', id='limewash', disk=50000, memory=70000, bytes={},
+                 exports=[dict(kind='texture', name='c', bytes=1, disk=1), dict(kind='texture', name='n', bytes=1, disk=1)])])
+        part = weight_checks.asset_part(manifest, 3000000)
+        lime = part['assets'][-1]
+        self.assertEqual((lime['kind'], lime['zones'], lime['placements']), ('material', 3, 0))
+        self.assertNotIn('zones', part['assets'][0])
+        lines = weight_checks.asset_lines(part)
+        self.assertIn('material limewash: on 3 zone(s) of made pieces, 2 texture(s): 50 KB on disk, 70 KB in memory', lines[-1])
+        self.assertIn('model market-stall: 2 placement(s), 1 mesh(es), 2 texture(s)', lines[1])
+
     def test_asset_show_forecasts_one_placement(self):
         import model_forecast
         import model_weight
