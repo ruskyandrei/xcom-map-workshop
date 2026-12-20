@@ -294,9 +294,10 @@ order of work, after the map is checked and built in the workspace:
 1. `mapmaker publish <key> --editor` (or `put`, or `prefab import`): its refusal names each model and its step.
 2. `mapmaker asset import <id> --editor --proposal` writes a proposal (`data.proposal`, its file under
    `.mapmaker/asset-transfers/model-<id>/proposals`) saying exactly what would be written: a new model, or a new
-   revision over the user's revision N that the workspace's copy came from; what differs (`data.differs`: size, pivot,
-   collision, light, slots, its files and their pictures); what a placement adds to a map. Nothing is written there.
-   Tell the user what it says.
+   revision over the user's revision N that the workspace's copy came from; what differs (`data.differs`: its name
+   and tags, every field its content digest covers, such as size, pivot, collision, light, slots and how it breaks,
+   its files and their pictures); what a placement adds to a map. Nothing is written there. Tell the user what it
+   says.
 3. Only on the user's yes for that model: `mapmaker asset import <id> --editor --proposal <reference> --apply`. The
    editor writes it only while their library is as the proposal found it (the same revision, no unsaved changes of it
    in a page), and logs that an agent offered it. A changed library refuses it (`changed-since-review`): preview again.

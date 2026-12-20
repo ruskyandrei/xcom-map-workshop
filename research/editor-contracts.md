@@ -2971,7 +2971,10 @@ digest); a write is behind the server's same-origin check and answered with `Cac
   saved theirs since), `theirs-newer`, `theirs-unreadable`, `draft`; each refusal names `--as <new id>`. The preview
   writes the proposal (`.mapmaker/asset-transfers/model-<id>/proposals/<reference>.json`: `{action, id, source,
   library, workspace {revision, digest, files}, theirs {revision, digest, drafts} | null, expected, at, editor, words,
-  differs [{field, theirs, ours, words}], weight {disk, memory}, record}`); the reference is the first 16 hex of the
+  differs [{field, theirs, ours, words}], weight {disk, memory}, record}`, `differs` and `record` over the fields
+  `asset_transfers.review_fields` gives: those that name the asset (`name`, `tags`, `licence`, `credits`, a look's
+  `setting`) and every field of either record its content digest covers, so a change to `breaks` or a material's
+  `roughness` is said and kept; `record` adds `origin`); the reference is the first 16 hex of the
   SHA-256 of the canonical review (`action, id, source, library, workspace, theirs, expected`). `--apply` reads the
   library again and sends only when the review is the same (`changed-since-review` says what moved), keeping
   `pending.json` before the first request, the bundle beside it, and requiring `{revision: expected, drafts: "none"}`;

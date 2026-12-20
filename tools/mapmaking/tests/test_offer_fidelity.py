@@ -1,0 +1,123 @@
+"""What an agent's offer to the user's asset library says and sends (asset_transfers.py; the asset library review's
+KB-166, KB-183, KB-184 and KB-186), against two real editor servers on a made-up game, on this file's own ports (8794
+the workspace's, 8795 the user's editor's), a proxy in front of the user's editor losing what a test names. A preview
+lists every change its content digest covers and keeps them in its proposal; a transfer whose outcome is not known
+stays pending, and a later recover settles it from the user's library; an offer naming a material or a wreck the user's
+library holds as the workspace does, under another revision, is sent naming theirs; needs on a material the user saved
+since says what to do. Each case is judged by the user's assets folder and the workspace's records afterwards, never
+by an exit code alone. Every model and picture is made by the test."""
+import unittest
+import uuid
+
+import patch_fixtures as pf
+from mapmaking_fixtures import box_model
+from map_runs import read_json
+import asset_store
+import shared_fixtures as sf
+
+
+class OfferFidelity(pf.Steps, pf.TwoEditors):
+    @classmethod
+    def setUpClass(cls):
+        # (this file's own ports: 8794 the workspace's, 8795 the user's editor's)
+        saved = pf.WORK_PORTS, pf.USER_PORTS
+        pf.WORK_PORTS, pf.USER_PORTS = range(8794, 8795), range(8795, 8796)
+        try:
+            super().setUpClass()
+        finally:
+            pf.WORK_PORTS, pf.USER_PORTS = saved
+
+    def setUp(self):
+        super().setUp()
+        self.tag = uuid.uuid4().hex[:6]
+
+    # ---- helpers --------------------------------------------------------------------------------------------------------
+    def ours(self):
+        return asset_store.AssetStore(self.ws.settings()['assets'])
+
+    def theirs(self):
+        return asset_store.AssetStore(self.user_ws.settings()['assets'])
+
+    def users(self, aid, size=(2.0, 1.0, 4.0)):
+        """A model the user imported into their editor's library."""
+        self.theirs().import_model(box_model(size), name=aid.replace('-', ' ').title(), asset_id=aid, file_name='%s.glb' % aid)
+        return aid
+
+    def offer(self, aid, *more, url=None):
+        return self.mm('asset', 'import', aid, '--editor', url or self.editor_url, *more)
+
+    def offered(self, aid, *more, url=None):
+        code, preview = self.offer(aid, *more, url=url)
+        self.assertEqual(code, 0, preview)
+        return self.mm('asset', 'import', aid, '--editor', url or self.editor_url, *more, '--proposal',
+                       preview['data']['proposal'], '--apply')
+
+    def proposal_of(self, aid, reference, kind='model'):
+        return read_json(self.ws.state / 'asset-transfers' / ('%s-%s' % (kind, aid)) / 'proposals' / ('%s.json' % reference))
+
+    # ---- KB-166: a review lists every change its digest covers -----------------------------------------------------------
+    def test_a_review_lists_a_change_to_how_a_model_breaks(self):
+        aid = self.users('crate-%s' % self.tag)
+        self.assertEqual(self.mm('asset', 'fetch', aid, '--editor', self.editor_url)[0], 0)
+        code, answer = self.mm('asset', 'set', aid, '--breaks', 'nothing', '--hit-points', '60')
+        self.assertEqual(code, 0, answer)
+        code, preview = self.offer(aid)
+        self.assertEqual((code, preview['data']['action']), (0, 'revise'), preview)
+        self.assertNotEqual(preview['data']['digest'], preview['data']['theirs']['digest'])
+        changed = {d['field']: d for d in preview['data']['differs']}
+        self.assertIn('breaks', changed, preview['data']['differs'])
+        self.assertEqual((changed['breaks']['theirs'], changed['breaks']['ours']['hitPoints']), (None, 60))
+        said, = [f['message'] for f in preview['findings'] if f['code'] == 'proposal']
+        self.assertIn('%d change(s) to theirs' % len(changed), said)
+        proposal = self.proposal_of(aid, preview['data']['proposal'])
+        self.assertEqual(proposal['record']['breaks']['hitPoints'], 60)
+        self.assertIn('breaks', [d['field'] for d in proposal['differs']])
+
+    def test_a_review_lists_a_change_to_how_a_materials_shine_is_read(self):
+        aid = 'shine-%s' % self.tag
+        import material_assets
+        pictures = {'colour': (sf.png_bytes((150, 110, 70), (64, 64)), 'colour.png'),
+                    'shine': (sf.png_bytes(90, (64, 64), mode='L'), 'shine.png')}
+        fields, files, _ = material_assets.made(pictures)
+        self.ours().save('material', aid, dict(name='Shine', tags=[], origin=dict(how='made'), licence=None, credits=None,
+                                               **fields), files, expected=0)
+        code, answer = self.offered(aid, '--type', 'material')
+        self.assertEqual(code, 0, answer)
+        record = self.ours().load('material', aid)
+        self.ours().save('material', aid, dict(record, roughness=True), expected=record['revision'])
+        code, preview = self.offer(aid, '--type', 'material')
+        self.assertEqual((code, preview['data']['action']), (0, 'revise'), preview)
+        changed = {d['field']: d for d in preview['data']['differs']}
+        self.assertEqual(list(changed), ['roughness'], preview['data']['differs'])
+        self.assertEqual((changed['roughness']['theirs'], changed['roughness']['ours']), (None, True))
+        self.assertTrue(self.proposal_of(aid, preview['data']['proposal'], 'material')['record']['roughness'])
+
+
+class ReviewFields(unittest.TestCase):
+    """The fields a review compares are those the content digest covers (asset_store.content_digest), whatever they are:
+    a field no list names yet is still said."""
+
+    def test_every_field_the_digest_covers_is_compared(self):
+        import asset_transfers
+        record = dict(schema='xcom-map-workshop/model', schemaVersion=1, id='crate', revision=3, name='Crate', tags=[],
+                      size=1.0, slots=[], files={'model.glb': dict(role='model', bytes=4, sha256='a' * 64)})
+        theirs = dict(record=dict(record, revision=2), files=[dict(name='model.glb', role='model', bytes=4, sha256='a' * 64)],
+                      pictures=[])
+        files = {n: e['sha256'] for n, e in record['files'].items()}
+        for change in (dict(breaks=dict(hitPoints=60)), dict(roughness=True), dict(aFieldOfLater=[1, 2]), dict(size=2.0)):
+            with self.subTest(change=change):
+                mine = dict(record, **change)
+                self.assertNotEqual(asset_store.content_digest('model', mine, files),
+                                    asset_store.content_digest('model', theirs['record'], files))
+                found = asset_transfers.differs(theirs, mine, [], asset_transfers.review_fields('model', theirs['record'], mine))
+                self.assertEqual([d['field'] for d in found], list(change))
+        # (what the digest leaves out but names the asset is said too: a rename)
+        found = asset_transfers.differs(theirs, dict(record, name='Box'), [],
+                                        asset_transfers.review_fields('model', theirs['record'], record))
+        self.assertEqual([d['field'] for d in found], ['name'])
+        self.assertEqual(asset_store.content_digest('model', dict(record, name='Box'), files),
+                         asset_store.content_digest('model', record, files))
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -53,7 +53,10 @@ import workspace
 
 LINKS, TRANSFERS = 'asset-links', 'asset-transfers'
 CONDITIONS = ('revision', 'drafts')         # what an offer requires of the user's model as it is written
-FIELDS = ('name', 'tags', 'size', 'pivot', 'slots', 'collision', 'light', 'detail', 'flags', 'licence', 'credits')
+# what a review says of a record beside every field its content digest covers (review_fields): what names and
+# describes the asset, which the digest leaves out (asset_store.BOOKKEEPING)
+NAMING = dict(model=('name', 'tags', 'licence', 'credits'), material=('name', 'tags', 'licence', 'credits'),
+              look=('name', 'tags', 'setting', 'licence', 'credits'))
 HISTORY = 20
 
 
@@ -368,12 +371,22 @@ def run_fetch(args, result):
 
 # ---- asset import --editor: an offer -----------------------------------------------------------------------------------
 
-def differs(theirs, ours_record, ours_pictures, fields=FIELDS):
-    """What the workspace's record changes of the user's ([{field, theirs, ours, words}]): its fields, its files and
-    its file's pictures (a material's: its own)."""
+def review_fields(kind, theirs_record, ours_record):
+    """The fields of a record a review compares and its proposal keeps: what names and describes it (NAMING), then
+    every field of either record that its content digest covers (asset_store.content_digest: all but the bookkeeping;
+    its files are compared by hash apart), so a field a later record gains is said without a list to keep up."""
+    naming = NAMING.get(kind, NAMING['model'])
+    covered = sorted(k for k in set(theirs_record or {}) | set(ours_record or {})
+                     if k not in asset_store.BOOKKEEPING and k != 'files' and k not in naming)
+    return naming + tuple(covered)
+
+
+def differs(theirs, ours_record, ours_pictures, fields=None):
+    """What the workspace's record changes of the user's ([{field, theirs, ours, words}]): its fields (review_fields'),
+    its files and its file's pictures (a material's: its own)."""
     out = []
     record = theirs['record']
-    for key in fields:
+    for key in fields if fields is not None else review_fields(None, record, ours_record):
         a, b = record.get(key), ours_record.get(key)
         if a != b:
             out.append(dict(field=key, theirs=a, ours=b, words='%s: %s -> %s' % (key, _short(a), _short(b))))
@@ -407,11 +420,6 @@ def pictures_of(data):
     model = model_file.read(data)
     return [dict(name=i['name'], width=i['width'], height=i['height'], bytes=len(i['data']), sha256=sha256(i['data']))
             for i in model['images']]
-
-
-LOOK_FIELDS = ('name', 'tags', 'setting', 'piece', 'choices', 'licence', 'credits')    # (a saved look's, stage M6)
-MATERIAL_FIELDS = ('name', 'tags', 'pictures', 'normal', 'repeat', 'mapping', 'surface', 'sizes', 'values', 'licence',
-                   'credits')
 
 
 def material_pictures(record, files):
@@ -554,7 +562,7 @@ def run_offer(args, result):
             'places' if kind == 'model' else 'names')
         return result
     mine = pictures_of(files['model.glb']) if kind == 'model' else [] if kind == 'look' else material_pictures(record, files)
-    fields = FIELDS if kind == 'model' else LOOK_FIELDS if kind == 'look' else MATERIAL_FIELDS
+    fields = review_fields(kind, (theirs or {}).get('record'), record)
     found = differs(theirs, record, mine, fields) if theirs else []
     if kind == 'look':
         look_materials(store, client, record, result)
