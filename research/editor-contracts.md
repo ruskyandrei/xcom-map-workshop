@@ -3551,7 +3551,8 @@ check; each an `asset` line of the editor log):
 - `POST /assets/materials.json {name, tags, licence?, credits?, pictures, fields}` saved as a new material (201,
   `{id, revision 1, ...}`); `PUT /assets/materials/<id>.json {expectedRevision, changes, pictures?, fields?, asNew?}`
   an edit saved as its next revision, or as a new material (Save as new); a revision not the one edited is a 409
-  `{code: conflict, revision}`.
+  `{code: conflict, revision}`. `reading.json` and `draft.json` are routes of their own for a POST alone: a PUT or a
+  DELETE of them names the material whose id is `reading` or `draft`, as a name Reading or Draft gives (KB-192).
 - `POST /assets/materials/<id>/duplicate {name?}`, `POST /assets/materials/<id>/favourite {on}`, `DELETE
   /assets/materials/<id>.json?expectedRevision=` (moved to the deleted assets, naming what names it), and asset_writes'
   restore and deleted list, each row with its `kind`.

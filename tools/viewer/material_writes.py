@@ -312,9 +312,10 @@ def delete(store, aid, query, documents=()):
 
 
 def material_part(parts):
-    """The id of /assets/materials/<id>.json (`parts` after `assets`), or None."""
-    if len(parts) == 2 and parts[0] == 'materials' and parts[1].endswith('.json') and parts[1] not in (
-            'reading.json', 'draft.json'):
+    """The id of /assets/materials/<id>.json (`parts` after `assets`), or None. `reading.json` and `draft.json` are
+    routes of their own for a POST alone, which `answer` takes first: for a PUT or a DELETE they name the material whose
+    id is `reading` or `draft`, as a name Reading or Draft gives (KB-192)."""
+    if len(parts) == 2 and parts[0] == 'materials' and parts[1].endswith('.json') and len(parts[1]) > len('.json'):
         return parts[1][:-5]
     return None
 

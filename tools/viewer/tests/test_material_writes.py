@@ -204,6 +204,33 @@ class Writes(unittest.TestCase):
         self.assertIn('again', said['remedy'])
         self.assertEqual(self.store.load('material', 'dado')['revision'], 2)
 
+    def test_materials_named_as_the_routes_are_edited_and_deleted(self):
+        """KB-192: a material whose id is `draft` or `reading` (made from the page, as a name Draft gives, or by an
+        agent) opens, is saved, renamed and deleted, as any other; the draft and reading routes stay POST's alone."""
+        colour = self.send(sf.png_bytes((90, 120, 60), (64, 64)), 'draft_colour.png')
+        status, made = self.ask('POST', '/assets/materials.json', dict(name='Draft', pictures=dict(colour=dict(upload=colour)), fields={}))
+        self.assertEqual((status, made['id']), (201, 'draft'), made)
+        sf.save_material(self.store, 'reading', 'Reading')
+        for aid in ('draft', 'reading'):
+            with self.subTest(aid):
+                status, page = self.ask('GET', f'/assets/materials/{aid}.json')
+                self.assertEqual((status, page['name']), (200, aid.title()), page)
+                status, saved = self.ask('PUT', f'/assets/materials/{aid}.json', dict(expectedRevision=1, changes=dict(name=f'{aid.title()} 2')))
+                self.assertEqual((status, saved.get('revision')), (200, 2), saved)
+                status, saved = self.ask('PUT', f'/assets/materials/{aid}.json', dict(
+                    expectedRevision=2, pictures=dict(colour=dict(kept=True)), fields=dict(repeat=[96, 96])))
+                self.assertEqual((status, saved.get('revision')), (200, 3), saved)
+                self.assertEqual(self.store.load('material', aid)['repeat'], [96.0, 96.0])
+                status, gone = self.ask('DELETE', f'/assets/materials/{aid}.json?expectedRevision=3')
+                self.assertEqual((status, gone.get('id')), (200, aid), gone)
+        self.assertEqual(self.store.list('material'), [])
+        # (the draft's page record and the reading are still the POSTs': nothing saved by them)
+        colour = self.send(sf.png_bytes((90, 120, 60), (64, 64)), 'draft_colour.png')
+        self.assertEqual(self.ask('POST', '/assets/materials/reading.json', dict(uploads=[colour]))[0], 200)
+        status, page = self.ask('POST', '/assets/materials/draft.json', dict(pictures=dict(colour=dict(upload=colour))))
+        self.assertEqual((status, page.get('draft')), (200, True), page)
+        self.assertEqual(self.store.list('material'), [])
+
     def test_favourites_delete_the_deleted_list_and_restore(self):
         sf.save_material(self.store, 'dado', 'Blue dado')
         self.store.import_model(sf.box_model(), name='Crate', asset_id='crate', file_name='crate.glb')
