@@ -41,8 +41,8 @@ import { DENSITIES, GLOW_HIGH, GLOW_LOW, MODE_TIPS, MODE_WORDS, ROLES, ROLE_WORD
          sizeLine, tileLines } from './asset_view_rules.js';
 import { ROLE_WORDS as TEXTURE_WORDS, mb, pictureSizes, textureLine, weightWords } from './asset_words.js';
 import { drawAssetWeight } from './weight_box.js';
-import { assetCollision, assetLightmap, assetTiles, assetTurn, assetWreck, data, setAssetCollision, setAssetLightmap, setAssetOpen, setAssetTiles,
-         setAssetTurn, snapMode } from './editor_state.js';
+import { activeMapId, assetCollision, assetLightmap, assetTiles, assetTurn, assetWreck, builderMode, data, mapCatalogue, setAssetCollision, setAssetLightmap,
+         setAssetOpen, setAssetTiles, setAssetTurn, snapMode } from './editor_state.js';
 import { createStageLight } from './asset_stage_light.js';
 import { createAssetBake } from './asset_bake.js';
 import { SOURCE_WORDS, createSourceLook } from './source_look.js';
@@ -670,8 +670,26 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     const keep = KEEP();
     for (const child of world.children) if (!keep.has(child) && child.visible) { kept.hidden.push(child); child.visible = false; }
   }
+  // ---- a model opens over a map or a prefab (the page's scene, whose tables it is drawn from): with none open, it
+  // waits for one that is opening, saying so, and with none to come it is not opened, the Assets side saying why (KB-193)
+  const sceneComing = () => builderMode || Boolean(mapCatalogue?.maps.some(m => m.id === activeMapId && m.ready));
+  const sceneOpen = () => Boolean(data) && $('loading').hidden;
+  /** Why a model can't be opened now (words for the Assets side's note), or null. */
+  function opensWhy() {
+    return data || sceneComing() ? null
+      : 'A model opens over a map or a prefab, and none is open: choose a base map on the Maps side (or start a new prefab), then open the model.';
+  }
+  function sceneOpened() {
+    return new Promise(resolve => { const t = setInterval(() => { if (sceneOpen()) { clearInterval(t); resolve(); } }, 200); });
+  }
   /** A model opened in the asset view (from the Assets side, a missing model's Open, the weight box's Open). */
   async function open(aid) {
+    if (!sceneOpen()) {
+      const why = opensWhy();
+      if (why) { flashHint(why); return; }
+      flashHint(`Opening the model once ${mapName()} has opened…`);
+      await sceneOpened();
+    }
     if (modalOpen()) return;
     if (state && state.aid !== aid && !await leave('opening another model')) return;
     const entry = await models.refreshAsset(aid);
@@ -1004,7 +1022,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   $('gameCamera').onclick = () => gameCamera();
 
   return {
-    open, close, tick, draw, setCollision, setTiles, setLightmap, reimported, gameCamera, setCompare,
+    open, opensWhy, close, tick, draw, setCollision, setTiles, setLightmap, reimported, gameCamera, setCompare,
     /** The Wreck view (Shift+K) on or off, and whether the model open leaves a wreck (its Views row is shown then). */
     setWreck: on => breaking.wreck.setOn(on), wreckServed: () => Boolean(state) && breaking.wreck.serves, breaking,
     /** For a picture (`mapmaker shots asset`): the gizmos, handles and the stage light's markers put away (true), or

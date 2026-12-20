@@ -76,7 +76,7 @@ export function createMapMenu({ $, assets, dirty, flashHint, goTo, haveMap, reco
            ok: $('openAssetOk'), cancel: $('openAssetCancel'), close: $('openAssetClose'), reimportFile: $('assetReimportFile') },
     importer: assetImport, pictureOf: m => assets.pictureOf(m), placements: id => assets.placements(id),
     projectId: () => assets.projectId(), onOpen: id => assets.open(id), hint: flashHint, onCounts: () => counts(),
-    onChanged: (kind, id) => assets.changed(kind, id),
+    onChanged: (kind, id) => assets.changed(kind, id), opensWhy: () => assets.opensWhy(),
     // (the materials made from pictures: their cards' samples, opening one, pictures made into a draft, a made piece
     // naming one: app.js, called through)
     materials: { pictureOf: row => assets.materialPicture(row), open: id => assets.openMaterial(id), pictures: files => assets.pictures(files),
