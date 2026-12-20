@@ -49,7 +49,8 @@ scanned piece library. Use a baked build to refresh the starter's static sunligh
 - **A coping is the wall's own trims, not a wall laid on it.** A made wall laid on another is a piece of its own: the
   lower wall's cut faces, which a break shows, take the sun through their own wall but not through the piece on top,
   so they bake dark. A plaster look's trims on a stone wall's faces (the [pieces page](pieces.md#a-faces-trims-and-a-walls-fragments))
-  break and light with it.
+  break and light with it. An independent coping can also stay suspended after the lower wall breaks
+  (KB-161). Leave it separate only if it should survive that break.
 - **Check a morning or evening from both heights,** the battle camera and low over the ground. A morning that worked:
   07:45, heading 265, an amber sun (255, 185, 112 at 1.09), a blue sky light (124, 163, 185 at 1.30), and fog clear
   for the first 720 units. Fog density 0.018 left a far building very crisp; 0.032 at height 535 with falloff 5 and

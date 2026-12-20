@@ -154,7 +154,7 @@ class Models(Compiles, unittest.TestCase):
         self.assertEqual(sorted(fx.noted(report, 'model-slot')), ['model-slot-cutout', 'model-slot-metal',
                                                                   'model-slot-one-sided', 'model-slot-shine-one'])
         self.assertEqual(fx.warned(report, 'model-slot'), [])
-        # (glass built opaque, its base not yet played, is a warning naming the base: KB-108)
+        # (glass built opaque after the inconclusive game test, with a warning naming the base: KB-108)
         g = sf.Glb()
         m = g.material('Pane', extra=dict(alphaMode='BLEND'))
         g.scene([g.node(g.mesh(pos, idx, nrm, uv, m), name='Pane')])
@@ -164,6 +164,7 @@ class Models(Compiles, unittest.TestCase):
         opaque = next(n for n in report['warnings'] if n['code'] == 'model-slot-opaque')
         self.assertIn('built opaque', opaque['message'])
         self.assertIn('PROP_Glass', opaque['message'])
+        self.assertIn('shaded side', opaque['message'])
         self.assertIn('"Pane"', opaque['message'])
         # (the crate's slot glows: its note says what the glow does to its colour)
         spec, report = self.compile([placed('Crate_copy1')])

@@ -52,9 +52,9 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Since.** New map (0.11.0).
 - **Workaround.** Where the bed matters, start from a game map whose level starts one (`mapmaker new <map>`), or place
   sounds of your own.
-- **Cause.** The Build changes a bed by the level's own ambient sound actor, and the blank level a New map is built
-  from has none.
-- **Finding.** None: met on the closing test map.
+- **Cause.** Build replaces the cue of an untargeted `SeqAct_PlaySound` reached from `SeqEvent_LevelLoaded`.
+  The blank level has no such action. Placing an ambient sound does not create one.
+- **Finding.** [F-160](research/findings-register.md) describes the background sound check.
 
 ### KB-154 · A made brick wall breaks clean, without the loose brick chunks and piles of the map's own brick walls
 
@@ -83,7 +83,7 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Finding.** [F-727](research/findings-register.md), [F-735](research/findings-register.md),
   [F-737](research/findings-register.md).
 
-### KB-108 · A model's see-through (glass) surfaces are built solid until their base is judged in the game
+### KB-108 · A model's glass surfaces are built solid because the trial panes nearly disappeared in shade
 
 - **What happens.** A model whose file has a see-through (blended) material is built with that slot solid on the
   control's base. The compile warns for each such slot and names the base it would be built on (`model-slot-opaque`
@@ -92,9 +92,10 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Since.** 18 December 2026 (the asset library's stage L1c), on the asset library branch only; narrowed to glass on
   19 December 2026 (stage L4a's first item).
 - **Workaround.** Give the pane an opaque material, or leave it out of the model.
-- **Cause.** EXP-196 drew `PROP_Glass` see-through and tinted from its lit side and almost nothing from its shaded
-  side: not yet judged a fault or the master's own look, so it is not offered (`material_bases.OFFERED`).
-- **Finding.** [F-531](research/findings-register.md); the base: F-692, F-742.
+- **Cause.** The trial panes in EXP-196 showed a tint from the lit side and almost nothing from the shaded
+  side. The game's own window in EXP-199 showed a grey veil in shade. The maps and lighting differed.
+  The editor keeps the opaque fallback until a comparison under the same conditions resolves the difference.
+- **Finding.** [F-692, F-742 and F-817](research/findings-register.md).
 
 ### KB-106 · Two hostile Sectoids can start at the same point on Wildfire
 

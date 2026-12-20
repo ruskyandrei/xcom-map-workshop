@@ -725,7 +725,7 @@ def run_set(args):
     result.data.update(id=args.id, changes=said, before={k: record.get(k) for k in FIELDS},
                        after={k: new.get(k) for k in FIELDS})
     if not said:
-        result.summary = 'model %s, revision %d: nothing to change (it is built so already).' % (args.id, record['revision'])
+        result.summary = 'Model %s, revision %d already has these settings.' % (args.id, record['revision'])
         result.revision = record['revision']
         return result
     if args.preview:
@@ -880,8 +880,8 @@ def add_commands(commands):
         'their own; off by default, when its backs are not drawn), a slot\'s base where more than one serves it '
         '(--base <slot>=<base>: PROP_Objects, PROP_DifOpc_Nrm, PROP_DifEms_Nrm or PROP_Glass; default its kind\'s; '
         'asset show lists the ones that serve each slot) and a slot back to the file\'s own material, glow, backs and '
-        'base (--reset-slot). A base or backs not yet drawn in the game is built as the slot\'s notes say (opaque on '
-        'PROP_Objects, or from its front only), warned of. It says what changed, then the collision and its tile '
+        'base (--reset-slot). Glass nearly disappeared in shade during game testing. Even with PROP_Glass selected, '
+        'a BLEND slot builds opaque on PROP_Objects with a warning. It says what changed, then the collision and its tile '
         'forecast and each slot as asset show does; a build made before is stale. --preview writes nothing. Nothing is '
         'changed by itself: a mode, a cell, a level or a base is the one given. How it breaks in battle: --breaks '
         'nothing (it breaks leaving nothing), --breaks wreck=<id> (leaving the workspace\'s model <id> where it stood, '

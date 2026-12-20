@@ -93,6 +93,9 @@ class Plans(unittest.TestCase):
         pane = next(n for n in rows['Pane']['notes'] if n['code'] == 'slot-opaque')
         self.assertIn('PROP_Glass', pane['words'])
         self.assertIn('see-through', pane['words'])
+        self.assertIn('EXP-196', pane['words'])
+        self.assertIn('shaded side', pane['words'])
+        self.assertNotIn('not yet drawn', pane['words'])
         with Trying(()), Offered(('PROP_DifOpc_Nrm', 'cutout', 'recipe'), ('PROP_DifEms_Nrm', 'opaque', 'recipe'),
                                  ('backs',)):
             rows = self.rows(record(Sheet=dict(backs=True), Lamp=dict(base='PROP_DifEms_Nrm')))

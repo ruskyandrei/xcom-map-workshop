@@ -2716,9 +2716,9 @@ writes it. The findings are F-690 to F-701.
   class `MaterialInstanceConstant`, object flags `0x000F000500000000`, export flags 1, no archetype, under the
   `XComMapEdGeo.Materials` group; a recipe's textures the same with `0x000F000400000000`. Given the control's values it
   is the control's 760 bytes exactly (F-697).
-- **The table** (`OFFERED`): (base, kind, route) and `('backs',)` with a status: `played` (offered) or `built` (built
-  and checked offline, not yet drawn in the game). Since EXP-196 (stage L4a's first item) every row is played but
-  `PROP_Glass` (unclear from its shaded side, F-742) and `BLDG_Enterable` (see section 27g). A trial builds those by
+- **The table** (`OFFERED`) gives each (base, kind, route) and `('backs',)` a status. Only `played` is offered.
+  `PROP_Glass` is `inconclusive` after EXP-196 (unclear from its shaded side, F-742). `BLDG_Enterable` is
+  `built` (checked offline, see section 27g). A trial builds those by
   `TRYING` or the environment variable `XMW_TRY_BASES` (`base/kind/route`, `backs`, `*`), which the Build's own tools
   read too. `state()` names the table as it stands; the geometry cache's entries, the page's files and the forecast's
   kept tables are made under it.

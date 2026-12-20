@@ -159,7 +159,8 @@ class Assets(fx.Computer):
         code, answer = self.asset('check', 'bases')
         warned = [f['message'] for f in answer['findings'] if f['level'] == 'warning' and f['code'] == 'slot-opaque']
         self.assertFalse(any('"Fence"' in m for m in warned), warned)
-        self.assertTrue(any('"Pane"' in m and 'PROP_Glass' in m for m in warned), warned)
+        self.assertTrue(any('"Pane"' in m and 'PROP_Glass' in m and 'shaded side' in m for m in warned), warned)
+        self.assertFalse(any('not yet drawn' in m for m in warned), warned)
         code, answer = self.asset('set', 'bases', '--backs', 'Sheet=on', '--base', 'Lamp=PROP_DifEms_Nrm')
         self.assertEqual((code, answer['status'], answer['revision']), (0, 'ok', 2), answer)
         self.assertEqual(answer['data']['changes'], ['slot "Sheet" backs off -> on', 'slot "Lamp" base default -> '
@@ -178,6 +179,20 @@ class Assets(fx.Computer):
         for argv in (('--backs', 'Sheet=yes'), ('--base', 'Lamp=BLDG_Enterable'), ('--base', 'Nope=PROP_Glass')):
             with self.subTest(argv):
                 self.assertEqual(self.asset('set', 'bases', *argv)[1]['status'], 'usage')
+
+    def test_naming_the_glass_base_keeps_the_request_and_warns_about_the_opaque_result(self):
+        from shared_fixtures import bases_model
+        self.file.write_bytes(bases_model())
+        self.asset('import', self.file, '--id', 'bases')
+        command = ('set', 'bases', '--base', 'Pane=PROP_Glass')
+        code, answer = self.asset(*command)
+        self.assertEqual(code, 0, answer)
+        pane = next(m for m in answer['data']['materials'] if m['name'] == 'Pane')
+        self.assertEqual((pane['built'], pane['base']), ('OPAQUE', 'PROP_Objects'))
+        self.assertTrue(any(f['code'] == 'slot-opaque' and 'shaded side' in f['message'] for f in answer['findings']))
+        _, again = self.asset(*command)
+        self.assertEqual(again['revision'], answer['revision'])
+        self.assertIn('already has these settings', again['summary'])
 
     def test_the_cache_is_made_again_when_deleted(self):
         self.asset('import', self.file)

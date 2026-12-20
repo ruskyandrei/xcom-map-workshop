@@ -76,14 +76,14 @@ FALLBACK = 'PROP_Objects'   # what a slot whose base is not offered is built on,
 
 # The one table the game runs fill in (the support table's rows of a material the Build writes): (base, kind drawn,
 # route) -> (status, evidence), and ('backs',) for a slot's reversed faces. Only 'played' is offered; 'built' is built
-# and checked offline, not yet drawn in the game.
+# and checked offline. 'inconclusive' means a game run drew it but left the result in doubt.
 OFFERED = {
     ('PROP_Objects', 'opaque', 'copy'): ('played', 'EXP-146, EXP-190 to EXP-192'),
     ('PROP_Objects', 'opaque', 'recipe'): ('played', 'EXP-196'),
     ('PROP_Objects', 'cutout', 'copy'): ('played', 'EXP-196'),
     ('PROP_DifOpc_Nrm', 'cutout', 'recipe'): ('played', 'EXP-196'),
     ('PROP_DifEms_Nrm', 'opaque', 'recipe'): ('played', 'EXP-196'),
-    ('PROP_Glass', 'glass', 'recipe'): ('built', 'EXP-196: unclear from its shaded side'),
+    ('PROP_Glass', 'glass', 'recipe'): ('inconclusive', 'in EXP-196 the panes nearly disappeared on the shaded side'),
     ('BLDG_Enterable', 'opaque', 'recipe'): ('built', 'EXP-196 drew it on made pieces by the trial; no Build path yet'),
     ('backs',): ('played', 'EXP-196'),
 }
@@ -113,7 +113,8 @@ def state():
     return hashlib.sha256(json.dumps([played, sorted(list(k) for k in TRYING)]).encode()).hexdigest()[:16]
 
 
-STATUS_WORDS = dict(built='built and checked offline, not yet drawn in the game', failed='failed in the game')
+STATUS_WORDS = dict(built='built and checked offline, not yet drawn in the game',
+                    inconclusive='unconfirmed after a game test', failed='failed in the game')
 
 
 def master(base):

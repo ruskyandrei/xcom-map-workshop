@@ -64,8 +64,8 @@ this table by `test_material_index.py`), else `measured` or `untested` by its us
 What the Build writes for a placed model's slot, by base, the kind of slot it draws and how the instance is written
 (`copy`: the played control copied; `recipe`: written from names and values, F-697), and a double-sided slot's backs.
 `material_bases.OFFERED` is this table (held to it by `tools/bake/tests/test_model_bases.py`): only **played** is
-offered; **built** is built and checked offline (read back, drawn on the page), not yet played, and a slot of that
-kind is built opaque on the control's base with a warning naming its base until EXP-196 plays it. Every base is
+offered. **Built** means checked offline. **Inconclusive** means a game run left the result in doubt.
+An unavailable glass slot builds opaque on the control's base with a warning naming its base. Every base is
 Firaxis's own master; nothing of it is Long War's (a plain Enemy Within install would need its URB_Bar, the five masters
 and `PhysicalMaterials.PM_Metal` checked present, which no plain install here could show).
 
@@ -76,7 +76,7 @@ and `PhysicalMaterials.PM_Metal` checked present, which no plain install here co
 | `PROP_Objects` | cutout | copy | **played** | untested | EXP-196: cut as the other base's beside it; the packed mask DXT5 with the cut-out's alpha (F-698) |
 | `PROP_DifOpc_Nrm` | cutout | recipe | **played** | untested | EXP-196: the street seen through the gaps from both sides, near and far, clean edges; DXT5 colour, cut at the folded 1/3 (F-698) |
 | `PROP_DifEms_Nrm` | opaque | recipe | **played** | untested | EXP-196: glows as the control's lamp beside it; no packed mask, glow by the colour's alpha (F-699) |
-| `PROP_Glass` | glass | recipe | built offline, not yet played | untested | EXP-196 drew it see-through and tinted from its lit side and almost nothing from its shaded side: unclear, not offered; one tint, opacity fixed at 0.1, the picture lost (F-692) |
+| `PROP_Glass` | glass | recipe | inconclusive | untested | EXP-196 drew it see-through and tinted on the lit side. It nearly disappeared on the shaded side. EXP-199's reference was on a different map (F-742, F-817). The recipe has one tint and fixed opacity 0.1 (F-692). |
 | `BLDG_Enterable` | opaque | recipe | built offline, not yet played | untested | EXP-196 drew the trial's hand-written made pieces on it as meant; the Build has no path to it yet (F-701) |
 | backs | any | any | **played** | untested | EXP-196: a lit back from behind where the sheet without backs is gone; faces turned round in charts of their own (F-700) |
 
