@@ -6,6 +6,8 @@ read."""
 import json
 from pathlib import Path
 import shutil
+import subprocess
+import sys
 import unittest
 from unittest import mock
 
@@ -27,7 +29,7 @@ class Init(fx.Computer):
         ws = self.workspace()
         manifest = ws.load()
         self.assertEqual(manifest['format'], workspace.FORMAT)
-        for name in ('AGENTS.md', 'CLAUDE.md', 'README.md', 'mapmaker.cmd', 'LESSONS.md',
+        for name in ('AGENTS.md', 'CLAUDE.md', 'README.md', 'mapmaker.cmd', 'mapmaker.sh', 'LESSONS.md',
                      '.agents/skills/map-making/SKILL.md', '.claude/skills/map-making/SKILL.md'):
             self.assertTrue((ws.root / name).is_file(), name)
         self.assertTrue(ws.maps.is_dir())
@@ -377,6 +379,34 @@ class Examples(fx.Computer):
 
 
 class Launcher(unittest.TestCase):
+    def test_bash_preserves_quoted_arguments_in_a_workspace_with_spaces(self):
+        import tempfile
+        if sys.platform == 'win32':
+            git = shutil.which('git')
+            bash = Path(git).parents[1] / 'bin' / 'bash.exe' if git else None
+        else:
+            bash = shutil.which('bash')
+        if not bash or not Path(bash).is_file():
+            self.skipTest('requires Git Bash on Windows or bash elsewhere')
+        with tempfile.TemporaryDirectory(prefix="map maker's ") as folder:
+            root = Path(folder).resolve()
+            script = root / "editor's helper.py"
+            script.write_text('import json, os, sys\nprint(json.dumps([os.getcwd(), *sys.argv[1:]]))\nsys.exit(3)\n',
+                              encoding='utf-8')
+            files = workspace.managed_files(workspace.launcher_command(script=script))
+            launcher = root / 'mapmaker.sh'
+            launcher.write_bytes(files['mapmaker.sh'])
+            self.assertNotIn(b'\r', files['mapmaker.sh'])
+            elsewhere = root / 'another folder'
+            elsewhere.mkdir()
+            ran = subprocess.run([str(bash), '--noprofile', '--norc', '../mapmaker.sh', 'new', 'URB_Bar',
+                                  'Named walls', '--key', 'named', '$(echo quoted)', ''], cwd=elsewhere,
+                                 capture_output=True, text=True, timeout=30)
+            self.assertEqual(ran.returncode, 3, ran.stderr)
+            cwd, option, target, *args = json.loads(ran.stdout)
+            self.assertEqual((Path(cwd), option, Path(target)), (elsewhere, '--workspace', root))
+            self.assertEqual(args, ['new', 'URB_Bar', 'Named walls', '--key', 'named', '$(echo quoted)', ''])
+
     def test_it_passes_folder_arguments_and_status(self):
         text = workspace.launcher_text(dict(python=r'C:\Program Files\Editor\python\python.exe',
                                             script=r'C:\Program Files\Editor\tools\mapmaking\mapmaker.py'))

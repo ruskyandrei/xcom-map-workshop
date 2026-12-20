@@ -11,7 +11,8 @@ The agent works in this folder's own stores and on its own test server. It shows
 saves a project into your editor only when you tell it to. From then on the project is yours: edit it in the editor,
 and ask the agent for changes whenever you like; it fetches your saved project first and keeps what you changed.
 
-- `AGENTS.md`, `CLAUDE.md`, `mapmaker.cmd` and the skill folders (`.agents`, `.claude`) are the editor's: after an
+- In Git Bash run `bash ./mapmaker.sh --help`. Use this launcher for commands with quoted arguments and spaces.
+- `AGENTS.md`, `CLAUDE.md`, `mapmaker.cmd`, `mapmaker.sh` and the skill folders (`.agents`, `.claude`) are the editor's: after an
   editor upgrade run `.\mapmaker.cmd skill update` to see what would change, and again with `--apply`.
 - `LESSONS.md` and everything under `maps` are yours.
 - To look at a map of this folder again, a draft above all: `.\mapmaker.cmd open <key>` says how (the command that

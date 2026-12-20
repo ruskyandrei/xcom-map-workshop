@@ -1120,7 +1120,10 @@ after the breaks, Load Game from the pause menu).
 **Seen** (19 December 2026, offline: a scratch workspace in a folder whose path has spaces).
 - `./mapmaker.cmd looks material "stucco plain" --on wall` from Git Bash: cmd reports the path up to its first space
   as no command; without the quoted argument, and the same line from PowerShell, it runs. Calling the editor's Python
-  on mapmaker.py with `--workspace` from Git Bash runs too. Left open: KB-126.
+  on mapmaker.py with `--workspace` from Git Bash runs too.
+- **Fixed for Git Bash** (20 December 2026, KB-126). A workspace now supplies `mapmaker.sh`, which calls Python
+  directly. `bash ./mapmaker.sh` passes each argument intact even when both the folder and argument contain spaces.
+  The Windows batch launcher remains available for PowerShell and cmd.
 
 ### F-780 · By day, every zone named through the project format draws and lights as its twin, and the map loads clean
 **Verified** (19 December 2026, [EXP-195](experiments/EXP-195-game-materials-on-zones-by-day.md): the baked

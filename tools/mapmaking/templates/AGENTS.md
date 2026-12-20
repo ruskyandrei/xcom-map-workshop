@@ -4,7 +4,7 @@ This folder is a map-making workspace of XCOM Map Workshop. Use the `map-making`
 prefab here: `.agents/skills/map-making/SKILL.md` (Codex) or `.claude/skills/map-making/SKILL.md` (Claude Code), the
 same text. Read it before the first command.
 
-- Run the map maker from this folder: `.\mapmaker.cmd <command>` (PowerShell) or `./mapmaker.cmd <command>` (bash).
+- Run the map maker from this folder with `.\mapmaker.cmd <command>` in PowerShell or `bash ./mapmaker.sh <command>` in Git Bash.
   `.\mapmaker.cmd --help` lists the commands and `.\mapmaker.cmd doctor` checks what they need. Where the doctor
   says a sandbox may be the cause, check this session's permissions before reinstalling anything.
 - The launcher runs the editor's bundled Python even if the sandbox has no python on PATH.

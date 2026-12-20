@@ -10,7 +10,8 @@ generator adds. You write the generator, the `mapmaker` command runs it, checks 
 gets a project they can open, edit and play. Keep the generator: a later change is an edit and a rerun, until the
 project is the user's ([published-projects.md](references/published-projects.md)).
 
-Run every command from the workspace folder as `.\mapmaker.cmd <command>` (written `mapmaker <command>` below).
+Run commands from the workspace folder as `.\mapmaker.cmd <command>` in PowerShell or
+`bash ./mapmaker.sh <command>` in Git Bash (written `mapmaker <command>` below).
 `mapmaker --help` lists them, `mapmaker <command> --help` explains one, and `--json` gives any result as one object.
 A result ends with what to do next. An exit code of 0 is a pass, 1 a failed check, 2 a wrong command, 3 a conflict
 (something changed under you: read, don't force), 4 a thing this computer lacks.

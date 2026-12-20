@@ -3,7 +3,7 @@ making plan, sections 2 and 3).
 
     <workspace>/
       AGENTS.md  CLAUDE.md  README.md       instructions for the agent and its user        (managed)
-      mapmaker.cmd                          runs this editor's mapmaker here               (managed)
+      mapmaker.cmd and mapmaker.sh          run this editor's mapmaker here                (managed)
       .agents/skills/map-making/            the skill, for Codex                           (managed)
       .claude/skills/map-making/            the same files, for Claude Code                (managed)
       LESSONS.md                            what this user's maps taught                   (the user's)
@@ -29,6 +29,7 @@ no more than an agent client leaves in a folder it is opened in), or that an ear
 import hashlib
 import json
 import os
+import shlex
 from pathlib import Path
 import shutil
 import sys
@@ -50,6 +51,7 @@ EXAMPLES = HERE / 'examples'
 SKILL_HOMES = ('.agents/skills/map-making', '.claude/skills/map-making')    # Codex's and Claude Code's project skills
 INSTRUCTIONS = ('AGENTS.md', 'CLAUDE.md', 'README.md')
 LAUNCHER = 'mapmaker.cmd'
+BASH_LAUNCHER = 'mapmaker.sh'
 LESSONS = 'LESSONS.md'
 STORES = ('cache', 'projects', 'builds', 'prefabs', 'imported', 'assets', 'install', 'logs')
 SETTING_OF = {'cache': 'cache', 'projects': 'projects', 'builds': 'output', 'prefabs': 'prefabs', 'imported': 'imported',
@@ -183,6 +185,15 @@ def launcher_text(command):
     return '\r\n'.join(lines) + '\r\n'
 
 
+def bash_launcher(command):
+    """Git Bash can lose quotes before a .cmd file even starts (F-655). Invoke Python directly."""
+    python, script = (shlex.quote(Path(command[key]).as_posix()) for key in ('python', 'script'))
+    return ('#!/usr/bin/env bash\n'
+            'workspace=$(CDPATH= cd -P -- "$(dirname -- "$0")" && pwd -P) || exit 4\n'
+            'if command -v cygpath >/dev/null; then workspace=$(cygpath -w "$workspace") || exit 4; fi\n'
+            f'exec {python} -B {script} --workspace "$workspace" "$@"\n')
+
+
 def skill_files(skill=SKILL):
     """The skill's files, {path under the skill: bytes}; SKILL.md must be among them."""
     files = {p.relative_to(skill).as_posix(): p.read_bytes() for p in sorted(skill.rglob('*')) if p.is_file()}
@@ -230,6 +241,7 @@ def managed_files(command, skill=SKILL, templates=TEMPLATES, examples=None):
     for name in INSTRUCTIONS:
         out[name] = (templates / name).read_bytes()
     out[LAUNCHER] = launcher_text(command).encode('utf-8')
+    out[BASH_LAUNCHER] = bash_launcher(command).encode('utf-8')
     return out
 
 
@@ -280,7 +292,7 @@ def unfinished(root):
     yet, no map in it, and nothing beside what init writes."""
     if not (root / STATE / 'settings.json').is_file() or (root / STATE / 'workspace.json').exists():
         return False
-    ours = {STATE, 'maps', 'examples', '.agents', '.claude', LESSONS, LAUNCHER, *INSTRUCTIONS}
+    ours = {STATE, 'maps', 'examples', '.agents', '.claude', LESSONS, LAUNCHER, BASH_LAUNCHER, *INSTRUCTIONS}
     if (root / 'maps').is_dir() and any((root / 'maps').iterdir()):
         return False
     return all(entry.name in ours or client_only(entry) for entry in root.iterdir())
@@ -340,7 +352,8 @@ def where_to_read(ws):
     """What an agent reads and runs once a workspace is made or found, {name: path}: its instructions, its skill (one
     copy for each agent) and its launcher."""
     return dict(workspace=str(ws.root), instructions=str(ws.root / 'AGENTS.md'),
-                skills=[str(ws.root / home / 'SKILL.md') for home in SKILL_HOMES], launcher=str(ws.root / LAUNCHER))
+                skills=[str(ws.root / home / 'SKILL.md') for home in SKILL_HOMES], launcher=str(ws.root / LAUNCHER),
+                bashLauncher=str(ws.root / BASH_LAUNCHER))
 
 
 def init(folder=None, game=None, command=None, stores=None, install=None):
