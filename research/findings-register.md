@@ -5013,6 +5013,16 @@ What was read afterwards:
 
 ## Tiles, cover and placement
 
+### F-1020 · A raised fractured floor can put the cover check below its surface
+
+**Open** (20 December 2026, [EXP-226](experiments/EXP-226-interior-cover.md), KB-211).
+The stock floor's 95 floor records and 71 cover points match its triangle surface at
+Z 258. The simplified hull ends at 256. On a made slab with that look, the walk check
+starts at Z 61 and the cover check at 31, below the top at 35.5. Testing the surface
+for downward lines left 50 of the 99 covered tiles in the footprint. A lower road
+or a top at Z 30 restored all 99 offline. Confirm the line choice in battle before
+changing the collision rule. F-382 concerns a different kind of solid.
+
 ### F-990 · Mirrored shots can cross a roof edge at different levels
 
 **Verified in battle** on the mirrored Wildfire build (20 December 2026,

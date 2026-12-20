@@ -9,6 +9,19 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-211 · Cover can disappear inside a building on a raised floor
+
+- **What happens.** A soldier can walk across a made floor and lose cover beside interior
+  objects while the same floor gives cover where it overlaps pavement. The saved build
+  can still show cover in both places.
+- **Since.** Reported on a New map built with Workshop 0.11.1 on 20 December 2026.
+- **Workaround.** Extending a lower road patch under the room restored cover in the report.
+  A lower floor top also worked offline. Check the joins and cover in battle.
+- **Cause.** Likely a downward cover check starting below the fractured floor surface.
+  Workshop counts a hit inside its simplified collision solid. The battle check is pending.
+- **Finding.** [F-1020](research/findings-register.md#tiles-cover-and-placement),
+  [EXP-226](research/experiments/EXP-226-interior-cover.md).
+
 ### KB-210 · Dark bars outside a raised patch on flat starter ground
 
 - **What happens.** A distant overhead camera can show two short, dark rectangular bands
