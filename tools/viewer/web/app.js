@@ -580,9 +580,11 @@ const { assetImport, assetWindow, makeMapBrowser, mapLabel, refreshMapList, rend
   assets: { pictureOf: m => modelsTab.pictureOf(m), placements: id => models.placements(id), usesHere: id => models.usesHere(id),
             projectId: () => project?.doc.id ?? null,
             open: id => assetView.open(id), imported: () => { modelsTab?.refresh(); savedLooks.changed(); }, reimported: id => assetView.reimported(id),
-            // (a model deleted or restored from its card: every placement of it drawn again, KB-187; why one can't be
-            // opened now, with no map or prefab open nor opening, KB-193)
-            changed: (kind, id) => { if (kind === 'model') void models.refreshAsset(id); }, opensWhy: () => assetView.opensWhy(),
+            // (a model deleted or restored from its card: every placement of it drawn again, KB-187; a material: what
+            // names it, as a save draws it, materialChanged; why one can't be opened now, with no map or prefab open nor
+            // opening, KB-193)
+            changed: (kind, id) => { if (kind === 'model') void models.refreshAsset(id); else if (kind === 'material') materialChanged(id); },
+            opensWhy: () => assetView.opensWhy(),
             // (the materials made from pictures: a card's sample, opening one, pictures made into one, the open project's
             // made pieces naming one: material_view.js and material_cards.js, made further down)
             materialPicture: row => materialCards.pictureOf(row), openMaterial: id => materialView.open(id),
@@ -986,15 +988,20 @@ const assetView = createAssetView({
   // (made further down: called through, since they are not made yet while this runs)
   lightButton: () => lightButton(), showPop: id => showPop(id) });
 assetAtmosphere = () => assetView.atmosphere();
+// A material from pictures saved (the material view), or deleted or restored from its card on the Assets side: its
+// card's sample, the zone rows' offers, the made pieces naming it, the models bound to it and the looks naming it drawn
+// and listed as it is now (a gone one's pieces in their look's own and slots in their file's own, as the document opened
+// again draws them; the made wiring modules below, called through).
+function materialChanged(id) {
+  materialCards.changed(id); zoneRows.forgetOffers(); zones.materialSaved(id);
+  void models.materialSaved(id); modelsTab?.refresh(); savedLooks.materialSaved();
+}
 // The material view (material_view.js, stage L4b): a material made from the user's pictures open in the asset view's
 // frame; pictures dropped on the view, the Assets side or its Import… open it as a draft.
 const materialView = createMaterialView({
   $, banner, camera, controls, flashHint, mapName: () => (builderMode ? builder.doc?.name ?? 'the prefab' : mapLabel(activeMapId) || 'the map'),
   material, materialCache, materialKey, projector, renderer, track, viewport, frame: assetView.frame, importer: () => assetImport,
-  closeModel: () => assetView.close(), onSaved: id => {
-    materialCards.changed(id); assetWindow.changed(id); zoneRows.forgetOffers(); zones.materialSaved(id);
-    // (the models bound to it and the looks naming it: their records and pictures as it is now)
-    void models.materialSaved(id); modelsTab?.refresh(); savedLooks.materialSaved(); },
+  closeModel: () => assetView.close(), onSaved: id => { materialChanged(id); assetWindow.changed(id); },
   // (made further down: called through, since they are not made yet while this runs)
   lightButton: () => lightButton(), showPop: id => showPop(id) });
 // The made pieces (made_handles.js and the four modules below, made in their code's order: ARCHITECTURE.md, "The

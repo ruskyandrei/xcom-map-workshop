@@ -13,7 +13,9 @@ first under the picker's Mine (drawn, one undo step, undone, redone) and its ban
 the band: KB-142); a material saved again offering its zone "Update to revision 2", never on its own; a made ground on
 the Bar's floor look drawn in its donor's three materials, its top (slot 2) given a material from pictures (KB-148); a
 model's slot bound to one under Choose… (Mine only), drawn, Reset, bound again and saved; a model's name typed in the
-model view and saved by Ctrl+S (KB-189); `mapmaker shots asset`'s page steps for a material; and where a game install
+model view and saved by Ctrl+S (KB-189); the first material deleted from its card and restored from Deleted, the wall,
+the ground and the placed model naming it drawn without it meanwhile and in it again after; `mapmaker shots asset`'s
+page steps for a material; and where a game install
 is set, the project set up only through the page saved, built quick, and its built map read back: the wall's face,
 the ground's top and the model's slot each hold the material's instance.
 
@@ -594,6 +596,56 @@ def check_slot(page, first, stamp):
     return aid, name
 
 
+def check_card_delete(page, first, made, crate):
+    """The first material deleted from its card on the Assets side, then restored from Deleted: the made pieces naming
+    it (`made`: [(id, zone)]) are drawn in their look's own there meanwhile and the placed crate bound to it in its
+    file's own, as the document opened again draws them; restored, each in the material again (KB-187's rule for a
+    model, a material's card's too)."""
+    mine = f'asset:{first["id"]}:'
+    zone_is = """([id, zone, mine, on]) => { const d = viewer.zoneMaterialOf(id, zone)?.drawn ?? [];
+      return d.length > 0 && d.some(x => [x.id, x.name].some(v => String(v).startsWith(mine))) === on; }"""
+    # (its material gone: the zone's row says so and no slot of the piece is drawn in it)
+    zone_gone = """([id, zone, mine]) => viewer.zoneMaterialOf(id, zone)?.row?.status === 'missing'
+      && !(viewer.roots.get(id)?.userData.source.materials ?? []).some(m => String(m).startsWith(mine))"""
+    placed = page.evaluate("""aid => [...viewer.roots.values()].find(r => !r.userData.deleted
+      && r.userData.source.added?.generated?.model?.asset === aid)?.userData.source.id""", crate)
+    record = page.evaluate(f"() => fetch('/assets/models/{crate}.json', {{ cache: 'no-store' }}).then(r => r.json())")
+    bound = next(s for s in record['slots'] if s.get('binding'))
+    drawn = bound['material']
+    holds = "([id, m]) => (viewer.roots.get(id)?.userData.source.materials ?? []).includes(m)"
+    for pid, zone in made:
+        assert page.evaluate(zone_is, [pid, zone, mine, True]), (zone, page.evaluate("([id, z]) => viewer.zoneMaterialOf(id, z)", [pid, zone]))
+    assert placed and page.evaluate(holds, [placed, drawn]), page.evaluate('id => viewer.roots.get(id)?.userData.source.materials', placed)
+    card = lambda key: page.locator(f'#openAssetCards .card[data-id="{key}"]')     # noqa: E731
+    act = lambda label: page.locator('#openAssetActs button', has_text=label).first      # noqa: E731
+    page.evaluate("() => viewer.showOpen('assets')")
+    page.wait_for_selector('#openAssetDialog:not([hidden])', timeout=20000)
+    page.wait_for_function("() => viewer.assetWindow.count !== null", timeout=30000)
+    page.evaluate("() => viewer.assetWindow.setChip('materials')")
+    card(f'material:{first["id"]}').click()
+    act('Delete').click()
+    act('Delete it').click()
+    page.wait_for_function(f"id => ({MATERIALS})().then(ms => !ms.some(m => m.id === id))", arg=first['id'], timeout=30000)
+    for pid, zone in made:
+        page.wait_for_function(zone_gone, arg=[pid, zone, mine], timeout=30000)
+    # (the slot drawn in the file's own, as the server's page record names it now its material is gone)
+    now = page.evaluate(f"() => fetch('/assets/models/{crate}.json', {{ cache: 'no-store' }}).then(r => r.json())")
+    left = next(s for s in now['slots'] if s.get('bound') == first['id'])['material']
+    assert left != drawn, (left, drawn)
+    page.wait_for_function(holds, arg=[placed, left], timeout=30000)
+    assert not page.evaluate(holds, [placed, drawn])
+    gone = next(d for d in page.evaluate(DELETED) if d['id'] == first['id'])
+    page.evaluate("() => viewer.assetWindow.setChip('deleted')")
+    card(gone['entry']).click()
+    act('Restore').click()
+    page.wait_for_function(f"id => ({MATERIALS})().then(ms => ms.some(m => m.id === id))", arg=first['id'], timeout=30000)
+    for pid, zone in made:
+        page.wait_for_function(zone_is, arg=[pid, zone, mine, True], timeout=30000)
+    page.wait_for_function(holds, arg=[placed, drawn], timeout=30000)
+    page.locator('#openAssetClose').click()
+    page.wait_for_selector('#openAssetDialog', state='hidden', timeout=10000)
+
+
 def check_shots_steps(page, first):
     """`mapmaker shots asset`'s steps for a material (material_shots.py), run in this page: opened, made ready, a
     picture's view from the battle camera and near the wall, then put back."""
@@ -702,6 +754,7 @@ def check_material_view(ctx):
         from browser_breaking import place
         place(page, crate_name, (0.5, 0.55))
         out['model'] = check_model_typed(page, stamp)
+        check_card_delete(page, first, [(wall, 'A.surface')] + ([(out['ground'], 'top')] if out['ground'] else []), crate)
         check_shots_steps(page, first)
         out['build'] = check_build(page, first, stamp)
         out.update(first=first['id'], dado=dado['id'], crate=crate)

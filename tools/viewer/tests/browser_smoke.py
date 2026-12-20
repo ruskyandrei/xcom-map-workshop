@@ -234,7 +234,8 @@ CHECKS = (
           'draft (its reading, the normal\'s green, a size and its cost), the repeat\'s dot dragged Snap off and on, a '
           'draft\'s close asked, saved and saved as new Along; the Assets side\'s Materials and In this map; a wall\'s '
           'face and band given them under Mine (the band\'s handles on the band), Update to revision 2; a ground on the '
-          'Bar\'s floor look drawn, its top given one; a model\'s slot bound, Reset and saved; `shots asset`\'s steps; '
+          'Bar\'s floor look drawn, its top given one; a model\'s slot bound, Reset and saved; the material deleted from '
+          'its card and restored, what names it drawn without it and with it again; `shots asset`\'s steps; '
           'where an install is set a quick Build read back',
           needs=('projects',), when=ON_BAR, full=False),
     Check('saved-looks', lambda c: __import__('browser_saved_looks').check_saved_looks(c),

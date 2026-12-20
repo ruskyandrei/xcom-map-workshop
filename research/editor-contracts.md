@@ -3630,7 +3630,10 @@ check; each an `asset` line of the editor log):
   DELETE of them names the material whose id is `reading` or `draft`, as a name Reading or Draft gives (KB-192).
 - `POST /assets/materials/<id>/duplicate {name?}`, `POST /assets/materials/<id>/favourite {on}`, `DELETE
   /assets/materials/<id>.json?expectedRevision=` (moved to the deleted assets, naming what names it), and asset_writes'
-  restore and deleted list, each row with its `kind`.
+  restore and deleted list, each row with its `kind`. A material deleted or restored from its card on the Assets side
+  is followed at once as a save is (app.js `materialChanged`): the made pieces naming it asked their zones again (a
+  gone one's drawn in their look's own), the models bound to it read again (a gone one's slots in their file's own),
+  as the document opened again draws them.
 
 **The material view** ([material_view.js](../tools/viewer/web/material_view.js), its pure rules
 [material_view_rules.js](../tools/viewer/web/material_view_rules.js), its stage
