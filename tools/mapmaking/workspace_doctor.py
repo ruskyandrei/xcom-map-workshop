@@ -15,6 +15,7 @@ starting a program, from this computer's addresses, from the graphics card or fr
 that could be the cause, the finding says to check the agent's permissions before reinstalling anything. The doctor
 changes no setting, of the sandbox, the browser or anything else.
 """
+import errno
 import os
 from pathlib import Path
 import socket
@@ -22,6 +23,7 @@ import time
 
 import paths
 paths.use('viewer')
+import publication  # noqa: E402
 import settings as editor_settings  # noqa: E402
 from version import NAME, VERSION  # noqa: E402
 
@@ -75,12 +77,30 @@ def _said(error):
     return '%s: %s' % (type(error).__name__, getattr(error, 'strerror', None) or error)
 
 
+def read_past_lock(stream, error):
+    """Whether a file whose first byte this session could not read is only locked (F-983): on Windows a handle that
+    holds a byte-range lock, as the workspace's own server holds its build queue's and its stores' locks
+    (publication.FileLock locks the first byte), makes another handle's read of that byte fail with errno 13 and no
+    winerror, though the file opened. The read is tried past the locked byte: where it reads, this session may read
+    the file. A file the session may not open fails at its opening, and one no byte of which reads is still named.
+    (Elsewhere FileLock's lock is advisory, flock: a read passes it, and this is never asked.)"""
+    if getattr(error, 'errno', None) != errno.EACCES or getattr(error, 'winerror', None) is not None:
+        return False
+    try:
+        stream.seek(publication.LOCK_BYTES)
+        stream.read(1)
+    except OSError:
+        return False
+    return True
+
+
 def file_access(ws, limit=READ_FILES, seconds=READ_SECONDS, opener=open):
     """What of the workspace this session can't read or write: {checked, complete, unreadable: [[path, error]],
     unwritable: [[folder, error]]}. Every file is opened and a byte of it read (on Windows the one test of a file's
     permissions that holds: os.access looks at the read-only flag alone), every folder listed, and a file made and
     removed in the workspace's folder, its state, its maps, each map's folder and each store its server writes in.
-    A file another program holds open for a moment is passed over; links are not followed."""
+    A file another program holds open for a moment is passed over, and so is one whose first byte another handle
+    locks but whose next reads (read_past_lock: the server's own locks); links are not followed."""
     unreadable, checked, complete = [], 0, True
     end = time.monotonic() + seconds
     todo = [Path(ws.root)]
@@ -107,7 +127,11 @@ def file_access(ws, limit=READ_FILES, seconds=READ_SECONDS, opener=open):
             checked += 1
             try:
                 with opener(entry.path, 'rb') as stream:
-                    stream.read(1)
+                    try:
+                        stream.read(1)
+                    except OSError as error:
+                        if not read_past_lock(stream, error):
+                            raise
             except OSError as error:
                 if getattr(error, 'winerror', None) != SHARING_VIOLATION:
                     unreadable.append([entry.path, _said(error)])

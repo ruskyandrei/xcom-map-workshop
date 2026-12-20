@@ -12,10 +12,10 @@ Statuses:
 
 ## Open now
 
-- F-980 to F-983 (20 December, offline, stage T7's trial builds for the last game run). A deck model drawn with its
-  legs brought no cursor floors (F-980), the support check called a top on thin posts floating (F-981), and `check
-  build` advised a flat model an argument `d.model` does not take (F-982): fixed offline in stage R8. `mapmaker
-  doctor` fails on the build queue's lock its own server holds (F-983, KB-205). The trial itself waits for its game
+- F-980 to F-983 (20 December, offline, stage T7's trial builds for the last game run), all fixed offline in stage
+  R8: a deck model drawn with its legs brought no cursor floors (F-980), the support check called a top on thin
+  posts floating (F-981), `check build` advised a flat model an argument `d.model` does not take (F-982), and
+  `mapmaker doctor` failed on the build queue's lock its own server holds (F-983). The trial itself waits for its game
   run.
 - F-881 (20 December, [EXP-205](experiments/EXP-205-the-closing-test-map-in-the-game.md), the asset library's
   closing test map by day). It loads from its README's lines with its sky and ground (F-873), matches the editor's
@@ -9394,7 +9394,18 @@ two packages are byte for byte the ones EXP-206 played (none of its models draws
   failure until the fix. Stage T7 had two known-bug ids and gave them to KB-204 and KB-205: this one has none yet.
 
 ### F-983 · `mapmaker doctor` fails while the workspace's own server runs: the build queue's lock reads as unreadable
-**Open** (20 December 2026, offline, stage T7's trial workspace; KB-205).
+**Fixed** (20 December 2026, offline; stage R8). Was open (stage T7's trial workspace; KB-205).
+- **Now.** A file that opens but whose first byte reads with errno 13 and no `winerror` is read again past the
+  locked byte (`workspace_doctor.read_past_lock`, past `publication.LOCK_BYTES`, the count `FileLock` locks): where
+  that reads, the file is only locked by another handle, as the server's build queue, publication and store locks
+  are, and it is not named. Nothing is told from a file's name. A file this session may not open fails at its
+  opening, and one no byte of which reads (refused again past the lock, or refused another way) is still named
+  unreadable. On another system `FileLock` takes an advisory `flock`, which a read passes: the doctor read such a
+  lock already, and the read past the lock is never asked.
+- **Checked.** `test_workspace_doctor` `Doctor.test_the_build_queue_lock_its_own_server_holds_is_not_unreadable`
+  (Windows: the build queue's, a variant's publication lock and the store's, held in this process and in another),
+  its mark taken off, failed on its assertion before the fix; `test_a_file_no_byte_of_which_reads_is_still_named`
+  (refused past the lock, or by an I/O error) holds the other way.
 - **What was seen.** With the workspace's test server running, `mapmaker doctor` answered FAILED: "[unreadable] 1
   file(s) or folder(s) of the workspace can't be read by this session", the file
   `<workspace>\.mapmaker\builds\.work\build-queue.lock` (PermissionError: Permission denied), with its advice to check

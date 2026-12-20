@@ -9,21 +9,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
-### KB-205 · `mapmaker doctor` fails while the workspace's own test server runs
-
-- **What happens.** On Windows, with the workspace's test server started, `mapmaker doctor` answers FAILED: one file
-  of the workspace can't be read by this session, `<workspace>\.mapmaker\builds\.work\build-queue.lock`
-  (PermissionError: Permission denied), and it advises checking the agent's sandbox first.
-- **Since.** The doctor's check of the workspace's files (December 2026), beside the build queue's lock.
-- **Workaround.** Run `mapmaker doctor` with the server stopped (`mapmaker server stop`), or pass over that one file
-  in its answer.
-- **Cause.** [`workspace_doctor.py`](tools/mapmaking/workspace_doctor.py#L112) — `file_access` passes over a sharing
-  violation only, and the server holds the lock file with a byte lock
-  ([`publication.py`](tools/viewer/publication.py#L76) `FileLock`), whose first byte reads with errno 13 and no
-  `winerror`.
-- **Finding.** [F-983](research/findings-register.md). Seen in stage T7's trial workspace, read in a scratch script.
-  Kept as an expected failure: `test_workspace_doctor` `test_the_build_queue_lock_its_own_server_holds_is_not_unreadable`.
-
 ### KB-207 · A material's Replace in the Import window says nothing of what it changes
 
 - **What happens.** In the Import window, a bundle's material from pictures in conflict with one of the library

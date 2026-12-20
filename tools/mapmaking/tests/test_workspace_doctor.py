@@ -146,20 +146,69 @@ class Doctor(fx.Computer):
         self.assertEqual([p.name for p in (ws.maps / 'yard').iterdir() if p.suffix == '.tmp'], [])
 
     @unittest.skipUnless(os.name == 'nt', 'the build queue\'s byte lock is Windows\'s (elsewhere flock, which a read passes)')
-    @unittest.expectedFailure
     def test_the_build_queue_lock_its_own_server_holds_is_not_unreadable(self):
-        # (KB-205, F-983: kept failing until it is fixed; take the mark off with the fix) a running test server holds
-        # <builds>/.work/build-queue.lock with a byte lock: the file opens, and reading its first byte fails with errno
-        # 13 and no winerror, so the doctor names it unreadable and points at the sandbox
+        # (KB-205, F-983) a running test server holds <builds>/.work/build-queue.lock with a byte lock: the file opens,
+        # and reading its first byte fails with errno 13 and no winerror; the doctor named it unreadable and pointed at
+        # the sandbox. Read past the locked byte, it reads. The same for a variant's publication lock and the asset
+        # store's, a lock taken in this process or in another (the server's own)
         import publication
         ws = self.workspace()
-        lock = publication.FileLock(Path(ws.builds) / '.work' / 'build-queue.lock')
-        self.assertTrue(lock.acquire())
+        paths = [Path(ws.builds) / '.work' / 'build-queue.lock', publication.lock_path(ws.builds, 'Yard'),
+                 Path(ws.state) / 'store.lock']
+        locks = [publication.FileLock(path) for path in paths]
         try:
+            self.assertTrue(all(lock.acquire() for lock in locks))
+            with open(paths[0], 'rb') as stream:            # (what the doctor met)
+                with self.assertRaises(PermissionError) as met:
+                    stream.read(1)
+            self.assertEqual((met.exception.errno, getattr(met.exception, 'winerror', None)), (13, None))
             found = workspace_doctor.file_access(ws)
         finally:
-            lock.release()
+            for lock in locks:
+                lock.release()
         self.assertEqual(found['unreadable'], [])
+        self.assertEqual(codes(workspace_doctor.doctor(ws, files=lambda w: found)).get('files', {}).get('level'), 'note')
+        # (held by another process, as the workspace's server holds it)
+        script = ('import sys; sys.path.insert(0, sys.argv[1]); import publication; '
+                  'lock = publication.FileLock(sys.argv[2]); print(lock.acquire(), flush=True); sys.stdin.read()')
+        holder = subprocess.Popen([sys.executable, '-B', '-c', script, str(fx.HERE.parents[1] / 'viewer'), str(paths[0])],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        try:
+            self.assertEqual(holder.stdout.readline().strip(), 'True')
+            found = workspace_doctor.file_access(ws)
+        finally:
+            holder.stdin.close()
+            holder.wait(timeout=30)
+        self.assertEqual(found['unreadable'], [])
+
+    def test_a_file_no_byte_of_which_reads_is_still_named(self):
+        # (F-983, the other way) a read refused with errno 13 at its first byte and past it too, or refused another way,
+        # is this session's: named unreadable, as a file it may not open is
+        ws = self.workspace()
+        locked, broken = Path(ws.maps) / 'locked.bin', Path(ws.maps) / 'broken.bin'
+        for path in (locked, broken):
+            path.write_bytes(b'xy')
+
+        class Refusing:
+            def __init__(self, error):
+                self.error = error
+            def __enter__(self):
+                return self
+            def __exit__(self, *exc):
+                return False
+            def read(self, n):
+                raise self.error
+            def seek(self, at):
+                return at
+
+        def opener(path, mode):
+            if Path(path) == locked:
+                return Refusing(PermissionError(13, 'Permission denied'))
+            if Path(path) == broken:
+                return Refusing(OSError(5, 'Input/output error'))
+            return open(path, mode)
+        found = workspace_doctor.file_access(ws, opener=opener)
+        self.assertEqual(sorted(path for path, _ in found['unreadable']), sorted([str(locked), str(broken)]))
 
     def test_a_look_cut_short_says_so(self):
         ws = self.workspace()
