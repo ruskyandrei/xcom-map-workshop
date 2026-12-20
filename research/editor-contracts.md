@@ -3588,7 +3588,10 @@ check; each an `asset` line of the editor log):
   a dot while it is changed, and its menu Save, Save as new, Export (a saved one's bundle) and Close. Closing,
   opening another document or leaving the page while it is changed asks first (the builder's dialog: Save, Don't save,
   Cancel); a draft's question says it is not kept and its pictures are let go. Keys while it is open: Ctrl+S, F frames
-  the samples, C the battle camera's next turn, T the stage's sun; the map's own keys stand aside.
+  the samples, C the battle camera's next turn, T the stage's sun; the map's own keys stand aside. In a text field,
+  Ctrl+S saves what is being typed (the field committed first, a tag being typed added), and Ctrl with Z, Y, X, C, V
+  or A is the field's own; the model view's keys do the same ([view_keys.js](../tools/viewer/web/view_keys.js),
+  KB-189).
 
 **The Assets side** ([asset_library.js](../tools/viewer/web/asset_library.js), [asset_words.js](../tools/viewer/web/asset_words.js)):
 the Materials chip lists the materials, each card its sample in the Game look

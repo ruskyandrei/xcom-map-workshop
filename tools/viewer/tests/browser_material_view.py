@@ -5,15 +5,17 @@ batch whose reading fails letting go all it sent, a picture no role takes let go
 on Close (KB-191); a colour picture and an OpenGL normal map dropped on the view opening a draft at once, each
 picture's reading said, the normal's green guessed from its name and changed (one undo step), a texture's size chosen
 with its cost; the repeat's white dot dragged with Snap off (nothing rounded) and Snap on (the step), undone; a draft
-closed asks first and says it is not kept; saved, then saved again as a new material mapped Along (fitted once up);
-on that one a smaller colour picture and a first shine picture dropped on their slots and saved with their own bytes
-(KB-168); the Assets side's Materials chip and In this map; a made wall's face given the first under the picker's Mine (drawn,
-one undo step, undone, redone) and its band the second (its texture handles on the band: KB-142); a material saved
-again offering its zone "Update to revision 2", never on its own; a made ground on the Bar's floor look drawn in its
-donor's three materials, its top (slot 2) given a material from pictures (KB-148); a model's slot bound to one under
-Choose… (Mine only), drawn, Reset, bound again and saved; `mapmaker shots asset`'s page steps for a material; and where
-a game install is set, the project set up only through the page saved, built quick, and its built map read back: the
-wall's face, the ground's top and the model's slot each hold the material's instance.
+closed asks first and says it is not kept; saved by Ctrl+S under a name typed and not yet left (and Ctrl and C, V, X,
+A the name field's own: KB-189), then saved again as a new material mapped Along (fitted once up); on that one a
+smaller colour picture and a first shine picture dropped on their slots and saved with their own bytes (KB-168), then
+a name typed and saved by Ctrl+S; the Assets side's Materials chip and In this map; a made wall's face given the
+first under the picker's Mine (drawn, one undo step, undone, redone) and its band the second (its texture handles on
+the band: KB-142); a material saved again offering its zone "Update to revision 2", never on its own; a made ground on
+the Bar's floor look drawn in its donor's three materials, its top (slot 2) given a material from pictures (KB-148); a
+model's slot bound to one under Choose… (Mine only), drawn, Reset, bound again and saved; a model's name typed in the
+model view and saved by Ctrl+S (KB-189); `mapmaker shots asset`'s page steps for a material; and where a game install
+is set, the project set up only through the page saved, built quick, and its built map read back: the wall's face,
+the ground's top and the model's slot each hold the material's instance.
 
 The run's server holds the fixture model in its scratch assets folder and is given the settings' game install, read
 only (browser_smoke.py ALL_RUNS: assets=True, install=True); a server without them skips the parts that need them.
@@ -298,6 +300,68 @@ def check_replace(page, stamp):
     assert saved['revision'] == before['revision'] + 1 and after['pictures']['colour']['width'] == small, (before['pictures'], after['pictures'])
     assert 'shine' in after['pictures'], after['pictures']
     return dict(colour=[before['pictures']['colour']['width'], small], roles=sorted(after['pictures']))
+
+
+# The Ctrl keys a text field's keydown had taken from it (prevented) by the view's handler, of `keys`.
+FIELD_KEYS = """([selector, keys]) => { const box = document.querySelector(selector); box.focus();
+  return keys.filter(k => !box.dispatchEvent(new KeyboardEvent('keydown', { key: k, ctrlKey: true, bubbles: true, cancelable: true }))); }"""
+
+
+def typed_and_saved(page, selector, name):
+    """`name` typed into the field `selector` over what it held (the field's own Ctrl+A), Ctrl+S pressed in it."""
+    box = page.locator(selector)
+    box.click()
+    box.press('Control+a')
+    page.keyboard.type(name)
+    page.keyboard.press('Control+s')
+
+
+def check_typed_draft(page, stamp):
+    """KB-189, the material view: a name typed into the draft's name field and Ctrl+S pressed before leaving it saves
+    the draft under that name; Ctrl and C, V, X or A in the field are the field's own, Ctrl+O still the view's."""
+    name = f'Smoke{stamp} first'
+    assert page.evaluate(FIELD_KEYS, ['#assetPanel input.assetname', ['c', 'v', 'x', 'a', 'o']]) == ['o']
+    typed_and_saved(page, '#assetPanel input.assetname', name)
+    page.wait_for_function(f"() => {INFO}?.id && !{INFO}.dirty", timeout=120000)
+    m = info(page)
+    record = page.evaluate(f"() => fetch('/assets/materials/{m['id']}.json', {{ cache: 'no-store' }}).then(r => r.json())")
+    assert m['edit']['name'] == name and record['name'] == name, (m['edit']['name'], record['name'])
+    return m
+
+
+def check_typed_saved(page, stamp):
+    """KB-189, the material view: on a saved material open, a name typed and Ctrl+S pressed in the field saves it as
+    its next revision under that name, never "nothing to save"."""
+    m = info(page)
+    name = f'Smoke{stamp} dado renamed'
+    typed_and_saved(page, '#assetPanel input.assetname', name)
+    page.wait_for_function(f"r => {INFO}?.revision > r && !{INFO}.dirty", arg=m['revision'], timeout=120000)
+    record = page.evaluate(f"() => fetch('/assets/materials/{m['id']}.json', {{ cache: 'no-store' }}).then(r => r.json())")
+    assert record['name'] == name and record['revision'] == m['revision'] + 1, (record['name'], record['revision'], m['revision'])
+    return dict(id=m['id'], revision=record['revision'])
+
+
+def check_model_typed(page, stamp):
+    """KB-189, the model view: a copy of the fixture model opened, a name typed and Ctrl+S pressed in the field saves
+    it under that name (a revision more); Ctrl and C, V, X or A in the field are the field's own."""
+    from browser_models import FIXTURE
+    name = f'Smoke{stamp} typed crate'
+    aid = page.evaluate("""([fixture, name]) => fetch(`/assets/models/${fixture}/duplicate`, { method: 'POST',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) }).then(r => r.json()).then(j => j.id)""", [FIXTURE, name])
+    page.evaluate(f"() => viewer.assetView.open({aid!r})")
+    page.wait_for_function(f"() => viewer.assetView.info()?.id === {aid!r}", timeout=60000)
+    assert page.evaluate(FIELD_KEYS, ['#assetPanel input.assetname', ['c', 'v', 'x', 'a', 'o']]) == ['o']
+    revision = page.evaluate(f"() => fetch('/assets/models/{aid}.json', {{ cache: 'no-store' }}).then(r => r.json()).then(r => r.revision)")
+    typed_and_saved(page, '#assetPanel input.assetname', f'{name} 2')
+    page.wait_for_function(f"r => fetch('/assets/models/{aid}.json', {{ cache: 'no-store' }}).then(x => x.json()).then(x => x.revision > r)",
+                           arg=revision, timeout=60000)
+    page.wait_for_function('() => !viewer.assetView.info().dirty', timeout=60000)
+    record = page.evaluate(f"() => fetch('/assets/models/{aid}.json', {{ cache: 'no-store' }}).then(r => r.json())")
+    assert record['name'] == f'{name} 2', record['name']
+    page.locator('#assetButton').click()
+    page.locator('#assetClose').click()
+    page.wait_for_function('() => !viewer.assetView.isOpen', timeout=60000)
+    return dict(id=aid, name=record['name'], revision=record['revision'])
 
 
 def close_view(page):
@@ -616,11 +680,12 @@ def check_material_view(ctx):
         out['leave'] = check_leave_draft(page)
         out['repeat'] = check_repeat(page)
         check_frame(page)
-        first = save(page)
+        first = check_typed_draft(page, stamp)
         assert first['id'] and first['revision'] == 1 and not first['draft'], first
         dado = check_save_as_along(page, stamp)
         assert dado['id'] != first['id'] and dado['edit']['mapping'] == 'along', dado
         out['replace'] = check_replace(page, stamp)
+        out['typed'] = check_typed_saved(page, stamp)
         close_view(page)
         state = assets_cards(page, 'materials')
         keys = {c['key'] for c in state['cards']}
@@ -635,6 +700,7 @@ def check_material_view(ctx):
         crate, crate_name = check_slot(page, first, stamp)
         from browser_breaking import place
         place(page, crate_name, (0.5, 0.55))
+        out['model'] = check_model_typed(page, stamp)
         check_shots_steps(page, first)
         out['build'] = check_build(page, first, stamp)
         out.update(first=first['id'], dado=dado['id'], crate=crate)

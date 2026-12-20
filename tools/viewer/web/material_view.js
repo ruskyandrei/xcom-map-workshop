@@ -31,6 +31,7 @@ import { data, setMaterialOpen, snapMode } from './editor_state.js';
 import { fitZoom, gameCameraPose } from './game_camera.js';
 import { stepWords, stepsOf } from './snap_steps.js';
 import { modalOpen } from './modal.js';
+import { commitTyping, fieldKey, typingIn } from './view_keys.js';
 
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
 const P = (x, y, z) => new THREE.Vector3(x, z, y);
@@ -650,10 +651,12 @@ export function createMaterialView({ $, frame, camera, controls, renderer, viewp
   // ---- the keys while a material is open: its own, the camera's and the Look's; the map's stand aside
   window.addEventListener('keydown', e => {
     if (!doc || modalOpen() || e.defaultPrevented) return;
-    const key = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey, typing = e.target.matches?.('input, textarea, select');
+    const key = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey, typing = typingIn(e);
     const own = () => { e.preventDefault(); e.stopImmediatePropagation(); };
-    if (ctrl && key === 's') { own(); void saveIt(); return; }
-    if (ctrl && (key === 'z' || key === 'y')) { if (typing) return; own(); undo(key === 'z' && !e.shiftKey); return; }
+    // (Ctrl+S saves what is being typed, the field committed first; the field's own Ctrl keys are its: view_keys.js)
+    if (ctrl && key === 's') { own(); commitTyping(e.target); void saveIt(); return; }
+    if (fieldKey(e, key)) return;
+    if (ctrl && (key === 'z' || key === 'y')) { own(); undo(key === 'z' && !e.shiftKey); return; }
     if (ctrl && ['o', 'b', 'c', 'v', 'x', 'd', 'a', 'g'].includes(key)) { own(); flashHint('The material is open: Close it (its menu) to work on the map again'); return; }
     if (typing) return;
     if (key === 'escape') { own(); if (drag) endDrag(false); else frame.stageLight.letGo(); return; }
