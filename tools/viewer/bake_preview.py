@@ -8,7 +8,7 @@ A job goes the way a prefab test goes (prefab_tests.py), on the same shared buil
 1. its inputs captured whole: the asset as saved (its revision and content digest, which must be the ones the page
    read; a slot's base and backs among it) with the page's unsaved edits over it (`changes`, the edit's fields
    asset_writes.EDITABLE names: size, pivot, each slot's glow, collision, light density, flags), the stage's sun and
-   its test light, the model's turn on
+   its test light, the map's Lightmass environment in As in map (F-895), the model's turn on
    the stage, and the code that makes it (`tools`: build.py's and its tools' files and their SHA-256, as a Build's
    manifest names them, and the page mesh's and light layout's code), and the textures of each material from pictures
    a slot is bound to, as the store holds it (`materials`: their keys and values on the slot's base, material_pictures;
@@ -51,6 +51,7 @@ import shutil
 import sys
 import threading
 import time
+from functools import lru_cache
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -69,6 +70,7 @@ import build_light  # noqa: E402
 import editor_log  # noqa: E402
 import made_model  # noqa: E402
 import made_store  # noqa: E402
+import map_sources  # noqa: E402
 import model_file  # noqa: E402
 import model_light  # noqa: E402
 from projects import ProjectError, now  # noqa: E402
@@ -130,11 +132,12 @@ def _bytes(v):
 
 def stage_of(given):
     """The stage's light as a request gives it, checked and in its one form: {sun: {rotation [three whole numbers],
-    color [three bytes], brightness}, light: {location [x, y, z], color [three bytes], brightness, radius} | None}. The
-    blank stage has no sky light, so there is no sky to give: what lights a shaded side is what the floor and the model
-    bounce (asset_stage_rules.js says so). ProjectError(400) names what is wrong."""
-    if not isinstance(given, dict) or set(given) - {'sun', 'light'}:
-        raise problem('bake-stage', 'The stage is {sun, light}.')
+    color [three bytes], brightness}, light: {location [x, y, z], color [three bytes], brightness, radius} | None,
+    map?: catalogue id}. Only As in map gives the map whose sky the server reads."""
+    if not isinstance(given, dict) or set(given) - {'sun', 'light', 'map'}:
+        raise problem('bake-stage', 'Send the sun, the test light and, for As in map, the map name.')
+    if 'map' in given and not (isinstance(given['map'], str) and map_sources.NAME.fullmatch(given['map'])):
+        raise problem('bake-stage', 'As in map needs a map name from the map list.')
     sun = given.get('sun')
     if not (isinstance(sun, dict) and isinstance(sun.get('rotation'), list) and len(sun['rotation']) == 3
             and all(isinstance(v, int) and not isinstance(v, bool) for v in sun['rotation'])
@@ -148,9 +151,35 @@ def stage_of(given):
         raise problem('bake-stage', 'The test light is {location [x, y, z], color (three bytes), brightness 0 to 16, '
                                     'radius 16 to 4096}, or none.')
     tidy = lambda v: round(float(v), 4) + 0.0  # noqa: E731
-    return dict(sun=dict(rotation=[int(v) for v in sun['rotation']], color=list(sun['color']), brightness=tidy(sun['brightness'])),
-                light=None if light is None else dict(location=[tidy(v) for v in light['location']], color=list(light['color']),
-                                                      brightness=tidy(light['brightness']), radius=tidy(light['radius'])))
+    stage = dict(sun=dict(rotation=list(sun['rotation']), color=list(sun['color']), brightness=tidy(sun['brightness'])),
+                 light=None if light is None else dict(location=[tidy(v) for v in light['location']], color=list(light['color']),
+                                                       brightness=tidy(light['brightness']), radius=tidy(light['radius'])))
+    if 'map' in given:
+        stage['map'] = given['map']
+    return stage
+
+
+@lru_cache(maxsize=32)
+def _map_environment(path, size, modified):
+    """Read the sky once per map file, keeping only its four numbers between preview lookups."""
+    import relight
+    from package import Package
+    return relight.environment_of(relight.world_lightmass_settings(Package(path)))
+
+
+def stage_environment(runner, map_id):
+    """The selected map's Lightmass colour and intensity, from the same package the page's exporter reads."""
+    if runner is None or not runner.catalogue['maps'].get(map_id, {}).get('installed'):
+        raise problem('bake-map', 'Choose an installed or imported map for As in map, or use Stage.', 409)
+    try:
+        path = runner.package(map_id)
+        stat = path.stat()
+        environment = _map_environment(path, stat.st_size, stat.st_mtime_ns)
+        if not _number(environment[3], 0):
+            raise ValueError('Invalid sky intensity.')
+        return environment
+    except (OSError, ValueError, IndexError, ProjectError) as error:
+        raise problem('bake-map', f'Could not read the sky of {map_id}. Check the map or use Stage.', 409) from error
 
 
 def draft_of(record, changes):
@@ -163,7 +192,7 @@ def draft_of(record, changes):
     return draft
 
 
-def inputs_of(aid, record, draft, files, stage, turn, materials=None, stage_map=None):
+def inputs_of(aid, record, draft, files, stage, turn, materials=None, stage_map=None, environment=None):
     """The inputs a preview is made from and kept by (the module's notes): (inputs, key, draft digest). `materials`:
     slot_materials' of the draft (none bound: left out); `stage_map`: stage_digest's (None: left out)."""
     file_digests = {n: e['sha256'] for n, e in files.items()}
@@ -174,6 +203,8 @@ def inputs_of(aid, record, draft, files, stage, turn, materials=None, stage_map=
         inputs['materials'] = {k: materials[k] for k in sorted(materials)}
     if stage_map:
         inputs['stageMap'] = stage_map
+    if environment is not None:
+        inputs['environment'] = environment
     return inputs, hashlib.sha256(canonical(inputs).encode()).hexdigest(), digest
 
 
@@ -373,7 +404,8 @@ class BakePreviews:
             stage_map = stage_digest(self._game())
         except ProjectError:
             stage_map = None        # (no install: nothing kept is found, and a bake is refused below)
-        inputs, key, digest = inputs_of(aid, record, draft, record['files'], stage, turn, materials, stage_map)
+        environment = stage_environment(self.live.exports, stage['map']) if 'map' in stage else None
+        inputs, key, digest = inputs_of(aid, record, draft, record['files'], stage, turn, materials, stage_map, environment)
         found = kept(cache, digest, key)
         if found is not None:
             return 200, dict(state='ready', key=key, asset=aid, kept=True, preview=found)
@@ -579,7 +611,8 @@ class BakePreviews:
             job.update(phase='building', placedAt=list(result['placement']['translation']), variant=project['output']['shipAs'],
                        actor=next(r['actor'] for r in project['added'] if (r.get('generated') or {}).get('kind') == 'model'))
             self.runs[job['id']] = self.builds.start_pinned(document, output, game, job['udk'], False, None,
-                                                            assets=folder / 'assets', origin='bake', work=folder / 'w')
+                                                            assets=folder / 'assets', origin='bake', work=folder / 'w',
+                                                            preview_environment=inputs.get('environment'))
         while True:
             build = self.builds.pinned_status(self.runs[job['id']])
             with self.lock:

@@ -95,8 +95,8 @@ class NewMap(unittest.TestCase):
         for name in ('CB2_MP_Blank', 'URB_Bar'):
             if not (settings.game_cooked(game) / (name + '.upk')).is_file():
                 self.skipTest('requires the blank stage and Bar on the selected install')
-        if not fx.VENDOR.is_file() or any(workspace_server.port_taken(p) for p in (8794, 8795)):
-            self.skipTest('requires installed viewer files and test ports 8794 and 8795')
+        if not fx.VENDOR.is_file() or workspace_server.port_taken(8794):
+            self.skipTest('requires installed viewer files and test port 8794')
         tmp = tempfile.TemporaryDirectory(prefix='blank-workspace-')
         self.addCleanup(tmp.cleanup)
         self.home = Path(tmp.name)
@@ -113,7 +113,37 @@ class NewMap(unittest.TestCase):
         self.assertEqual(got, code, '%s\n%s\n%s' % (args, str(result)[:1700], err[-1200:]))
         return result.get('data', {})
 
+    def test_new_map_ground_keeps_startup_routes(self):
+        workspace_server.start(self.ws, ports=[8794])
+        self.command('blank', 'Field', '--key', 'field', '--size', '26', '34', '8')
+        folder = map_runs.map_of(self.ws, 'field')
+        for top in (0, 1):
+            with self.subTest(top=top):
+                folder.generator.write_text(
+                    "def generate(ctx):\n"
+                    "    d = ctx.doc\n"
+                    f"    top = {top}\n"
+                    "    if top == 0:\n"
+                    "        plates = [a for a, o in d.scene.by.items() if d.scene.mesh(o) == 'CFloor_864']\n"
+                    "        assert len(plates) == 12\n"
+                    "        for a in plates:\n"
+                    "            d.delete_base(a)\n"
+                    "    look = ctx.sources.look('ground', 'Ground Farm Outskirts Dirt')\n"
+                    "    d.ground(look, 'patch', d.x(-1), d.y(-1), 0, 28*96, 36*96, z0=top-6, z1=top)\n",
+                    encoding='utf-8', newline='\n')
+                self.command('generate', 'field')
+                self.command('build', 'field', '--quick')
+                start = self.command('check', 'build', 'field', '--only', 'start')['coverage']['start']
+                # On the uninterrupted flat patch, every tile has a step to each neighbour.
+                self.assertEqual(start['storedLinks'], 2*25*34 + 2*26*33 + 4*25*33, start)
+                self.assertEqual(start['differ'], 0, start)
+                self.assertEqual(start['reachedStored'], 26 * 34, start)
+                self.assertEqual(start['cutOff'], 0, start)
+                self.assertEqual((start['goneActors'], start['noFloor']), (0, 0), start)
+
     def test_two_scratch_editors(self):
+        if workspace_server.port_taken(8795):
+            self.skipTest('requires a second test port, 8795')
         args = ('blank', 'Jetty Park', '--key', 'jetty', '--title', 'Pier 7', '--size', '47', '53', '14')
         before = inventory(self.ws.root)
         self.command('blank', 'Small', '--size', '7', '7', '12', '--preview', code=2)
@@ -229,6 +259,8 @@ class NewMap(unittest.TestCase):
         self.assertEqual(editor.project(saved['id']).get('loadoutArea'), project.get('loadoutArea'))
 
     def test_upgrade_keeps_the_generator_base_separate(self):
+        if workspace_server.port_taken(8795):
+            self.skipTest('requires a second test port, 8795')
         import page_runner
         if not page_runner.probe()['ok']:
             self.skipTest('needs a headless browser for the page migration')

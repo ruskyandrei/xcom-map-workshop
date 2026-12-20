@@ -406,7 +406,8 @@ class BuildRunner:
                  '--output', str(output), '--game', str(game)] + (['--udk', str(udk)] if udk else []) + self.families
                 + self.imported + (['--assets', str(assets)] if assets else []) + (['--work', str(work)] if work else []))
 
-    def start_pinned(self, document, output, game, udk, quick, started, assets=None, origin='prefab', work=None):
+    def start_pinned(self, document, output, game, udk, quick, started, assets=None, origin='prefab', work=None,
+                     preview_environment=None):
         """Build a private project file into its own fresh artifact directory under the shared lock. `assets`: the
         folder its models are read from in place of the settings' (Bake preview's capture of a draft with its unsaved
         edits: bake_preview.py); `origin` the attempt's (a prefab test's, or 'bake'); `work` its work folder (a short
@@ -414,6 +415,10 @@ class BuildRunner:
         with Path(document).open(encoding='utf-8') as source:
             doc = json.load(source)
         command = self.pinned_command(document, output, game, udk, *([assets, work] if work else [assets] if assets else []))
+        if preview_environment is not None:
+            if origin != 'bake' or quick:
+                raise ValueError("Only a Bake preview can borrow a map's sky.")
+            command += ['--preview-environment', *map(str, preview_environment)]
         return self._start(doc, command, quick,
                            log=Path(document).with_name('build.log'), started=started, origin=origin,
                            output=output).job

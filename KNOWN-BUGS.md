@@ -56,22 +56,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   from has none.
 - **Finding.** None: met on the closing test map.
 
-### KB-155 · Ground laid over a New map's floor, or in its place, leaves the built map with no stored links
-
-- **What happens.** After made ground is laid over a New map's floor as a floor (its Floor flag on, as the editor
-  makes it), or after its floor plates are deleted and ground laid in their place, `mapmaker check build <key>`
-  warns `start-cut-off` on nearly every tile (825 of 831 on a 26 by 34 map): the build stores no soldier link. Long
-  War's spawn check walks the stored links before the battle remakes them, and gives up its route test when its
-  tries fail. Not seen in the game.
-- **Since.** New map (0.11.0); the Build links new floors only on maps whose pieces are cleared (13 December 2026).
-- **Workaround.** Keep the New map's floor plates and lay the ground over them as a skin with its Floor flag off
-  (`flags={'floor': False}` in a generator, the piece's Floor box in the editor), its top 2 or more over the plates'
-  drawn top (2 units). The plates stay the floor, the build keeps their links, and `check build` cuts off no more
-  tiles than the bare New map's own.
-- **Cause.** A tile whose floor is now another piece keeps no link, and `start_tiles.apply` makes new floors links
-  only when the pieces are cleared; a New map is never cleared.
-- **Finding.** [F-872](research/findings-register.md).
-
 ### KB-154 · A made brick wall breaks clean, without the loose brick chunks and piles of the map's own brick walls
 
 - **What happens.** When a made wall breaks in the game, its broken edge is bare and nothing lies at its foot, where a
@@ -82,20 +66,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Cause.** The chunks are components of the map's level volume, kept from the map for its own walls; the Build
   writes none for a made wall, and the game makes none at run time for a wall that has none.
 - **Finding.** [F-859](research/findings-register.md), [F-851](research/findings-register.md).
-
-### KB-125 · The asset view's Bake preview draws a model darker and warmer than the game
-
-- **What happens.** Under As in map, a model's Bake preview shows the right faces lit, but darker and browner than
-  the game draws them on that map: on URB_TruckStop_EWI its faces turned to the sun read about 0.8 of the game's
-  brightness, faces the sun strikes at a slant about 0.4 to 0.5, and the paint's red over blue 1.41 to 1.46 against
-  the game's 1.24 to 1.29. Its shaded sides have no sky light, which the game's day map gives them.
-- **Since.** 19 December 2026 (stage L3b, seen in EXP-197), on the asset library branch only.
-- **Workaround.** Read the preview for which faces are lit and where shadows, trim and glow fall; expect the game
-  lighter and greyer, most on faces lit at a slant and in shade.
-- **Cause.** The Build bakes a placed model's light with its map's sky (the map's Lightmass environment colour: a
-  pale blue on URB_TruckStop_EWI), which lights its shaded sides and cools every face; a Bake preview is baked on the
-  blank stage, which has none. An As in map preview baked with the open map's sky would close most of it; not made.
-- **Finding.** [F-641](research/findings-register.md), [F-895](research/findings-register.md).
 
 ### KB-136 · A model that burned before it blew burns again after a load, as the game's own cars do
 

@@ -969,6 +969,8 @@ class BuildInputs:
     # holding pins.json, the server's, made beside its snapshot) taken as it is, or an assets folder, captured into the
     # work folder as the build starts; None, no assets folder (every placed model is left out saying so)
     assets: object = None
+    # Only a private Bake preview on the blank stage can borrow another map's static sky (F-895).
+    preview_environment: object = None
 
 
 class Build:
@@ -990,6 +992,7 @@ class Build:
         self.cache, self.output, self.lwr = Path(inputs.cache), Path(inputs.output), Path(inputs.lwr)
         self.imported = Path(inputs.imported) if inputs.imported else None
         self.assets_given = Path(inputs.assets) if inputs.assets else None
+        self.preview_environment = inputs.preview_environment
         self.pins = None            # the build's captured assets (capture_assets: asset_pins.Pins)
         # the game materials its made pieces name on their zones (build_materials.py): the capture, their sources as
         # chosen and what the staging step brought
@@ -1192,6 +1195,10 @@ class Build:
         self.map, self.sha = src.get('map'), src.get('sha256')
         if not (self.variant and self.patch and self.map and self.sha):
             raise BuildError('the project has no output names or source binding')
+        if self.preview_environment is not None:
+            import prefab_stage
+            if self.quick or self.map != prefab_stage.MAP or not self.variant.startswith('bp_'):
+                raise BuildError("Only a Bake preview on the blank stage can borrow a map's sky.")
         if why := map_identity.document_problem(self.doc):
             raise BuildError(why)
         if 'blankBase' in self.doc:
@@ -1290,11 +1297,13 @@ class Build:
             self.echo(model_weight.line(table))
         return table
 
-    def asset_args(self):
-        """The copy tool's arguments for the captured assets (native_copy.py --assets, --asset-cache), where any."""
-        if not self.pins or not self.pins.rows:
-            return []
-        return ['--assets', str(self.pins_folder), '--asset-cache', str(self.cache)]
+    def copy_args(self):
+        """Base and captured asset options common to every native_copy.py invocation."""
+        # snapshot checked the starter recipe against the source before any donor staging.
+        args = ['--new-map'] if self.doc.get('blankBase') else []
+        if self.pins and self.pins.rows:
+            args += ['--assets', str(self.pins_folder), '--asset-cache', str(self.cache)]
+        return args
 
     def work_folder(self):
         """Where the build works (its logs, records, the lit map, the package before it goes in place): the folder
@@ -2072,7 +2081,7 @@ class Build:
             # the staged one with the effects and sounds of other maps in it (transplant)
             self.cache_name, self.unchanged = None, True
             self.tool('making the edit in the map', [sys.executable, '-B', '-u', NATIVE_COPY, self.source, self.lit,
-                                                    self.variant, '--copies', self.copies] + self.asset_args(),
+                                                    self.variant, '--copies', self.copies] + self.copy_args(),
                       self.work / 'logs' / 'native-copy.log')
             self.relit = dict(written=0, unchanged=0, skipped=0, shadowMaps=0, copies=[], nativeCopies=[], hidden=0,
                               lightingUnchanged=True, coverBlocks=len(self.covers),
@@ -2095,7 +2104,8 @@ class Build:
                       [sys.executable, '-B', '-u', NATIVE_COPY, self.source, self.lit, self.variant, '--copies',
                        self.copies, '--bake', '--cache', self.cache_name, '--receivers-near', '%g' % self.radius]
                       + pieces + (['--edit-spec', self.spec] if self.has_patch else [])
-                      + (['--sun-turned'] if self.sun_turned else []) + self.asset_args(),
+                      + (['--sun-turned'] if self.sun_turned else []) + self.copy_args()
+                      + (['--preview-environment', *self.preview_environment] if self.preview_environment is not None else []),
                       self.work / 'logs' / 'native-copy.log')
         else:
             # the relight alone, on a copy of the map whose name table holds the cache's name (named_base)
@@ -2374,7 +2384,7 @@ class Build:
             # as they are (editor lights plan, 4.3). The map is the base map, or the staged one with the pieces of
             # other maps in it (transplant)
             self.tool('making the edit in the map', [sys.executable, '-B', '-u', NATIVE_COPY, self.source, self.lit,
-                                                    self.variant, '--copies', self.copies] + self.asset_args(),
+                                                    self.variant, '--copies', self.copies] + self.copy_args(),
                       self.work / 'logs' / 'native-copy.log')
             if not (self.lit / ('%s.upk' % self.variant)).is_file():
                 raise BuildError('native_copy.py made no %s.upk' % self.variant)
@@ -3213,6 +3223,7 @@ def main(argv=None):
     a.add_argument('--assets', type=Path, help="the user's assets its placed models are made from: an assets folder "
                                                 "(default: the settings' assets folder; with --pinned, none unless given), "
                                                 'or a capture of one (a folder holding pins.json)')
+    a.add_argument('--preview-environment', nargs=4, help=argparse.SUPPRESS)
     args = a.parse_args(argv)
     if args.attempt and not PROJECT_ID.fullmatch(args.attempt):
         a.error('--attempt takes a UUID')
@@ -3243,7 +3254,8 @@ def main(argv=None):
         Build(BuildInputs(project, args.cache or s['cache'], args.output or s['output'], lwr, udk, radius=args.radius,
                           enable=args.family, quick=args.quick, foreign=args.foreign_family, games=games,
                           projects=args.projects, attempt=args.attempt, saved_file=args.saved_file,
-                          work=args.work, compress=args.compress, imported=imported, assets=assets)).run()
+                          work=args.work, compress=args.compress, imported=imported, assets=assets,
+                          preview_environment=args.preview_environment)).run()
     except BuildError as error:
         if error.code:
             print('build failed code: %s' % error.code)

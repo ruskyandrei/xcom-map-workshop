@@ -3338,6 +3338,8 @@ class BuildState:
     # viewer cache their geometry and textures' mips are kept in (--asset-cache); None: the edit places no model
     assets: object = None
     asset_cache: object = None
+    preview_environment: object = None   # private Bake preview only, the open map's static sky (F-895)
+    new_map: bool = False              # generated starter: link new floors for startup without a Pieces clear
     # what build fills, as it goes
     p: object = filled()                # the pristine map read (build, first)
     g: object = filled()                # the variant map's growing writer (build, first)
@@ -3708,6 +3710,8 @@ def relight_command(st, dst, out, variant, cache, receivers_near, edit_spec, job
         cmd += ['--piece-cache', str(piece_cache), '--base', base]
     if st.sun_turned:
         cmd.append('--sun-turned')
+    if st.preview_environment is not None:
+        cmd += ['--preview-environment', *st.preview_environment]
     return cmd
 
 
@@ -4409,12 +4413,12 @@ def taken_out(p):
     return {i for i in range(1, len(p.exports) + 1) if p.exports[i - 1]['outer'] == level and i not in listed}
 
 
-def rewrite_tiles(path, boxes, *, pieces_cleared=False, loaded=None):
+def rewrite_tiles(path, boxes, *, pieces_cleared=False, new_map=False, loaded=None):
     """The written map at `path` with its tile data rewritten once (written in place when anything changed):
     - the tiles near its changes (`boxes`: the grower's change_boxes) and round the floors of the pieces taken out of
       the level as the battle's rebuild will leave them (start_tiles.apply): the game places the terror civilians and
-      the pods' other aliens from the stored tiles before that rebuild runs (F-157). With pieces cleared, new floors
-      get their links for Long War Rebalance's spawn checks too.
+      the pods' other aliens from the stored tiles before that rebuild runs (F-157). On New maps and with pieces
+      cleared, new floors get their links for Long War Rebalance's spawn checks too.
     - then no tile naming an actor the Build took out of the level (world_grid.forget): the game frees such an actor
       once the map has loaded, and a tile that still named it made saving the battle crash (F-156: a deleted
       building's floor volumes, deleted floor pieces, outside every rebuild volume).
@@ -4427,7 +4431,7 @@ def rewrite_tiles(path, boxes, *, pieces_cleared=False, loaded=None):
     if not any(p.cls(i) == 'XComWorldDataContainer' for i in range(1, len(p.exports) + 1)):
         return {}, {}
     index, blob = world_grid.container_of(p)
-    model, start = start_tiles.apply(p, boxes, pieces_cleared=pieces_cleared, loaded=loaded)
+    model, start = start_tiles.apply(p, boxes, pieces_cleared=pieces_cleared, new_map=new_map, loaded=loaded)
     if model is None:
         model = loaded.model if loaded is not None else world_grid.decode(blob)
     bt.phase('tileCleanup')
@@ -4552,7 +4556,7 @@ def write_and_verify(st):
     # F-157), and no tile naming an actor taken out of the level (the game frees those, and saving crashed, F-156)
     bt.phase('tileRead', 'Reading gameplay tiles')
     st.start_tiles, st.forgot = rewrite_tiles(dst, getattr(g, 'change_boxes', []),
-                                              pieces_cleared=st.pieces_cleared, loaded=loaded)
+                                              pieces_cleared=st.pieces_cleared, new_map=st.new_map, loaded=loaded)
     del loaded
     if st.pieces_cleared and st.start_tiles:
         import rebuild_ground
@@ -4994,12 +4998,16 @@ def main():
     a.add_argument('--sun-turned', action='store_true',
                    help="with --bake: the map's sun points another way than it was baked for: the relight traces its "
                         'shadows again for the whole map (relight.py --sun-turned)')
+    a.add_argument('--preview-environment', nargs=4, help=argparse.SUPPRESS)
+    a.add_argument('--new-map', action='store_true',
+                   help='the base is a generated New map: connect replacement floors before the spawn check')
     args = a.parse_args()
     doc = json.loads(args.copies.read_text(encoding='utf-8')) if args.copies else []
     st = edit_state(args.src, args.out, args.variant, doc, bake=args.bake, cache=args.cache,
                     receivers_near=args.receivers_near, jobs=args.jobs, tiles=not args.no_tiles,
                     edit_spec=args.edit_spec, piece_cache=args.piece_cache, base=args.base,
-                    sun_turned=args.sun_turned, assets=args.assets, asset_cache=args.asset_cache)
+                    sun_turned=args.sun_turned, assets=args.assets, asset_cache=args.asset_cache,
+                    preview_environment=args.preview_environment, new_map=args.new_map)
     for item in args.copy:
         if len(item) not in (4, 5):
             a.error(f'--copy takes ACTOR X Y Z [YAW], not {item}')

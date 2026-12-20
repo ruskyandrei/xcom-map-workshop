@@ -22,8 +22,8 @@ Each picture is the asset view's canvas with its panels, gizmos and the stage li
                     model as an outline, and the wreck's tiles and cover on the floor (asset_wreck_view.js)
 
 The light is the stage's own (its sun at its start, no fill but the floor's), or with --light map the map's the page
-opens (--map), as its view draws it. A Bake preview always bakes on the blank stage: with --light map it bakes the
-map's sun there, not its sky light, its scenery's shade or its lamps, and the answer says so. The pictures go into study/asset-<id>/<moment>/ with
+opens (--map), as its view draws it. With --light map, a Bake preview bakes the map's sun and indirect sky light on
+the blank stage. Its scenery and lamps stay off the stage. The pictures go into study/asset-<id>/<moment>/ with
 shots.json listing each one's look, view, camera and light, and a contact sheet.
 """
 import time
@@ -255,8 +255,8 @@ def run_asset(args):
         if entry.get('note'):
             result.note('picture', entry['note'], entry['out'])
     if args.baked and args.light == 'map':
-        result.note('baked-stage', 'a Bake preview bakes on the blank stage: under --light map it bakes the map\'s sun there, '
-                    'not its sky light, its scenery\'s shade or its lamps')
+        result.note('baked-stage', "A Bake preview bakes the map's sun and indirect sky light on the blank stage. "
+                    "The map's scenery, its shade and its lamps stay off the stage.")
     result.keep(folder / 'shots.json', 'the shot list')
     sheet = map_pictures.contact_sheet([(p, '%s [%s look]' % (e['what'], e['look'])) for e, p in taken], folder / 'sheet.png',
                                        'Model %s in the asset view: the editor\'s preview, not the game' % args.id)
@@ -296,7 +296,7 @@ def add_commands(commands):
                    'draws it')
     p.add_argument('--turn', type=int, help='the battle camera\'s turn, 0 to 7 (45 degrees each; default 0)')
     p.add_argument('--baked', action='store_true', help='light the model by a Bake preview too (on the blank stage, under '
-                   'the stage\'s sun or with --light map the map\'s)')
+                   "the stage's sun or, with --light map, the map's sun and indirect sky light)")
     p.add_argument('--wreck', action='store_true', help='take the Wreck view too (a model that leaves a wreck): its wreck where '
                    'it stands against the model, its offset, and the wreck\'s tiles and cover')
     p.add_argument('--timeout', type=int, default=BAKE_SECONDS, help='how long a Bake preview is waited for, in seconds '

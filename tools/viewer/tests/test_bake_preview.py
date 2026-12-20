@@ -59,7 +59,8 @@ class Stage(unittest.TestCase):
                dict(STAGE, sun=dict(STAGE['sun'], color=[300, 0, 0])),
                dict(STAGE, light=dict(STAGE['light'], radius=1)),
                dict(STAGE, light=dict(STAGE['light'], brightness=-1)),
-               dict(STAGE, other=1), dict(STAGE, sky=dict(color=[1, 2, 3])), None]
+               dict(STAGE, other=1), dict(STAGE, sky=dict(color=[1, 2, 3])), dict(STAGE, map='../other'),
+               dict(STAGE, map=None), dict(STAGE, map={}), None]
         for given in bad:
             with self.assertRaises(ProjectError) as caught:
                 bake_preview.stage_of(given)
@@ -183,8 +184,9 @@ class Jobs(Store):
         self.commands = []
 
         def pinned(doc, output, game, udk, assets=None, work=None):
-            self.commands.append(dict(doc=doc, assets=assets, work=work))
-            return [sys.executable, '-u', str(self.script), str(doc), str(output), str(self.gate)]
+            command = [sys.executable, '-u', str(self.script), str(doc), str(output), str(self.gate)]
+            self.commands.append(dict(doc=doc, assets=assets, work=work, command=command))
+            return command
         self.builds.pinned_command = pinned
         live = SimpleNamespace(player=SimpleNamespace(settings=dict(udk=None)), exports=None)
         self.previews = bake_preview.BakePreviews(self.builds, live, prepare=self.prepare)
@@ -246,6 +248,7 @@ class Jobs(Store):
         while not self.builds.busy() and time.monotonic() < end:
             time.sleep(.02)
         self.assertEqual(self.builds.job['origin'], 'bake')
+        self.assertNotIn('--preview-environment', self.commands[0]['command'])
         project = json.loads(Path(self.commands[0]['doc']).read_text(encoding='utf-8'))
         self.assertFalse([a for a in project['added'] if 'PrefabTest_sky' in a['actor']], 'the stage sky is left out')
         self.assertEqual(project['sun']['light']['rotation'], STAGE['sun']['rotation'])
@@ -265,6 +268,37 @@ class Jobs(Store):
         self.assertEqual(len(self.exported), 1)
         est = self.previews.overview('box', self.store, self.cache)['estimate']
         self.assertEqual(est['from'], 'last')
+
+    def test_map_sky_is_captured_for_the_private_build_and_the_key(self):
+        name = 'URB_TruckStop_EWI'
+        path = self.root / (name + '.upk')
+        path.write_bytes(b'sky')
+        self.previews.live.exports = SimpleNamespace(catalogue=dict(maps={name: dict(installed=True)}),
+                                                     package=lambda m: path if m == name else None)
+        request = self.request(stage=dict(STAGE, map=name))
+        self.gate.write_text('go')
+        with patch('package.Package', return_value=object()), patch('relight.world_lightmass_settings') as settings:
+            settings.return_value = dict(EnvironmentColor='d6b9bbff')
+            _, view = self.previews.start('box', request, self.store)
+            self.wait(view['id'], 'ready')
+            command = self.commands[0]['command']
+            self.assertEqual(command[-5:], ['--preview-environment', '187', '185', '214', '1.0'])
+            self.assertNotIn('environment', json.dumps(self.prepared['snapshot']))
+            self.assertEqual(self.previews.start('box', dict(request, look=True), self.store)[1]['state'], 'ready')
+            self.assertEqual(settings.call_count, 1)
+            for colour, intensity in [('d6b9bbff', 2.0), ('000000ff', 1.0)]:
+                settings.return_value = dict(EnvironmentColor=colour, EnvironmentIntensity=intensity)
+                path.write_bytes(path.read_bytes() + b'.')
+                _, looked = self.previews.start('box', dict(request, look=True), self.store)
+                self.assertEqual(looked['state'], 'none')
+                self.assertNotEqual(looked['key'], view['key'])
+
+    def test_only_a_map_in_the_catalogue_can_supply_a_sky(self):
+        self.previews.live.exports = SimpleNamespace(catalogue=dict(maps={}), package=self.fail)
+        with self.assertRaises(ProjectError) as error:
+            self.previews.start('box', self.request(stage=dict(STAGE, map='Missing')), self.store)
+        self.assertEqual(error.exception.extra['code'], 'bake-map')
+        self.assertFalse(self.builds.busy())
 
     def test_a_look_finds_only_what_is_kept(self):
         status, answer = self.previews.start('box', self.request(look=True), self.store)

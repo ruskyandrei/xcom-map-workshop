@@ -80,6 +80,14 @@ console.log(JSON.stringify(out));''' % page_runner.READY
 
 
 class CommandLine(unittest.TestCase):
+    def test_help_says_which_light_is_baked(self):
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()) as out, self.assertRaises(SystemExit) as stop:
+            mapmaker.parser().parse_args(['shots', 'asset', '--help'])
+        self.assertEqual(stop.exception.code, 0)
+        self.assertIn("the map's sun and indirect sky light", ' '.join(out.getvalue().split()))
+
     def test_the_parser_takes_it(self):
         args = mapmaker.parser().parse_args(['shots', 'asset', 'crate', '--baked', '--light', 'map', '--map', 'URB_Bar', '--turn', '3'])
         self.assertEqual((args.id, args.baked, args.light, args.map, args.turn, args.timeout, args.wreck),

@@ -34,6 +34,9 @@ assert.equal(stageState({ mode: 'other' }).mode, 'stage');
 
 // the words say what is reproduced and what is not
 assert.match(stageWords('map', 'Bar'), /As in Bar: .*scenery.*lamps/);
+assert.match(stageWords('map', 'Bar'), /Bake preview.*indirect sky light/);
+assert.equal(stageInputs(fresh, cases.cases.at(-1).mapSun).map, undefined, 'Stage keeps its own black sky');
+assert.equal(stageInputs(kept, { ...cases.cases.at(-1).mapSun, map: null }).map, undefined, 'no base map in a prefab');
 assert.match(stageWords('stage', 'Bar'), /no sky light/);
 assert.equal(hexOf([255, 16, 0]), '#ff1000');
 assert.deepEqual(bytesOf('#FF1000'), [255, 16, 0]);

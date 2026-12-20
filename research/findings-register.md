@@ -7483,6 +7483,11 @@ workspace; not seen in the game). KB-155.
   passes it by, `tile_build.find_floor`), its top 2 over the plates' drawn top (2), the build kept the starter's links:
   12 tiles cut off, all of them among the bare map's 18. At 0.6 over the plates the editor's far pictures drew the
   plates through the sand.
+- **Fixed on 20 December 2026.** Build now asks for links on a verified New map even when the
+  project has no Clear action. Two fresh 26 by 34 quick builds, with and without the original
+  plates under walkable ground, both went from zero links and 878 cut off to 6,716 stored links
+  matching the predicted rebuild and all 884 destinations reachable. See
+  [the workspace check](../tools/mapmaking/tests/test_blank_workspace.py). This was an offline check.
 
 ## Materials made from pictures in the editor (the asset library plan, stage L4b)
 
@@ -8863,7 +8868,7 @@ F-721, F-623.
   copy was given stand; its others come from its old archetypes as before.
 
 ### F-895 · KB-125 traced: the Build bakes a model's light with its map's sky, the Bake preview's blank stage has none
-**Open** (19 December 2026, offline, stage D1; KB-125). F-641, F-642, F-182, EXP-197.
+**Fixed** (found 19 December 2026, offline, stage D1, fixed 20 December 2026, KB-125). F-641, F-642, F-182, EXP-197.
 - **The map's sky in a Build**: the relight gathers its bounce with the light every ray that leaves the scene brings
   back, the map's WorldInfo Lightmass `EnvironmentColor` times `EnvironmentIntensity` (`relight.Scene`,
   `bounce.environment_radiance`), into every lightmap it makes, a placed model's among them; the game's sky light
@@ -8878,10 +8883,13 @@ F-721, F-623.
   five within 7 per cent, the small model's south face 22 per cent short. So one value accounts for most of the gap,
   the map's own sky, which the Build already bakes, and it is bluish, which takes the preview's warmth (1.41 to 1.46)
   toward the game's (1.24 to 1.29). Not a light the page should add as it draws: it is the Build's to bake.
-- **The fix, not made**: an As in map Bake preview baked with the open map's environment (its colour and intensity
-  given to the preview's relight, the preview's key counting them), Stage keeping the blank stage's none. It needs the
-  preview's Build to carry an environment down to its relight (build, native copy and relight options, or a field the
-  project does not have), and its check is EXP-197's pictures taken again: left to a follow-up.
+- **Follow-up on 20 December 2026.** As in map now gives the preview's relight the map's environment colour and
+  intensity and counts both in the preview key. Stage keeps its black sky. Both EXP-197 specimens were baked again
+  on URB_TruckStop_EWI in the editor, at the same camera pose and viewport. At the five patches above the previews
+  now read 72.5, 51.9, 63.4, 71.9 and 54.6. Mean absolute luma error against the recorded game values fell from
+  25.8 to 5.4 on the 0 to 255 scale. Red over blue fell to 1.14 to 1.21, a little cooler than the game. From
+  the opposite turn the large model's shaded north-west post read 43.3 and 0.82 against the game's 42.7 and 0.91.
+  The blank stage still lacks the lot's surroundings and lamps. No new game run.
 
 ## Stage D1's trial played (EXP-204)
 

@@ -16,7 +16,7 @@
 import * as THREE from 'three';
 import { createViewGizmo } from './view_gizmo.js';
 import { scaleMarker } from './lights_view.js';
-import { snapMode } from './editor_state.js';
+import { activeMapId, snapMode } from './editor_state.js';
 import { stepWords, stepsOf } from './snap_steps.js';
 import { recallSession, rememberSession } from './storage.js';
 import { LIGHT_BRIGHTNESS, STAGE_FILL, STAGE_SUN, bytesOf, hexOf, stageInputs, stageState, stageWords, sunDirection,
@@ -311,6 +311,6 @@ export function createStageLight({ $, camera, controls, renderer, world, stage, 
     const way = sun.position.clone().sub(sun.target.position).normalize();
     const c = sun.color.clone().convertLinearToSRGB();
     return { direction: [-way.x, -way.z, -way.y], color: [c.r, c.g, c.b].map(v => Math.round(255 * Math.min(1, Math.max(0, v)))),
-             brightness: sun.intensity / Math.PI };
+             brightness: sun.intensity / Math.PI, map: activeMapId };
   }
 }

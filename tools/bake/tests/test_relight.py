@@ -330,7 +330,7 @@ class SceneCounts(unittest.TestCase):
     NOTES = ['fallback', 'diffuse texture', 'constant colour', 'BLEND_Translucent', 'BLEND_Additive',
              'fallback (KeyError)', 'fallback (ValueError)', 'fallback (IndexError)']
 
-    def scene(self, notes):
+    def scene(self, notes, **kwargs):
         class Albedo:
             def __init__(self, p):
                 self.notes = dict(notes)
@@ -354,7 +354,16 @@ class SceneCounts(unittest.TestCase):
                 mock.patch.object(relight.shadows, 'caster_triangles', return_value=(tris, owners, mats)), \
                 mock.patch.object(relight.shadows, 'Occluder', lambda triangles, owners=None: None), \
                 mock.patch('albedo.Albedo', Albedo):
-            return relight.Scene(Package(), lights=[])
+            return relight.Scene(Package(), lights=[], **kwargs)
+
+    def test_only_a_map_preview_borrows_the_open_maps_static_sky(self):
+        notes = [(1, 'fallback')]
+        np.testing.assert_array_equal(self.scene(notes).environment, [0, 0, 0])
+        sky = relight.environment_of(dict(EnvironmentColor='d6b9bbff', EnvironmentIntensity=1.5))
+        self.assertEqual(sky, (187, 185, 214, 1.5))
+        scene = self.scene(notes, preview_environment=sky)
+        np.testing.assert_allclose(scene.environment, relight.bounce.environment_radiance([187, 185, 214], 1.5))
+        self.assertEqual(scene.settings, {}, 'the blank stage keeps its WorldInfo')
 
     def test_the_albedo_sources_are_written_in_one_order_whatever_the_notes_order(self):
         notes = [(m + 1, note) for m, note in enumerate(self.NOTES * 2)]

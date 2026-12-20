@@ -25,9 +25,9 @@ log. Keep installation and game tests under the user's control.
 2. Create it with `mapmaker blank "Pier 7" --key pier --size 47 53 14`. After an interruption repeat
    the same command. The starter is kept in `maps/pier/base.json` for later generations.
 3. Use `mapmaker settings show pier --json` and `mapmaker inspect pier` to check the grid, mission,
-   floor and identity. Build over the existing floor: keep its plates and lay new ground over them as a skin with
-   its Floor flag off ([ground](ground.md#laying-ground)); ground that takes the floor's place leaves the build with
-   no stored links. Check any replaced floor for gaps, collision and accessible starts. Use `mapmaker compile pier`,
+   floor and identity. You can replace the starter plates with [ground](ground.md#laying-ground) or keep the
+   plates and give them a decorative skin with its Floor flag off. Check any replaced floor for gaps, collision
+   and accessible starts. Use `mapmaker compile pier`,
    `mapmaker build pier --quick` and `mapmaker check build pier`.
 4. Mind what a New map lacks: it starts no background sound and takes none (KNOWN-BUGS.md KB-156: choose a game
    map where the bed matters), and its starter's alien pod and points are not the level's to move (`move_base` on

@@ -74,6 +74,7 @@ class StartTiles(unittest.TestCase):
                 patch.object(native_copy, 'taken_out', return_value=set()), \
                 patch.object(start_tiles, 'plan', return_value={}) as planned:
             start_tiles.apply(self.p, [], loaded=ld)
+            start_tiles.apply(self.p, [], new_map=True, loaded=ld)
             planned.assert_not_called()
             start_tiles.apply(self.p, [], pieces_cleared=True, loaded=ld)
             planned.assert_called_once_with(ld, {tile})

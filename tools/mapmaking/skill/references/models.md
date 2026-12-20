@@ -265,9 +265,10 @@ nothing or another model of the workspace as its wreck where it stood, with an e
   two differ, the Build changed it, and the Notes of `mapmaker asset show <id>` say how) and in the Collision, Tiles
   and Lightmap views (the charts the Build lays its light on, at the model's density). `--baked` also lights it by a
   Bake preview: the Build's own relight of the model alone on the blank stage, which takes a Build's time once and is
-  kept for the same inputs; its pictures show the light the game will give it, and the Tiles picture is then its
-  build's own tiles, not the forecast. `--light map` with `--map <map>` takes them under that map's light (a Bake
-  preview then bakes the map's sun on the blank stage, without its sky light, shade or lamps).
+  kept for the same inputs. Its pictures approximate the game's light. The Tiles picture then shows the build's
+  own tiles. `--light map` with `--map <map>` takes them under that map's light. A Bake
+  preview then bakes the map's sun and indirect sky light on the blank stage. The map's scenery, its shade and its
+  lamps stay off the stage.
   `--wreck` also takes the Wreck view of a model that leaves a wreck (`wreck.png`): the wreck where it stands against
   the model by its offset (`mapmaker asset set <id> --wreck-offset turn=<degrees>`), the whole model as an outline, and the
   wreck's tiles and cover on the floor.

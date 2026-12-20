@@ -32,6 +32,7 @@ export function staleReasons(baked, now) {
   for (const k of BAKE_FIELDS) if (!same(baked.changes[k], now.changes[k])) out.push(FIELD_WORDS[k]);
   if (shadowAsked(baked) !== shadowAsked(now)) out.push('its baked shadow');
   if (!same(baked.stage?.sun, now.stage?.sun)) out.push('the sun');
+  if (baked.stage?.map !== now.stage?.map) out.push('the map\'s sky light');
   if (!same(baked.stage?.light, now.stage?.light)) out.push(now.stage?.light && baked.stage?.light ? 'the test light' : now.stage?.light ? 'the test light switched on' : 'the test light switched off');
   if (baked.turn !== now.turn) out.push('its turn');
   return out;

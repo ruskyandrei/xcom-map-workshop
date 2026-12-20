@@ -9,8 +9,8 @@
    "inputs": {"sun": {"rotation": [-2230, 5552, 0], "color": [255, 245, 215], "brightness": 1.1}, "light": {"location": [96.5, -40.25, 180], "color": [255, 128, 0], "brightness": 2.5, "radius": 600}}},
   {"name": "as in the map: the map's sun as the view draws it (the blank stage's own light: rotation -12832, -41520, roll aside)",
    "state": {"mode": "map", "sun": {"heading": 225, "height": 50}, "test": {"on": false, "at": [0, 0, 0], "color": [255, 214, 170], "brightness": 1, "radius": 512}},
-   "mapSun": {"direction": [-0.2231592089502099, 0.24850701121718957, -0.9425731976014469], "color": [238, 250, 255], "brightness": 1},
-   "inputs": {"sun": {"rotation": [-12832, 24016, 0], "color": [238, 250, 255], "brightness": 1}, "light": null}}
+   "mapSun": {"map": "CB2_MP_Blank", "direction": [-0.2231592089502099, 0.24850701121718957, -0.9425731976014469], "color": [238, 250, 255], "brightness": 1},
+   "inputs": {"map": "CB2_MP_Blank", "sun": {"rotation": [-12832, 24016, 0], "color": [238, 250, 255], "brightness": 1}, "light": null}}
  ],
  "bad": [
   {"sun": {"rotation": [0.5, 0, 0], "color": [255, 245, 215], "brightness": 1.1}, "light": null},

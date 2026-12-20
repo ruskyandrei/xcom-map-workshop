@@ -22,6 +22,7 @@ const now = req({ ...structuredClone(base), size: 1.5 });
 assert.deepEqual(staleReasons(now, now), []);
 assert.deepEqual(staleReasons(req(base), now), ['its size']);
 assert.deepEqual(staleReasons(now, { ...now, stage: { ...stage, sun: { ...stage.sun, rotation: [0, 0, 0] } } }), ['the sun']);
+assert.deepEqual(staleReasons(now, { ...now, stage: { ...stage, map: 'URB_Bar' } }), ['the map\'s sky light']);
 assert.deepEqual(staleReasons(now, { ...now, stage: { ...stage, light: { location: [0, 0, 0] } } }), ['the test light switched on']);
 assert.deepEqual(staleReasons(now, { ...now, turn: 1 }), ['its turn']);
 assert.deepEqual(staleReasons(now, { ...now, revision: 4 }), ['the model was saved or reimported since']);

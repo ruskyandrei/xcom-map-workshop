@@ -5,8 +5,8 @@
 // The stage is the game's blank map (CB2_MP_Blank), whose one light is a baked directional light: the stage's sun.
 // It has no sky light, so what lights a model's shaded side in its Bake preview is the light its floor and the
 // model bounce; the live view stands a dim fill in for that. "As in map" lights the model as the open map's view
-// does: its sun or moon, its sky light, its fog, grade and bloom. A Bake preview under it takes the map's sun onto
-// the stage's: what the map's scenery would shade or bounce, its sky light and its lamps are not in it.
+// does: its sun or moon, its sky light, its fog, grade and bloom. A Bake preview under it takes the map's sun and
+// Lightmass environment onto the stage. The map's scenery and its lamps stay off the stage.
 
 export const QUARTER_UNITS = 65536;     // the game's rotation units a turn
 // the stage's sun: the time-of-day curve's noon (sun_curve.json, 13:00) at a height and heading of its own
@@ -64,7 +64,8 @@ export function stageState(kept, box) {
 }
 
 /** What a Bake preview is given of the stage's light (bake_preview.py stage_of): the stage's sun, or the open map's
- *  (`mapSun`: { direction, color (bytes), brightness } as the view draws it), and the test light where it is on. */
+ *  (`mapSun`: { direction, color (bytes), brightness, map } as the view draws it), and the test light where it is on.
+ *  The server reads the static sky from that map. A prefab with no map keeps the blank stage's sky. */
 export function stageInputs(state, mapSun = null) {
   const own = state.mode === 'map' && mapSun ? mapSun : null;
   const sun = own ? { rotation: sunRotation(sunOfDirection(own.direction)), color: own.color.map(c => Math.round(clamp(c, [0, 255]))),
@@ -72,14 +73,14 @@ export function stageInputs(state, mapSun = null) {
     : { rotation: sunRotation(state.sun), color: [...STAGE_SUN.color], brightness: STAGE_SUN.brightness };
   const t = state.test;
   const light = t.on ? { location: t.at.map(v => Math.round(v * 1e4) / 1e4), color: [...t.color], brightness: t.brightness, radius: t.radius } : null;
-  return { sun, light };
+  return own?.map ? { sun, light, map: own.map } : { sun, light };
 }
 
 /** The dock's line for the light chosen (its tip) and the panel's. */
 export function stageWords(mode, mapName) {
   if (mode === 'map') {
     return `As in ${mapName}: its sun or moon, sky light, fog, grade and bloom as its view draws them. Not here: the shade and `
-      + 'bounce of its scenery and the light of its lamps, which are not on the stage. A Bake preview bakes its sun on the stage.';
+      + 'bounce of its scenery and the light of its lamps. A Bake preview bakes the map\'s sun and indirect sky light on the stage.';
   }
   return 'The stage\'s own sun: Sun (T) turns it with a gizmo. The blank stage has no sky light: a Bake preview\'s shaded side is lit '
     + 'by what the floor bounces, which the live view stands a dim fill in for.';

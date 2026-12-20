@@ -317,6 +317,15 @@ def world_lightmass_settings(p):
     return lightmass_settings(p, wi[0]) if wi else {}
 
 
+def environment_of(settings):
+    """A map's static sky as (R, G, B, intensity), shared with the asset view's Bake preview (F-895)."""
+    colour = settings.get('EnvironmentColor', dict(R=0, G=0, B=0))
+    if isinstance(colour, str):          # an unparsed struct: four colour bytes B, G, R, A
+        raw = bytes.fromhex(colour)
+        colour = dict(B=raw[0], G=raw[1], R=raw[2])
+    return colour['R'], colour['G'], colour['B'], float(settings.get('EnvironmentIntensity', 1.0))
+
+
 INF = float('inf')
 
 
@@ -529,7 +538,8 @@ class Scene:
 
     def __init__(self, p, samples=64, bounce_rays=64, stride=2, emissive=True, source_radius=None, remove_casters=(),
                  remove_lights=(), add_casters=(), source_estimate='mean', source_per_disc=40, source_bounces=1,
-                 source_box=None, lights=None, registered=None, note=None, ignore_casters=(), geometry=None):
+                 source_box=None, lights=None, registered=None, note=None, ignore_casters=(), geometry=None,
+                 preview_environment=None):
         import albedo as albedo_module
         self.samples, self.bounce_rays, self.stride, self.emissive = samples, bounce_rays, stride, emissive
         self.source_radius, self._source = source_radius, None
@@ -544,12 +554,8 @@ class Scene:
         self._removed_lights = set(remove_lights)
         settings = world_lightmass_settings(p)
         self.level_scale = float(settings.get('StaticLightingLevelScale', 1.0))
-        colour = settings.get('EnvironmentColor', dict(R=0, G=0, B=0))
-        if isinstance(colour, str):          # an unparsed struct: four colour bytes B, G, R, A
-            raw = bytes.fromhex(colour)
-            colour = dict(B=raw[0], G=raw[1], R=raw[2])
-        intensity = float(settings.get('EnvironmentIntensity', 1.0))
-        self.environment = bounce.environment_radiance([colour['R'], colour['G'], colour['B']], intensity)
+        sky = preview_environment if preview_environment is not None else environment_of(settings)
+        self.environment = bounce.environment_radiance(sky[:3], sky[3])
         if int(settings.get('NumIndirectLightingBounces', 3)) < 1:
             self.bounce_rays = 0
         tris, owners, mats = geometry if geometry is not None else shadows.caster_triangles(p, materials=True)
@@ -1854,6 +1860,7 @@ def arguments():
     a.add_argument('--no-emissive', action='store_true', help='leave out the generated area lights')
     a.add_argument('--samples', type=int, default=64, help='shadow rays per texel and light')
     a.add_argument('--bounce-rays', type=int, default=64, help='gather rays per gather point (0: no bounce)')
+    a.add_argument('--preview-environment', nargs=4, type=float, help=argparse.SUPPRESS)
     a.add_argument('--stride', type=int, default=2, help='gather at every stride-th texel in each atlas direction')
     a.add_argument('--source-radius', type=float,
                    help="smooth the bounce sources' direct light over discs this many units wide (0: each hit's own)")
@@ -2024,6 +2031,9 @@ def edit_scenes(a, args, p, add_casters, natives, foreign, moved, ignore):
     scene_args = None if args.direct_only else dict(samples=args.samples, bounce_rays=args.bounce_rays,
                                                     stride=args.stride, emissive=not args.no_emissive,
                                                     source_radius=args.source_radius)
+    # Both scenes, their workers and PieceCache take the same sky. Normal builds keep the map's own settings.
+    if scene_args is not None and getattr(args, 'preview_environment', None) is not None:
+        scene_args['preview_environment'] = args.preview_environment
     # the lights before and after the edit, resolved once here and handed to every worker as they are: the light
     # edits native_copy.py made, and the lights --remove-light takes away
     states = None

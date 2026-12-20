@@ -1490,6 +1490,7 @@ class Builds(unittest.TestCase):
         self.spec['objects'] = [COPY, HIDE]
         m = self.make(quick=True).run()
         light, = self.tool('native_copy.py')
+        self.assertNotIn('--new-map', light)
         k = light.index(str(build.NATIVE_COPY))
         self.assertEqual(light[k + 1:k + 4], [str(self.lwr / 'XEW/XComGame/CookedPCConsole/URB_Bar.upk'),
                                               str(self.output / '.work' / ('%s-20261107-110000' % VARIANT) / 'lit'), VARIANT])
@@ -2601,6 +2602,7 @@ class Builds(unittest.TestCase):
             separate.assert_called_once()
             self.assertNotEqual(separate.call_args.args[0], package)
             ensure.assert_called_once_with(job.lwr, job.imported, job.cache, recipe, source=source)
+            self.assertIn('--new-map', job.copy_args())
             self.assertEqual((job.library, job.install_base, job.export, job.scene), (entry, package, path, scene))
             # A swap or loss between preparing and reading must stop the build, never fall back to an older scene.
             path.write_bytes(json.dumps(dict(scene, name='URB_Bar')).encode())

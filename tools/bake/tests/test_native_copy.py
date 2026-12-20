@@ -215,6 +215,13 @@ class CommandLine(unittest.TestCase):
                 sys.argv, native_copy.build = argv, real
         return got['state']
 
+    def test_new_map_does_not_clear_pieces(self):
+        edit = dict(copies=[self.WALL])
+        self.assertFalse(self.run_main(edit).new_map)
+        state = self.run_main(edit, '--new-map')
+        self.assertTrue(state.new_map)
+        self.assertFalse(state.cleared)
+
     def test_an_edit_of_durability_alone_runs(self):
         lane = [dict(name='XComDestructibleActor_4', durability='indestructible')]
         self.assertEqual(self.run_main(dict(pieceDurability=lane)).piece_durability, lane)

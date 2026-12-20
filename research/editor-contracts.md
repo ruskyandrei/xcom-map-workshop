@@ -3239,10 +3239,13 @@ digest); a write is behind the server's same-origin check and answered with `Cac
     - `changes` holds the asset view's unsaved edits (asset_writes.EDITABLE: size, pivot, `slots` as `{source, glow}`,
       collision, light, flags).
     - `stage` is `{sun: {rotation [three whole units], color [three bytes], brightness 0 to 100}, light: {location,
-      color, brightness 0 to 16, radius 16 to 4096} | null}`. The blank stage has no sky light, so it has no sky.
+      color, brightness 0 to 16, radius 16 to 4096} | null, map?: catalogue id}`. As in map supplies the map name.
+      The server reads its WorldInfo Lightmass environment from the installed or imported package (F-895).
     - `turn` is 0 to 3 quarter turns, the Tiles view's.
     - The key is the SHA-256 of `{version, asset, revision, base (the saved record's digest, a slot's base and backs
-      among it), draft (the draft's), files, stage, turn, tools, materials, stageMap}` as canonical JSON. `stageMap` is
+      among it), draft (the draft's, including file digests), stage, turn, tools, materials, stageMap, environment}`
+      as canonical JSON.
+      `environment` is [R, G, B, intensity] in As in map, omitted in Stage and in a prefab with no map. `stageMap` is
       the SHA-256 of the install's CB2_MP_Blank (left out where no install is set). `materials` is
       `{material id: {textures: {role: texture key}, values}}` of the materials from pictures the draft's slots are
       bound to, on the slot use's base (its glow and shine among the values) (`slot_materials`; a material the store can't give is its state, such as `missing`), and is left out
@@ -3282,7 +3285,9 @@ digest); a write is behind the server's same-origin check and answered with `Cac
   - **Stage** has a sun of `{heading, height}`, starting at 225 and 50 degrees, colour [255, 245, 215] and brightness
     1.1, with a dim fill standing in for the floor's bounce.
   - **As in map** takes the open map's sun, sky light, fog, grade and bloom (game_look.js `atmosphereFor` gives them,
-    or none in Stage). A Bake preview under it bakes the map's sun direction, colour and brightness on the stage.
+    or none in Stage). A Bake preview under it bakes the map's sun direction, colour and brightness and gathers the
+    map's indirect sky light on the stage. The private build passes `--preview-environment` to the relight. Stage
+    keeps the blank map's black sky.
   - The map's local lights are off either way.
   - The sun is turned by a gizmo of two rings (view_gizmo.js `tilt`). The test light `{on, at, color, brightness,
     radius}` is moved by its own gizmo. Both follow the Snap rule.

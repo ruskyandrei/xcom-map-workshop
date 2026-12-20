@@ -21,12 +21,12 @@ flags and place); the others keep their bytes. The diagonal tiles and the two ti
 volume's reach (native_copy.rebuild_spares) and are never written here: diagonal_keep writes those it must.
 
 A written tile keeps the static bits no pass makes (the seed, the edge bits, water; the 2-by-2 and drop bits while
-it has a floor), and its floor's links, ramp byte and floor volume while its floor stays where it was. A cleared map's
-new floors also need links at load. A step to a lost level in a replaced column is rechecked even on
+it has a floor), and its floor's links, ramp byte and floor volume while its floor stays where it was. On New maps
+and maps cleared of pieces, new floors need links at load. A step to a lost level in a replaced column is rechecked even on
 an otherwise untouched floor. Long War Rebalance checks routes to the landing while picking spawns,
 before the battle works the links out again. No cover and no floor take the bake's form: no element.
 
-  apply(p, boxes, pieces_cleared=False)   the updated container model and record for native_copy.rewrite_tiles
+  apply(p, boxes, pieces_cleared=False, new_map=False)   the updated container model and record for native_copy.rewrite_tiles
 """
 import struct
 import sys
@@ -165,7 +165,7 @@ def relink_steps(m, planned, fresh, predictor):
 
 
 def link_new_floors(ld, planned):
-    """On a cleared map, join the new floors in time for the spawn check. Repair stale steps (KB-74).
+    """Join the new floors in time for the spawn check. Repair stale steps (KB-74).
     Overlay all the changes before predicting any link, including both ends of stairs and ladders."""
     fresh = {t: r['floor'] for t, r in planned.items()
              if r['static'] & tile_rule.FLOOR and r['floor'] is not None and not r['floor']['links']}
@@ -239,7 +239,7 @@ def count(planned, queued):
     return {k: v for k, v in out.items() if v or k == 'written'}
 
 
-def apply(p, boxes, *, pieces_cleared=False, loaded=None):
+def apply(p, boxes, *, pieces_cleared=False, new_map=False, loaded=None):
     """The tile data of the package `p` (as the Build wrote it) with the tiles near its changes (`boxes`: world [x0,
     x1, y0, y1, z0, z1], the grower's change_boxes) and round its taken-out pieces' floors as the battle's rebuild
     will leave them (see the module's notes): (the container's model with them stored, the record), or (None, {})
@@ -274,7 +274,9 @@ def apply(p, boxes, *, pieces_cleared=False, loaded=None):
     # low-bit test. Read it from the original flags, before _store changes them.
     queued = {t for t in planned if ld.flags.get(t, 0) & 0xFFF}
     record = count(planned, queued)
-    if pieces_cleared:
+    # A New map can replace every starter plate without a Pieces clear (F-872). It needs
+    # the new floor links, but no sweep of unrelated cover points as on an actual clear.
+    if pieces_cleared or new_map:
         bt.phase('links', 'Connecting floors')
         links = link_new_floors(ld, planned)
         if links:
