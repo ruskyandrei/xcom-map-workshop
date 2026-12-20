@@ -9,15 +9,17 @@ It saves projects and builds them (the project manager's shot: two quick builds 
 once its second build is under way), but never installs or plays, so run it against a test server (ports 8790-8799)
 with scratch projects, builds and squad, and stop the server after:
 
-  python tools/viewer/viewer.py serve --port 8790 --no-open --projects <scratch>/projects --builds <scratch>/builds --squad <scratch>/test-squad.json --logs <scratch>/logs
+  python tools/viewer/viewer.py serve --port 8790 --no-open --projects <scratch>/projects --builds <scratch>/builds --squad <scratch>/test-squad.json --logs <scratch>/logs --assets <scratch>/assets
   python tools/release/guide/take_shots.py --out <folder> [--server http://127.0.0.1:8790/] [--only window,header]
 
-The scratch projects folder must be empty (the demo project is saved under a fixed name), and so must the prefabs
-folder beside it (the Map menu's shot saves two, which the Prefabs tab and the Open window's Prefabs side show, and the
-prefab builder's shot a third, which it opens). It needs the Bar exported in the server's cache (the mission objects' shot opens
+The assets shot saves the browser tests' brick material and imports their crate with its wreck and a loading
+platform into an empty scratch asset library. It takes six pictures on a separate tab. Always give the server
+its own --assets folder beside its scratch projects, as above. The projects and prefabs folders must also start
+empty. The Map menu's shot saves two prefabs, which the Prefabs tab and the Open window's Prefabs side show.
+The prefab builder's shot saves and opens a third. It needs the Bar exported in the server's cache (the mission objects' shot opens
 URB_SlaughterhouseA, the diagonal cover shot CSmallScout_Farm and the EXALT view's shots URB_PoliceStation and
 URB_LiquorStore (the EXALT cleanup's shot too), each read from the game on its first open), Playwright (pip install playwright; it drives the
-installed Edge) and Pillow. The whole run takes about five minutes, most of it the manager's builds. The Missions
+installed Edge) and Pillow. Allow several minutes for the shots and the project manager's builds. The Missions
 window's shot adds a covert extraction to the demo project and places its landing, and the EXALT list's shot a data
 recovery with its landing, a hold area and two points (both undone after), so the Bar's export must carry the EXALT
 kinds' donors and their waves' units (export 56 or later). The Skyranger's shot (skyranger) needs the Bar's export to
@@ -52,10 +54,12 @@ The server's answers that would name a folder of this computer are replaced by a
 """
 import argparse
 import io
+import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
 HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE.parents[1] / folder) for folder in ('tests', 'viewer/tests', 'mapmaking')]
 MAP = 'URB_Bar'
 PROJECT = 'Bar remix'
 WIDTH, HEIGHT, SCALE = 1440, 900, 2
@@ -338,7 +342,146 @@ class Shots:
         page.wait_for_function('viewer.project() && !viewer.project().dirty', timeout=20000)
         self.close_pops()
 
+    def check_asset_folder(self):
+        """Check the actual folders before importing. Giving the test server --projects alone
+        still uses the library in Documents. A page request bypasses typical()'s display names."""
+        root = self.server.rstrip('/')
+        projects = self.page.request.get(root + '/projects.json').json()['folder']
+        library = self.page.request.get(root + '/assets/library.json?weight=0').json()
+        expected = Path(projects).resolve().parent / 'assets'
+        folder = library.get('folder')
+        if (not folder or Path(folder).resolve() != expected
+                or any(library.get(k) != [] for k in ('models', 'materials', 'looks'))):
+            raise SystemExit('Start the guide server with empty --assets <scratch>/assets and --projects <scratch>/projects.')
+
     # --- the shots
+    def assets(self):
+        """Three reusable fixtures from the editor tests. Start with an empty scratch library
+        and a fresh tab, so the map, project and other pictures are unchanged."""
+        import browser_assets
+        import browser_material_view
+        import shared_fixtures
+        page = self.page
+        self.check_asset_folder()
+        browser_assets.assets_side(page)
+        page.locator('#openAssetClose').click()
+
+        # A brick colour picture and an OpenGL normal map, as if dropped from Explorer.
+        browser_material_view.drop(page, [['Red brick_BaseColor.png', 'brick', 512, 512],
+                                          ['Red brick_NormalGL.png', 'normal', 512, 512]])
+        page.wait_for_function("() => viewer.materialView.info()?.drawnNow", timeout=120000)
+        page.mouse.move(8, 8)
+        self.settle()
+        panel = '#assetPanel'
+        dots = page.evaluate("viewer.materialView.info().stage.dots")
+        x, y = next(at for name, at in dots.items() if name.startswith('wall'))[:2]
+        marks = [dict(n=1, sel='#materialButton', gap=26),
+                 dict(n=2, rect=[x - 9, y - 9, 18, 18], side='right', gap=42),
+                 dict(n=3, sel='#assetLightMode', side='top', gap=28)]
+        marks += self.panel_rows(panel, [(4, '#assetPanel details:first-of-type summary'),
+                                         (5, '.matslot[data-role="colour"] .costseg'),
+                                         (6, '.matslot[data-role="normal"] .seg'),
+                                         (7, '#assetPanel button.accent')])
+        self.shot('material', marks, resize=0.75)
+        browser_material_view.save(page)
+        browser_material_view.close_view(page)
+
+        def import_model(name, data, show=False):
+            browser_assets.assets_side(page)
+            with page.expect_file_chooser() as chooser:
+                page.locator('#openAssetImport').click()
+            chooser.value.set_files(dict(name=name + '.glb', mimeType='model/gltf-binary', buffer=data))
+            page.wait_for_selector('#assetImportFound:not([hidden])', timeout=120000)
+            page.evaluate('document.activeElement?.blur()')
+            page.mouse.move(8, 8)
+            if show:
+                form = '#assetImportForm'
+                marks = self.panel_rows(form, [(1, '#assetImportName'), (2, '#assetImportTags'),
+                                               (3, '#assetImportFound .what'), (4, '#assetImportFound .pairchoice')])
+                marks += self.panel_rows(form, [(5, '#assetImportOk')], side='right')
+                self.shot('model-import', marks, self.around(form, pad=(34, 10, 34, 10)))
+            page.locator('#assetImportOk').click()
+            page.wait_for_selector('#assetImportDialog', state='hidden', timeout=60000)
+            page.locator('#openAssetCards').get_by_text(name, exact=True).wait_for(timeout=60000)
+            aid = next(m['id'] for m in browser_assets.listing(page)['models'] if m['name'] == name)
+            page.locator(f'#openAssetCards .card[data-id="{aid}"]').click()
+            self.settle()
+            page.mouse.move(8, 8)
+            return aid
+
+        crate = import_model('Shipping crate', shared_fixtures.pair_model(size=(2, 1.5, 1.5)), True)
+        form = '#openAssetForm'
+        marks = self.panel_rows(form, [(1, '#openAssetFilter'), (2, '#openAssetChips'), (3, '#openAssetImport'),
+                                       (5, '#openAssetActs')])
+        marks += [dict(n=4, sel=f'#openAssetCards .card[data-id="{crate}"]', side='on', at=0.1, aty=0.08)]
+        marks += self.panel_rows(form, [(6, '#openAssetOk')], side='right')
+        self.shot('assets', marks, self.around(form, pad=(34, 10, 34, 10)))
+        self.wreck(crate)
+
+        platform = import_model('Loading platform', shared_fixtures.legged_deck_model())
+        page.locator('#openAssetOk').click()
+        page.wait_for_function('id => viewer.assetView.info()?.id === id', arg=platform, timeout=60000)
+        page.mouse.move(8, 8)
+        self.settle()
+        marks = [dict(n=1, sel='#assetButton', gap=26), dict(n=2, sel='#viewsButton', side='right', gap=26)]
+        marks += self.panel_rows(panel, [(3, '#assetPanel .assetacts'), (4, '#assetPanel details:first-of-type summary'),
+                                         (5, '#assetPanel details:nth-of-type(3) summary'),
+                                         (6, '#assetPanel details:nth-of-type(5) summary')])
+        marks += [dict(n=7, sel='#lookCompare', side='top', gap=24), dict(n=8, sel='#assetBake', side='top', gap=24)]
+        self.shot('model-view', marks, resize=0.75)
+        page.locator('#assetButton').click()
+        page.locator('#assetClose').click()
+        page.wait_for_selector('#assetPanel', state='hidden')
+        self.save_look()
+
+    def wreck(self, crate):
+        """The two parts imported together, compared on the stage. Leave room for Baked shadow."""
+        page = self.page
+        page.set_viewport_size(dict(width=WIDTH, height=TALL))
+        page.locator('#openAssetOk').click()
+        page.wait_for_function('id => viewer.assetView.info()?.id === id', arg=crate, timeout=60000)
+        page.locator('#assetPanel details:first-of-type summary').click()
+        page.locator('#assetPanel .breakfold summary').click()
+        page.keyboard.press('Shift+k')
+        page.wait_for_function("() => viewer.assetView.info().breaking.wreckView.drawn", timeout=60000)
+        page.mouse.move(8, 8)
+        self.settle()
+        self.open_views()
+        marks = self.panel_rows('#viewsFlyout', [(1, '#editWreck'), (2, '#wreckOutline'), (3, '#wreckTilesOf')], side='right')
+        marks += self.panel_rows('#assetPanel', [(4, '#assetPanel .breakrow'), (5, '#assetPanel .wreckrow'),
+                                                 (6, '#assetPanel .coverwords'), (7, '#assetPanel .hprow'),
+                                                 (8, '#assetPanel .blastseg'), (9, '#assetPanel .blastseg + .blasthead')])
+        self.shot('wreck', marks, resize=0.75)
+        self.close_views()
+        page.keyboard.press('Shift+n')
+        page.locator('#assetButton').click()
+        page.locator('#assetClose').click()
+        page.wait_for_selector('#assetPanel', state='hidden')
+        page.set_viewport_size(dict(width=WIDTH, height=HEIGHT))
+
+    def save_look(self):
+        """The brick material on face 2. Show the draft without adding a look to the picker."""
+        page = self.page
+        page.locator('#scenery button[data-value="interior"]').click()
+        page.locator('#floor button[data-value="1"]').click()
+        steps = page.evaluate('viewer.gizmo.undoDepth()')
+        self.made_corner()
+        page.locator('#wallFaceB .facechoose').click()
+        page.locator('.lookpicker button[data-side="materials"]').click()
+        page.locator('.lookpicker .matchips button[data-chip="mine"]').click()
+        page.locator('.lookpicker .matcard[data-path^="asset:"]').get_by_text('Red brick', exact=True).first.click()
+        self.settle()
+        page.locator('#wallLookSave').click()
+        page.locator('#lookName').fill('Brick and plaster')
+        page.evaluate('document.activeElement?.blur()')
+        page.mouse.move(8, 8)
+        form = '#lookForm'
+        marks = self.panel_rows(form, [(1, '#lookName'), (2, '#lookSetting'), (3, '#lookKeeps'), (4, '#lookRefs')])
+        marks += self.panel_rows(form, [(5, '#lookOk')], side='right')
+        self.shot('save-look', marks, self.around(form, pad=(34, 10, 34, 10)))
+        page.locator('#lookCancel').click()
+        self.made_done(steps)
+
     def window(self):
         page = self.page
         self.select(POOL_TABLE)
@@ -396,7 +539,8 @@ class Shots:
         page.evaluate('viewer.select(null)')
         self.open_views()
         rows = [(1, '#editNormal'), (2, '#normalFlyout'), (3, '#editBuildings'), (4, '#editLights'), (5, '#editZones'),
-                (6, '#editEffects'), (7, '#editSpawns'), (8, '#editDiagonal'), (9, '#editPatches'), (10, '#editGrid')]
+                (6, '#editEffects'), (7, '#editSpawns'), (8, '#editDiagonal'), (9, '#editTactical'),
+                (10, '#editPatches'), (11, '#editGrid')]
         self.shot('views-list', self.panel_rows('#viewsFlyout', rows, side='right'),
                   clip=self.around('#rail', '#viewsFlyout', pad=(8, 8, 44, 8)))
         self.close_views()
@@ -459,7 +603,7 @@ class Shots:
                  dict(n=4, sel='#mapGroups', side='left', gap=18),
                  dict(n=5, sel='#mapList .maprow.on', side='left', gap=18),
                  dict(n=6, rect=[x + w - 170, y, 170, h], side='top', gap=18, at=0.2, inset=8),
-                 dict(n=7, sel='#mapCount', side='bottom', gap=20, at=0.2),
+                 dict(n=7, sel='#mapCount', side='bottom', gap=20, at=0.2, inset=-2),
                  dict(n=8, sel='#mapOk', side='bottom', gap=20)]
         self.shot('map-browser', marks, clip=self.around('#mapForm', pad=(36, 36, 16, 34)))
         page.keyboard.press('Escape')
@@ -732,7 +876,7 @@ class Shots:
                  dict(n=3, sel='#libAllHome', side='on', aty=0, dy=-2),
                  dict(n=4, sel='#libAllPlaceable', side='left', gap=14),
                  dict(n=5, sel='#libAllList .libitem', side='right', gap=18),
-                 dict(n=6, sel='#libAllList .libitem .star', side='on', aty=0, dy=-2),
+                 dict(n=6, sel='#libAllList .libitem .star', side='left', gap=16),
                  dict(n=7, sel='#libAllFoot', side='right', gap=18)]
         self.shot('add-all', marks, clip=self.around('#rail', '#library', pad=(8, 30, 44, 8)))
         page.locator('#libAllFilter').fill('')
@@ -791,7 +935,7 @@ class Shots:
         page.mouse.move(8, 8)
         page.wait_for_timeout(500)
         marks = [dict(n=1, sel='#openPrefabForm .opensides', side='top', gap=22),
-                 dict(n=2, sel='#openPrefabFilter', side='top', gap=22, at=0.6),
+                 dict(n=2, sel='#openPrefabFilter', side='top', gap=22, at=0.83),
                  dict(n=3, sel='#openPrefabOrder', side='top', gap=22),
                  dict(n=4, sel='#openPrefabPlace', side='left', gap=18, inset=-4),
                  dict(n=5, sel='#openPrefabCards .newcard', side='left', gap=18, at=0.3),
@@ -1191,12 +1335,11 @@ class Shots:
         page.locator('#floor button[data-value="1"]').click()
 
     def open_project(self, name):
-        """A saved project opened by the Project menu's Open… (the name typed; the page loads again)."""
+        """A saved project opened by the Project menu's Open… (the page loads again)."""
         page = self.page
         if page.evaluate('viewer.project()?.name') == name: return
         page.evaluate("document.getElementById('projectLoad').click()")
-        page.wait_for_selector('#fileDialog:not([hidden])')
-        page.locator('#fileName').fill(name)
+        page.locator('#fileList .filerow', has_text=name).click()
         page.locator('#fileOk').click()
         page.wait_for_function("n => window.viewer?.project?.()?.name === n && document.querySelector('#loading')?.hidden", arg=name,
                                timeout=180000)
@@ -1224,8 +1367,9 @@ class Shots:
         page.locator('#viewButton').click()
         page.wait_for_timeout(600)
         rows = [(1, '#buildLight'), (2, '#areaLights'), (3, '#exposure'), (4, '#flyKeys'), (5, '#moveSpeed'), (6, '#turnSpeed'),
-                (7, '#dragSpeed'), (8, '#skyOpen'), (9, '#playAreaToggle'), (10, '#grid'), (11, '#floorTiles'),
-                (12, '#diagonalCover'), (13, '#likenessToggle'), (14, '#wire'), (15, '#hideHelpers'), (16, '#statsToggle')]
+                (7, '#dragSpeed'), (8, '#skyOpen'), (9, '#groundGridToggle'), (10, '#playAreaToggle'), (11, '#grid'),
+                (12, '#floorTiles'), (13, '#diagonalCover'), (14, '#likenessToggle'), (15, '#wire'), (16, '#hideHelpers'),
+                (17, '#limitResolution'), (18, '#statsToggle')]
         hidden = [s for _, s in rows if not page.locator(s).is_visible()]
         if hidden: raise SystemExit('View options lacks %s on %s: the guide numbers them all' % (', '.join(hidden), MAP))
         self.shot('view-options', self.panel_rows('#viewOptions', rows), clip=self.around('#viewButton', '#viewOptions', pad=(44, 6, 8, 12)))
@@ -1531,6 +1675,10 @@ class Shots:
         page = self.page
         steps = page.evaluate('viewer.gizmo.undoDepth()')
         (x, y, z), wall, second = self.made_corner()
+        # Leave room for the material, trim and body rows without covering the last two marks.
+        page.set_viewport_size(dict(width=WIDTH, height=TALL))
+        self.camera([x + 560, y + 20, z + 110], [400, 1533, 1040])
+        self.settle()
         # the doorway picked (a click on its middle): its five handles, the window's middle alone (the face's handle
         # stands where no gap is, clear of their handles)
         h = page.evaluate('viewer.wallHandles()')
@@ -1560,6 +1708,7 @@ class Shots:
         marks += self.panel_rows('#inspector', [(8, '#wallFaceA'), (9, '#wallFaceB'), (10, '#texFold > summary'),
                                                 (11, '#wallOpenings'), (12, '#wallGap'), (13, '#wallBreak')])
         self.shot('made-walls', marks, resize=0.75)
+        page.set_viewport_size(dict(width=WIDTH, height=HEIGHT))
         # the look picker in face mode, from face 2's Choose… (the wall faces from any look plan)
         page.locator('#wallFaceB .facechoose').click()
         page.wait_for_function("document.querySelectorAll('.lookpicker .lookcard').length > 8", timeout=60000)
@@ -1569,13 +1718,15 @@ class Shots:
         page.mouse.move(8, 8)
         page.wait_for_timeout(800)
         head = '.lookpicker .lookhead '
-        marks = [dict(n=1, sel=head + 'input[type=search]', side='bottom', gap=18, at=0.93),
-                 dict(n=2, sel=head + 'select', side='bottom', gap=18),
-                 dict(n=3, sel=head + 'label.check input', side='bottom', gap=20),
-                 dict(n=4, sel=head + 'button:not(.icon)', side='bottom', gap=18),
+        marks = [dict(n=1, sel=head + 'input[type=search]', side='bottom', gap=22, at=0.75),
+                 dict(n=2, sel=head + 'select', side='bottom', gap=22),
+                 dict(n=3, sel=head + 'label.check input', side='left', gap=32),
+                 dict(n=4, sel=head + 'button[title^="Take the look"]', side='right', gap=30),
                  dict(n=5, sel='.lookpicker .lookcard', side='on', at=0.08, aty=0.1),
-                 dict(n=6, sel='.lookpicker .lookcard:nth-child(2) .lookstar', side='bottom', gap=20)]
-        self.shot('look-picker', marks, clip=self.around('.lookpicker .lookpanel', pad=(8, 8, 8, 8)), resize=0.75)
+                 dict(n=6, sel='.lookpicker .lookcard:nth-child(2) .lookstar', side='top', gap=20),
+                 dict(n=7, sel=head + 'button[data-side="materials"]', side='top', gap=24),
+                 dict(n=8, sel=head + '.lookchips', side='bottom', gap=22, at=0.5)]
+        self.shot('look-picker', marks, clip=self.around('.lookpicker .lookpanel', pad=(34, 34, 8, 8)), resize=0.75)
         page.evaluate('viewer.closeLookPicker()')
         self.made_done(steps)
 
@@ -1586,7 +1737,8 @@ class Shots:
         page = self.page
         steps = page.evaluate('viewer.gizmo.undoDepth()')
         (x, y, z), wall, second = self.made_corner()
-        self.camera([x + 520, y + 96, z + 170], [150, 820, 330])
+        page.set_viewport_size(dict(width=WIDTH, height=TALL))
+        self.camera([x + 520, y + 96, z + 170], [200, 1093, 440])
         page.locator('#texFold > summary').click()
         page.wait_for_function('id => viewer.texturePicked()?.id === id', arg=wall)
         page.locator('#texMode button[data-value="size"]').click()
@@ -1610,6 +1762,7 @@ class Shots:
         marks += self.panel_rows('#inspector', [(5, '#texFold > summary'), (6, '#texSurface'), (7, '#texMode'), (8, '#texRepeat'),
                                                 (9, '#texFlipU'), (10, '#texReset')])
         self.shot('texture-mapping', marks, resize=0.75)
+        page.set_viewport_size(dict(width=WIDTH, height=HEIGHT))
         page.locator('#texFold > summary').click()
         page.wait_for_function('viewer.texturePicked() === null')
         self.made_done(steps)
@@ -1812,7 +1965,7 @@ class Shots:
         dumpsters' hidden cover blocks and the dashed rework areas, its panel (patches-change); a dumpster's hidden cover
         block picked in the view with the pieces' gizmo, the piece panel's Long War patch section (patches-block); rework
         area 12 picked round the van's blocks, with its arrows, its white reach handle and its panel (patches-area); then
-        the block deleted and the fences' change ticked off, the dumpsters' change off with the block, the project's
+        the block deleted and the fences' change ticked off, the dumpsters' change still on, the project's
         edits in the list and the level's panel (patches-switches). Undone after."""
         page = self.page
         f = '#patchesFlyout '
@@ -1880,7 +2033,7 @@ class Shots:
                                                  (7, '#patchReachRow'), (8, '#patchEditRow')])
         self.shot('patches-area', marks, resize=0.75)
         page.keyboard.press('Escape')
-        # the block deleted (its dumpsters' change goes off with it) and the fences' change ticked off: the list's
+        # the block deleted (the change still runs for the other block) and the fences' change ticked off: the list's
         # edits and ticks, the level's panel
         page.evaluate('id => viewer.select(id)', block['id'])
         page.keyboard.press('Delete')
@@ -1893,7 +2046,8 @@ class Shots:
         self.settle(1500)
         state = page.evaluate('viewer.patches()')
         dumpsters = next(x for x in state['rows'] if x['change'] == PATCH_DUMPSTERS)
-        if state['patches'] != {PATCH_LEVEL: {'skip': [PATCH_FENCES]}} or not dumpsters['tick']['disabled']:
+        if (state['patches'] != {PATCH_LEVEL: {'skip': [PATCH_FENCES]}}
+                or dumpsters['tick']['disabled'] or not dumpsters['tick']['checked']):
             raise SystemExit('the switches did not take: %s, %s' % (state['patches'], dumpsters['tick']))
         marks = self.panel_rows('#viewsFlyout', [(1, f + '.exalthead'), (2, f + '[data-level="%s"]' % PATCH_LEVEL), (3, f + '.patchedit'),
                                                  (4, f + '[data-change="script"]'), (5, f + '[data-change="%s"]' % PATCH_DUMPSTERS),
@@ -1977,7 +2131,7 @@ class Shots:
 
     def manager(self):
         """The project manager with four projects: the demo, two quick builds (one saved again since) and one never
-        built, the demo and the unbuilt one ticked and building as a queue of full builds, the demo done and the other
+        built, the demo and the unbuilt one ticked and building as a queue of full builds, one done and the other
         building. The queue is stopped and cleared after."""
         page = self.page
         page.evaluate('viewer.select(null)')
@@ -1989,19 +2143,24 @@ class Shots:
                 self.nudge(actor)
                 page.keyboard.press('Control+s')
                 page.wait_for_function('!viewer.project().dirty', timeout=30000)
+        self.manager_queue(PROJECT, MORE_PROJECTS[-1][0])
+
+    def manager_queue(self, project, other):
+        """Show the second build in the queue. Also usable on a server that has the demo projects."""
+        page = self.page
         page.evaluate("document.getElementById('projectManage').click()")
         page.wait_for_selector('#managerList .mrow')
         page.wait_for_timeout(600)
-        for name in (PROJECT, MORE_PROJECTS[-1][0]):
+        for name in (project, other):
             page.locator('#managerList .mrow', has_text=name).first.click()
         page.locator('#managerBuild').click()
         page.wait_for_function("/Building 2 of 2/.test(document.getElementById('managerQueue').textContent)", timeout=600000)
         page.wait_for_timeout(5000)
-        row = page.locator('#managerList .mrow', has_text=PROJECT).first
+        row = page.locator('#managerList .mrow', has_text=project).first
         marks = [dict(n=1, sel='#managerSearch', side='top', gap=20, at=0.3),
-                 dict(n=2, sel='#managerShow', side='top', gap=20),
-                 dict(n=3, sel='#managerSort', side='top', gap=20),
-                 dict(n=4, rect=self.box(row.locator('.mbuild')), side='left', gap=22),
+                 dict(n=2, sel='#managerShow', side='left', gap=20),
+                 dict(n=3, sel='.pmsort', side='left', gap=24, inset=-4),
+                 dict(n=4, rect=self.box(row.locator('.mbuild')), side='left', gap=22, inset=-4),
                  dict(n=5, sel='#managerPicked .pmitem', side='right', gap=22),
                  dict(n=6, sel='#managerPicked .pmseg', side='right', gap=22),
                  dict(n=7, sel='#managerQueue', side='left', gap=22, at=0.3),
@@ -2025,7 +2184,7 @@ class Shots:
         page.locator('#fileName').fill('Rooftop fight')
         page.wait_for_function("document.getElementById('fileOutput').textContent.includes('RooftopFight')", timeout=20000)
         page.wait_for_timeout(400)
-        marks = self.panel_rows('#fileForm', [(1, '#fileList'), (2, '#fileName'), (3, '#fileShow'), (4, '#fileOutput')])
+        marks = self.panel_rows('#fileForm', [(1, '#fileList'), (2, '#fileName'), (3, '#fileDestination'), (4, '#fileOutput')])
         self.shot('save-as', marks, clip=self.around('#fileForm', pad=(44, 12, 12, 12)))
         page.locator('#fileCancel').click()
 
@@ -2033,9 +2192,12 @@ class Shots:
         """The prefab builder (another page: this shot comes after the Bar's): a prefab saved from the Bar (three kegs,
         a claw machine and a pool table) opened in it, the Prefab button's menu (prefab-menu), then the Add panel's
         This prefab tab, a row for each distinct piece with its count (this-prefab)."""
-        page = self.page
         self.save_prefabs(BUILDER_PREFAB)
-        name = BUILDER_PREFAB[0]
+        self.show_prefab(BUILDER_PREFAB[0])
+
+    def show_prefab(self, name):
+        """Open the saved example and show its menu and the Add panel."""
+        page = self.page
         prefab = page.evaluate('n => viewer.prefabApi.list().then(a => a.prefabs.find(p => p.name === n).id)', name)
         page.goto('%s?prefab=%s' % (self.server, prefab))
         page.wait_for_function("window.viewer && document.querySelector('#loading').hidden && viewer.roots.size > 0", timeout=300000)
@@ -2053,6 +2215,7 @@ class Shots:
                   + self.panel_rows('#mapMenu', rows, side='right'),
                   clip=self.around('#projectButton', '#mapButton', '#mapMenu', pad=(10, 6, 44, 12)))
         self.close_pops()
+        page.set_viewport_size(dict(width=WIDTH, height=TALL))
         page.locator('#editAdd').click()
         page.mouse.move(WIDTH / 2, HEIGHT / 2)      # (off the button, whose Build menu shows under a resting pointer)
         page.evaluate("viewer.setLibraryScope('map')")
@@ -2063,11 +2226,12 @@ class Shots:
           const b = r?.getBoundingClientRect(); return b && [b.left, b.top, b.width, b.height]; }"""
         kegs, block = page.evaluate(row, 'Keg'), page.evaluate(row, 'Cover block')
         if not kegs or not block: raise SystemExit('This prefab lists no kegs or no cover block: %s' % page.locator('#libList').inner_text())
-        marks = [dict(n=1, sel='#libScope button[data-value="map"]', side='top', gap=22, at=0.9),
+        marks = [dict(n=1, sel='#libScope button[data-value="map"]', side='left', gap=22),
                  dict(n=2, rect=kegs, side='right', gap=18),
                  dict(n=3, rect=block, side='right', gap=18)]
         self.shot('this-prefab', marks, clip=self.around('#rail', '#library', pad=(8, 30, 44, 8)))
         page.locator('#libraryClose').click()
+        page.set_viewport_size(dict(width=WIDTH, height=HEIGHT))
 
     def mission_objects(self):
         """A council bomb's objects on its own map (another map: this shot comes last): the bomb picked, with its
@@ -2469,12 +2633,13 @@ def agent_map_shot(browser, server, out, wanted):
 # look-game and look-noon; map-sun also takes fog-colour; mirror takes mirror-before and mirror-after; prefab-builder
 # also takes this-prefab, its first picture being prefab-menu; diagonal also takes diagonal-add; exalt also takes
 # exalt-landing; patches takes patches-list, patches-change, patches-block, patches-area and patches-switches;
-# exalt-cleanup opens the Liquor Store again)
+# exalt-cleanup opens the Liquor Store again). assets takes material, model-import, assets, wreck, model-view
+# and save-look in its own tab before the demo project.
 ORDER = ('window', 'header', 'rail', 'views-list', 'build-menu', 'dock', 'project-menu', 'map-browser', 'piece-panel', 'flags', 'prop-broken', 'box-select', 'group-align', 'size-tool', 'mirror', 'add', 'add-large', 'add-all', 'prefabs', 'open-prefabs', 'prefab-test', 'lights',
          'landing-zones', 'skyranger', 'effects', 'effects-switches', 'effect-values', 'add-effects', 'spawns', 'spawns-volume', 'spawns-switches', 'map-grid', 'looks', 'map-sun', 'sun-marker', 'build', 'play', 'floors', 'buildings', 'cover-blocks', 'invisible-ladder',
          'made-walls', 'texture-mapping', 'made-ground', 'clear-map', 'missions', 'exalt-list', 'patches', 'map-picture', 'squad',
          'manager', 'save-as', 'view-options', 'prefab-builder', 'mission-objects', 'diagonal', 'exalt', 'exalt-arrays',
-         'exalt-cleanup', 'agent-map')
+         'exalt-cleanup', 'agent-map', 'assets')
 
 
 def main():
@@ -2484,8 +2649,8 @@ def main():
                    'on purpose: the guide skill copies the chosen pictures there)')
     a.add_argument('--only', default='', help='only these shots, by name, comma-separated (default: all)')
     args = a.parse_args()
-    if urlsplit(args.server).port == 8768:
-        a.error('8768 is the main server, the one the user keeps open: take the shots on a test server (8790-8799); they save a project')
+    if urlsplit(args.server).port not in range(8790, 8800):
+        a.error('Take the shots on a test server (8790-8799). They save a project and library assets.')
     only = [n for n in args.only.split(',') if n]
     unknown = [n for n in only if n not in ORDER]
     if unknown: a.error('no shot called %s (they are %s)' % (', '.join(unknown), ', '.join(ORDER)))
@@ -2497,19 +2662,28 @@ def main():
             prefab_test_shot(browser, args.server, args.out)
         if not only or 'agent-map' in only:
             agent_map_shot(browser, args.server, args.out, 'agent-map' in only)
-        if only and not set(only) - {'prefab-test', 'agent-map'}:
-            browser.close()
-            return
-        page = browser.new_page(viewport=dict(width=WIDTH, height=HEIGHT), device_scale_factor=SCALE)
-        typical(page)
-        page.goto('%s?map=%s' % (args.server, MAP))
-        page.wait_for_function("window.viewer && document.querySelector('#loading').hidden", timeout=180000)
-        page.wait_for_timeout(1500)
-        shots = Shots(page, args.out, only)
-        shots.server = args.server.split('?')[0]
-        shots.demo_project()
-        for name in ORDER:
-            if name not in ('prefab-test', 'agent-map') and (not only or name in only): getattr(shots, name.replace('-', '_'))()
+
+        def start():
+            page = browser.new_page(viewport=dict(width=WIDTH, height=HEIGHT), device_scale_factor=SCALE)
+            typical(page)
+            page.goto('%s?map=%s' % (args.server, MAP))
+            page.wait_for_function("window.viewer && document.querySelector('#loading').hidden", timeout=180000)
+            page.wait_for_timeout(1500)
+            shots = Shots(page, args.out, only)
+            shots.server = args.server.split('?')[0]
+            return shots
+
+        if not only or 'assets' in only:
+            shots = start()
+            shots.assets()
+            shots.page.close()
+        names = [n for n in ORDER if n not in ('prefab-test', 'agent-map', 'assets') and (not only or n in only)]
+        if names:
+            shots = start()
+            shots.demo_project()
+            for name in names:
+                getattr(shots, name.replace('-', '_'))()
+            shots.page.close()
         browser.close()
 
 

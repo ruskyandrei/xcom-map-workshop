@@ -160,6 +160,16 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
           <li><a href="#prefabs">Prefabs</a></li>
         </ol>
       </li>
+      <li class="part"><a href="#assets">Your asset library</a>
+        <ol>
+          <li><a href="#model-import">Import a model</a></li>
+          <li><a href="#model-view">Check and place a model</a></li>
+          <li><a href="#model-breaking">When the model breaks</a></li>
+          <li><a href="#picture-material">Materials from pictures</a></li>
+          <li><a href="#saved-looks">Saved wall looks</a></li>
+          <li><a href="#asset-share">Share and restore assets</a></li>
+        </ol>
+      </li>
       <li class="part"><a href="#themap">The map</a>
         <ol>
           <li><a href="#lights">Lights</a></li>
@@ -223,6 +233,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <ul class="cards">
   <li><b>Opens any map your game plays</b><span>Every map in your install's rotation (96 with Long War Rebalance, the tutorial's map included), in a 3D view you can orbit, cut open floor by floor and search, in even light for building or as the game draws it.</span></li>
   <li><b>Rearranges what is there</b><span>Move, turn, size, mirror, copy and delete the map's pieces: props, cars, walls, floors, doors, ladders. Add more of any piece the map has, or pieces from the game's other maps. Draw walls, rooms, floors, roofs and ground to your own size, in the look of any of the game's. Edit its lights, and its effects and sounds: fires, smoke, steam, a car's idle engine. Set its time of day, its sky, its fog and its colour. Move where the aliens' pods and the Meld start. Move or delete the hidden cover and ladders Long War Rebalance's patch levels add, size the areas they rework, or switch a level, its script or one change of it off. Save a set of pieces, or a whole building, as a prefab and place it in any map.</span></li>
+  <li><b>Uses your own models and pictures</b><span>Import a prop, choose what soldiers can walk on and what happens when it breaks. Make a material from pictures and save a wall finish to use again in your <a href="#assets">asset library</a>.</span></li>
   <li><b>Makes room for a map of your own</b><span>Clear a map down to its light and its landing, set the size of its tile grid, give your buildings their cutaway, and say where the squad lands.</span></li>
   <li><b>Builds a new map</b><span>Your edits are saved as a project and built into a <i>variant</i>: a copy of the map with the changes made in it, cover and pathing included, its lighting baked on request. Several builds go into the game for campaigns, or out as a map pack.</span></li>
   <li><b>Starts the game on it</b><span><b class="ui">Play</b> starts XCOM straight in a battle on your variant, with a test squad: no campaign to start, and nothing of the game's own changed. The variant is taken back out when the game closes.</span></li>
@@ -623,7 +634,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <div class="task">
 <h3>Share a project or a build</h3>
 <ul>
-  <li><b>A project</b> is one file: <code>&lt;editor folder&gt;\projects\&lt;name&gt;.json</code>. Send it. To open one
+  <li><b>A project</b> keeps its edits in <code>&lt;editor folder&gt;\projects\&lt;name&gt;.json</code>. Send the
+    file with <a href="#asset-share">bundles of the assets</a> it uses. To open one
     sent to you, put it in that folder and choose <b class="ui">Open…</b> in the Project menu. It opens on the same version of the map only;
     on another it says so. A project saved in a newer version of the editor needs that version or a later one.</li>
   <li><b>Several maps at once:</b> the project manager's <a href="#map-packs">Export map pack</a> zips their
@@ -672,10 +684,10 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <ol class="legend">
   <li data-n="1"><b>Project</b> shows the open project's name (a dot after it means unsaved changes) and opens the
     <a href="#project">Project menu</a>: save, open, close, the recent projects and the project manager.</li>
-  <li data-n="2"><b>Map</b> names the map that is open and opens the <a href="#map-menu">Map menu</a>: the map's own
-    items (its settings, missions, picture, grid, and Clear map), and Open: another map (<kbd>M</kbd>) or a prefab. A
-    map and a prefab are never open together: in the <a href="#prefab-builder">prefab builder</a> this button reads
-    <b>Prefab</b> and the prefab's name, and its menu is the prefab's.</li>
+  <li data-n="2"><b>Map</b> opens the <a href="#map-menu">Map menu</a> for the map's settings, missions,
+    picture, grid and Clear map. From here you can open another map (<kbd>M</kbd>), a prefab or an
+    <a href="#assets">asset</a>. On the <a href="#prefab-builder">prefab builder</a> or the asset stage,
+    this button changes to the menu for the prefab, model or material you are editing.</li>
 </ol>
 <p>On a map that serves more than one mission, a <b class="ui">Mission</b> picker shows to the right of Map. It chooses
   which mission's extra objects are shown (see <a href="#mission-objects">what a mission adds</a>) and which mission
@@ -725,7 +737,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 </table>
 <h4 id="map-menu">The Map menu</h4>
 <div class="split">
-  <figure><img src="shots/map-menu.webp" width="354" height="414" alt="The Map menu: This map and its name, the map's five items, Open with A map and A prefab side by side, and New prefab"></figure>
+  <figure><img src="shots/map-menu.webp" width="354" height="450" alt="The Map menu with map settings and Open, including A map, A prefab and An asset"></figure>
   <ol class="legend">
     <li data-n="1"><b>This map:</b> the name of the map that is open.</li>
     <li data-n="2"><b>Map settings…</b> sets the map's time of day and sky, its fog and colour, its background sound,
@@ -739,7 +751,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     <li data-n="7"><b>Open:</b> <b class="ui">A map…</b> (<kbd>M</kbd>) opens the Open window on its
       <a href="#maps">Maps side</a>, the map browser; <b class="ui">A prefab…</b> on its
       <a href="#open-prefabs">Prefabs side</a>, your prefabs with their pictures, to open one in the prefab builder;
-      <b class="ui">An asset…</b> on its Assets side, the models you imported. Each says how many there are.</li>
+      <b class="ui">An asset…</b> on its <a href="#assets">Assets side</a>, your models, materials and saved looks.
+      Each says how many there are.</li>
     <li data-n="8"><b>New prefab</b> opens an empty <a href="#prefab-builder">prefab builder</a>.</li>
   </ol>
 </div>
@@ -759,7 +772,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
       <a href="#size">More</a></li>
     <li data-n="5"><b>Box select</b> (<kbd>T</kbd>): draw a box around many pieces to select them all at once.
       <a href="#boxselect">More</a></li>
-    <li data-n="6"><b>Add</b> (<kbd>P</kbd>) opens <a href="#add">the piece list</a>, to place more of any piece the map has, a <a href="#add-all">piece of another map</a>, or a new light. Hover it for the <a href="#made">Build menu</a>: walls, rooms, floors, roofs and ground drawn by dragging.</li>
+    <li data-n="6"><b>Add</b> (<kbd>P</kbd>) opens <a href="#add">the piece list</a> for this map,
+      <a href="#add-all">other maps</a>, prefabs and <a href="#model-view">your own models</a>. Hover
+      it for the <a href="#made">Build menu</a> to draw walls, rooms, floors, roofs and ground.</li>
     <li data-n="7"><b>Views</b>: which view is on, by its icon (lit for any view but the normal one). Rest the
       pointer on it for <a href="#views">the Views list</a>, or click it to keep the list open: the views, each with
       its key, and Map grid.</li>
@@ -800,7 +815,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   it open until you click elsewhere. A click on a row, or the row's key, turns that view on; pressing the key of the view that is on, or
   <kbd>Shift</kbd>+<kbd>N</kbd>, goes back to the normal view.</p>
 <div class="split">
-  <figure><img src="shots/views-list.webp" width="352" height="698" alt="The Views list beside its button on the tool strip: Normal on with its five switches under it, then Buildings, Lights, Landing zones, Effects, Spawns, Diagonal cover, Patches and Map grid"></figure>
+  <figure><img src="shots/views-list.webp" width="352" height="726" alt="The Views list beside its button on the tool strip: Normal on with its five switches under it, then Buildings, Lights, Landing zones, Effects, Spawns, Diagonal cover, Patches and Map grid"></figure>
   <ol class="legend">
     <li data-n="1"><b>Normal</b> (<kbd>Shift</kbd>+<kbd>N</kbd>): pieces are selected.</li>
     <li data-n="2"><b>The switches of the view that is on</b> stand under its row: here the Normal view's,
@@ -821,10 +836,12 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
       <a href="#exalt">More</a></li>
     <li data-n="8"><b>Diagonal cover</b> (<kbd>Shift</kbd>+<kbd>C</kbd>): the map's diagonal cover marks, drawn over
       everything. While it is on, only marks are picked. <a href="#diagonal">More</a></li>
-    <li data-n="9"><b>Patches</b> (<kbd>Shift</kbd>+<kbd>P</kbd>): Long War's patch levels of the header's mission, a
+    <li data-n="9"><a href="#tactical">Tactical Preview</a> (<kbd>Shift</kbd>+<kbd>V</kbd>) predicts sight,
+      cover and routes on the intact map.</li>
+    <li data-n="10"><b>Patches</b> (<kbd>Shift</kbd>+<kbd>P</kbd>): Long War's patch levels of the header's mission, a
       level's parts drawn bright over the dimmed map. While it is on, only that level's parts are picked. Shown while
       the mission streams one, on Long War Rebalance. <a href="#patches">More</a></li>
-    <li data-n="10"><b>Map grid</b> shows handles to resize the play area. It
+    <li data-n="11"><b>Map grid</b> shows handles to resize the play area. It
       leaves the view on as it is. <a href="#mapgrid">More</a></li>
   </ol>
 </div>
@@ -929,7 +946,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 
 <h3 id="viewoptions">View options</h3>
 <div class="split">
-  <figure><img src="shots/view-options.webp" width="332" height="626" alt="The View options menu in the Game look, its sixteen items numbered, the line of the project's last baked Build first"></figure>
+  <figure><img src="shots/view-options.webp" width="332" height="649" alt="View options with the lighting from the last baked build, camera settings, ground grid and resolution controls"></figure>
   <ol class="legend">
     <li data-n="1"><b>Lit by the Build of…:</b> in the Game look, with a project open whose last build was baked: when
       that build was made, and how many pieces changed since. <a href="#build-light">More</a></li>
@@ -946,29 +963,33 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
       three speeds are kept on this computer; double-click a slider to put it back to ×1.</li>
     <li data-n="8"><b>Sun, moon and sky…</b> opens <a href="#map-settings">Map settings</a>, where the time of day,
       the sky, the fog and the colour are set.</li>
-    <li data-n="9"><b>Play area</b> (<kbd>B</kbd>): faint amber walls round the area the game plays on, its level volume:
+    <li data-n="9"><b>Ground grid</b> shows a grid where there is no floor. It helps when you
+      <a href="#clearmap">draw on a cleared map</a>.</li>
+    <li data-n="10"><b>Play area</b> (<kbd>B</kbd>): faint amber walls round the area the game plays on, its level volume:
       units can't leave it.</li>
-    <li data-n="10"><b>Tile grid</b> around the selection or a picked EXALT capture point or radar array, or under a
+    <li data-n="11"><b>Tile grid</b> around the selection or a picked EXALT capture point or radar array, or under a
       picked landing zone's soldiers.</li>
-    <li data-n="11"><b>Floor tiles:</b> where the game has floor, coloured by the piece that carries each tile. Hover a
+    <li data-n="12"><b>Floor tiles:</b> where the game has floor, coloured by the piece that carries each tile. Hover a
       tile to name its piece; click to select it.</li>
-    <li data-n="12" id="diagonal-cover"><b>Diagonal cover:</b> the diagonal cover marks drawn in the normal view too,
+    <li data-n="13" id="diagonal-cover"><b>Diagonal cover:</b> the diagonal cover marks drawn in the normal view too,
       never picked there: amber the map's own as it is, teal the ones your project adds or changes, or that follow
       their piece. They are edited in the <a href="#diagonal">Diagonal cover view</a>.</li>
-    <li data-n="13"><b>Effects as they look:</b> each effect drawn where it stands, moving. Untick it for a busy map on a
+    <li data-n="14"><b>Effects as they look:</b> each effect drawn where it stands, moving. Untick it for a busy map on a
       slow computer; the markers and the editing stay. <a href="#effects-look">More</a></li>
-    <li data-n="14"><b>Wireframe.</b></li>
-    <li data-n="15"><b>Hide patch helpers:</b> untick to see Long War Rebalance's invisible cover and blockers, as a
+    <li data-n="15"><b>Wireframe.</b></li>
+    <li data-n="16"><b>Hide patch helpers:</b> untick to see Long War Rebalance's invisible cover and blockers, as a
       wireframe. Shown only on maps that have them. The <a href="#patches">Patches view</a> draws a level's parts
       whatever it says.</li>
-    <li data-n="16"><b>Performance stats:</b> a line of counts (pieces, triangles, draw calls).</li>
+    <li data-n="17"><b>Limit 3D resolution to 1×</b> uses less graphics memory on dense displays.
+      A <a href="#map-picture">map picture</a> taken from the view uses this resolution too.</li>
+    <li data-n="18"><b>Performance stats:</b> a line of counts (pieces, triangles, draw calls).</li>
   </ol>
 </div>
 <p>Above Wireframe, on a map with an EXALT mission: <b class="ui">EXALT removals as ghosts</b>, which draws what
   the header's EXALT mission takes out of the map as faint ghosts instead of not at all
   (<a href="#exalt-removals">more</a>).</p>
-<p>Above Play area, on a whole map: <b class="ui">Ground grid</b> (<a href="#clearmap">more</a>). The landing
-  zones are shown or hidden by the Normal view's <a href="#normal-view">Landing zones</a> switch. The Lights view's own switches, <b class="ui">Area lights</b> (their markers) and
+<p>The Normal view's <a href="#normal-view">Landing zones</a> switch shows or hides the landing zones.
+  The Lights view's own switches, <b class="ui">Area lights</b> (their markers) and
   <b class="ui">Outline the pieces a light reaches</b>, are under its row in the <a href="#views">Views list</a>:
   <a href="#lights">Lights</a>.</p>
 
@@ -1022,12 +1043,12 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <h3 id="maps">The Open window: maps</h3>
 <p><b class="ui">A map…</b> in the header's <a href="#map-menu">Map menu</a> (or <kbd>M</kbd>) opens the
   <b>Open</b> window on its Maps side, the map browser: every map your install plays, in sections by mission type. A map
-  that serves several types is listed under each. The window's other side holds your prefabs
-  (<a href="#open-prefabs">the Prefabs side</a>), and the switch in its head crosses from one to the other.</p>
-<figure class="zoom"><img src="shots/map-browser.webp" width="912" height="790" alt="The Open window's Maps side: the Maps and Prefabs switch in its head, the search, the mission chips and the list of maps"></figure>
+  that serves several types is listed under each. Use the switch at the top to open
+  <a href="#open-prefabs">Prefabs</a> or <a href="#assets">Assets</a>.</p>
+<figure class="zoom"><img src="shots/map-browser.webp" width="912" height="790" alt="The Maps side of Open, with the Maps, Prefabs and Assets switch above the search and mission list"></figure>
 <ol class="legend">
-  <li data-n="1"><b>The switch:</b> Maps, Prefabs and Assets, each with how many. A click on Prefabs shows the prefabs in
-    the window's place, one on Assets the models you imported.</li>
+  <li data-n="1"><b>The switch</b> shows the number of maps, prefabs and assets. Click a name to
+    open that side of the window.</li>
   <li data-n="2"><b>Search</b> by the map's name, its package or a mission.</li>
   <li data-n="3"><b>Prepared only</b> hides maps that don't open at once: those the editor hasn't read yet, and those
     an older version read.</li>
@@ -1182,7 +1203,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   walk and see through, a sign the mouse never picks, a fence that gives no cover. It is folded until you click its
   name; its line says <i>as the map has them</i>, or how many you changed.</p>
 <div class="split">
-  <figure><img src="shots/flags.webp" width="353" height="706" alt="The piece panel for the Bar's six dumpsters, its Long War cover block and Flags chips, and the Flags group: Blocks sight turned off for all of them, and under the five flags Hides with its building's floor, ticked and greyed"></figure>
+  <figure><img src="shots/flags.webp" width="353" height="798" alt="The piece panel for the Bar's six dumpsters, its Long War cover block and Flags chips, and the Flags group: Blocks sight turned off for all of them, and under the five flags Hides with its building's floor, ticked and greyed"></figure>
   <ol class="legend">
     <li data-n="1"><b>The Flags chip:</b> one of the piece's flags is off, or <i>changed</i> by you.</li>
     <li data-n="2"><b>Select all of a kind</b> picked every dumpster of the map: six.</li>
@@ -1544,8 +1565,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <p><b class="ui">Add</b> (<kbd>P</kbd>, or a click on its button) opens <b>Add a piece</b>. Under <b class="ui">This map</b> it lists one entry
   for each distinct piece the map has placed. It lists the original map, so a piece you deleted still has its
   entry. <b class="ui">All maps</b> lists <a href="#add-all">the pieces of the game's other maps</a>, and
-  <b class="ui">Prefabs</b> <a href="#prefabs">the sets of pieces you have saved</a>. The list holds the game's pieces;
-  walls, floors and ground of your own size come from the <a href="#made">Build menu</a>, which shows when the pointer
+  <b class="ui">Prefabs</b> <a href="#prefabs">the sets of pieces you have saved</a>.
+  <b class="ui">Models</b> lists <a href="#model-view">your own models</a>. For
+  walls, floors and ground of your own size use the <a href="#made">Build menu</a>, which shows when the pointer
   rests on the Add button while the Add panel is shut.</p>
 <div class="split">
   <figure><img src="shots/add.webp" width="436" height="812" alt="The piece list open beside the tool strip, its Larger and Close buttons in its head"></figure>
@@ -1590,7 +1612,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li data-n="2"><b>A card:</b> the entry's large picture, its name, kind and size, and how many the map has. A click
     puts the piece on the cursor and brings the panel back to its size, so the click that places it falls in the
     view.</li>
-  <li data-n="3"><b>Every tab</b> is laid out so: This map, All maps and Prefabs.</li>
+  <li data-n="3"><b>Every tab</b> uses cards here, including Prefabs and Models.</li>
 </ol>
 <p>Closing the panel also brings it back to its size. The large pictures
   of All maps are drawn the first time each comes into view, and kept. A prefab saved since 24 November 2026 has a large
@@ -1685,8 +1707,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>Everything is drawn plain</b>, in light grey, and its look is chosen afterwards: the panel's Look row reads
     <i>none chosen</i> until then. A plain piece builds all the same, in its kind's usual look (the Bar's inside wall,
     floor or roof, or asphalt), and the build's notes say so.</li>
-  <li><b>They are real pieces to the game.</b> Walls, floors and roofs break a fragment at a time, as the game's do,
-    and a break passes between pieces that touch. Ground doesn't break.</li>
+  <li><b>They are real pieces to the game.</b> Walls break a fragment at a time and damage can spread between
+    touching pieces. Floors and roofs hold by default. Ground doesn't break.</li>
   <li><b>Each kind has a section of its own</b> at the top of the <a href="#piece">piece panel</a>: Wall, Floor, Ground
     or Room. Its first line gives the piece's size in game units (long, thick and tall for a wall), and its ⓘ shows
     how its handles work and what it does in the game.</li>
@@ -1722,7 +1744,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 
 <h4 id="made-walls">A wall</h4>
 <figure class="zoom">
-  <img src="shots/made-walls.webp" width="1080" height="675" alt="Two drawn walls in the Bar's inside wall look meeting in a mitred corner, the first picked with its white size handles, its doorway's blue handles, and its Wall section">
+  <img src="shots/made-walls.webp" width="1080" height="900" alt="Two drawn walls in the Bar's inside wall look meeting in a mitred corner, the first picked with its white size handles, its doorway's blue handles, and its Wall section">
   <figcaption>Two walls drawn with snap at 24, the second at 45° from the first's end: they meet in a mitred corner.
     The first is picked, its doorway too.</figcaption>
 </figure>
@@ -1739,7 +1761,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li data-n="8"><b>Face 1:</b> the look and side it shows, a swatch of its materials. Its look is the wall's own
     (its ends, top and broken edges). <b class="ui">Choose…</b> opens the <a href="#looks">look picker</a> with a
     card for each side of each look; <b class="ui">Match</b> gives it the other side of face 2's look.
-    <b class="ui">Plain</b>, under the faces, goes back to no look. <a href="#wall-faces">More</a></li>
+    <b class="ui">Plain</b>, under the faces, goes back to no look. You can also
+    <a href="#wall-materials">change a surface</a> or <a href="#saved-looks">save the finish</a>.</li>
   <li data-n="9"><b>Face 2:</b> the same for the other face; its <b class="ui">Match</b> makes the wall look as the
     game's own wall again.</li>
   <li data-n="10"><b>Texture mapping</b>, folded: how its faces take their pattern. <a href="#texture">More</a></li>
@@ -1916,10 +1939,11 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 </ul>
 
 <h4 id="looks">Looks: the look picker</h4>
-<p>A look is the appearance of one of the game's own walls, floors, roofs or ground materials. A made piece given a
-  look is made again in it where it stands; the Build brings what the look needs from its home map.</p>
+<p>A <b>look</b> gives a drawn piece its shape and finish. A <b>material</b> changes a surface while keeping
+  the shape. For example, to paint a brick wall without losing the projecting trim, choose a material for
+  the face. To borrow a different wall's profile as well, choose a look.</p>
 <figure class="zoom">
-  <img src="shots/look-picker.webp" width="1005" height="606" alt="The look picker for a wall's face: a find box, filters, and cards each with a picture of a wall seen from one side of a look">
+  <img src="shots/look-picker.webp" width="1024" height="626" alt="The look picker for a wall's face: a find box, filters, and cards each with a picture of a wall seen from one side of a look">
   <figcaption>The look picker, opened from a wall's face 2: a card for each side of each look.</figcaption>
 </figure>
 <ol class="legend">
@@ -1935,12 +1959,14 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     from one side of the look, with that side's materials. Click it to choose it. A picture is
     drawn the first time its card shows and kept after that; <a href="#cache-everything">Cache everything…</a> draws
     them all ahead.</li>
-  <li data-n="6"><b>The star</b> keeps a favourite: starred looks come first.</li>
+  <li data-n="6"><b>The star</b> keeps a favourite for the Favourites only filter.</li>
+  <li data-n="7"><b>Looks</b> and <b>Materials</b> switch between the two choices where both apply.</li>
+  <li data-n="8"><b>Mine</b> shows your library. Choose Game for just the game's, or All for both.</li>
 </ol>
 <ul>
-  <li><b>The order:</b> the piece's own look first, ringed, then the looks the project uses, your favourites, then
-    the rest by name. The arrow keys and <kbd>Enter</kbd> move and choose; <kbd>Esc</kbd> clears the find box, then
-    closes.</li>
+  <li><b>The order.</b> Your saved looks come first under Yours. For the game's looks, the current one
+    comes first, ringed, then those the project uses, favourites and the rest by name. Use the arrow keys and
+    <kbd>Enter</kbd> to move and choose. <kbd>Esc</kbd> clears the find box, then closes the picker.</li>
   <li><b>Tags:</b> <i>Simpler</i> marks a look the Build makes simpler than the piece it is taken from (its tooltip
     says how). <i>LWR</i> marks a look only Long War Rebalance has: it builds on an install of Long War Rebalance.</li>
   <li><b>The pictures</b> are drawn the first time the picker shows a kind, the cards in view first, which takes a few
@@ -1950,13 +1976,31 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>While a Build menu tool draws,</b> <kbd>I</kbd> picks a look from the view for what is drawn next.</li>
 </ul>
 
+<h4 id="wall-materials">Change a surface</h4>
+<p>To keep the brickwork on one side of a wall and paint the other side, select a drawn wall.
+  In the second face's row click <b class="ui">Choose…</b>, then <b class="ui">Materials</b>.
+  Choose a material from the game or <a href="#picture-material">make your own</a>. Check the surface
+  in the view and read any warning under the row. Some parts share a material slot and change together.</p>
+<ul>
+  <li>Use <b class="ui">Band</b> to give the strip at the foot a separate finish. Each face's
+    <b class="ui">Trims</b> row keeps the look's profile, removes it for a flat face or takes the
+    trim from another look. You can change the trim's material separately.</li>
+  <li>Open <b class="ui">Body</b> to set the top and remaining trims, the inside shown at a break
+    and the size of the fragments. Smaller fragments give a finer break and add more geometry.
+    A baked build gives dark cuts a little reflected light. Deep shade can still look very dark.
+    Brick walls with rubble can leave loose bricks at the broken edge and piles in the gap.</li>
+  <li>On a floor or roof the top and edges share a material. The underside has its own row.
+    On a ground shape the top and sides share a material.</li>
+</ul>
+<p>To reuse the finish, <a href="#saved-looks">save the wall as a look</a>.</p>
+
 <h4 id="texture">Texture mapping: a pattern of your own size and turn</h4>
 <p>A made piece takes its look's texture as the look lays it. The <b class="ui">Texture mapping</b> fold, under the
   Look row of the Wall, Floor and Ground sections, lays it anew on one surface at a time: larger or smaller, turned,
   slid, mirrored, or lined up with the pieces beside it. Folded, its line says how the surface shown is mapped
   (<i>faces: size 128, 15°</i>).</p>
 <figure class="zoom">
-  <img src="shots/texture-mapping.webp" width="1080" height="675" alt="A drawn wall with its Texture mapping fold open: its face outlined, its bricks mapped by size and turned 15 degrees, with a blue dot, a ring and a white dot on the face, and the fold's fields in the panel">
+  <img src="shots/texture-mapping.webp" width="1080" height="900" alt="A drawn wall with its Texture mapping fold open: its face outlined, its bricks mapped by size and turned 15 degrees, with a blue dot, a ring and a white dot on the face, and the fold's fields in the panel">
   <figcaption>The wall's faces mapped by size, a repeat of 128 turned 15°. While the fold is open, its handles are the
     only ones shown.</figcaption>
 </figure>
@@ -1968,11 +2012,11 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li data-n="4"><b>The white dot,</b> a repeat along from the blue one: drag it to size a repeat, the other way in
     proportion.</li>
   <li data-n="5"><b>Texture mapping,</b> open: click its name to fold it again.</li>
-  <li data-n="6"><b>The surface shown,</b> and what <kbd>Tab</kbd> picks next. A wall's two faces take one mapping.</li>
-  <li data-n="7"><b>How it takes its texture:</b> <b class="ui">Original</b>, as the look lays it; <b>Size</b>, a
-    repeat of a set size in game units, so the pattern keeps its size as the piece grows; <b>Fit</b>, one repeat
-    stretched over the whole surface; <b>Count</b>, a set number of repeats over the surface, as many after a
-    resize.</li>
+  <li data-n="6"><b>The surface shown</b> and what <kbd>Tab</kbd> picks next. A material can have its own
+    mapping on a part of the wall.</li>
+  <li data-n="7"><b>Original</b> follows the look. <b>Size</b> repeats the pattern at a set size in game units.
+    On a wall or side, <b>Along</b> repeats horizontally and fits once vertically. <b>Fit</b> stretches one repeat over
+    the surface. <b>Count</b> keeps a set number of repeats even after a resize.</li>
   <li data-n="8"><b>Repeat, Offset and Turn:</b> a repeat's size along U and V (Count: how many), the pattern slid in
     repeats, and its turn in degrees, to type exactly.</li>
   <li data-n="9"><b>Flip U</b> and <b>Flip V</b> mirror the pattern. <b>Aligned to the world</b> counts it from the
@@ -1981,8 +2025,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li data-n="10"><b>Reset surface</b> takes the surface back to its look's own texture.</li>
 </ol>
 <ul>
-  <li><b>The surfaces:</b> a wall's faces, a floor's or roof's top and underside, a ground shape's top and sides. The
-    trims, ends, edges and the insides of gaps keep their look's texture. A ground shape's sides take the fields
+  <li><b>The surfaces</b> include a wall's faces, a floor's or roof's top and underside, and a ground shape's top
+    and sides. Check the selected material before changing its mapping. A ground shape's sides take the fields
     only, with no handles.</li>
   <li><b>The handles move in the <a href="#snap">snap setting's steps</a>:</b> the blue dot across and up on a face
     (across both ways on a top), the ring in the snap's turns (15° at 24, quarter turns at 96), the white dot in steps
@@ -2002,7 +2046,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <h4 id="durability">Durability in battle</h4>
 <p>Pick a destructible prop, door, wall, floor or roof. In the piece panel, use <b class="ui">Durability</b> to
   change how much damage it can take without changing how it looks. You can select several pieces at once.
-  The setting applies to the pieces you picked, including copies and pieces in prefabs.</p>
+  The setting applies to the pieces you picked, including copies and pieces in prefabs. For an imported
+  model, first set <a href="#model-breaking">how it breaks</a> in your library.</p>
 <ul>
   <li><b>Default</b> shows the original HP when known. A fragile wall or one without a toughness setting
     has 1 HP per fragment. A floor or roof you drew normally holds. Choosing Default again removes the override
@@ -2205,7 +2250,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   placed in any map and passed on as a file. They are placed from <b class="ui">Prefabs</b> in the piece list, and
   opened and looked after in the Open window's <a href="#open-prefabs">Prefabs side</a>.</p>
 <div class="split">
-  <figure><img src="shots/prefabs.webp" width="436" height="500" alt="The piece list's Prefabs tab: two prefabs, each with its picture and an Edit button, and All prefabs at the foot"></figure>
+  <figure><img src="shots/prefabs.webp" width="436" height="576" alt="The piece list's Prefabs tab: two prefabs, each with its picture and an Edit button, and All prefabs at the foot"></figure>
   <ol class="legend">
     <li data-n="1"><b>Prefabs</b>, beside This map and All maps.</li>
     <li data-n="2"><b>Filter</b> by name, or by the name of a map its pieces come from.</li>
@@ -2290,7 +2335,10 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li data-n="9"><b>Open</b> (<kbd>Enter</kbd>) opens the chosen prefab in the builder, asking first to save what is
     open if it has changes. With New prefab chosen, it reads New prefab. <kbd>Esc</kbd> closes the window.</li>
 </ol>
-<p><b>Passing one on.</b> <b class="ui">Export</b> saves the prefab as a small <code>.json</code> file. It holds the
+<p><b>Passing one on.</b> On the Prefabs side of Open, choose the card and <b class="ui">Export</b>. If it
+  uses your own models or materials, leave <b class="ui">Include assets</b> ticked to send them with it as a
+  <a href="#asset-share">zip bundle</a>. Check for missing items before sharing. Without the assets, or with
+  <b class="ui">Export to a file…</b> in the builder, you get a small <code>.json</code> file. It holds the
   names of the pieces, where they stand and any saved recipe keys. The recipient needs game maps with those pieces.
   <b class="ui">Import…</b> adds such a file to your library. If the library already has
   that prefab, the editor asks: <b class="ui">Replace it</b> saves the file over yours, <b class="ui">Keep both</b>
@@ -2303,7 +2351,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   for editing, including imported prefabs and ones saved from a map selection.</p>
 <p id="prefab-menu">In the builder the header's second button is the prefab's, as it is the map's in a map:</p>
 <div class="split">
-  <figure><img src="shots/prefab-menu.webp" width="484" height="404" alt="The prefab builder's header: Project reading None, the Prefab button with the prefab's name, and its menu: This prefab, Save, Save as, Export to a file, Find missing pieces, Open with A map and A prefab, and New prefab"></figure>
+  <figure><img src="shots/prefab-menu.webp" width="484" height="440" alt="The Prefab menu with save, export and recovery options and shortcuts to Maps, Prefabs and Assets"></figure>
   <ol class="legend">
     <li data-n="1"><b>Project</b> reads <b>None</b>: a prefab is open in a project's place. Its menu holds
       <b class="ui">Open…</b> and the recent projects; opening a project closes the prefab, asking to save it
@@ -2317,8 +2365,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
       the next revision.</li>
     <li data-n="5"><b>Save as…</b> makes another prefab, or explicitly replaces a different one after confirmation,
       leaving the original unchanged. To update the one being edited, use Save.</li>
-    <li data-n="6"><b>Export to a file…</b> saves the prefab's saved revision as a file to pass on, without the
-      changes not saved yet. It is greyed until the prefab is saved.</li>
+    <li data-n="6"><b>Export to a file…</b> saves the last saved revision as a JSON file. Use
+      <a href="#open-prefabs">Export on the Prefabs side of Open</a> to include models and materials.
+      Save the prefab first to include your latest edits.</li>
     <li data-n="7"><b>Find missing pieces</b> looks again for pieces the prefab could not read
       (<a href="#prefab-missing">below</a>). It shows for a prefab with pieces of maps.</li>
     <li data-n="8"><b>Open:</b> <b class="ui">A map…</b> (<kbd>M</kbd>), <b class="ui">A prefab…</b>
@@ -2334,7 +2383,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   they look. The ground grid grows with your work; it is a drawing guide and is never saved. Negative X and Y are
   fine.</p>
 <div class="split">
-  <figure><img src="shots/this-prefab.webp" width="436" height="739" alt="The Add panel in the prefab builder on its This prefab tab: a row for each distinct piece the prefab holds, the kegs counted three, among the editor's own cover block, invisible floor, diagonal cover and lights"></figure>
+  <figure><img src="shots/this-prefab.webp" width="436" height="818" alt="The Add panel in the prefab builder on its This prefab tab: a row for each distinct piece the prefab holds, the kegs counted three, among the editor's own cover block, invisible floor, invisible ladder, diagonal cover and lights"></figure>
   <ol class="legend">
     <li data-n="1"><b>This prefab</b>, the Add panel's first tab in the builder, where This map is in a map.</li>
     <li data-n="2"><b>A row for each distinct piece</b> the prefab holds now, with how many it has: here its three
@@ -2390,6 +2439,216 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   no room for the squad, or the editor can't resolve all the pieces, the progress window shows the problem.
   You can cancel preparation or building there. If you reload before the build launches, reopen the test and
   choose <b class="ui">Launch test</b> when it is ready. Close XCOM when you finish to restore the test install.</p>
+
+<h2 id="assets">Your asset library</h2>
+<p class="lede">Bring in a model, make a material from pictures or save the finish of a wall. Your maps
+  and prefabs share one library. Keep a backup of its <a href="#files">assets folder</a>.</p>
+<p>Open a map or prefab. In its menu choose <b class="ui">An asset…</b>, or press <kbd>M</kbd> and switch
+  to <b class="ui">Assets</b>. To place something you already imported, go straight to
+  <b class="ui">Add</b> (<kbd>P</kbd>), <b class="ui">Models</b>.</p>
+
+<figure class="zoom">
+  <img src="shots/assets.webp" width="928" height="740" alt="The Assets side of Open with a shipping crate, its wreck and a red brick material">
+  <figcaption>A crate and its wreck are two models. The brick pattern is a material you can use on many pieces.</figcaption>
+</figure>
+<ol class="legend">
+  <li data-n="1"><b>Find</b> by name or tag. Sort by the last save or by name.</li>
+  <li data-n="2"><b>Models, Materials and Looks</b> narrow the list. You can also show favourites,
+    what this map uses or deleted assets.</li>
+  <li data-n="3"><b>Import…</b> takes a model, pictures or a Workshop bundle. You can drop files on this window.</li>
+  <li data-n="4"><b>A card.</b> Click it to see its actions. The star keeps a favourite.</li>
+  <li data-n="5"><b>Actions.</b> Duplicate an asset before making a different version. Reimport… updates
+    the selected model from a new file. <a href="#asset-share">Export</a> saves a bundle to share.</li>
+  <li data-n="6"><b>Open</b> edits a model or material on a separate stage. A saved look opens for inspection.
+    Double-clicking its card works too.</li>
+</ol>
+<p><b>One asset, many uses.</b> Saving a change to a model updates the pieces placed from it. Changing
+  a material can affect many models and walls. To try a different finish on one crate, duplicate its model
+  and give the copy a different material. Rebuild the project when you want the change in the game.</p>
+
+<h3 id="model-import">Import a model</h3>
+<p>Use a self-contained <b>glTF binary</b> (<code>.glb</code>) with the pictures inside. Export the static
+  geometry as triangles, with compression off. Apply a rig or shape keys first and bake procedural materials
+  to pictures. In Blender you can run <code>tools\blender\export_for_workshop.py</code> from the editor
+  folder on the selected objects. See <code>Models from Blender.md</code> for the export options.</p>
+<figure class="zoom">
+  <img src="shots/model-import.webp" width="688" height="512" alt="Import a model showing the size and parts of a crate and the choice to import its wreck">
+</figure>
+<ol class="legend">
+  <li data-n="1"><b>Name</b> the model as you want to find it in Add.</li>
+  <li data-n="2"><b>Tags</b> let you gather related pieces, for example everything for a warehouse.</li>
+  <li data-n="3"><b>Found in the file.</b> Check size, triangles, materials, collision and light.
+    One metre is 64 game units. A tile is 96 units wide, so a three-metre platform spans two tiles.
+    Check <b>Left out</b> before importing. A file can be up to 256 MiB, with up to 250,000 triangles,
+    16 materials and pictures up to 4,096 pixels on a side.</li>
+  <li data-n="4"><b>A model and its wreck.</b> A top-level part named <code>Crate_wreck</code> or
+    <code>Crate_destroyed</code> beside the crate can become a second model that replaces it when it breaks.
+    Choose <b class="ui">One model</b> to keep the whole file together instead.</li>
+  <li data-n="5"><b>Import</b> keeps a copy in the library. The original file stays where it was.</li>
+</ol>
+<p>For a later change in your modelling program, select the model's card and use <b class="ui">Reimport…</b>.
+  Review the new size, pivot, material slots and any affected wreck before accepting. A new import makes
+  a separate model. Reimport keeps existing placements connected.</p>
+
+<h3 id="model-view">Check a model and place it</h3>
+<figure class="zoom">
+  <img src="shots/model-view.webp" width="1080" height="675" alt="The loading platform on the model stage with a soldier outline for scale and a movable pivot">
+  <figcaption>Check a platform from below as well as above. A soldier should be able to pass between the legs.</figcaption>
+</figure>
+<ol class="legend">
+  <li data-n="1"><b>Model</b> opens the model's menu. <b class="ui">Save</b> (<kbd>Ctrl</kbd>+<kbd>S</kbd>)
+    saves the asset. Use <b class="ui">Save as new…</b> for a separate copy, or <b class="ui">Close the model</b>
+    to return to the map or prefab.</li>
+  <li data-n="2"><b>Views.</b> Inspect collision, tiles, the lightmap or a wreck. <kbd>Shift</kbd>+<kbd>N</kbd>
+    returns to Normal.</li>
+  <li data-n="3"><b>Place</b> returns to the map or prefab with the model on the pointer.
+    Click to place one, <kbd>Shift</kbd>+click to keep placing, <kbd>Esc</kbd> to stop.</li>
+  <li data-n="4"><b>Size and pivot.</b> The pivot lands where you click. Use <b class="ui">Foot's middle</b>
+    for a post, <b class="ui">Front edge</b> for a barrier. <kbd>G</kbd> moves the model relative to its
+    pivot. <kbd>H</kbd> sizes it about that point. Turn Snap off for small adjustments.</li>
+  <li data-n="5"><b>Collision</b> sets the solid parts. <b class="ui">Flags</b> sets what they do.
+    For a walkable platform, tick <b class="ui">a floor to stand on</b> and make sure its top has room for a soldier.</li>
+  <li data-n="6"><b>Breaking</b> sets what happens in battle, including the wreck and any blast.</li>
+  <li data-n="7"><b>Compare.</b> Choose Game or Neutral, then drag the divider to compare with the file's
+    <b class="ui">Source</b> appearance on the left. <b class="ui">Game camera</b> (<kbd>C</kbd>) shows
+    the battle angle. Press again to turn by 45°.</li>
+  <li data-n="8"><b>Bake preview</b> lights the model on a blank stage. <b class="ui">As in map</b> uses
+    the open map's sun and sky. Its buildings, their shade and local lamps stay off the stage. Check the
+    final placement in a baked build.</li>
+</ol>
+
+<h4>What a soldier meets</h4>
+<p>Press <kbd>Shift</kbd>+<kbd>O</kbd> for <b class="ui">Collision</b>. Check that solid parts have a shape
+  and that a doorway or the space under a platform stays clear. Try another mode if a shape fills the gap.</p>
+<ul>
+  <li><b>Boxes</b> follows the drawing in cells. Smaller cells follow finer details and can need more boxes.</li>
+  <li><b>Hulls</b> wraps each part separately. It works well for separate legs and a deck.
+    One part shaped like an arch gets a solid shape across the opening.</li>
+  <li><b>My boxes.</b> Use <b class="ui">Start from…</b> to adjust the boxes the editor made, or
+    <b class="ui">Add box</b> to put one in yourself. In Collision, pick a box and press <kbd>G</kbd>
+    to move it, <kbd>R</kbd> to turn it or <kbd>H</kbd> to size it. For a platform, put one box
+    across the deck and one around each leg. Leave the space below the deck clear.</li>
+  <li><b>In the file</b> uses the <code>UCX_</code> hulls and <code>UBX_</code> boxes exported with the model.</li>
+  <li><b>None</b> leaves the drawing without collision. For decoration, check <b class="ui">blocks walking</b> too.</li>
+</ul>
+<p><b class="ui">Tiles</b> (<kbd>Shift</kbd>+<kbd>I</kbd>) previews the occupied tiles and cover.
+  After Bake preview it can use that build's tiles. A placement at a different size, angle or
+  distance from the tile edge can give different cover. Check it on the map with
+  <a href="#tactical">Tactical Preview</a>. To adjust just one placement, use its own
+  <a href="#flags">Flags</a> and <a href="#durability">Durability</a>.</p>
+
+<h4>Materials, light and size in the game</h4>
+<ul>
+  <li><b>Materials</b> lists the slots in the file. Use <b class="ui">Choose…</b> on a slot to use a
+    <a href="#picture-material">material from pictures</a>. <b class="ui">Reset</b> restores the file's
+    material. Read the notes about cut-outs, glass and backs. Glass has one tint at 10% opacity.
+    Fine patterns and varying transparency in the original glass are lost.</li>
+  <li><b>Light</b> controls how much room the model gets for baked lighting. The
+    <b class="ui">Lightmap</b> view (<kbd>Shift</kbd>+<kbd>M</kbd>) shows how the surfaces fit.
+    Increasing density can improve shadow detail and costs more memory.</li>
+  <li><b>Weight</b> estimates the cost on disk and in the game. Before a build, check the estimate
+    for all the project's assets together. The finished build reports their costs. Reusing a model
+    can share its pictures while placing it at different sizes can add meshes.</li>
+</ul>
+
+<h4 id="model-breaking">When the model breaks</h4>
+<p>Open <b class="ui">Breaking</b>. If you imported a crate and its wreck together, the wreck is
+  already selected. Press <kbd>Shift</kbd>+<kbd>K</kbd> to check how they line up.</p>
+<figure class="zoom">
+  <img src="shots/wreck.webp" width="1080" height="900" alt="The shipping crate wreck inside the whole crate's outline, with tiles and a comparison of cover before and after the break">
+  <figcaption>This crate gives high cover. Its wreck is too low to hide behind.</figcaption>
+</figure>
+<ol class="legend">
+  <li data-n="1"><b>Wreck.</b> Move, turn or size the wreck with <kbd>G</kbd>, <kbd>R</kbd>
+    or <kbd>H</kbd>. The adjustment applies only to this model's use of the wreck.</li>
+  <li data-n="2"><b>Outline</b> shows the whole model's edges. Untick to see it faintly instead.</li>
+  <li data-n="3"><b>Tiles and cover.</b> Switch between Whole and Wreck to see which tiles change.</li>
+  <li data-n="4"><b>Breaking</b> sets whether the model stays whole, disappears or leaves a wreck.
+    Return to Normal (<kbd>Shift</kbd>+<kbd>N</kbd>) for <b class="ui">Play</b> (<kbd>Space</kbd>).</li>
+  <li data-n="5"><b>Choose…</b> lets another model from your library serve as the wreck.</li>
+  <li data-n="6"><b>The comparison</b> estimates how much cover and floor will remain.</li>
+  <li data-n="7"><b>Hit points</b> set the starting value for placements. A placement's
+    <a href="#durability">Durability</a> can override it.</li>
+  <li data-n="8"><b>Blast</b> sets the reach and damage of the explosion. Check the ring around the model.
+    <b>Effect</b> above it chooses what you see when it breaks.</li>
+  <li data-n="9"><b>Baked shadow.</b> A shadow can stay on the ground after the prop breaks.
+    Choose <b class="ui">None</b> to omit it from the start.</li>
+</ol>
+<p>A wreck cannot break again. A model that leaves a wreck has <b class="ui">a floor to stand on</b> ticked by default.
+  Turning it off on a placement takes away the floor on both the whole model and its wreck.</p>
+<p>On the map, pick the placed piece and choose <b class="ui">Show the wreck</b> to see where
+  it will stand. Keep the blast clear of the squad's starting tiles and nearby objectives.
+  To change the model for every placement, choose <b class="ui">Open the asset</b>.</p>
+<p><b>Fire after loading a save.</b> Car and Large blasts burn for a turn first by default. Loading
+  a save made after the blast can bring back the fire and its sound, as on the game's cars. Untick
+  <b class="ui">Burns first</b> for an immediate explosion and no returning fire. The game can still
+  replay blast damage.</p>
+
+<h3 id="picture-material">Make a material from pictures</h3>
+<p>Drop the pictures together on the Assets window, or select them together with <b class="ui">Import…</b>.
+  Start with a colour picture. The editor reads PNG, JPEG, TGA and DDS.
+  For example, <code>Red brick_BaseColor.png</code> and
+  <code>Red brick_NormalGL.png</code> open as one draft. Check the pattern on the wall and the ground.</p>
+<figure class="zoom">
+  <img src="shots/material.webp" width="1080" height="675" alt="A red brick material on three samples, with its repeat handles and the colour and normal pictures">
+</figure>
+<ol class="legend">
+  <li data-n="1"><b>Material</b> opens the menu for saving, exporting and returning to your work.</li>
+  <li data-n="2"><b>One repeat.</b> Drag a white dot on a sample to change the pattern size. The
+    <b class="ui">Repeat</b> section takes exact sizes in game units. Choose <b class="ui">Along, fitted
+    once up</b> for a strip that runs the length of a wall without stacking vertically.</li>
+  <li data-n="3"><b>Light</b> switches between the stage and the open map's lighting.</li>
+  <li data-n="4"><b>Read from your pictures</b> shows what the names suggested. Check the reading
+    before saving. To correct one slot, drop a picture on it or use <b class="ui">Replace…</b>.</li>
+  <li data-n="5"><b>Picture sizes.</b> Choose the smallest size that keeps the detail you need.
+    The choices show the cost of each.</li>
+  <li data-n="6"><b>Green</b> on a normal map. If bumps look like dents, check the source convention.
+    Choose OpenGL for a Blender normal map or DirectX for one in the game's convention.</li>
+  <li data-n="7"><b>Save</b> keeps the material in your library. Use a made piece's
+    <a href="#looks">Choose…</a> and select <b class="ui">Materials</b>, then <b class="ui">Mine</b>.</li>
+</ol>
+<p>A material from pictures is opaque. For shine, glow and metal, supply separate greyscale pictures
+  or one packed picture with shine in red, glow in green and metal in blue. A roughness picture is
+  read with its light and dark values reversed. In <b class="ui">Values</b> you can change the surface
+  and tint, set shine when there is no shine picture, and adjust glow strength when there is a glow picture.</p>
+
+<h3 id="saved-looks">Save a wall finish for later</h3>
+<p>Select a <a href="#made-walls">wall you drew</a>. To try the red brick on just one side, use
+  <b class="ui">Choose…</b> on the Face 2 row, switch to <b class="ui">Materials</b>, then
+  <b class="ui">Mine</b> and pick Red brick. Check the result on both faces and any connected walls.
+  Choose <b class="ui">Save as look…</b> below the two faces.</p>
+<div class="split">
+  <figure><img src="shots/save-look.webp" width="528" height="572" alt="Save as look with the two faces of a drawn wall, the red brick material on Face 2 and the settings the look will keep"></figure>
+  <ol class="legend">
+    <li data-n="1"><b>Name</b> the look so you will recognise it in the picker.</li>
+    <li data-n="2"><b>Setting</b> lets you find it with other looks for the same sort of building.</li>
+    <li data-n="3"><b>What it keeps.</b> The finish applies to the whole wall, including both faces,
+      trims, body and mapping. Each wall keeps its size, place, openings and break pattern.
+      A look can change the trim material on a joined cap. It cannot add, remove or resize the cap.</li>
+    <li data-n="4"><b>Materials</b> from your library travel with the look when you export it.
+      Restore any that are missing.</li>
+    <li data-n="5"><b>Save look</b> adds a card under Yours in the <a href="#looks">look picker</a>.</li>
+  </ol>
+</div>
+<p>On another drawn wall click <b class="ui">Choose…</b> on either face and select <b class="ui">Looks</b>,
+  then <b class="ui">Mine</b>. Pick the card to apply both faces together. Undo restores the previous finish.</p>
+<p>The wall keeps a copy of the choices. Removing the look leaves finished walls as they are.
+  Keep the materials they use in the library. To make a variation, edit a wall and save another look.</p>
+
+<h3 id="asset-share">Share assets and restore missing ones</h3>
+<p>Select an asset card and choose <b class="ui">Export</b>. The <code>.zip</code> bundle carries its
+  files and the assets it uses, such as a model's wreck and its materials. Game materials travel by name.
+  Check the list for missing items, and share only files you have permission to pass on.</p>
+<p>Import the zip from <b class="ui">Assets</b>. If the library has different content under the same ID,
+  review what already uses it. <b class="ui">Keep both</b> gives the incoming asset a separate ID.
+  <b class="ui">Replace</b> updates the one you already have and can change existing maps and prefabs,
+  even through another model's material or wreck.</p>
+<p>A saved project names assets in your library. Send the bundles with the project if another editor
+  needs to build it. Players using the <a href="#map-packs">built map pack</a> need only the pack.</p>
+<p>After deleting an asset by mistake, choose <b class="ui">Deleted</b>, select the card and
+  <b class="ui">Restore</b>. A missing model shows as a box and is left out of a build. A missing
+  material can leave a wall or model showing its original finish. Restore the asset under its original
+  ID or import its bundle, then check the map before rebuilding.</p>
 
 <h2 id="themap">The map</h2>
 <p class="partintro">What belongs to the map as a whole: its lights and effects, its buildings, its size, where the squad and
@@ -2496,7 +2755,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>A build of effects alone</b> needs no baked lighting: a quick build makes them.</li>
 </ul>
 <div class="split">
-  <figure><img src="shots/effects-switches.webp" width="316" height="652" alt="The Views list with the Effects view on: Effects, Sounds and Lens flares under its row"></figure>
+  <figure><img src="shots/effects-switches.webp" width="316" height="680" alt="The Views list with the Effects view on: Effects, Sounds and Lens flares under its row"></figure>
   <div>
     <p>While the Effects view is on, its row in the Views list has a switch for each kind: untick <b>Effects</b>,
       <b>Sounds</b> or <b>Lens flares</b> to hide its markers while you work on the others.</p>
@@ -3170,7 +3429,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     <b class="ui">Use</b>; a Meld point has its difficulty, the turn it is destroyed on and its spawn group.</li>
 </ol>
 <div class="split">
-  <figure><img src="shots/spawns-switches.webp" width="395" height="795" alt="The Views list with the Spawns view on: a switch for each kind of point, Deleted points, and Scripted drop-ins land where placed under its row"></figure>
+  <figure><img src="shots/spawns-switches.webp" width="395" height="823" alt="The Views list with the Spawns view on: a switch for each kind of point, Deleted points, and Scripted drop-ins land where placed under its row"></figure>
   <div>
     <p>While the Spawns view is on, its row in the Views list has a switch for each kind: pods, Meld, drop-in points,
       soldier and start points, objectives, other points and no-spawn volumes (the covert operative's, the VIP's and loot places, and the
@@ -3702,20 +3961,18 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 </ul>
 <h4 id="patches-off">A level, its script or a change off</h4>
 <figure class="zoom">
-  <img src="shots/patches-switches.webp" width="1080" height="675" alt="The Patches view's list with a dumpster's hidden cover block deleted and the fences' change ticked off: the level's line counting 1 of 3 changes, the deleted block's row with Reset, the script's tick a dash, the dumpsters' change off with the block, and the level's panel saying so">
+  <img src="shots/patches-switches.webp" width="1080" height="675" alt="The Patches view after deleting one dumpster block and switching off the fences' change, with the dumpsters' change still on">
   <figcaption>A dumpster's block deleted and the fences' change ticked off.</figcaption>
 </figure>
 <ol class="legend">
   <li data-n="1"><b class="ui">All on</b> and <b class="ui">All off</b>.</li>
-  <li data-n="2"><b>The level's tick and line:</b> one of its script's three changes runs.</li>
+  <li data-n="2"><b>The level's tick and line.</b> Two of its script's three changes run.</li>
   <li data-n="3"><b>The project's edits</b> of the level, each with <b class="ui">Reset</b>: here the deleted block.</li>
   <li data-n="4"><b>The script's tick,</b> a dash while some of its changes are off.</li>
-  <li data-n="5"><b>A change off with what it needs:</b> the dumpsters' change names the deleted block, so it goes off
-    with it. Its tick is dimmed, and its tip says why; its warning triangle names the other block, which it no longer
-    runs for.</li>
+  <li data-n="5"><b>The dumpsters' change</b> still runs for the remaining block. Point at the row for details.</li>
   <li data-n="6"><b>A change ticked off:</b> dimmed in the list. Picked, it outlines nothing.</li>
-  <li data-n="7"><b>The level's panel</b> says how many of its changes are off in this map,</li>
-  <li data-n="8"><b>and which went off with what the project deletes,</b> and how to bring them back.</li>
+  <li data-n="7"><b>The level's panel</b> says how many of its changes are off in this map.</li>
+  <li data-n="8"><b>The note below</b> explains which block the script still acts on.</li>
 </ol>
 <ul>
   <li><b>A level's tick</b> switches it off for this map: the variant's records stream none of it, so its parts, its
@@ -3734,13 +3991,10 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>A change off</b> outlines nothing and draws no ghost: what it would take stands as the map has it. Its panel
     says in one sentence what the game then does (<i>Off: the metal fence pieces block sight as Firaxis built
     them.</i>), and the level's line counts what runs (<i>25 parts · 2 of 3 changes</i>, <i>script off</i>).</li>
-  <li><b>A change goes off with what it needs.</b> One that acts on a part you delete, or chooses by an area you
-    delete, would look for something the level no longer has, so it goes off with it: its tick is dimmed with the
-    reason, and Reset on the part or the area brings both back. Cut whole, it no longer runs for the other parts it
-    names either, the ones you keep: with one dumpster's block deleted, the other dumpster's block stays when that
-    dumpster is destroyed, still giving its cover, so its row carries a warning triangle, and its panel and the Build
-    say so (delete those parts too, or reset the one deleted). Under a level off, or on a map whose pieces or patch
-    levels are cleared, every tick is dimmed with that reason.</li>
+  <li><b>After deleting a part,</b> check the change's row and the level's panel. A change can still run
+    for other parts it names, as with these dumpsters. When it needs a part or area that is gone, its tick
+    is dimmed and the tip says why. Use Reset on the part or area to restore it. Switching off the level
+    or clearing the map's pieces or patch levels dims every tick.</li>
   <li><b>Every edit is made in your map's own copy of the level</b> (<code>&lt;level&gt;_&lt;variant&gt;.upk</code>),
     which the Build ships with the variant: the game's own file, and the other maps that stream the level, are not
     changed. The Build warns when the install's file of a level is not the one the editor read (a project carried to
@@ -3781,7 +4035,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   its voice lines, and none of its name: an abduction added on EXALT HQ plays without the EXALT raid's lines, and
   lands as the map's own missions do (the fast-rope intro).</p>
 <div class="split">
-  <figure><img src="shots/missions.webp" width="544" height="690" alt="The Missions window on the Bar: its note on what an added kind is made from, Abduction ticked, Terror ticked as an added kind, the other kinds with what they need, and a covert extraction added with its chip, 7 to place"></figure>
+  <figure><img src="shots/missions.webp" width="544" height="636" alt="The Missions window on the Bar: its note on what an added kind is made from, Abduction ticked, Terror ticked as an added kind, the other kinds with what they need, and a covert extraction added with its chip, 7 to place"></figure>
   <ol class="legend">
     <li data-n="1"><b>The base map's missions:</b> the Bar has an abduction.</li>
     <li data-n="2"><b>A kind added by its record</b>, here a terror site, with what that kind needs under it.</li>
@@ -3824,7 +4078,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   needs the previous one. In an agent workspace see <code>mapmaker settings identity --help</code>.</p>
 <h4 id="time-of-day">Sun, moon and sky: the time of day</h4>
 <div class="split">
-  <figure><img src="shots/map-sun.webp" width="452" height="583" alt="The Sun, moon and sky section of Map settings with the time bar at 19:30, the dial, the line saying dusk and the sun low in the north-north-east, the Sky row, and More unfolded"></figure>
+  <figure><img src="shots/map-sun.webp" width="452" height="624" alt="The Sun, moon and sky section of Map settings with the time bar at 19:30, the dial, the line saying dusk and the sun low in the north-north-east, the Sky row, and More unfolded"></figure>
   <ol class="legend">
     <li data-n="1"><b>The time bar,</b> 0:00 to 24:00, tinted with the light of each hour and marked where the sun
       comes up and goes down. Drag its knob, or click on the bar.</li>
@@ -4033,7 +4287,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     <b class="ui">Save as…</b> with a new name, which makes a new project. Projects saved with an earlier version keep
     the names they had.</p>
 <figure class="zoom">
-  <img src="shots/save-as.webp" width="696" height="517" alt="Save project: the projects listed, a new name typed, and under it what the project builds as">
+  <img src="shots/save-as.webp" width="696" height="556" alt="Save project: the projects listed, a new name typed, and under it what the project builds as">
 </figure>
 <ol class="legend">
   <li data-n="1"><b>Your projects</b>, this map's or all of them.</li>
@@ -4046,7 +4300,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   the map with your edits made in it, in the editor folder's <code>builds\&lt;variant name&gt;\</code>. A build replaces the project's last one, and installs nothing. The button is greyed until the edits are saved as a
   project.</p>
 <div class="split">
-  <figure><img src="shots/build.webp" width="512" height="359" alt="The Build panel with its one choice, Bake the lighting"></figure>
+  <figure><img src="shots/build.webp" width="512" height="445" alt="The Build panel with the map identity, a link to Map settings and the Bake the lighting option"></figure>
   <ol class="legend">
     <li data-n="1"><b>Bake the lighting</b>, off each time the panel opens.
       <ul>
@@ -4384,7 +4638,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>A map's picture</b> goes with it. A map without <a href="#map-picture">a picture of its own</a> borrows its
     base map's.</li>
   <li><b>Include editor project files</b> puts each map's project in the pack too, with its picture, so others can
-    open and change it: they copy it into their projects folder and choose <b class="ui">Open…</b>.</li>
+    open and change it. They copy it into their projects folder and choose <b class="ui">Open…</b>.
+    To rebuild a project that uses your own models or materials, they also need the
+    <a href="#asset-share">asset bundles</a>.</li>
 </ul>
 <p><b>The Pack fields</b> (item 9 of the <a href="#manage-projects">project manager's</a> picture):</p>
 <ul>
@@ -4592,6 +4848,13 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   separately. Show me both before saving either to my editor.</p></div>
 <p>Choosing a crash mission alone leaves the hull intact. Ask for the damage you want to see.</p>
 
+<h4>Check a model from your <a href="#assets">asset library</a></h4>
+<div class="prompt"><p>Find my loading platform in the editor's asset library. Work on a copy in the workspace.
+  Show its collision and the tiles it supports, then try it beside the warehouse in Freight Yard. Check that
+  a soldier can reach the deck and walk between the legs. Show me the result before changing my library or map.</p></div>
+<p>Workspace assets are separate. Ask to review the proposed asset changes and the maps or prefabs they
+  affect before approving the transfer.</p>
+
 <h4>Reuse a building from your <a href="#prefabs">prefab library</a></h4>
 <div class="prompt"><p>Find my Watchtower prefab in the running editor and copy it into the workspace.
   Try it beside the west gate on a copy of Depot. Face the door into the yard and keep the road clear.
@@ -4647,10 +4910,12 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <details class="note">
   <summary><b>Which commands can reach my editor?</b></summary>
   <p>With <code>--editor</code>, <code>projects</code>, <code>fetch</code>, <code>fetch-map</code>,
-    <code>needs</code>, <code>prefab list</code> and <code>prefab fetch</code> only read from the editor.
+    <code>needs</code>, <code>asset list</code>, <code>asset fetch</code>, <code>prefab list</code>
+    and <code>prefab fetch</code> only read from the editor.
     A fetch copies what it needs into the workspace.</p>
   <p><code>publish</code> creates a project, <code>put</code> updates one and <code>prefab import</code>
-    adds or replaces a prefab. <code>recover</code> and <code>prefab recover</code> finish interrupted
+    adds or replaces a prefab. <code>asset import</code> sends a reviewed asset proposal.
+    <code>recover</code>, <code>asset recover</code> and <code>prefab recover</code> finish interrupted
     transfers. <code>project-folder</code> organises saved project files on disk.
     These commands write to the editor only with <code>--apply</code>. The skill tells the agent
     to use it only with your permission.</p>
@@ -4713,11 +4978,12 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <tr><td>Doors without a frame</td><td>UFO and alien doors</td><td>Freely; surest on the grid</td><td>Yes</td></tr>
   <tr><td>Ladders</td><td></td><td>Freely; surest on the grid</td><td>Yes; it climbs where both ends meet floor, and is warned of where they don't</td></tr>
   <tr><td>Fracturing pieces</td><td>Walls, storey floors, roof slabs, a bar's counter</td><td>Freely; surest on the grid</td><td>Yes; a wall, floor or roof can be <a href="#damage">built broken</a></td></tr>
-  <tr><td>Walls, floors, roofs and ground you draw</td><td><a href="#made">The Build menu's pieces</a></td><td>Freely, at any angle; sized by their handles</td><td>Yes; walls, floors and roofs break as the game's do</td></tr>
+  <tr><td>Your models</td><td><a href="#model-view">Models from the asset library</a></td><td>Freely, with the Size tool</td><td>Yes, using the model's collision and breaking settings</td></tr>
+  <tr><td>Walls, floors, roofs and ground you draw</td><td><a href="#made">The Build menu's pieces</a></td><td>Freely, at any angle, sized by their handles</td><td>Yes. Floors and roofs hold by default.</td></tr>
   <tr><td>Cover blocks, invisible floors</td><td><a href="#cover">Invisible pieces</a></td><td>Freely; sized by their handles</td><td>Yes</td></tr>
   <tr><td>Lights</td><td>Placed point and spot lights</td><td>Freely</td><td>Yes; baked builds only show them right</td></tr>
   <tr><td>Effects, sounds, lens flares</td><td><a href="#effects">Fires, smoke, an idle engine, a lamp's glint</a></td><td>Freely; a carried effect with its piece</td><td>Yes, in a quick build too</td></tr>
-  <tr><td>Floor boxes</td><td><a href="#buildings">Buildings</a>, yours and the map's</td><td>Whole tiles and levels, never turned alone</td><td>Yes</td></tr>
+  <tr><td>Floor boxes</td><td><a href="#buildings">Buildings</a>, yours and the map's</td><td>In Snap's steps or freely with Snap off. Never turned alone.</td><td>Yes</td></tr>
   <tr><td>Landing zones</td><td><a href="#landingzones">Where the squad lands</a></td><td>Freely; in the snap's steps with snap on; quarter turns</td><td>Yes</td></tr>
   <tr><td>Spawn points</td><td><a href="#spawns">Pods, Meld points, drop-in points</a>, <a href="#nospawn">no-spawn volumes</a></td><td>One at a time, whole tiles and levels, quarter turns (drop-in points); a no-spawn volume freely, its sides by its handles</td><td>Yes</td></tr>
   <tr><td>A mission's objects</td><td><a href="#mission-objects">The bomb and its power nodes</a>, <a href="#exalt">hold areas and radar arrays</a></td><td>With their group, whole tiles and levels; a hold area's sides by its handles, to the tile lines, and its capture point within it; a capture point and a radar array in the Snap setting's steps</td><td>Yes</td></tr>
@@ -4725,7 +4991,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <tr><td>Long War's patch levels' parts</td><td><a href="#patches">Hidden cover blocks and ladders, rework areas</a></td><td>In the Patches view: a block or ladder freely, turned on any axis; a rework area moved, and sized by its handle, never turned</td><td>Yes, in the variant's own copy of the level; a block you leave alone goes with the pieces it stands in</td></tr>
 </table>
 <p>"Freely" means in the <a href="#snap">snap setting's steps</a>, which govern every move and turn: with snap off,
-  anywhere. The game's pieces, the first eight rows, are also <a href="#size">sized</a> and mirrored; the rest keep
+  anywhere. The game's pieces and imported models can be <a href="#size">sized</a>. Drawn pieces keep
   their own handles, and <a href="#mirror">Mirror</a> says how each kind is mirrored.</p>
 <h3 id="grid-rule">The grid rule and Game pose</h3>
 <p>The game saves some things per tile: where a ladder can be climbed, which part of a wall stands on which tile. For
@@ -4822,6 +5088,10 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <tr><td><kbd>End</kbd></td><td><a href="#align-to">Drop to surface</a> lowers the selection to first contact</td></tr>
   <tr><td><kbd>K</kbd></td><td>The <a href="#game-look">Game look</a> or the Neutral look</td></tr>
   <tr><td><kbd>Shift</kbd>+<kbd>N</kbd></td><td>The Normal view</td></tr>
+  <tr><td><kbd>Shift</kbd>+<kbd>O</kbd> · <kbd>Shift</kbd>+<kbd>I</kbd></td><td>On a <a href="#model-view">model</a>, show Collision or Tiles</td></tr>
+  <tr><td><kbd>Shift</kbd>+<kbd>M</kbd> · <kbd>Shift</kbd>+<kbd>K</kbd></td><td>On a model, show Lightmap or <a href="#model-breaking">Wreck</a> (when one is set)</td></tr>
+  <tr><td><kbd>Space</kbd></td><td>On a breakable model, play the break</td></tr>
+  <tr><td><kbd>C</kbd> · <kbd>T</kbd></td><td>On a model or <a href="#picture-material">material</a>, use the game camera or pick the stage sun</td></tr>
   <tr><td><kbd>Shift</kbd>+<kbd>B</kbd></td><td>The Buildings view on or off (only boxes are selected)</td></tr>
   <tr><td><kbd>Shift</kbd>+<kbd>L</kbd></td><td>The Lights view on or off (only lights are selected)</td></tr>
   <tr><td><kbd>Shift</kbd>+<kbd>Z</kbd></td><td>The <a href="#landingzones">Landing zones view</a> on or off (only landing zones and the Skyranger are selected)</td></tr>
@@ -4872,11 +5142,10 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
         <a href="#clearmap">Clear map</a> empties it, and you
         build on its light and landing; its <a href="#time-of-day">time of day, sky</a>, <a href="#fog-colour">fog and
         colour</a> can be changed in Map settings.</li>
-      <li><b>Only the game's own models, materials and sounds.</b> Any piece of any map in your install, or of a map
-        you imported, can be placed, and <a href="#made">walls, floors, roofs and ground you draw</a> take the look of the game's, but you
-        can't import your own models, textures or sounds.</li>
-      <li><b>The game's pieces are moved, turned, <a href="#size">sized</a> and <a href="#mirror">mirrored</a>, not
-        reshaped,</b> and a piece's material or colour can't be changed. What you draw yourself is sized and shaped by
+      <li><b>Imported models are static.</b> The <a href="#assets">asset library</a> takes models and
+        pictures. Use the game's sounds and effects. Bake any animation pose into the mesh before export.</li>
+      <li><b>The game's own pieces</b> keep their original geometry and materials when you move, turn,
+        <a href="#size">size</a> or <a href="#mirror">mirror</a> them. What you draw yourself is sized and shaped by
         its handles. A light's colour can be changed, and an effect's
         size and particle settings and a sound's reach, volume and pitch: <a href="#effects">Effects and
         sounds</a>.</li>
@@ -4923,9 +5192,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
       <li><b>Under Long War, the aliens' pods and the Meld go where its rules put them</b> whenever it finds room for
         them, and so do the bomb and its power nodes. Your places for them play where it doesn't, and on plain Enemy
         Within: <a href="#spawns-game">what the game does with them</a>.</li>
-      <li><b>Cover, pathing and line of sight aren't shown or set by hand,</b> but for
-        <a href="#diagonal">diagonal cover</a>, which is marked by hand. The game works the rest out from the pieces
-        when the map loads. The editor's tile grid is a guide, not the game's answer.</li>
+      <li><b>Cover, movement and sight</b> in <a href="#tactical">Tactical Preview</a> are predictions
+        for the intact map. Mark <a href="#diagonal">diagonal cover</a> by hand and check important shots in battle.</li>
       <li><b>No play-testing in the editor.</b> No units, no fog of war, no destruction. You test in the game.</li>
       <li><b>No campaign in a test battle.</b> Play in game starts the mission you pick, with the
         <a href="#squad">test squad</a> (six squaddies until you set it up) and four Sectoid pods (EXALT pods on
@@ -5342,6 +5610,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <table class="wrapfirst">
   <tr><th>What</th><th>Where</th></tr>
   <tr><td>Settings</td><td><code>Documents\XCOM Map Workshop\settings.json</code></td></tr>
+  <tr><td>Asset library</td><td><code>Documents\XCOM Map Workshop\assets\</code> by default. Back up this
+    folder with your projects and prefabs. It holds your models, pictures, materials and saved looks.</td></tr>
   <tr><td>The test squad</td><td><code>Documents\XCOM Map Workshop\test-squad.json</code> (beside the settings; the squad before the last save in <code>test-squad.prev.json</code>)</td></tr>
   <tr><td>Projects</td><td><code>&lt;editor folder&gt;\projects\</code> (one <code>.json</code> file each)</td></tr>
   <tr><td>Prefabs</td><td>Beside the projects by default, or the folder chosen in <code>settings.json</code> (one <code>.json</code> file each)</td></tr>
@@ -5354,10 +5624,11 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <tr><td>What Play in game installed</td><td><code>&lt;game folder&gt;\XCOM Map Workshop\</code> (records and backups)</td></tr>
 </table>
 <p>The editor folder is where the editor is installed (by default <code>%LOCALAPPDATA%\Programs\XCOM Map Workshop</code>), or where you
-  unpacked the zip. Upgrading keeps your projects, builds and prefabs. The editor uses <code>Documents\XCOM Map
+  unpacked the zip. Upgrading keeps your projects, builds, prefabs and assets. The editor uses <code>Documents\XCOM Map
   Workshop</code> when the install folder is read-only and keeps existing data folders there available. Use
   <b class="ui">Game install and checks…</b> (under <a href="#settings">Settings</a>) to see which folders are in use. With the zip, unpack a new version
-  over the old folder, or move <code>projects</code>, <code>builds</code> and <code>prefabs</code> into the new one.</p>
+  over the old folder, or move the work you keep beside the program into the new one. The default
+  <code>assets</code> folder stays in Documents.</p>
 
 <h2 id="help">Problems, and removing it</h2>
 <h3>If something seems wrong</h3>
@@ -5390,9 +5661,12 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <h3>Removing the editor</h3>
 <ol class="steps">
   <li>Choose <b class="ui">Game maps…</b> (the arrow beside Play), <b class="ui">Undo everything</b> first, if you played or installed a project in the game.</li>
-  <li>Uninstall <b>XCOM Map Workshop</b> from Windows' Settings, Apps. If you used the zip, delete its folder.</li>
-  <li>Uninstalling leaves your projects, builds and prefabs in the editor folder: delete it too if you don't need them.
-    <code>Documents\XCOM Map Workshop</code> keeps the settings and the opened maps.</li>
+  <li>Back up your <a href="#files">projects, prefabs, imported maps, assets and builds</a> before removing
+    any folders. A project's file alone cannot restore the models or materials it uses.</li>
+  <li>Uninstall <b>XCOM Map Workshop</b> from Windows' Settings, Apps. If you used the zip, remove its program
+    files after checking the folder for your work.</li>
+  <li>Keep <code>Documents\XCOM Map Workshop</code> for future installations. Along with the settings and
+    cache, it can contain your asset library and other saved work.</li>
 </ol>
 
 <footer>
