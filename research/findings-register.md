@@ -12753,6 +12753,11 @@ The editor-built pack passed the same campaign check, including a moved radar,
 the shared intro, tactical autosave and squad selection. Earlier builds and packs
 need rebuilding from a refreshed export.
 
+The [second campaign check](experiments/EXP-168-research-outpost-extraction.md#follow-up-on-20-december-2026--a-second-campaign)
+on LWR 3.00.01 reproduced the same fault offset with pack v14 built by Workshop
+0.10.0. Disabling only the extraction replacement let the same strategy save
+reach turn one on the stock map with autosave enabled.
+
 ### F-327: A one-storey invisible ladder would have climbed down from its foot
 **Verified** (5 December 2026: found reading the exe for the invisible ladder plan, fixed before
 [EXP-122](experiments/EXP-122-invisible-ladders.md), whose L8 climbed up and back). A fault the toolchain would have

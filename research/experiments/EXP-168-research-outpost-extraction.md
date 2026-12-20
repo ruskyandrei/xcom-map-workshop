@@ -177,3 +177,30 @@ old projects keep their mission selections. The two spellings of Trainyard diffe
 only in case share a map. In both game configurations a Meld Tutorial record ends
 before another quoted stream on the same line. Read only the slots inside the
 record and leave the suffix intact. The checks outside Research Outpost were offline.
+
+## Follow-up on 20 December 2026 · A second campaign
+
+A second strategy save contains the same travel command twice. Its launch log
+on LWR 3.00.00 with the community pack v9 shows the stock fast-rope intro
+unloading 0.72 seconds after mission start, then a fatal error after squad
+selection. The log gives no module base or call stack for the fault.
+
+Replay that save from HQ on LWR 3.00.01 with the full v14 pack built by
+Workshop 0.10.0. Turn autosave on in the lab profile. Use the first three
+available soldiers and the same inputs in both runs. The original profile
+setting and squad loadouts were not reproduced.
+
+With the unmodified pack, the variant loaded the same three streams as v9.
+The intro unloaded after 0.24 seconds. The HUD selected a soldier, then the
+game thread hit an access violation at `XComEW.exe+0x1c00a9`, the same offset
+as G and I. Neither the stock intro nor the pack's shared fast-rope intro
+has a case for this variant.
+
+For the second run, prefix just the pack's `+Maps=` line for
+`URB_ResearchOutpost_EWI (Covert Extraction) |1` with a semicolon in
+`XComLWRMapPacks.ini`. Verify the two configurations differ by that one byte.
+Restart the game and load the same strategy save. Mission Control now resolves
+the display name to the stock map. The intro lasts 5.94 seconds, the tactical
+checkpoint finishes and Tab selects another soldier on turn one. The objective
+still requires two sets of data from three arrays. Both tests ended before
+any combat. The v9 package itself was unavailable for replay.
