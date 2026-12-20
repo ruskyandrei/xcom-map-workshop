@@ -25,7 +25,8 @@ weight, lives in the cache under the asset's content digest).
                                                      with expectedRevision 0): the bundle sent before as an upload
                                                      (POST /assets/uploads?bundle=1, a zip of stored files) holding
                                                      every file the record names and nothing else, each held to its
-                                                     bytes and SHA-256; then AssetStore.save, with the store's own
+                                                     bytes and SHA-256, and the revision written of those alone (none
+                                                     of the one before kept); then AssetStore.save, with the store's own
                                                      checks (the record whole, the model through the one checked
                                                      reader, expectedRevision and `require` in its lock). The upload
                                                      is let go either way. 201 {kind, id, revision, savedAt, digest,
@@ -293,7 +294,9 @@ def offer(store, aid, body, kind='model'):
         if kind == 'material':
             for name, data in sorted(files.items()):
                 asset_store.check_picture(name, data)
-        answer = store.save(kind, aid, record, files=files, expected=expected, require=require)
+        # (the bundle holds every file the record names: the revision is those and no other, none of the revision
+        # before carried over, so its digest is the one the offer was reviewed by, KB-185)
+        answer = store.save(kind, aid, record, files=files, expected=expected, require=require, keep=())
     finally:
         asset_writes.discard(store, token, why=None)
     editor_log.write('asset', do='offer', by='agent', assetKind=kind, id=aid, name=record.get('name'),

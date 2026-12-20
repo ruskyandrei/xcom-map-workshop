@@ -1093,7 +1093,8 @@ class AssetStore:
         user's assets: tools/mapmaking/asset_transfers.py): its revision, its dates, its origin and every other field
         kept as they are, written, checked and swapped in as a save is (the model read through the one checked
         reader, the record by the validator), only while this store's revision of `asset_id` is `expected` (0:
-        none). `files` ({name: bytes}) are every file the record names, each held to its SHA-256. Answers as save."""
+        none). `files` ({name: bytes}) are every file the record names, each held to its SHA-256, and the revision
+        written holds those alone. Answers as save."""
         if kind not in ('model', 'material'):
             raise ProjectError(400, f'Only a model or a material is copied whole, not a {kind}.')
         self.place(kind, asset_id)
@@ -1126,7 +1127,8 @@ class AssetStore:
                 raise ProjectError(409, f'This {kind} was saved here since (revision {revision}).', revision=revision,
                                    code='conflict')
             notes = asset_breaks.references(self, asset_id, document) if kind == 'model' else []     # (in the lock)
-            answer = self._save_folder(kind, asset_id, document, files, current, None)
+            # (the revision is its own files alone: none of this store's revision before carried over, KB-185)
+            answer = self._save_folder(kind, asset_id, document, files, current, None, keep=())
             return dict(answer, notes=notes) if notes else answer
 
     # ---- deleting and restoring
