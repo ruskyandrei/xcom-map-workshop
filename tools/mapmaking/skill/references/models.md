@@ -307,7 +307,8 @@ Their model is never written over: one of that id that is another model (`id-tak
 workspace took it (`theirs-changed`) stops the offer with nothing written, and `--as <new id>` offers the workspace's
 under another id (the workspace keeps a copy under that id: point the map's placements at it, by the generator's
 `d.model` or a `model-set` change, before publishing). A model made from a `.gltf` travels with its kept `source/`
-files. An offer or a fetch cut short (an answer lost, `unknown-outcome`) is settled by
+files. An offer or a fetch cut short (an answer lost and the library not read back after, `unknown-outcome`; an
+answer that came but the library not read back, `not-read-back`) stays under way until
 `mapmaker asset recover <id> --editor`, which says what the user's library holds and what it would do, then `--apply`:
 it is never offered again whole.
 

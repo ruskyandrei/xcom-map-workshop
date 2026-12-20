@@ -44,6 +44,14 @@ class OfferFidelity(pf.Steps, pf.TwoEditors):
         self.theirs().import_model(box_model(size), name=aid.replace('-', ' ').title(), asset_id=aid, file_name='%s.glb' % aid)
         return aid
 
+    def mine(self, aid, size=(2.0, 1.0, 4.0)):
+        """A model imported into the workspace (as `asset import <file>` imports one)."""
+        self.ours().import_model(box_model(size), name=aid.replace('-', ' ').title(), asset_id=aid, file_name='%s.glb' % aid)
+        return aid
+
+    def transfer_home(self, aid, kind='model'):
+        return self.ws.state / 'asset-transfers' / ('%s-%s' % (kind, aid))
+
     def offer(self, aid, *more, url=None):
         return self.mm('asset', 'import', aid, '--editor', url or self.editor_url, *more)
 
@@ -92,6 +100,76 @@ class OfferFidelity(pf.Steps, pf.TwoEditors):
         self.assertEqual(list(changed), ['roughness'], preview['data']['differs'])
         self.assertEqual((changed['roughness']['theirs'], changed['roughness']['ours']), (None, True))
         self.assertTrue(self.proposal_of(aid, preview['data']['proposal'], 'material')['record']['roughness'])
+
+    # ---- KB-183: a transfer stays pending until its outcome is known ------------------------------------------------------
+    def test_an_offer_whose_answer_and_read_back_were_lost_stays_pending_until_recover_settles_it(self):
+        for lost in ('drop-before', 'refuse'):
+            with self.subTest(read_back=lost):
+                aid = self.mine('drum-%s-%s' % (lost[:4], self.tag))
+                code, preview = self.offer(aid)
+                self.assertEqual(code, 0, preview)
+                proxy = self.proxy()
+                read = '/assets/models/%s/files.json' % aid
+                proxy.rule('GET', read, 'pass')                                     # the apply's own read
+                proxy.rule('POST', '/assets/models/%s/offer' % aid, 'drop-after')   # written, its answer lost
+                proxy.rule('GET', read, lost, status=500)                           # and the read back lost or refused
+                code, answer = self.mm('asset', 'import', aid, '--editor', proxy.url, '--proposal', preview['data']['proposal'],
+                                       '--apply')
+                self.assertEqual((code, answer['data']['code']), (4, 'unknown-outcome'), answer)
+                self.assertNotIn('nothing was written', answer['summary'].lower())
+                self.assertIn('not known', answer['summary'])
+                self.assertTrue(answer['next'].startswith('mapmaker asset recover %s --editor %s' % (aid, proxy.url)), answer['next'])
+                pending = read_json(self.transfer_home(aid) / 'pending.json')                # kept, with what recover needs
+                self.assertEqual((pending['phase'], pending['digest']), ('sent', self.ours().capture('model', aid)[2]))
+                self.assertEqual(self.theirs().capture('model', aid)[2], pending['digest'])     # (it was written)
+                self.assertEqual(len([c for c in proxy.calls if c[0] == 'POST' and c[1].startswith('/assets/models/')]), 1)
+                # nothing more is offered until it is settled; a later run settles it from the user's library
+                code, again = self.offer(aid)
+                self.assertEqual((code, again['data']['code']), (3, 'pending'), again)
+                code, settled = self.mm('asset', 'recover', aid, '--editor', self.editor_url, '--apply')
+                self.assertEqual((code, settled['data']['transfers'][0]['action']), (0, 'finish'), settled)
+                link = read_json(self.ws.state / 'asset-links' / ('model-%s.json' % aid))
+                self.assertEqual((link['how'], link['theirs']['digest'], link['theirs']['revision']), ('offered', pending['digest'], 1))
+                self.assertFalse((self.transfer_home(aid) / 'pending.json').exists())
+                done = read_json(self.transfer_home(aid) / 'done' / ('%s.json' % pending['operation']))
+                self.assertEqual(done['outcome'], 'made')
+
+    def test_a_looks_offer_whose_answer_and_read_back_were_lost_says_its_outcome_is_not_known(self):
+        look = 'bar-wall-%s' % self.tag
+        choices = dict(look=dict(mesh='URB_Bar_FRAC.Meshes.URB_BarIntWallB_FRACTURED', measure=1),
+                       materials={'trim': {'material': {'game': 'URB_Bar.Materials.Bar_Trim'}}})
+        self.ours().save('look', look, dict(name='Bar wall', tags=[], origin=dict(how='made'), licence=None, credits=None,
+                                            piece='wall', setting='City', choices=choices), expected=0)
+        code, preview = self.offer(look, '--type', 'look')
+        self.assertEqual(code, 0, preview)
+        proxy = self.proxy()
+        read = '/assets/looks/%s/files.json' % look
+        proxy.rule('GET', read, 'pass')
+        proxy.rule('POST', '/assets/looks/%s/offer' % look, 'drop-after')
+        proxy.rule('GET', read, 'drop-before')
+        code, answer = self.mm('asset', 'import', look, '--editor', proxy.url, '--type', 'look', '--proposal',
+                               preview['data']['proposal'], '--apply')
+        self.assertEqual((code, answer['data']['code']), (4, 'unknown-outcome'), answer)
+        self.assertIn('not known', answer['summary'])
+        self.assertTrue(answer['next'].startswith('mapmaker asset import %s --editor %s --type look --proposal' % (look, proxy.url)))
+        # (a new review reads the user's library: it was written, the same look)
+        code, again = self.offer(look, '--type', 'look')
+        self.assertEqual((code, again['data']['action']), (0, 'same'), again)
+
+    def test_an_offer_answered_but_not_read_back_stays_pending(self):
+        aid = self.mine('tub-%s' % self.tag)
+        code, preview = self.offer(aid)
+        proxy = self.proxy()
+        read = '/assets/models/%s/files.json' % aid
+        proxy.rule('GET', read, 'pass')
+        proxy.rule('GET', read, 'drop-before')                              # the read after the editor's answer
+        code, answer = self.mm('asset', 'import', aid, '--editor', proxy.url, '--proposal', preview['data']['proposal'], '--apply')
+        self.assertEqual((code, answer['data']['code']), (4, 'not-read-back'), answer)
+        self.assertIn('revision 1', answer['summary'])
+        self.assertTrue(answer['next'].startswith('mapmaker asset recover %s' % aid), answer['next'])
+        self.assertEqual(read_json(self.transfer_home(aid) / 'pending.json')['phase'], 'sent')
+        code, settled = self.mm('asset', 'recover', aid, '--editor', self.editor_url, '--apply')
+        self.assertEqual((code, settled['data']['transfers'][0]['action']), (0, 'finish'), settled)
 
     # ---- KB-186: needs on a material the user saved since ------------------------------------------------------------------
     def wall_naming(self, aid, serial=7):

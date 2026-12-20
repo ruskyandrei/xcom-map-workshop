@@ -8659,6 +8659,22 @@ F-773.
 - The pods stood among the cases, not at the east edge the trial notes say they were moved to (as in EXP-194, EXP-198
   and EXP-201).
 
+## An agent's offers to the user's library (the asset library review, stage R2)
+
+### F-920 · Once an offer is sent, every read that fails leaves its outcome unknown
+**Fixed** (20 December 2026, KB-183; the map maker's offers, `asset_transfers.py`, against two scratch editors and a
+proxy losing what a test named).
+- KB-183's case was one of four. After an offer's answer was lost, the read of the user's library could fail, and so
+  could the question of whether its upload still waited: each failure escaped as an editor error, which the offer took
+  for one made before anything was sent, so it said nothing was written and closed the transfer, though the editor had
+  written the model.
+- An offer answered as written whose read after failed escaped as a bare "no answer", its transfer kept but not said.
+  A saved look's offer, which keeps no transfer, ended the same way with no word of its outcome.
+- The rule now: after the offer's request is sent, only a refusal by the editor, or a read showing the library as the
+  offer found it with its upload no longer waiting, ends it as not made. Every other way ends as `unknown-outcome` or
+  `not-read-back`, the transfer kept for `asset recover`, which settles it from the library's record; a look's points
+  to a fresh preview, which finds the look written as `same`.
+
 ## The defects pass before the closing check (stage D1)
 
 Stage D1 of the asset library plan: the defects the stages and game runs left, traced and fixed offline.

@@ -2980,8 +2980,12 @@ digest); a write is behind the server's same-origin check and answered with `Cac
   SHA-256 of the canonical review (`action, id, source, library, workspace, theirs, expected`). `--apply` reads the
   library again and sends only when the review is the same (`changed-since-review` says what moved), keeping
   `pending.json` before the first request, the bundle beside it, and requiring `{revision: expected, drafts: "none"}`;
-  a lost answer is read back before anything is sent again, and at most twice. Offered under `--as`, the workspace
-  keeps a copy under that id (adopted from the user's saved record). `asset recover [<id>] [--editor] [--apply]`
+  a lost answer is read back before anything is sent again, and at most twice. Once the offer is sent, an outcome not
+  known keeps `pending.json` (phase `sent`) for `asset recover`: an answer lost and its read back lost or refused
+  (`unknown-outcome`), or an answer that came and a read back that did not (`not-read-back`); only a refusal, or a read
+  back showing the library as the offer found it with its upload gone, closes it as not made. Offered under `--as`,
+  the workspace keeps a copy under that id (adopted from the user's saved record). `asset recover [<id>] [--editor]
+  [--apply]`
   settles a transfer cut short: a fetch whole in the workspace (recorded) or not (its half-copied files taken away); an
   offer by what the user's library holds (as offered: recorded; as found: closed, its waiting upload let go by `DELETE
   /assets/uploads/<upload>`; otherwise a stop, nothing written over). Nothing is sent again.

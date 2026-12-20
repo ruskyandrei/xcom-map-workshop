@@ -653,13 +653,26 @@ def carry_out_look(ws, client, identity, listing, review, reference, ours, resul
                 raise Stop(CONFLICT if error.conflict else FAILED, 'the editor refused the offer: %s. Nothing was written to '
                            'the user\'s library' % error.message, code='refused',
                            next=_hint(aid, client.base, target, '--proposal', kind='look') + ' (a new review)')
-            there = theirs_of(client, target, 'look')
+            again = _hint(aid, client.base, target, '--proposal', kind='look') + (' (a new review reads the user\'s '
+                                                                                  'library: one written is the same look)')
+            try:
+                there = theirs_of(client, target, 'look')
+            except EditorError as unread:
+                raise Stop(UNAVAILABLE, 'whether the offer was written is not known: its answer was lost (%s), and the user\'s '
+                           'library could not be read back (%s)' % (error.message, unread.message), code='unknown-outcome',
+                           next=again)
             if there and there.get('state') == 'ok' and there.get('digest') == digest:
                 break
             if attempt == 2:
                 raise Stop(UNAVAILABLE, 'whether the offer was written is not known (%s)' % error.message, code='unknown-outcome',
-                           next=_hint(aid, client.base, target, '--proposal', kind='look'))
-    there = theirs_of(client, target, 'look')
+                           next=again)
+    try:
+        there = theirs_of(client, target, 'look')
+    except EditorError as error:
+        raise Stop(UNAVAILABLE, 'the offer of look %s was answered as written, but the user\'s library could not be read back '
+                   'to see it (%s)' % (target, error.message), code='not-read-back',
+                   next=_hint(aid, client.base, target, '--proposal', kind='look') + ' (a new review reads the user\'s '
+                        'library: one written is the same look)')
     if not there or there.get('state') != 'ok' or there.get('digest') != digest:
         raise Stop(FAILED, 'the user\'s library holds look %s, but not as it was sent' % target, code='not-as-sent')
     write_link(ws, aid, 'offered', dict(there, id=target), listing, client, identity, ours, 'look')
@@ -733,9 +746,15 @@ def _weight(record, files, digest, ws, result):
 def send_offer(client, target, token, record, expected, reference, result, kind='model'):
     """The offer written while the user's model (or material) is at `expected` (0: none) and no page keeps unsaved
     changes of it, sent at most twice; an answer lost is read back first. Gives the editor's answer, or None when it was
-    made and read back as such."""
+    made and read back as such. Once an offer is sent, every way it can end without a known outcome is a Stop of
+    outcome `unknown` (a read back lost or refused too, KB-183): the transfer is kept for asset recover."""
     require = dict(revision=expected, drafts='none')
     body = dict(upload=token, record=record, expectedRevision=expected, require=require, proposal=reference)
+
+    def unknown(lost, error=None):
+        return Stop(UNAVAILABLE, 'whether the offer was written is not known: its answer was lost (%s)%s' % (
+            lost.message, ', and the user\'s library could not be read back (%s)' % error.message if error else ''),
+            code='unknown-outcome', outcome='unknown')
     for attempt in (1, 2):
         try:
             answer = client.post('/assets/%ss/%s/offer' % (kind, _q(target)), body, timeout=900)
@@ -747,14 +766,20 @@ def send_offer(client, target, token, record, expected, reference, result, kind=
                            code='moved' if failed and 'revision' in failed else 'draft' if failed else code or 'refused',
                            outcome='refused')
             result.warn('lost-answer', 'the offer had no answer: the user\'s library is read back before anything is sent again')
-            there = theirs_of(client, target, kind)
+            try:
+                there = theirs_of(client, target, kind)
+            except EditorError as unread:
+                raise unknown(error, unread)
             if there and there.get('state') == 'ok' and there['revision'] == expected + 1:
                 return None
             unchanged = there is None if not expected else bool(there and there.get('revision') == expected)
             if not unchanged or attempt == 2:
-                raise Stop(UNAVAILABLE, 'whether the offer was written is not known (%s)' % error.message, code='unknown-outcome',
-                           outcome='unknown')
-            if not client.get('/assets/offers/%s.json' % token).get('waiting'):
+                raise unknown(error)
+            try:
+                waiting = client.get('/assets/offers/%s.json' % token).get('waiting')
+            except EditorError as unread:
+                raise unknown(error, unread)
+            if not waiting:
                 raise Stop(UNAVAILABLE, 'the offer was not written, and its files are no longer waiting in the editor',
                            code='not-made', outcome='not-made')
             result.note('resent', 'the offer was not written: sent once more')
@@ -783,6 +808,8 @@ def carry_out_offer(ws, client, identity, listing, review, reference, ours, resu
         mark(ws, transfer, 'uploaded', upload=sent['upload'])
         answer = send_offer(client, target, sent['upload'], record, expected, reference, result, kind)
     except EditorError as error:
+        # (the upload's own request: the offer was not sent, so nothing was written to the library; send_offer ends
+        # in a Stop whatever happens once it is)
         close(ws, transfer, 'not-made', why=error.message)
         raise Stop(UNAVAILABLE if error.unanswered else FAILED, 'the offer was not written: %s. Nothing was written to the '
                    'user\'s library' % error.message, code='not-made', next=hint('--proposal') + ' (a new review)')
@@ -798,7 +825,16 @@ def carry_out_offer(ws, client, identity, listing, review, reference, ours, resu
                    next='mapmaker asset recover %s %s (it reads the user\'s library and says what is there; nothing is '
                         'written without --apply)' % (aid, editor_arg(client.base)))
     mark(ws, transfer, 'sent')
-    there = theirs_of(client, target, kind)
+    try:
+        there = theirs_of(client, target, kind)
+    except EditorError as error:
+        # (made by the editor's word, not yet seen: the transfer is kept until a read of the library settles it)
+        raise Stop(UNAVAILABLE, 'the offer of %s was sent and %s, but the user\'s library could not be read back to see it '
+                   '(%s): the transfer %s is kept until it is, and nothing is sent again' % (
+                       aid, 'the editor answered that it wrote revision %s' % answer.get('revision') if answer
+                       else 'read back once as written', error.message, transfer['operation']), code='not-read-back',
+                   next='mapmaker asset recover %s %s (it reads the user\'s library and says what is there; nothing is '
+                        'written without --apply)' % (aid, editor_arg(client.base)))
     if not there or there.get('state') != 'ok' or there.get('digest') != digest:
         raise Stop(FAILED, 'the user\'s library holds %s %s, but not as it was sent (%s)' % (
             kind, target, (there or {}).get('digest', 'none')[:12]), code='not-as-sent',
