@@ -8,7 +8,8 @@ before a single piece is placed. Choosing well saves relighting, rebuilding a ba
 
 **New map** starts with flat ground, the Bar's night sky, one editable landing zone,
 six soldier starts and one Abduction mission. The [Skyranger](missions.md#the-skyranger) flies to
-the landing by default. Adjust the backdrop in [Sun, moon and sky](light-weather.md#time-of-day-fog-and-colour).
+the landing by default. Adjust the backdrop in [Sun, moon and sky](light-weather.md#time-of-day-fog-and-colour):
+a day needs the sky changed too, `mapmaker settings time <key> 13:00 --sky follow`.
 Preparing an older starter adds the landing to its working copy and keeps the saved source unchanged.
 Check the six starts and evacuation area against existing scenery before building again.
 Abduction is the initial mission. Check all selected mission records under Additional.
