@@ -22,9 +22,11 @@ Statuses:
   stage B3's trial by day). The small blast's ring is the game's reach (F-770); a placement built broken is its wreck
   alone, not destructible, lit by its own bake, with its forecast floors and cover through a load, and one whose model
   leaves nothing leaves its place open (F-771 to F-774); a pair's wreck swaps in where its file put it, with the same
-  cover (F-775). The swapped wreck's floor (F-776, KB-140) is fixed offline in stage D1: a model that breaks into a
-  wreck saves `bPathColliding` on, as the game's own props that leave one to stand on (F-892); its game run waits. The
-  weight box's count (F-769, KB-138) is fixed offline. Left: the small blast's burst and sound at this size; a
+  cover (F-775). The swapped wreck's floor (F-776, KB-140) is fixed in stage D1 and verified in
+  [EXP-204](experiments/EXP-204-a-swapped-wrecks-floor-and-cover-on-the-games-tiles.md): a model that breaks into a
+  wreck saves `bPathColliding` on (F-892), and its wreck's cursor, walks, cover and saved tiles are the built-broken
+  one's (F-896); the forecast on the game's tiles is verified there too (F-893, F-897). The weight box's count (F-769,
+  KB-138) is fixed offline. Left: the small blast's burst and sound at this size; a
   built-broken wreck under an offset; plain Enemy Within.
 - F-813, F-815 (19 December, [EXP-199](experiments/EXP-199-materials-made-from-pictures-by-day.md), stage
   L4a's kit of five materials made from pictures, by day). Every use drew, lit, broke, saved and gave cover as its
@@ -8586,7 +8588,8 @@ F-768.
   b1's, but for F-776's bits.
 
 ### F-776 · On a wreck swapped in by a break the cursor finds no floor, and one slab tile took no move
-**Fixed** (19 December 2026, offline, stage D1; seen in
+**Verified** (19 December 2026: fixed offline in stage D1, seen fixed in
+[EXP-204](experiments/EXP-204-a-swapped-wrecks-floor-and-cover-on-the-games-tiles.md), F-896; seen in
 [EXP-202](experiments/EXP-202-small-blast-ring-a-pair-and-placements-built-broken.md); KB-140 out). F-775, F-773,
 F-715, F-892.
 - `aim` over p1's wreck read the ground's 64 on every tile, the stump's included, from 22 tiles off and again from 4;
@@ -8611,8 +8614,9 @@ F-715, F-892.
   from the start, as the game's own props that leave a wreck to stand on do (F-892), and as the built-broken wreck is
   made; its whole model's top is a floor too. Its asset's or placement's Floor off makes neither a floor, swapped or
   built broken (`model_tiles.wreck_roles` no longer forces it). The forecast stays as it was for the wreck.
-- **To see in the game**: stage D1's trial (`private/breaking/d1-trial-notes.md`): the cursor's height over each tile
-  of a swapped wreck and a move onto each, beside the same wreck built broken.
+- **Seen in the game** (EXP-204, F-896): on the same crate's wreck swapped in by a break the cursor read 80 on the
+  slab tiles and 115 on the stump, a soldier walked onto each of the four tiles, the cover beside it and the save's
+  tiles were the built-broken wreck's, without the extra bits.
 
 ### F-777 · Hidden runs: the cursor's height over a swapped wreck, and a shot in the blast's own line
 **Seen** (19 December 2026, [EXP-202](experiments/EXP-202-small-blast-ring-a-pair-and-placements-built-broken.md)).
@@ -8644,9 +8648,13 @@ Stage D1 of the asset library plan: the defects the stages and game runs left, t
   (shelves 128 to 157 high to wrecks 11 to 15 high: F-363's rule).
 - The flag is the actor's, set before the break: the prop's own top is a floor too where the tile build reaches it (a
   tall one's is out of reach but for a flier). No action of the game's changes an actor's flags at a break.
+- Seen on a model in EXP-204 (F-898): the whole 64-high crate's top took the cursor at 128 and a soldier by `goto`; its
+  swapped wreck's top was a floor after the break (F-896).
 
 ### F-893 · A model's tile forecast counted from the level volume's grid, a unit off the game's: a side met or missed
-**Fixed** (19 December 2026, offline, stage D1; KB-135 out). F-715, F-721, F-623.
+**Verified** (19 December 2026: fixed offline in stage D1, seen in
+[EXP-204](experiments/EXP-204-a-swapped-wrecks-floor-and-cover-on-the-games-tiles.md), F-897; KB-135 out). F-715,
+F-721, F-623.
 - The game counts its tiles from its world data's corner, a unit under the level volume on every axis
   (cover-build.md; the export's `tileGrid.tiles`), so its tile middles stand a unit lower in x and y than the
   editor's grid's (URB_Bar's (-1297, 911) where the grid puts (-1296, 912)). The compiler's and `mapmaker check
@@ -8662,6 +8670,9 @@ Stage D1 of the asset library plan: the defects the stages and game runs left, t
 - **Fix**: the forecasts in a map count from the game's corner (`model_edits.game_tiles`, `compiler_tables.tile_corner`;
   `game_scene.Scene.tiles` for `mapmaker check project`). The asset view's and `mapmaker asset show`'s forecast, one
   placement at its pivot on a tile corner, keep their own corner.
+- **Seen in the game** (EXP-204, F-897): a block whose west side stands 1.5 units east of the game's tile middle line
+  gave the two tiles beside that end no cover and the two beside its side low cover, as the forecast on the game's
+  tiles says; the editor's old grid would have given all four low cover.
 
 ### F-894 · A breaking model's retype put its donor's archetype's flags after the ones its copy was given
 **Fixed** (19 December 2026, offline, stage D1; found by the breaking browser run after F-776's fix). F-776.
@@ -8696,6 +8707,51 @@ Stage D1 of the asset library plan: the defects the stages and game runs left, t
   given to the preview's relight, the preview's key counting them), Stage keeping the blank stage's none. It needs the
   preview's Build to carry an environment down to its relight (build, native copy and relight options, or a field the
   project does not have), and its check is EXP-197's pictures taken again: left to a follow-up.
+
+## Stage D1's trial played (EXP-204)
+
+Two of stage D1's fixes in one hidden run with a quicksave: a crate that breaks into its wreck beside the same wreck
+built broken (F-776's fix), and a block whose side stands off the game's tile middle line (F-893's):
+[EXP-204](experiments/EXP-204-a-swapped-wrecks-floor-and-cover-on-the-games-tiles.md).
+
+### F-896 · A wreck swapped in by a break is now a floor as the same wreck built broken
+**Verified** (19 December 2026,
+[EXP-204](experiments/EXP-204-a-swapped-wrecks-floor-and-cover-on-the-games-tiles.md)). F-776, F-892, F-773.
+- p1 (an `XComDestructibleActor` saving `bPathColliding` true, 1 HP) broken by `ExplodeIt 96 0 35` from the tile west of
+  it: its mesh `Model_crate_wreck_<digest>_W1`.
+- The cursor: 80 on its three slab tiles, 115 on its stump's, as on b1's four (EXP-202: 64 on all of p1's).
+- `goto` onto (-433, 815), EXP-202's failing tile, and (-337, 719): stood at z 83; onto the stump (-337, 815): 118;
+  onto (-433, 719) from the ground: 83. b1's (143, 815), the control: 83.
+- (-241, 815) and (-337, 911): in cover, value 30, `CurrentCoverPointFlags` 0x804444 and 0x402222, b1's flags.
+- In the quicksave (`save_tiles.py`) p1's tiles on levels 1 to 3 are b1's flag for flag, column for column, without
+  EXP-202's extra bits (0x4 on (-433, 815), 0x10 on (-337, 719), 0x14 on the stump's tile).
+
+### F-897 · A side 1.5 units off the game's tile middle line gives the tiles beside its end no cover, as forecast
+**Verified** (19 December 2026,
+[EXP-204](experiments/EXP-204-a-swapped-wrecks-floor-and-cover-on-the-games-tiles.md)). F-893.
+- g1, a block 172.8 across with its west side at x -1391.5 (the game's tile middle line at -1393).
+- A soldier on (-1393, 719) and on (-1393, 1007): not in cover, value 0, flags 0; on the controls (-1297, 719) and
+  (-1297, 1007): in cover, value 30, 0x21111 and 0x42222. The save: the two west-end neighbours keep the plain ground's
+  flags, the controls carry cover bits; the east end's two neighbours the plain ground's too.
+
+### F-898 · A breaking model saving bPathColliding is a floor whole: climbed onto, and a soldier on it comes down with it
+**Seen** (19 December 2026,
+[EXP-204](experiments/EXP-204-a-swapped-wrecks-floor-and-cover-on-the-games-tiles.md)). F-892, F-776.
+- Before the break the cursor over p1's (-433, 719) read 128 (the 64-high crate's top), and a soldier ordered there by
+  `goto` "moved 9 tiles" and stood on top of it at z 131. In the bake its four tiles are occupied at level 1 and floors
+  at level 2.
+- Left standing on it at the break (he had no move left), he read z 83 after: on the wreck's slab, on the same tile.
+- Long War's body placement (`LWRDOWN`) moved two Sectoids killed beside it "to its body" at (-433, 815, 119), the
+  crate's top tile, while their ragdolls lay on the ground; nothing else came of it.
+
+### F-899 · Hidden runs: a soldier who still has a move stays the active one after a goto
+**Seen** (19 December 2026,
+[EXP-204](experiments/EXP-204-a-swapped-wrecks-floor-and-cover-on-the-games-tiles.md)).
+- After a `goto` within his first move's reach the soldier stays active; the game goes on to the next only when he
+  has no move left. A `TeleportToCursor` sent then for the next soldier moves the one who just walked. Read
+  `XComTacticalController m_kActiveUnit` before a teleport.
+- A soldier left with no move is out of Tab's round until the next turn, so a tile he stands on can be walked onto by
+  another only after `console EndTurn`.
 
 ## Fire
 
