@@ -12,10 +12,11 @@ Statuses:
 
 ## Open now
 
-- F-980 to F-983 (20 December, offline, stage T7's trial builds for the last game run). A deck model drawn with its
-  legs brings no cursor floors (F-980, KB-204), and the support check calls a top on thin posts floating (F-981,
-  KB-204); `check build` advises a flat model an argument `d.model` does not take (F-982); `mapmaker doctor` fails on
-  the build queue's lock its own server holds (F-983, KB-205). The trial itself waits for its game run.
+- F-980 to F-983 (20 December, offline, stage T7's trial builds for the last game run), all fixed offline in stage
+  R8: a deck model drawn with its legs brought no cursor floors (F-980), the support check called a top on thin
+  posts floating (F-981), `check build` advised a flat model an argument `d.model` does not take (F-982), and
+  `mapmaker doctor` failed on the build queue's lock its own server holds (F-983). The trial itself waits for its game
+  run.
 - F-881 (20 December, [EXP-205](experiments/EXP-205-the-closing-test-map-in-the-game.md), the asset library's
   closing test map by day). It loads from its README's lines with its sky and ground (F-873), matches the editor's
   pictures at the kit's two angles (F-874), the arch is walked through and under with cover from both legs (F-875),
@@ -9297,7 +9298,40 @@ of strength 3. Read offline from its package; not played yet. The closing test m
 two packages are byte for byte the ones EXP-206 played (none of its models draws a node in several materials).
 
 ### F-980 · A deck model drawn with its legs brings no cursor floors: the Build breaks them under its whole box
-**Open** (20 December 2026, offline, stage T7's trial map; KB-204). KB-172, F-128.
+**Fixed** (20 December 2026, offline, not played; stage R8). Was open (stage T7's trial map; KB-204). KB-172, F-128.
+- **The rule now.** A deck model's cursor floors break under each of its tops, not under its box: a top is a tile the
+  tile forecast makes a floor on the model (`model_tiles.tops`, from its whole collision at its pose on the map's
+  tile grid), and its slab runs from the underside of the solid under it along the tile's middle line (a gap narrower
+  than 150, where nobody stands, taken as solid) to its top, over the tile cut to the collision's box
+  (`made_cursors.deck_slabs`); split's rule does the rest (2 under the underside, never within half a storey of the
+  floor's bottom). So a plate on legs drawn in the model breaks 2 under its plate, as a plate on posts of its own; a
+  solid block, or each solid step of a stepped platform, has its underside at its foot and keeps the map's floors.
+  That is the game's: of the 57 maps of the cache with cursor volumes and floor tiles (42 of them with volumes fitted
+  to their parts), 320 of the 436 raised solid pieces (6 or more floor tiles 96 to 360 over the ground round them,
+  nothing standing under) have no cursor break between the ground round them and their top on any tile, the top read
+  on the ground's floor; 36,485 of the 43,966 floor tiles with a floor under them and standing room between have one
+  (read from the exports' `cursorVolumes` and `floorTiles`). The compiler works the tops out once
+  (`model_edits.deck_tops`) and keeps them in the model's first copy's request, `build.tops`: the Build's
+  `build_slabs`, the compiler's cursor floors and its ladder and floor checks (`floor_edits.added_floors`, which counts
+  each top as a flat piece's) read them there, so the two cannot part. A note, `model-deck`, says each deck's tops and
+  breaks.
+- **Checked.** `test_made_cursors` `DeckTops` (a deck drawn with its legs, a solid under its plate too close to stand
+  under, a solid block, a stepped platform, a turned deck and one with nothing to stand on), `test_compiler_model`
+  `LeggedDecks` (its cursor floors break at 162 under its plate, and an invisible ladder to its top on Bar's grid
+  climbs: before, `ladder-climb`), and `test_model_floors` `ModelDecks` built on the install's URB_Bar: a legged deck
+  164 to 180 brings 0 to 162 and 162 to 402, read back from the written map's listed cursor volumes. The recorded
+  test failed on its assertion without the fix; so did `LeggedDecks`. A deck's cursor floors now stand over the tiles
+  it is a floor on, not its whole box: the 128-square platform of KB-172's test brings them over its part of the two
+  tiles whose middles it covers.
+- **Recorded inputs** (stage R8, base 7582ae91 against its head). Every compile of the editor suite
+  (`compile_record.py`) is the same but in the calls that place a deck model (12 tests, each a crate or cart model
+  that collides with its Floor on): their `model-deck` note and `build.tops`, and once a `floor-headroom` warning,
+  where two crate decks of one test stand in each other and the taller one's top is 64 over the other's (a deck's top
+  now counts as a flat piece's, as a plate on posts did). The 16 project inputs of `build_outputs.py`, none with a
+  model, build the same packages, manifests and compiles on both, quick and baked (only the build log, the manifest
+  with its folders and the code's hashes, differs: `compare --decoded` finds them the same). Stage T7's trial, built
+  again: the deck drawn with its legs brings 0 to 166, 166 to 384 and 384 to 576, read back from its package, as the
+  plate on posts beside it; the compile no longer warns `ladder-climb` on its ladder. Not played.
 - **What was seen.** On the trial map (the map's cursor floors breaking at 192 and 384), a model of a plate 168 to 184
   with four legs drawn in the same model to the ground, colliding and its Floor on, kept the map's floors over it
   (0 to 192, 192 to 384, 384 to 576, read back from the package's listed cursor volumes). Beside it a plate model 168
@@ -9315,7 +9349,22 @@ two packages are byte for byte the ones EXP-206 played (none of its models draws
   marked as an expected failure until the fix.
 
 ### F-981 · `check project` calls a top held by thin posts floating
-**Open** (20 December 2026, offline, stage T7's trial map; KB-204).
+**Fixed** (20 December 2026, offline; stage R8). Was open (stage T7's trial map; KB-204).
+- **The rule now** (`project_checks.held_by`). A thing stands when what is under it holds it up together: the boxes
+  whose tops are at its bottom (within 8 under it, or up to 30 into it), each a surface or a thing that stands itself
+  (checked lowest first, so a cluster hanging from what it holds vouches for nothing), meet its footprint so that
+  between them they cover a fifth of it, or the box round where they meet it holds its middle (posts at its corners, a
+  column under its middle, legs at its two ends), or they run along the whole of one of its sides, a side at least
+  half its longer one (a wall along one edge, posts at the two ends of a side). A post at one corner, a column off to
+  a side, or a stub of wall at the middle of an edge holds nothing up, and a thing with nothing at its bottom floats
+  as before; the old rule (one box alone covering a fifth) is one of these ways, so nothing that stood before floats
+  now. A roof resting along the whole of one edge on a truck's side, which a strip that narrow left to judge
+  (`support-source`) and, moved off its source's place, called floating, now stands.
+- **Checked.** `test_placed_models` `Checks`: a top on four posts at its corners, on one column under its middle, on
+  a wall along any one edge and on two blocks covering a fifth between them stands; the same posts 56 short, posts
+  that stand on nothing, the column at a corner, a stub of wall, a wall 20 under it, one block alone and nothing
+  under it float. Each failed before the fix. The recorded test scaled its posts and top as if the box model were 96
+  high (it is 64): its posts stood 112 high, 56 short of the top, which floats by any rule; it is made 168 now.
 - **What was seen.** The two plates on posts of F-980 (each 192 square, on four post models 12 square under its
   corners, their tops at its underside) gave `check project` two `floats` errors ("nothing under it for 166 units"), so
   it FAILED; `check build`, `check cover` and `check play` (both tops reached by their ladders) were ok.
@@ -9325,7 +9374,25 @@ two packages are byte for byte the ones EXP-206 played (none of its models draws
 - **Recorded.** `test_placed_models.Checks.test_a_top_on_thin_posts_stands`, an expected failure until the fix.
 
 ### F-982 · `check build`'s advice for a flat model not listed names an argument `d.model` does not take
-**Open** (20 December 2026, offline, stage T7's trial map). KB-170, F-940.
+**Fixed** (20 December 2026, offline; stage R8). Was open (stage T7's trial map). KB-170, F-940.
+- **Now.** The advice names the call that made the piece (`build_checks.hide_advice`): for a model
+  `d.model(..., hides=True)`, or `p.model(..., hides=True)` in a prefab; for a copy the `extra=` of `d.piece`,
+  `d.like` and `d.at_tile`, or `p.copy(..., hides=True)`; for a made shape `p.shell(..., hides=True)` (a map's
+  `d.shell` takes neither); the record's field for the rest, and an override for a piece of the map's own. The one
+  other advice that named an argument for a model, `check cover`'s `side-no-cover` (`flags={'cover': False}` on
+  `d.piece`, `d.like` or `d.at_tile`, said of a model too), names `d.model(..., flags=...)` for a model
+  (`cover_checks.no_cover_call`). The compiler's warnings name no generator call. Every generator call the map
+  maker's modules name in their words is now held to the interface as the skill's samples are
+  (`test_skill_texts` `AdviceTexts`: a keyword the call does not take fails it; it failed with this finding's
+  `extra=` written as a call to `d.model`).
+- **The compile warns too (the question "beside it" below, answered yes).** The Build lists a colliding piece in a floor of the project's own buildings as it
+  does in the map's (the trial's crate upstairs, H4, was listed by its box), so one that collides with nothing stays
+  drawn there just the same: the compile now warns of it too (`building-floor`, `Compiler.model_floors` through
+  `floor_edits.own_floor_at`), so an agent hears it at compile time, before any build.
+- **Checked.** `test_build_checks` `FloorLists.test_a_flat_model_not_listed_is_told_its_own_argument` (a model, a
+  copy, a made shape and a piece of the map's), `test_cover_checks` `test_the_advice_names_the_call_that_made_the_piece`
+  and `test_compiler_model` `InTheCutaway.test_one_in_a_building_the_project_adds_is_warned_of_too` each failed
+  before the fix.
 - **What was seen.** For the trial's sign that collides with nothing and was placed on a building's upper floor not
   asked to hide (the fix's control), `check build` warned `flat-not-listed` and advised "in a generator:
   extra={'hidesWithFloor': True}". `Doc.model` and `Prefab.model` take `hides=True` and no `extra=`; the skill's models
@@ -9336,7 +9403,18 @@ two packages are byte for byte the ones EXP-206 played (none of its models draws
   failure until the fix. Stage T7 had two known-bug ids and gave them to KB-204 and KB-205: this one has none yet.
 
 ### F-983 · `mapmaker doctor` fails while the workspace's own server runs: the build queue's lock reads as unreadable
-**Open** (20 December 2026, offline, stage T7's trial workspace; KB-205).
+**Fixed** (20 December 2026, offline; stage R8). Was open (stage T7's trial workspace; KB-205).
+- **Now.** A file that opens but whose first byte reads with errno 13 and no `winerror` is read again past the
+  locked byte (`workspace_doctor.read_past_lock`, past `publication.LOCK_BYTES`, the count `FileLock` locks): where
+  that reads, the file is only locked by another handle, as the server's build queue, publication and store locks
+  are, and it is not named. Nothing is told from a file's name. A file this session may not open fails at its
+  opening, and one no byte of which reads (refused again past the lock, or refused another way) is still named
+  unreadable. On another system `FileLock` takes an advisory `flock`, which a read passes: the doctor read such a
+  lock already, and the read past the lock is never asked.
+- **Checked.** `test_workspace_doctor` `Doctor.test_the_build_queue_lock_its_own_server_holds_is_not_unreadable`
+  (Windows: the build queue's, a variant's publication lock and the store's, held in this process and in another),
+  its mark taken off, failed on its assertion before the fix; `test_a_file_no_byte_of_which_reads_is_still_named`
+  (refused past the lock, or by an I/O error) holds the other way.
 - **What was seen.** With the workspace's test server running, `mapmaker doctor` answered FAILED: "[unreadable] 1
   file(s) or folder(s) of the workspace can't be read by this session", the file
   `<workspace>\.mapmaker\builds\.work\build-queue.lock` (PermissionError: Permission denied), with its advice to check

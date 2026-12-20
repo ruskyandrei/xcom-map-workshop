@@ -43,6 +43,7 @@ SCHEMA_VERSION = 1
 MOVE_TRIES = 61             # up to 15 seconds for a scanner or a copy to let go
 PUBLISH_WAIT = 1800.0       # a build waits this long for readers copying the package it replaces
 READ_WAIT = 120.0           # a reader waits this long for a build putting its package in place
+LOCK_BYTES = 1              # the bytes a FileLock holds at its file's start (Windows: msvcrt.locking's count)
 VARIANT = re.compile(r'[A-Za-z][A-Za-z0-9_]*')
 
 
@@ -73,7 +74,7 @@ class FileLock:
                 if os.name == 'nt':
                     import msvcrt
                     os.lseek(fd, 0, os.SEEK_SET)
-                    msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                    msvcrt.locking(fd, msvcrt.LK_NBLCK, LOCK_BYTES)
                 else:
                     import fcntl
                     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -93,7 +94,7 @@ class FileLock:
             if os.name == 'nt':
                 import msvcrt
                 os.lseek(fd, 0, os.SEEK_SET)
-                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+                msvcrt.locking(fd, msvcrt.LK_UNLCK, LOCK_BYTES)
             else:
                 import fcntl
                 fcntl.flock(fd, fcntl.LOCK_UN)

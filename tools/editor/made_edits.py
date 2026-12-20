@@ -1259,11 +1259,16 @@ class MadeEdits:
 
     def made_slab_boxes(self):
         """The made floors and roofs as made_cursors takes them: [dict(box [x0, y0, z0, x1, y1, z1], label)], each one's
-        box, or one turned off the quarter turns in steps on the game's tile grid (made_cursors.steps), as the Build's
+        box, or one turned off the quarter turns in steps on the game's tile grid (made_cursors.steps), a made shape
+        that is a deck its box and a placed model that is one its tops (made_cursors.deck_slabs), as the Build's
         made_cursors.build_slabs gives them."""
         corner = tile_corner(self.c.scene.get('tileGrid'))
         out = []
         for c, _ in self.decks:
+            if (c.get('generated') or {}).get('kind') == 'model':
+                # (a placed model that is a deck: its tops, model_edits.deck_tops, as the Build's build_slabs takes them)
+                out += [dict(box=list(b), label=c['label']) for b in c['generated']['build'].get('tops') or []]
+                continue
             # (a made shape that is a floor, a deck: its box, as the Build's build_slabs takes it)
             b = c.get('box')
             if b:

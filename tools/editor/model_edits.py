@@ -173,6 +173,8 @@ class ModelEdits:
         made = self.c.copies[first:]
         if not made:
             return
+        if made_cursors.is_deck(made[0]):
+            self.deck_tops(rec, out, made[0], geo, scale, mode, record, pose, roles, where)
         if n > 1:
             loc, rot, rounding = pose
             self.c.note('made-model-cut', '%s is made as %d meshes, each its own actor (one mesh holds at most %d vertices '
@@ -256,6 +258,44 @@ class ModelEdits:
                             short(out), len(f['gaps']), '' if len(f['gaps']) == 1 else 's',
                             ', '.join('at %.0f, %.0f' % (g['at'][0], g['at'][1]) for g in f['gaps'][:6])),
                         sides=sides, tiles=[g['at'] for g in f['gaps']], **where)
+
+    def deck_tops(self, rec, out, copy, geo, scale, mode, record, pose, roles, where):
+        """A placed model that is a deck (made_cursors.is_deck: it collides, its Floor on; KB-172): the tops a soldier
+        stands on, forecast from its whole collision at its place and turn on the map's tile grid (model_tiles.tops),
+        as the slabs the cursor's floors break under (made_cursors.deck_slabs; F-980), kept in its first mesh's request
+        (`build.tops`). The Build's build_slabs reads them there, and this compile's cursor floors (made_slab_boxes)
+        and the floor its ladders and flat pieces are checked against (floor_edits.added_floors) read the same. One
+        with nothing to stand on brings none; one whose tiles are too many to forecast brings none, said."""
+        if self.c.grid_origin is None:
+            return
+        import model_tiles
+        own = rec.get('flags') if isinstance(rec.get('flags'), dict) else {}
+        flags = dict(roles, **{k: bool(v) for k, v in own.items() if k in roles and isinstance(v, bool)})
+        loc, rot, _ = pose
+        try:
+            elements, _ = made_model.solids(geo, scale, mode, (record['collision'] or {}).get('cell'))
+            tops = model_tiles.tops(elements, loc, rot, game_tiles(self.c.scene), flags)
+        except made_model.ModelBuildError as error:
+            self.c.warn('model-deck-floors', "%s is a deck, but its tops are not forecast (%s): the cursor's floors over "
+                        "it are the map's" % (short(out), error), **where)
+            return
+        slabs = made_cursors.deck_slabs(tops)
+        copy['generated']['build']['tops'] = slabs
+        if slabs:
+            heights = sorted({b[5] for b in slabs})
+            one = len(heights) == 1
+            self.c.note('model-deck', "%s is a deck: the cursor stops on %s at %s over the %d tile%s it is a floor on, "
+                        "the cursor's floors there breaking at %s, %g under the solid under %s, where that is more than "
+                        "half a storey over the floor's bottom (a solid block's top, its solid down to the ground, "
+                        "keeps the map's floors, as the game's maps keep theirs over a raised solid platform)" % (
+                            short(out), 'its top' if one else 'its tops', ', '.join('%g' % h for h in heights),
+                            len(tops), '' if len(tops) == 1 else 's',
+                            ', '.join(sorted({'%g' % (b[2] - made_cursors.UNDER) for b in slabs}, key=float)),
+                            made_cursors.UNDER, 'it' if one else 'each'),
+                        tops=[list(b) for b in slabs], **where)
+        else:
+            self.c.note('model-deck', '%s has its Floor on, but nothing of it can be stood on (no top with standing room '
+                        'over a tile\'s middle): it brings no cursor floors of its own' % short(out), **where)
 
     def box(self, generated):
         """The box a model's copy (the compiler's request, with its `build`) stands in, in its mesh's frame."""

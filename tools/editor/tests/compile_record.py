@@ -4,7 +4,7 @@ change nothing (a move, a one-home change) leaves every compile the suite makes 
 `record` runs the editor suite's test files (tools/editor/tests/test_*.py, as run_tests.py finds them) in one process
 with compiler.compile_project and compiler.native_split wrapped, and writes, for each call in order: the test that
 made it, a hash of its inputs (the document, the scene, the families enabled and the families switched off, the kind
-of library) and its outputs whole as sorted JSON (a compile: its spec, its report and the native split of its spec; a
+of library, the captured assets' table and the captured materials where a test gives them) and its outputs whole as sorted JSON (a compile: its spec, its report and the native split of its spec; a
 native split a test or the Build makes itself: the patch spec and the native edit). The wrappers are put in place
 before any test file is imported, so the test files that import the names themselves (from compiler import
 compile_project) reach them too; a test that puts a stand-in of its own in their place (test_build's) makes no call
@@ -92,12 +92,18 @@ class Recorder:
         self.calls.append(dict(n=len(self.calls), test=self.test, kind=kind, inputs=digest(given),
                                outputs=plain(outputs, self.masker), **({'given': given} if self.keep_inputs else {})))
 
-    def compile_project(self, doc, scene, enable=(), library=None, foreign=()):
+    def compile_project(self, doc, scene, enable=(), library=None, foreign=(), assets=None, materials=None):
         inputs = dict(doc=doc, scene=scene, enable=list(enable or ()), foreign=list(foreign or ()),
                       library=type(library).__name__ if library is not None else None, off=self.families())
+        # (the captured assets by their table, rows and digests, never their folder; the captured materials whole:
+        # each only where given, so a call without them hashes as before they were taken)
+        if assets is not None:
+            inputs['assets'] = assets.table() if hasattr(assets, 'table') else type(assets).__name__
+        if materials is not None:
+            inputs['materials'] = materials
         before = copy.deepcopy(inputs)
         try:
-            spec, report = self.real_compile(doc, scene, enable, library, foreign)
+            spec, report = self.real_compile(doc, scene, enable, library, foreign, assets, materials)
         except Exception as error:
             self.add('compile', before, dict(raised='%s: %s' % (type(error).__name__, error)))
             raise

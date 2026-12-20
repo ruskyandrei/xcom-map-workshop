@@ -166,13 +166,31 @@ class ModelsInTheCutaway(unittest.TestCase):
         self.assertEqual(got, {label: {building} for label, building in expected.items()})
 
 
+def with_tops(pins, copy, corner):
+    """The copy of a placed model that is a deck with its tops, as the compiler gives them (model_edits.deck_tops):
+    forecast from its collision at its place on the map's tile grid through `corner`, its Floor on."""
+    import asset_refs
+    import made_cursors
+    import made_model
+    import model_tiles
+    g = copy['generated']
+    record = pins.model(g['model']['asset'])['record']
+    elements, _ = made_model.solids(pins.geometry(g['model']['asset']), asset_refs.scale_of(g),
+                                    record['collision']['mode'], record['collision'].get('cell'))
+    tops = model_tiles.tops(elements, copy['location'], copy['rotation'], corner, dict(g['build']['roles'], floor=True))
+    g['build']['tops'] = made_cursors.deck_slabs(tops)
+    return copy
+
+
 @unittest.skipUnless(BAR and BAR.exists(), NO_BAR)
 class ModelDecks(unittest.TestCase):
-    """KB-172: a raised model that collides, its Floor on, is a deck (made_cursors.is_deck), as a made shape is: the
-    Build brings cursor floors over its box, breaking 2 under its underside, and the written map lists them. The
-    platform is 128 by 128 and 16 high at 260 to 276, the only made floor of the build; URB_Bar's map-wide cursor
-    floors break at 210, 402 and 594, and the platform's break takes 210's place. Its twin with the Floor off, and one
-    asked to be a floor that collides with nothing, bring none."""
+    """KB-172 and F-980: a raised model that collides, its Floor on, is a deck (made_cursors.is_deck), as a made shape
+    is: the Build brings cursor floors over its tops, breaking 2 under the solid under each, and the written map lists
+    them. The platform is 128 by 128 and 16 high at 260 to 276; Legs is a deck drawn with its legs in one model, a plate
+    192 square at 164 to 180 on four legs 12 square to the ground (sf.legged_deck_model). URB_Bar's map-wide cursor
+    floors break at 210, 402 and 594, and each deck's break takes 210's place. The platform's twin with the Floor off,
+    and one asked to be a floor that collides with nothing, bring none. Before F-980's fix the Build broke Legs's floors
+    2 under its whole box, -2: nothing changed, and the cursor's first storey stopped on its plate."""
 
     @classmethod
     def setUpClass(cls):
@@ -187,14 +205,21 @@ class ModelDecks(unittest.TestCase):
             store.import_model(sf.box_model(size=(2.0, 0.25, 2.0)), name=aid.title(), asset_id=aid, file_name=aid + '.glb')
         record = store.load('model', 'ghost')
         store.save('model', 'ghost', dict(record, collision=dict(mode='none')), expected=record['revision'])
+        store.import_model(sf.legged_deck_model(), name='Legs', asset_id='legs', file_name='legs.glb')
+        record = store.load('model', 'legs')
+        store.save('model', 'legs', dict(record, collision=dict(mode='hulls')), expected=record['revision'])
         doc = dict(added=[dict(generated=dict(kind='model', version=1, model=dict(asset=a, revision=1)))
-                          for a in ('platform', 'ghost')])
+                          for a in ('platform', 'ghost', 'legs')])
         pins = asset_pins.capture(store, doc, root / 'pins')
         pins.cache = root / 'cache'
         floor = dict(flags=dict(floor=True))
-        copies = [model_copy(pins, 'Platform', 'platform', (300.0, -1000.0, 260.0), **floor),
+        grid = native_copy.level_grid(Package(BAR))
+        corner = (grid['tx'], grid['ty'])
+        copies = [with_tops(pins, model_copy(pins, 'Platform', 'platform', (300.0, -1000.0, 260.0), **floor), corner),
                   model_copy(pins, 'Plain', 'platform', (700.0, -1000.0, 260.0)),
-                  model_copy(pins, 'Ghost', 'ghost', (1100.0, -1000.0, 260.0), **floor)]
+                  model_copy(pins, 'Ghost', 'ghost', (1100.0, -1000.0, 260.0), **floor),
+                  with_tops(pins, model_copy(pins, 'Legs', 'legs', (1500.0, -1000.0, 0.0), **floor), corner)]
+        cls.tops = {c['label']: c['generated']['build'].get('tops') for c in copies}
         cls.m = native_copy.build(native_copy.BuildState(str(BAR), root / 'out', 'Decks', copies, tiles=False,
                                                          assets=root / 'pins', asset_cache=root / 'cache'))
         cls.q = Package(root / 'out' / 'Decks.upk')
@@ -224,12 +249,18 @@ class ModelDecks(unittest.TestCase):
         self.assertEqual([round(v) for v in self.box['Platform'][4:]], [260, 276])
         rec = self.m['nativeCopies'].get('madeCursors')
         self.assertTrue(rec)
-        b = self.box['Platform']
-        over = sorted((round(a['box'][2]), round(a['box'][5]), a['floor']) for a in rec['added']
-                      if a['over'] and all(abs(a['box'][k] - v) < 0.01 for k, v in zip((0, 1, 3, 4), (b[0], b[2], b[1], b[3]))))
-        self.assertEqual(over, [(0, 258, 1), (258, 402, 2), (402, 594, 3), (594, 768, 4)])
-        # (read back: the written map's cursor floors over it break under its underside)
-        self.assertEqual(self.listed_over('Platform'), over)
+        for label, floors in (('Platform', [(0, 258, 1), (258, 402, 2), (402, 594, 3), (594, 768, 4)]),
+                              ('Legs', [(0, 162, 1), (162, 402, 2), (402, 594, 3), (594, 768, 4)])):
+            with self.subTest(label):
+                # (over its tops: the tiles whose middles it covers, cut to its collision's box)
+                [t] = self.tops[label]
+                over = sorted((round(a['box'][2]), round(a['box'][5]), a['floor']) for a in rec['added']
+                              if a['over'] and all(abs(a['box'][k] - t[k]) < 0.01 for k in (0, 1, 3, 4)))
+                self.assertEqual(over, floors)
+                # (read back: the written map's cursor floors over it break under the solid under its top)
+                self.assertEqual(self.listed_over(label), over)
+        # (Legs's tops: its plate's four tiles, from its underside to its top over the ground at 0)
+        self.assertEqual([round(v) for v in self.tops['Legs'][0][2::3]], [164, 180])
 
     def test_one_whose_floor_is_off_or_that_collides_with_nothing_brings_none(self):
         bar = [(0, 210, 1), (210, 402, 2), (402, 594, 3), (594, 768, 4)]

@@ -9,8 +9,9 @@ its findings to one Result:
     overlaps    two solid things in one place: copies, made walls, models (by what they collide with: a tree by its
                 trunk) and the base map's pieces left standing; a model whose drawn parts alone reach into
                 another thing is listed for a look (overlap-drawn)
-    support     a thing with nothing under it, beside it or over it to hold it (it floats); one a paste made stands
-                as its prefab has it, and is listed for a look
+    support     a thing with nothing under it, beside it or over it to hold it (it floats): what is under it holds it
+                together (held_by: posts at its corners, a column under its middle, a wall along one side); one a
+                paste made stands as its prefab has it, and is listed for a look
     doors       a solid thing standing in the way of a made wall's doorway, on either side
     grid        a piece that looks like cover standing off its tiles, turned off the grid or tipped (by its drawn box: a
                 hint, the cover audit on a build is the verdict)
@@ -535,13 +536,35 @@ def surfaces(pieces):
     return out
 
 
+def held_by(b, contacts):
+    """Whether what touches a thing's bottom holds it up together (F-981): `contacts` [x0, x1, y0, y1] the parts of its
+    footprint (box `b`) that the boxes whose tops are at its bottom meet. They hold it when they cover a fifth of its
+    footprint between them, when the box round them holds its middle (posts at its corners, a column under its middle,
+    legs at its two ends), or when they run along the whole of one of its sides, a side at least half its longer one
+    (a wall along one edge, a ledge on posts at the two ends of one side). A post at one corner, or one off to a side,
+    holds nothing up; nothing under it holds nothing."""
+    if not contacts:
+        return False
+    if sum(footprint(c) for c in contacts) >= 0.2 * max(footprint(b), 1.0):
+        return True
+    x0, x1 = min(c[0] for c in contacts), max(c[1] for c in contacts)
+    y0, y1 = min(c[2] for c in contacts), max(c[3] for c in contacts)
+    mx, my = (b[0] + b[1]) / 2, (b[2] + b[3]) / 2
+    if x0 - TOUCH <= mx <= x1 + TOUCH and y0 - TOUCH <= my <= y1 + TOUCH:
+        return True
+    longer = max(b[1] - b[0], b[3] - b[2])
+    return ((x0 <= b[0] + TOUCH and x1 >= b[1] - TOUCH and b[1] - b[0] >= longer / 2)
+            or (y0 <= b[2] + TOUCH and y1 >= b[3] - TOUCH and b[3] - b[2] >= longer / 2))
+
+
 def check_support(result, pieces, origin, floors=(), pasted=None):
     """A copy whose box's bottom stands more than SUPPORT_GAP over everything under it, with nothing beside or over it
-    within TOUCH to hang from (a picture on a wall, a lamp under a ceiling hang). `floors`: the base map's own floor
-    heights kept [(x, y, z)] (its terrain, which is no piece), each standing for its tile. `pasted`: {actor: prefab}
-    of the pieces pastes made: one of them that floats stands as its prefab has it (a game building's crates on a floor
-    of the building's own, which no box here stands for), so it is to judge, not an error; its prefab's own test is the
-    verdict."""
+    within TOUCH to hang from (a picture on a wall, a lamp under a ceiling hang), and nothing at its bottom that holds
+    it up together (held_by: posts at its corners, a column under its middle, a wall along one side). `floors`: the
+    base map's own floor heights kept [(x, y, z)] (its terrain, which is no piece), each standing for its tile.
+    `pasted`: {actor: prefab} of the pieces pastes made: one of them that floats stands as its prefab has it (a game
+    building's crates on a floor of the building's own, which no box here stands for), so it is to judge, not an error;
+    its prefab's own test is the verdict."""
     pasted = pasted or {}
     things = [p for p in pieces.boxed(('copy', 'model')) if p['box'][5] - p['box'][4] >= 4.0 and p['cls'] not in DOOR_CLASSES]
     under = surfaces(pieces)
@@ -552,15 +575,23 @@ def check_support(result, pieces, origin, floors=(), pasted=None):
         columns[(int(math.floor((x - origin[0]) / TILE)), int(math.floor((y - origin[1]) / TILE)))].append(z)
     floating = held_by_prefab = 0
     supported = set()
+    # (what stands on a surface or on things that stand, lowest first: a thing holds another up only once it stands so
+    # itself, never by hanging from what it holds)
+    checked, grounded = {id(p['box']) for p in things}, set()
     for p in sorted(things, key=lambda p: p['box'][4]):
         b = p['box']
         thin = min(b[1] - b[0], b[3] - b[2]) <= 30.0       # (a picture, a sign, a wall lamp: what hangs on a wall)
         best, held, neighbour = None, False, None
+        contacts, resting = [], []          # (where the boxes whose tops are at its bottom meet its footprint: held_by)
         for k in (near(index, [b[0] - TOUCH, b[1] + TOUCH, b[2] - TOUCH, b[3] + TOUCH]) if index else ()):
             box, label = under[k]
             if box is b:
                 continue
             o = overlap(b, box)
+            if (o[0] > 0 and o[1] > 0 and b[4] - SUPPORT_GAP <= box[5] <= b[4] + 30.0
+                    and (id(box) not in checked or id(box) in grounded)):
+                contacts.append([max(b[0], box[0]), min(b[1], box[1]), max(b[2], box[2]), min(b[3], box[3])])
+                resting.append(label)
             # A narrow wall can support a much wider roof. Keep checking the lower part itself.
             if (id(box) in supported and box[4] < b[4] and min(o[:2]) >= -TOUCH and max(o[:2]) > 0
                     and (o[2] >= -TOUCH or (min(o[:2]) > 0 and 0 < b[4] - box[5] <= 12))
@@ -577,13 +608,22 @@ def check_support(result, pieces, origin, floors=(), pasted=None):
             if z <= b[4] + 30.0:
                 best = z if best is None else max(best, z)
         gap = None if best is None else b[4] - best
+        together = held_by(b, contacts)
+        if together or (gap is not None and gap <= SUPPORT_GAP):
+            grounded.add(id(b))
         # A suspended cluster cannot vouch for itself. Require a path down to a measured surface.
-        if id(b) in originals and (neighbour or gap is not None and gap <= SUPPORT_GAP):
+        if id(b) in originals and (neighbour or together or gap is not None and gap <= SUPPORT_GAP):
             supported.add(id(b))
-        if held:
+        if held or together:
             continue
         if best is None or gap > SUPPORT_GAP:
             what = 'nothing under it' if best is None else 'nothing under it for %.0f units (the surface under it is at %.0f)' % (gap, best)
+            if contacts:
+                names = sorted(set(resting))
+                what = ('nothing under its middle or along a whole side: only %s meet%s its bottom, at a corner or a side '
+                        % (', '.join(names[:3]) + (' and %d more' % (len(names) - 3) if len(names) > 3 else ''),
+                           's' if len(names) == 1 else '')
+                        + 'of it, which holds nothing up')
             if p['actor'] in pasted:
                 held_by_prefab += 1
                 result.judge('floats-pasted', '%s has %s: it stands as its prefab %s has it (on a floor of its own no box '
@@ -1582,7 +1622,8 @@ def add_commands(commands):
                           '              a model by what it collides with, a tree by its trunk: what only its drawn\n'
                           '              parts reach into is to judge, overlap-drawn)\n'
                           '  support     a thing with nothing under, beside or over it (it floats; one a paste made\n'
-                          '              stands as its prefab has it: to judge)\n'
+                          '              stands as its prefab has it: to judge). What is under it holds it together:\n'
+                          '              posts at its corners, a column under its middle, a wall along one side\n'
                           '              Original overlaps and support by a lower neighbour copied with the same\n'
                           '              offset from one measured map need visual review.\n'
                           '  doors       a solid thing in a made wall\'s doorway or the tile before it, either side\n'

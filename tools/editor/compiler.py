@@ -1929,8 +1929,8 @@ class Compiler:
         the Build lists each in every floor it touches by its own box, as a made shape of the structure role, where it
         collides by its asset's collision or is asked to hide with its floor though it does not (`listed`, its record's
         hidesWithFloor: every copy carries it, mark_listed_copies, and the floor notes check it once, by the box of all
-        its meshes). One that does neither, standing in a building floor of the map, stays drawn when that floor hides:
-        a warning."""
+        its meshes). One that does neither, standing in a building floor of the map or of the project's own buildings
+        (F-982), stays drawn when that floor hides: a warning."""
         if not made:
             return
         box = [f(c['box'][k] for c in made) for k, f in zip(range(6), (min, max) * 3)]
@@ -1940,6 +1940,8 @@ class Compiler:
             self.floor_edits.listed_labels.update(c['label'] for c in made[1:])
             return
         there = self.floor_edits.floor_at(box) if not collides and self.floor_boxes is not None else None
+        if there is None and not collides:
+            there = self.floor_edits.own_floor_at(box)
         if there is not None:
             self.warn('building-floor', "%s collides with nothing, so no building floor lists it: it stands in floor %d "
                       "of %s but won't hide or cut down with it. Hides with its building's floor lists it there "

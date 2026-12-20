@@ -272,16 +272,25 @@ class FloorLists(unittest.TestCase):
         self.assertIn('hidesWithFloor', rug['message'])
         self.assertEqual((got['flatNotListed'], got['notListed']), (1, 1))
 
-    @unittest.expectedFailure
     def test_a_flat_model_not_listed_is_told_its_own_argument(self):
-        # (F-982: kept failing until it is fixed; take the mark off with the fix) a placed model that collides with
-        # nothing is asked to hide by d.model(..., hides=True), which takes no extra=
-        record = {'actor': 'TheWorld.PersistentLevel.Sign_copy1', 'generated': {'kind': 'model'}}
-        result, _ = self.check([[], []], {'Sign': fx.piece([300, 364, 300, 316, 258, 354], 'the sign', collides=False,
-                                                           record=record)})
-        words = next(f['message'] for f in result.findings if f['code'] == 'flat-not-listed')
-        self.assertIn('hides=True', words)
+        # (F-982) a placed model that collides with nothing is asked to hide by d.model(..., hides=True), which takes no
+        # extra=; a copy by the extra= of d.piece, d.like and d.at_tile (p.copy's hides=True); a made shape by p.shell's
+        # hides=True (d.shell takes neither); a piece of the map's own by an override
+        def advice(record, label='the sign'):
+            result, _ = self.check([[], []], {'Sign': fx.piece([300, 364, 300, 316, 258, 354], label, collides=False,
+                                                               record=record)})
+            return next(f['message'] for f in result.findings if f['code'] == 'flat-not-listed')
+        words = advice({'actor': 'TheWorld.PersistentLevel.Sign_copy1', 'generated': {'kind': 'model'}})
+        self.assertIn('d.model(..., hides=True)', words)
+        self.assertIn('p.model(..., hides=True)', words)
         self.assertNotIn('extra=', words)
+        words = advice({'actor': 'TheWorld.PersistentLevel.Rug_copy1'})
+        self.assertIn("d.piece(..., extra={'hidesWithFloor': True})", words)
+        self.assertIn('p.copy(..., hides=True)', words)
+        words = advice({'actor': 'TheWorld.PersistentLevel.Hull_copy1', 'generated': {'kind': 'shell'}})
+        self.assertIn('p.shell(..., hides=True)', words)
+        self.assertNotIn('d.', words)
+        self.assertIn('an override of it with hidesWithFloor', advice(None))
 
     def test_a_piece_on_a_low_floor_standing_into_the_next(self):
         result, _ = self.check([[('Tank', 0, False)], []], {'Tank': fx.piece([300, 400, 300, 400, 100, 600], 'the tank')})

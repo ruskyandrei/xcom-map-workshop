@@ -2337,9 +2337,17 @@ A model of the user's assets (section 24) stands in a map or a prefab as a made 
   and so its cutout flag: a floor lists it by that flag (on its lowest floor, cut down to its highest). The editor's
   cutaway lists it the same way (`floor_listings.js`; its template's `cutout` its donor's, `model_wiring.js`
   modelSource; KB-202). One that neither collides nor is asked,
-  standing in a building floor of the map, is warned of (`building-floor`): it stays drawn when that floor hides.
+  standing in a building floor of the map or of one of the project's own buildings (F-982), is warned of
+  (`building-floor`): it stays drawn when that floor hides.
   One that collides with its Floor on is a deck (`made_cursors.is_deck`): the compiler's cursor floors and the
-  Build's (`build_slabs`, the manifest's `nativeCopies.madeCursors`) break under it over its box (KB-172).
+  Build's (`build_slabs`, its fixture's `nativeCopies.madeCursors`) break under each of its tops (KB-172, F-980).
+  Its tops are the tiles the forecast makes a floor on it ([model_tiles.py](../tools/bake/model_tiles.py) `tops`, from
+  its whole collision at its pose on the map's tile grid), each from the underside of the solid under it along the
+  tile's middle line (a gap narrower than 150 taken as solid) to its top, over the tile cut to its collision's box,
+  joined where they meet (`made_cursors.deck_slabs`): its first copy's request carries them (`build.tops`), and the
+  compiler's ladder and floor checks count each top as a flat piece's (`floor_edits.added_floors`). A deck's top whose
+  solid reaches its foot (a solid block, a step) breaks nothing within half a storey of the floor's bottom, as the
+  game's maps keep their floors over a raised solid platform. The report's note `model-deck` says the tops and breaks.
 - **The report** gains `models` (a row a placement: `placement` (its id, else its actor), `actor`, `asset`, `named`
   and `revision` (the record's and the one taken), `digest`, `scale`, `key` (its variant's), `cuts` (the copies' names),
   `donor`, `hint` (whether the record's `from` was taken), `slots`, `sections`, `mirrored`, `collision`) and `assets`
@@ -2348,7 +2356,8 @@ A model of the user's assets (section 24) stands in a map or a prefab as a made 
   placement, roles, collides, box}` (`roles` the five flags as [piece_flags.py](../tools/viewer/piece_flags.py)
   `model_roles` gives them: a structure's, or scenery's with collision `none`, with a floor where it collides and its
   record breaks into a wreck (`piece_flags.MODEL_WRECK`, F-776), the asset's `flags` over them; `box` the cut's box in
-  its mesh's frame). [model_writer.py](../tools/bake/model_writer.py) `check` holds it to those fields and
+  its mesh's frame), and where it is a deck its first cut's `tops` ([[x0, y0, z0, x1, y1, z1]] in world units:
+  `made_cursors.deck_slabs`). [model_writer.py](../tools/bake/model_writer.py) `check` holds it to those fields and
   the writer holds it to the capture (its digest and box).
 - **What the Build writes** ([made_model.py](../tools/bake/made_model.py), [model_writer.py](../tools/bake/model_writer.py),
   [material_make.py](../tools/bake/material_make.py)): a mesh a variant (the asset's content digest, signed scale,
