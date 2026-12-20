@@ -483,10 +483,11 @@ def forecast_box(store, cache, document, last=None, instance=None):
         rows.append(_row(aid, unique, name=record.get('name'), placements=len(placed), sizes=len(variants), meshes=meshes,
                          density=float(record['light']['density']),
                          **({'wreckOf': wrecks[aid]['of']} if aid in wrecks else {})))
-    # (the materials made from pictures its zones and its models' and their wrecks' slots name, each once:
-    # material_weight.py)
+    # (the materials made from pictures its zones and the slots of the models the Build makes name, each once: those it
+    # places whole, their breaks' wrecks and the wrecks of those built broken, never the whole model of one built broken
+    # alone, KB-194: material_weight.py)
     import material_weight
-    pictured, gone = material_weight.rows(store, cache, document, extra=sorted(wrecks))
+    pictured, gone = material_weight.rows(store, cache, document, models=sorted(by_asset))
     return _box('forecast', rows + pictured, light=dict(known=known, left=left, **({'quick': True} if quick else {})),
                 missing=missing + gone)
 

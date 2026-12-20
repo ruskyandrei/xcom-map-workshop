@@ -41,8 +41,8 @@ import { DENSITIES, GLOW_HIGH, GLOW_LOW, MODE_TIPS, MODE_WORDS, ROLES, ROLE_WORD
          sizeLine, tileLines } from './asset_view_rules.js';
 import { ROLE_WORDS as TEXTURE_WORDS, mb, pictureSizes, textureLine, weightWords } from './asset_words.js';
 import { drawAssetWeight } from './weight_box.js';
-import { assetCollision, assetLightmap, assetTiles, assetTurn, assetWreck, data, setAssetCollision, setAssetLightmap, setAssetOpen, setAssetTiles,
-         setAssetTurn, snapMode } from './editor_state.js';
+import { activeMapId, assetCollision, assetLightmap, assetTiles, assetTurn, assetWreck, builderMode, data, mapCatalogue, setAssetCollision, setAssetLightmap,
+         setAssetOpen, setAssetTiles, setAssetTurn, snapMode } from './editor_state.js';
 import { createStageLight } from './asset_stage_light.js';
 import { createAssetBake } from './asset_bake.js';
 import { SOURCE_WORDS, createSourceLook } from './source_look.js';
@@ -83,8 +83,10 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   const turnGroup = new THREE.Group(); stage.add(turnGroup);
   const holder = new THREE.Group(); turnGroup.add(holder);
   // (a slot bound to one of the user's materials from pictures, its Choose… and Reset: asset_slot_materials.js, L4b)
-  const slotMaterials = slotDeps && createSlotMaterials({ holder, flashHint, ...slotDeps, onBind: (name, ref) => {
-    edit(x => boundWith(x, name, ref), null);
+  // (a slot by its place in the record's slots, its name for the words: two may be named alike, KB-176)
+  const slotMaterials = slotDeps && createSlotMaterials({ holder, flashHint, ...slotDeps, onBind: (k, ref) => {
+    const name = state?.edit.slots?.[k]?.name ?? 'The slot';
+    edit(x => boundWith(x, k, ref), null);
     flashHint(ref ? `${name}: ${slotMaterials.nameOf(ref.asset) ?? ref.asset} (revision ${ref.revision}) · Ctrl+Z puts it back`
       : `${name}: the file's own material again · Ctrl+Z puts it back`);
   } });
@@ -337,8 +339,8 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   // from where its shader follows it (asset_page.live_scalar); the saved strengths put back on leaving)
   function glowNow(edit) {
     let moved = false;
-    for (const s of edit.slots ?? []) {
-      const info = data?.materials[state.record.slots.find(x => x.name === s.name)?.material];
+    for (const [k, s] of (edit.slots ?? []).entries()) {
+      const info = data?.materials[state.record.slots[k]?.material];
       if (info?.scalars && info.scalars.EmsValue !== s.glow) { info.scalars.EmsValue = s.glow; moved = true; }
     }
     if (moved && programFrame) programFrame.still = false;
@@ -463,17 +465,19 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
          el('span', { className: 'v', textContent: textureLine(tx) })),
       el('div', { className: 'seg costseg', title: `Stored at ${tx.side} × ${tx.side} for the game (its limit ${tx.limit}): what each size holds in memory, every mip counted` },
          ...pictureSizes(tx).map(c => el('span', { className: c.on ? 'on' : '' }, String(c.side), el('small', { textContent: mb(c.bytes, 2) })))));
-    // (each slot's glow strength, 0 to 16, one undo step a change: the game's EmsValue its material instance takes)
-    const glowRow = name => {
-      const s = e.slots?.find(x => x.name === name);
+    // (each slot's glow strength, 0 to 16, one undo step a change: the game's EmsValue its material instance takes; the
+    // slot by its place, k)
+    const glowRow = k => {
+      const s = e.slots?.[k];
       if (!s) return [];
+      const name = s.name;
       const input = el('input', { type: 'number', min: GLOW_LOW, max: GLOW_HIGH, step: 0.1, value: String(s.glow), className: 'glowinput', disabled: readOnly,
                                   title: `How strongly its glow map lights it in the game (${GLOW_LOW} to ${GLOW_HIGH}; 1 as the game's own control material)` });
       input.setAttribute('aria-label', `${name}'s glow strength`);
       input.onchange = () => {
         const v = glowTyped(input.value);
         if (v == null || v === s.glow) { render(); return; }
-        edit(x => glowWith(x, name, v), null);
+        edit(x => glowWith(x, k, v), null);
         flashHint(`${name}: glow strength ${v}`);
       };
       input.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); input.blur(); } };
@@ -482,8 +486,9 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     const flat = (record.slots ?? []).filter(s => !followsGlow(s.material)).map(s => s.name);
     const matFold = fold('Materials', `${record.slots.length} ${record.slots.length === 1 ? 'slot' : 'slots'} · ${pictureCount} ${pictureCount === 1 ? 'picture' : 'pictures'}`,
       state.open.Materials ?? false,
-      ...(record.pictures ?? []).flatMap(s => [el('div', { className: 'slotname', textContent: s.name }), ...glowRow(s.name),
-        ...(slotMaterials ? slotMaterials.rows(state, record.slots.find(x => x.name === s.name) ?? { name: s.name }, readOnly) : []), ...s.textures.map(textureRow)]),
+      // (record.pictures is the record's slots in order: the slot at place k)
+      ...(record.pictures ?? []).flatMap((s, k) => [el('div', { className: 'slotname', textContent: s.name }), ...glowRow(k),
+        ...(slotMaterials ? slotMaterials.rows(state, k, record.slots[k] ?? { name: s.name }, readOnly) : []), ...s.textures.map(textureRow)]),
       ...(flat.length ? [el('p', { className: 'lightnote', textContent: `The view draws ${flat.length === record.slots.length ? 'it' : flat.join(', ')} at a glow of 1: `
                                                                          + 'its shader here has no glow strength to follow. A Build makes it at the strength set.' })] : []),
       el('p', { className: 'lightnote', textContent: 'The pictures are stored as the import chose, each at the largest size the game takes for it.' }));
@@ -666,8 +671,26 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     const keep = KEEP();
     for (const child of world.children) if (!keep.has(child) && child.visible) { kept.hidden.push(child); child.visible = false; }
   }
+  // ---- a model opens over a map or a prefab (the page's scene, whose tables it is drawn from): with none open, it
+  // waits for one that is opening, saying so, and with none to come it is not opened, the Assets side saying why (KB-193)
+  const sceneComing = () => builderMode || Boolean(mapCatalogue?.maps.some(m => m.id === activeMapId && m.ready));
+  const sceneOpen = () => Boolean(data) && $('loading').hidden;
+  /** Why a model can't be opened now (words for the Assets side's note), or null. */
+  function opensWhy() {
+    return data || sceneComing() ? null
+      : 'A model opens over a map or a prefab, and none is open: choose a base map on the Maps side (or start a new prefab), then open the model.';
+  }
+  function sceneOpened() {
+    return new Promise(resolve => { const t = setInterval(() => { if (sceneOpen()) { clearInterval(t); resolve(); } }, 200); });
+  }
   /** A model opened in the asset view (from the Assets side, a missing model's Open, the weight box's Open). */
   async function open(aid) {
+    if (!sceneOpen()) {
+      const why = opensWhy();
+      if (why) { flashHint(why); return; }
+      flashHint(`Opening the model once ${mapName()} has opened…`);
+      await sceneOpened();
+    }
     if (modalOpen()) return;
     if (state && state.aid !== aid && !await leave('opening another model')) return;
     const entry = await models.refreshAsset(aid);
@@ -971,8 +994,9 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     const shadowKey = casters.join('|');
     if (shadowKey !== modelShadowKey) { modelShadowKey = shadowKey; stageLight.askShadows(); }
   }
-  /** A model reimported (the Import window): read again where it is the one open, the view keeping its place. */
-  function reimported(aid) { if (state?.aid === aid) void reopen(aid); }
+  /** A model reimported (the Import window, from the view or from its card): read again where it is the one open, the
+   *  view keeping its place; either way every placement of it drawn in the new mesh (reopen's refreshAsset, KB-187). */
+  function reimported(aid) { if (state?.aid === aid) void reopen(aid); else void models.refreshAsset(aid); }
   /** The frame drawn: the map's local lights off (their scenery is not here), the Bake preview's light lent while it
    *  lights the model, and the Source look over the view or left of Compare's divider. */
   function draw(drawFrame) {
@@ -1001,7 +1025,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   $('gameCamera').onclick = () => gameCamera();
 
   return {
-    open, close, tick, draw, setCollision, setTiles, setLightmap, reimported, gameCamera, setCompare,
+    open, opensWhy, close, tick, draw, setCollision, setTiles, setLightmap, reimported, gameCamera, setCompare,
     /** The Wreck view (Shift+K) on or off, and whether the model open leaves a wreck (its Views row is shown then). */
     setWreck: on => breaking.wreck.setOn(on), wreckServed: () => Boolean(state) && breaking.wreck.serves, breaking,
     /** For a picture (`mapmaker shots asset`): the gizmos, handles and the stage light's markers put away (true), or
@@ -1020,6 +1044,8 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     frame: { enter: enterFrame, leave: leaveFrame, stage, stageLight, buildFloor, hint, fov: EDITOR_FOV, get open() { return Boolean(kept); } },
     /** Whether a document is open in the asset view's frame, a model's or a material's. */
     get isOpen() { return Boolean(kept); },
+    /** Whether the model open has edits not saved (app.js's unload check asks before the page is left, KB-190). */
+    get unsaved() { return Boolean(state) && !state.readOnly && dirtyOf(state.base, state.edit); },
     get drawing() { return Boolean(sizeDrag) || pivotGizmo.dragging || breaking.wreck.gizmo.dragging || boxes.drawing || stageLight.busy || bake.info().job?.state === 'running'; },
     /** The test hooks' look at it: the model open, its edit and whether it changed. */
     info: () => (state ? { id: state.aid, revision: state.record.revision, edit: structuredClone(state.edit), dirty: dirtyOf(state.base, state.edit),

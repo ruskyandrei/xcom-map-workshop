@@ -24,8 +24,11 @@ export function editOf(record) {
            light: { density: record.light?.density ?? 0.2 },
            flags: record.flags ? { ...record.flags } : null,
            // (each slot's glow strength, the game's EmsValue for it: 1 where the record leaves it out; and the user's
-           // material from pictures it is bound to, the page record's `binding`, where it is: null in an edit is Reset)
-           slots: (record.slots ?? []).map(s => ({ name: s.name, glow: s.glow ?? 1, ...(s.binding ? { material: { ...s.binding } } : {}) })),
+           // material from pictures it is bound to, the page record's `binding`, where it is: null in an edit is Reset;
+           // in the record's order, each with its source, the file's material it is, which a save names it by: two
+           // slots may be named alike, KB-176)
+           slots: (record.slots ?? []).map(s => ({ name: s.name, source: s.source ?? null, glow: s.glow ?? 1,
+                                                  ...(s.binding ? { material: { ...s.binding } } : {}) })),
            // (how it breaks: the record's own, whole, or null for a model that stays whole: asset_breaking.js)
            breaks: record.breaks ? structuredClone(record.breaks) : null };
 }
@@ -53,10 +56,11 @@ export function glowTyped(text) {
   const v = Number(String(text).trim());
   return String(text).trim() === '' || !Number.isFinite(v) ? null : Math.min(GLOW_HIGH, Math.max(GLOW_LOW, v));
 }
-/** The edit with slot `name` bound to the material `ref` ({asset, revision}), or back to the file's own (null). */
-export const boundWith = (edit, name, ref) => ({ ...edit, slots: edit.slots.map(s => (s.name === name ? { ...s, material: ref } : s)) });
-/** The edit with slot `name`'s glow strength `glow`. */
-export const glowWith = (edit, name, glow) => ({ ...edit, slots: edit.slots.map(s => (s.name === name ? { ...s, glow } : s)) });
+/** The edit with the slot at place `k` (its index in the record's slots, never its name: KB-176) bound to the material
+ *  `ref` ({asset, revision}), or back to the file's own (null). */
+export const boundWith = (edit, k, ref) => ({ ...edit, slots: edit.slots.map((s, i) => (i === k ? { ...s, material: ref } : s)) });
+/** The edit with the slot at place `k`'s glow strength `glow`. */
+export const glowWith = (edit, k, glow) => ({ ...edit, slots: edit.slots.map((s, i) => (i === k ? { ...s, glow } : s)) });
 export const dirtyOf = (base, edit) => Object.keys(changesOf(base, edit)).length > 0;
 
 /** The drawn mesh's scale and move (game axes) for the edit: { k, move }. */

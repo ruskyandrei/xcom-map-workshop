@@ -2,15 +2,21 @@
 part): on the Bar, the Open window's Assets side on an empty library; a generated .glb imported through Import… and the
 Import a model window, what was found listed, imported; the card opened in the asset view (the header's Model, the map
 put aside), its size changed by a white handle and its pivot by the view gizmo with Snap off (nothing rounded), one
-undo step each, saved as revision 2, then Place: the map back and the model on the pointer, placed with a click. Where
-an install is set: the project saved, Build options showing the forecast of what the model adds, a quick Build whose
-window shows the measured box. A rigged file refused with its remedy, leaving the library as it was; the model deleted
-from its card and restored. A large generated file sent with the network held back: its progress shown and moving,
-Cancel closing the window and leaving nothing in the server's uploads or its library; a file dropped on the Assets side
-opening the Import a model window with what was found, cancelled, nothing kept.
+undo step each, leaving the page asked first while it is changed (KB-190), saved as revision 2. Opened from its card on
+a page with no map (one the server lacks): the Assets side stays and says how to go on; on the Bar with its layout held
+back: the open waits for the map, saying so, then opens it (KB-193). Then Place: the map back and the model on the
+pointer, placed with a click. Where an install is set: the project saved, Build options showing the forecast of what
+the model adds, a quick Build whose window shows the measured box. The placed model's asset set to break at 22 hit
+points and to block no walking, then to no collision, each saved in the asset view: the placement's Durability, Flags
+and Model section follow, and it collides no more (KB-188). A rigged file refused with its remedy, leaving the library
+as it was; the model deleted from its card and restored, its placement drawn as a missing box meanwhile and in its mesh
+again after (KB-187). A large generated file sent with the network held back: its progress shown and moving, Cancel
+closing the window and leaving nothing in the server's uploads or its library; a file dropped on the Assets side opening
+the Import a model window with what was found, cancelled, nothing kept.
 
-Then the life of a model after its import and passing it on (stage L2b): a model of two slots reimported from its card
-with one slot, the preview saying the slot kept and the slot gone before Reimport saves its next revision; the Tiles
+Then the life of a model after its import and passing it on (stage L2b): a model of two slots placed, then reimported
+from its card with one slot, the preview saying the slot kept and the slot gone before Reimport saves its next revision,
+its placement then drawn in the new file's mesh (KB-187); the Tiles
 view (Shift+I) drawn, drawn again for another collision mode and for a quarter turn (R); the model exported from its
 card as a bundle and imported into a second scratch library on a second test server (--second-port, which --all gives:
 the other port of its pair), then imported again there after that library changed the model, the conflict kept as
@@ -130,8 +136,13 @@ def check_import(page, good):
     return aid
 
 
+# whether the page asks before it is left (a reload, a tab closed): its unload checks given the browser's event
+LEAVE = "() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; }"
+
+
 def check_view(page, aid):
-    """The card opened in the asset view; size by a handle and pivot by the gizmo (Snap off); saved."""
+    """The card opened in the asset view; size by a handle and pivot by the gizmo (Snap off); leaving the page with it
+    changed asked first; saved."""
     page.locator(f'#openAssetCards .card[data-id="{aid}"]').dblclick()
     page.wait_for_function('() => viewer.assetView.isOpen', timeout=60000)
     assert page.locator('#assetTitle').inner_text().startswith(NAME)
@@ -167,10 +178,64 @@ def check_view(page, aid):
     on = page.evaluate('() => viewer.assetView.info()')
     assert on['collision'] and on['solids'] >= 1, on
     key(page, 'Shift+N')
+    # leaving the page with the model's edit not saved, over a map with none: asked first (KB-190)
+    assert not page.evaluate('() => viewer.changes().total'), 'the map has no changes of its own'
+    assert page.evaluate(LEAVE), 'a reload or a tab closed with the model changed is asked first'
     key(page, 'Control+s')
     page.wait_for_function('() => viewer.assetView.info()?.revision === 2 && !viewer.assetView.info().dirty', timeout=60000)
+    assert not page.evaluate(LEAVE), 'saved: nothing to ask'
     saved = page.evaluate(f"() => fetch('/assets/models/{aid}.json', {{ cache: 'no-store' }}).then(r => r.json())")
     assert saved['size'] == moved['edit']['size'] and saved['pivot'] == moved['edit']['pivot'], (saved['size'], saved['pivot'])
+
+
+def check_before_a_map(ctx, aid):
+    """KB-193: a model opened from its card on a page that has no map open. On a map the server lacks (Choose a base map)
+    the card's Open keeps the Assets side open and says how to go on, nothing broken, never an empty view; on the Bar
+    while its layout is held back, the open waits for the map and says so, then opens the model."""
+    base = ctx.page.url.split('?')[0]
+    errors = []
+    page = ctx.browser.new_page(viewport=dict(width=1600, height=1000), device_scale_factor=1)
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.on('console', lambda m: errors.append(m.text) if m.type == 'error' and 'status of 404' not in m.text else None)
+    try:
+        page.goto(base + '?map=SmokeNoSuchMap')
+        page.wait_for_selector('#mapForm:not([hidden])', timeout=60000)
+        page.locator('#mapForm .opensides button[data-side="assets"]').click()
+        page.wait_for_selector(f'#openAssetCards .card[data-id="{aid}"]', timeout=60000)
+        page.locator(f'#openAssetCards .card[data-id="{aid}"]').dblclick()
+        page.wait_for_timeout(1500)
+        state = page.evaluate("""() => ({ open: !document.querySelector('#openAssetDialog').hidden, note: document.querySelector('#openAssetNote').hidden ? ''
+          : document.querySelector('#openAssetNote').textContent, model: document.body.classList.contains('assetmode') })""")
+        assert not errors, errors
+        assert state['open'] and not state['model'] and 'map' in state['note'] and 'Maps side' in state['note'], state
+    finally:
+        page.close()
+    # the Bar opening, its layout held back: the open waits for it, saying so, then the model opens
+    errors.clear()
+    page = ctx.browser.new_page(viewport=dict(width=1600, height=1000), device_scale_factor=1)
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.on('console', lambda m: errors.append(m.text) if m.type == 'error' and 'status of 404' not in m.text else None)
+    held = []
+    page.route('**/cache/URB_Bar/scene.json', lambda route: held.append(route))
+    try:
+        page.goto(base + '?map=URB_Bar')
+        page.wait_for_function('() => !!document.querySelector("#openAssets")', timeout=60000)
+        end = time.time() + 60
+        while not held and time.time() < end:
+            page.wait_for_timeout(200)
+        assert held, 'the layout asked for'
+        page.evaluate("() => document.querySelector('#openAssets').click()")
+        page.wait_for_selector(f'#openAssetCards .card[data-id="{aid}"]', timeout=60000)
+        page.locator(f'#openAssetCards .card[data-id="{aid}"]').dblclick()
+        page.wait_for_function("() => /once .* has opened/.test(document.querySelector('#dragHint').textContent)", timeout=20000)
+        assert not page.evaluate("() => document.body.classList.contains('assetmode')")
+        held[0].continue_()
+        page.wait_for_function(f"() => window.viewer && document.querySelector('#loading').hidden && viewer.assetView.info()?.id === {aid!r}",
+                               timeout=180000)
+        assert page.locator('#assetPanel').is_visible()
+        assert not errors, errors
+    finally:
+        page.close()
 
 
 def check_place(page, aid):
@@ -206,10 +271,93 @@ def check_build(page):
     measured = page.locator('#buildResultWeight').inner_text()
     assert 'measured in the built map' in measured and NAME in measured and 'of the map' in measured, measured
     page.locator('#buildClose').click()
+    # Build options again: the forecast asked of the document as the Build reads it (its records' own ids, the map),
+    # so the unchanged placement's light is the build's just made (KB-194)
+    with page.expect_response(lambda r: r.url.endswith('/assets/weight') and r.request.method == 'POST', timeout=120000) as answer:
+        key(page, 'Control+b')
+    sent, box = answer.value.request.post_data_json, answer.value.json()
+    record = next(r for r in page.evaluate('() => viewer.editState().added') if r.get('generated', {}).get('kind') == 'model')
+    assert [r['id'] for r in sent['document']['added'] if r['generated']['kind'] == 'model'] == [record['id']], sent
+    assert sent['document'].get('source') == dict(map='URB_Bar'), sent['document'].get('source')
+    assert box['light']['known'] == 1 and box['light']['left'] == 0, box['light']
+    page.wait_for_selector('#buildWeight:not([hidden])', timeout=120000)
+    page.locator('#buildOptionsCancel').click()
+    page.wait_for_selector('#buildOptions', state='hidden', timeout=20000)
 
 
-def check_refused_and_restore(page, bad, aid):
-    """A rigged file refused with its remedy, the library as it was; the model deleted from its card and restored."""
+# the placement of a model on the map (its piece's id), and what it is drawn as and what its panels say of it
+PLACED = """aid => [...viewer.roots.values()].find(r => !r.userData.deleted && r.userData.source.added?.generated?.model?.asset === aid)
+  ?.userData.source.id ?? null"""
+PLACEMENT = """id => { const o = viewer.roots.get(id).userData.source;
+  return { mesh: o.mesh, box: Boolean(viewer.roots.get(id).userData.modelBox), missing: Boolean(o.model?.missing), ready: viewer.modelMeshReady(id),
+           breaks: o.model?.breaks ?? null, collision: o.model?.collision?.mode ?? null, collides: o.collides,
+           hp: document.querySelector('#durabilityMode option')?.textContent ?? null, durability: document.querySelector('#durabilityNote')?.textContent ?? '',
+           words: document.querySelector('#modelBreak')?.hidden ? '' : document.querySelector('#modelBreak')?.textContent ?? '',
+           flags: Object.fromEntries([...document.querySelectorAll('#flagsRows .flagrow')].map(l => [l.dataset.name, l.querySelector('input').checked])) }; }"""
+
+
+def placement(page, pid):
+    """The placement `pid` picked, its Flags group open: PLACEMENT's look at it."""
+    page.evaluate('id => viewer.select(id)', pid)
+    page.evaluate("document.getElementById('flagsBox').open = true")
+    page.wait_for_function("() => document.querySelectorAll('#flagsRows .flagrow').length > 0", timeout=20000)
+    return page.evaluate(PLACEMENT, pid)
+
+
+def check_saved_follows(page, aid):
+    """KB-188: the placed model's asset set to break at 22 hit points and to block no walking, saved in the asset view;
+    back on the map the placement's Durability, Flags and Model section say so, as a reopened project would; then its
+    collision set to None and saved: the placement collides no more."""
+    pid = page.evaluate(PLACED, aid)
+    assert pid, 'the model placed on the map'
+    before = placement(page, pid)
+    assert before['breaks'] is None and before['flags'].get('Blocks walking') is True and before['collides'], before
+    open_model(page, aid)
+    page.locator('#assetPanel summary', has_text='Breaking').click()
+    page.locator('#assetPanel select.breakleft').select_option('nothing')
+    page.wait_for_function("() => viewer.assetView.info().breaking.breaks?.hitPoints > 0", timeout=20000)
+    hp = page.locator('#assetPanel .hpinput')
+    hp.fill('22'); hp.press('Enter')
+    page.wait_for_function("() => viewer.assetView.info().breaking.breaks.hitPoints === 22", timeout=10000)
+    page.locator('#assetPanel summary', has_text='Flags').click()
+    page.locator('#assetPanel label.check', has_text='blocks walking').locator('input').uncheck()
+    page.wait_for_function("() => viewer.assetView.info().edit.flags?.walking === false", timeout=10000)
+    revision = asset_info(page)['revision']
+    key(page, 'Control+s')
+    page.wait_for_function(f"() => viewer.assetView.info()?.revision === {revision + 1} && !viewer.assetView.info().dirty", timeout=60000)
+    page.locator('#assetButton').click()
+    page.locator('#assetClose').click()
+    page.wait_for_function('() => !viewer.assetView.isOpen', timeout=60000)
+    page.wait_for_function('id => viewer.modelMeshReady(id)', arg=pid, timeout=60000)
+    after = placement(page, pid)
+    assert after['breaks'] == dict(hitPoints=22), after
+    assert after['hp'] == 'Default (22 HP)' and 'Breaks at 22 HP' in after['words'], after
+    assert after['flags'].get('Blocks walking') is False, after
+    # its collision None, saved: the placement collides no more
+    open_model(page, aid)
+    page.locator('#assetPanel summary', has_text='Collision').click()
+    fold = page.locator('#assetPanel details', has=page.locator('summary', has_text='Collision'))
+    fold.locator('.seg button', has_text='None').first.click()
+    page.wait_for_function("() => viewer.assetView.info().edit.collision.mode === 'none'", timeout=10000)
+    key(page, 'Control+s')
+    page.wait_for_function(f"() => viewer.assetView.info()?.revision === {revision + 2} && !viewer.assetView.info().dirty", timeout=60000)
+    page.locator('#assetButton').click()
+    page.locator('#assetClose').click()
+    page.wait_for_function('() => !viewer.assetView.isOpen', timeout=60000)
+    page.wait_for_function('id => viewer.modelMeshReady(id)', arg=pid, timeout=60000)
+    none = placement(page, pid)
+    assert none['collision'] == 'none' and none['collides'] is False, none
+    key(page, 'Escape')
+
+
+def check_refused_and_restore(page, bad, aid, errors):
+    """A rigged file refused with its remedy, the library as it was; the model deleted from its card and restored, its
+    placement drawn as a missing box meanwhile and in its mesh again after (KB-187). `errors`: the page's, from which
+    the one 404 of the deleted model's record, read again for its placement, is the check's own doing."""
+    pid = page.evaluate(PLACED, aid)
+    assert pid, 'the model placed on the map'
+    drawn = page.evaluate(PLACEMENT, pid)
+    assert drawn['ready'] and not drawn['box'], drawn
     assets_side(page)
     before = listing(page)['models']
     import_file(page, bad)
@@ -221,15 +369,24 @@ def check_refused_and_restore(page, bad, aid):
     assert [m['id'] for m in listing(page)['models']] == [m['id'] for m in before]
     # deleted from its card, under Deleted, restored
     page.locator(f'#openAssetCards .card[data-id="{aid}"]').click()
+    seen = len(errors)
     page.locator('#openAssetActs button', has_text='Delete').click()
     page.locator('#openAssetActs button', has_text='Delete it').click()
     page.wait_for_function(f"async () => !(await (await fetch('/assets/models.json', {{ cache: 'no-store' }})).json()).models.some(m => m.id === {aid!r})",
                            timeout=30000)
+    # (its placement drawn as its missing box, as the project opened again draws it)
+    page.wait_for_function(f"id => {{ const p = ({PLACEMENT})(id); return p.box && p.missing; }}", arg=pid, timeout=30000)
+    gone = [k for k, e in enumerate(errors) if k >= seen and 'status of 404' in e]
+    assert len(gone) <= 1, errors[seen:]
+    for k in reversed(gone):
+        errors.pop(k)
     page.locator('#openAssetChips button', has_text='Deleted').click()
     page.locator('#openAssetCards .card.deletedcard', has_text=aid).first.click()
     page.locator('#openAssetActs button', has_text='Restore').click()
     page.wait_for_function(f"async () => (await (await fetch('/assets/models.json', {{ cache: 'no-store' }})).json()).models.some(m => m.id === {aid!r})",
                            timeout=30000)
+    # (and in its own mesh again, the asset's as it was)
+    page.wait_for_function(f"id => {{ const p = ({PLACEMENT})(id); return p.ready && !p.box && !p.missing; }}", arg=pid, timeout=60000)
     key(page, 'Escape')
 
 
@@ -316,6 +473,13 @@ def check_reimport(page, folder):
     page.wait_for_selector('#assetImportDialog', state='hidden', timeout=60000)
     aid = next(m['id'] for m in listing(page)['models'] if m['name'] == 'Smoke crate')
     page.wait_for_selector(f'#openAssetCards .card[data-id="{aid}"]', timeout=60000)
+    # (placed on the map first: its placement follows the reimport from the card, KB-187)
+    page.locator('#openAssetClose').click()
+    page.wait_for_selector('#openAssetDialog', state='hidden', timeout=20000)
+    place_model(page, 'Smoke crate', (0.42, 0.62))
+    pid = page.evaluate(PLACED, aid)
+    old = page.evaluate(PLACEMENT, pid)
+    assets_side(page)
     page.locator(f'#openAssetCards .card[data-id="{aid}"]').click()
     with page.expect_file_chooser() as chooser:
         page.locator('#openAssetActs button', has_text='Reimport').click()
@@ -331,7 +495,26 @@ def check_reimport(page, folder):
     page.wait_for_selector('#assetImportDialog', state='hidden', timeout=60000)
     record = page.evaluate(f"() => fetch('/assets/models/{aid}.json', {{ cache: 'no-store' }}).then(r => r.json())")
     assert record['revision'] == 2 and [s['name'] for s in record['slots']] == ['Wood'], (record['revision'], record['slots'])
+    # its placement drawn in the new file's mesh (twice as long), not the old one's
+    page.wait_for_function(f"id => {{ const p = ({PLACEMENT})(id); return p.ready && p.mesh.includes({record['digest']!r}); }}", arg=pid, timeout=60000)
+    assert page.evaluate(PLACEMENT, pid)['mesh'] != old['mesh']
     return aid
+
+
+def place_model(page, name, at):
+    """The model `name` placed from the Add panel's Models tab at `at` (fractions of the view) and drawn."""
+    page.evaluate("() => { viewer.showPieces(true); viewer.setLibraryScope('models'); }")
+    page.wait_for_function("() => document.querySelectorAll('#modelList .libitem').length > 0", timeout=60000)
+    count = "() => [...viewer.roots.values()].filter(r => !r.userData.deleted && r.userData.source.added?.generated?.kind === 'model').length"
+    before = page.evaluate(count)
+    page.locator('#modelList .libitem', has_text=name).click()
+    page.wait_for_function("() => viewer.placing()?.fromList", timeout=60000)
+    box = page.locator('#viewport > canvas').bounding_box()
+    x, y = box['x'] + box['width'] * at[0], box['y'] + box['height'] * at[1]
+    page.mouse.move(x, y); page.wait_for_timeout(250); page.mouse.click(x, y)
+    page.wait_for_function(f"() => ({count})() === {before + 1}", timeout=60000)
+    key(page, 'Escape')
+    page.wait_for_function('() => viewer.modelsReady()', timeout=60000)
 
 
 def check_tiles(page, aid):
@@ -756,9 +939,11 @@ def check_assets(ctx):
             good, bad = fixtures(Path(folder))
             aid = check_import(page, good)
             check_view(page, aid)
+            check_before_a_map(ctx, aid)
             check_place(page, aid)
             check_build(page)
-            check_refused_and_restore(page, bad, aid)
+            check_saved_follows(page, aid)
+            check_refused_and_restore(page, bad, aid, errors)
             check_progress_and_cancel(page, large_file(Path(folder)))
             check_dropped(page, good)
             crate = check_reimport(page, Path(folder))

@@ -132,6 +132,38 @@ class Forecast(unittest.TestCase):
         self.store.save('model', 'crate', record, expected=record['revision'])
         self.assertEqual(rows(broken)[0], {})
 
+    def test_a_placement_built_broken_counts_its_wrecks_materials_not_its_wholes(self):
+        # (KB-194: the materials from pictures a document's models' slots name are those of what the Build makes: a
+        # placement built broken is its asset's wreck alone, so the wreck's materials count and the whole model's do not,
+        # unless another placement of it stands whole)
+        sf.save_material(self.store, 'paint', name='Paint')
+        sf.save_material(self.store, 'soot', name='Soot', colour=(40, 40, 40))
+        self.store.import_model(sf.box_model(size=(2, 0.4, 2)), name='Wreck', asset_id='crate-wreck', file_name='w.glb')
+        wreck = self.store.load('model', 'crate-wreck')
+        wreck['slots'][0]['material'] = dict(asset='soot', revision=1)
+        self.store.save('model', 'crate-wreck', wreck, expected=wreck['revision'])
+        record = self.store.load('model', 'crate')
+        record['slots'][0]['material'] = dict(asset='paint', revision=1)
+        record['breaks'] = dict(hitPoints=5, wreck=dict(asset='crate-wreck', revision=2))
+        self.store.save('model', 'crate', record, expected=record['revision'])
+
+        def materials(*placements):
+            box = asset_weight.forecast_box(self.store, self.cache, dict(added=list(placements)))
+            return sorted(a['id'] for a in box['assets'] if a['kind'] == 'material'), box
+        broken = dict(placed('p2', 'crate'), state='destroyed')
+        alone, box = materials(broken)
+        self.assertEqual(alone, ['soot'], box['assets'])
+        self.assertEqual(sorted(a['id'] for a in box['assets'] if a['kind'] == 'model'), ['crate-wreck'])
+        # (the same through the route the Build options window asks, POST /assets/weight)
+        status, routed = asset_weight.answer('POST', ['weight'], {}, self.store, self.cache,
+                                             lambda: dict(document=dict(added=[broken], source=dict(map='URB_Bar'))), lambda pid: None)
+        self.assertEqual((status, sorted(a['id'] for a in routed['assets'])), (200, ['crate-wreck', 'soot']))
+        # (a whole one beside it: its own materials, and its wreck's, which its break swaps in)
+        both, _ = materials(placed('p1', 'crate'), broken)
+        self.assertEqual(both, ['paint', 'soot'])
+        # (a whole one alone: the same two, the wreck's being its break's)
+        self.assertEqual(materials(placed('p1', 'crate'))[0], ['paint', 'soot'])
+
     def test_a_slots_base_its_dxt5_textures_backs_and_brought_master_are_weighed(self):
         """Stage L1d: with every base tried (as a trial builds them), the bases model's cut-out and glowing colours are
         DXT5 (heavier than DXT1), its recipe instances their own lengths, its sheet's backs in its mesh, and a base's

@@ -65,61 +65,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Finding.** Found while fixing KB-180 (stage R1 of the review fixes): read through the window's `placements`
   callback (`map_menu.js`, `app.js`) to `model_wiring.js`.
 
-### KB-194 · Build options can omit materials and misprice destroyed placements
-
-- **What happens.** A project with only picture materials on made pieces gets no forecast. A destroyed placement can
-  be counted as intact, and unchanged placements can lose the estimate from the previous build's lighting.
-- **Since.** The introduction of the asset weight forecast on the asset library branch (December 2026).
-- **Workaround.** Use the completed build's measured sizes when checking a budget.
-- **Cause.** [`app.js`](tools/viewer/web/app.js#L613) — The request keeps only models, takes scene IDs and drops
-  placement state and source map. Even with state supplied, `material_weight.named` reads intact slots and can miss
-  the wreck's materials.
-- **Finding.** Branch review at `6fee271a`. Traced the request through `build_play.js` to
-  `asset_weight.forecast_box` and `_last_light`. A document with only a named wall produces an empty request list.
-
-### KB-193 · Opening a model before a map has loaded can leave an empty view
-
-- **What happens.** When the editor starts on an unknown map, switching from Maps to Assets and opening a model
-  closes the window but leaves the user at Choose a base map.
-- **Since.** The introduction of the Open window's Assets side on the asset library branch (December 2026).
-- **Workaround.** Open a map or start a new prefab before opening a model.
-- **Cause.** [`model_wiring.js`](tools/viewer/web/model_wiring.js#L182) — The card can open before `app.js` sets the
-  scene data. `realMesh` tries to use the missing mesh table.
-- **Finding.** Branch review at `6fee271a`. Double-clicking the fixture model in a scratch browser produced a
-  successful record read followed by an undefined `meshes` error and no asset view.
-
-### KB-190 · Reloading the browser can silently discard a model edit
-
-- **What happens.** A changed model above a clean document can be lost on reload or tab close without a prompt.
-- **Since.** The introduction of the model view on the asset library branch (December 2026).
-- **Workaround.** Save or close the model through its own menu before leaving the page.
-- **Cause.** [`app.js`](tools/viewer/web/app.js#L1638) — The unload check reads map and prefab changes. The material
-  view registers another check but the model view only asks when closed inside the editor.
-- **Finding.** Branch review at `6fee271a`. Changed a model name over a clean prefab in a browser. The view reported
-  unsaved changes and the unload handler allowed the page to close.
-
-### KB-188 · Placed models can keep old durability and flag defaults after a save
-
-- **What happens.** After enabling breaking or changing the model's flags, the mesh can update while the placement's
-  Durability and Flags panels still describe the earlier revision.
-- **Since.** The introduction of refreshing edited models on the asset library branch (December 2026).
-- **Workaround.** Reopen the saved document before editing per-placement settings.
-- **Cause.** [`model_wiring.js`](tools/viewer/web/model_wiring.js#L335) — `refreshAsset` updates the drawing but
-  leaves the source's copied model properties and collision state unchanged.
-- **Finding.** Branch review at `6fee271a`. An isolated browser check advanced the mesh to revision 2. The placement
-  still had no hit points and walking on instead of 22 hit points and walking off.
-
-### KB-187 · Deleting, restoring or reimporting a model can leave its old mesh on the map
-
-- **What happens.** Deleting a placed model through its card can leave it drawn as intact until the document is
-  reopened. Restoring or reimporting through a card can also leave the previous drawing in place.
-- **Since.** The introduction of the Assets window on the asset library branch (December 2026).
-- **Workaround.** Reload the saved project after changing a placed model from its library card.
-- **Cause.** [`asset_library.js`](tools/viewer/web/asset_library.js#L264) — The delete and restore handlers refresh
-  the listing. The reimport callback in `asset_view.js` refreshes placements only if that asset is open for editing.
-- **Finding.** Branch review at `6fee271a`. Traced the card handlers through `map_menu.js` and `app.js` to the
-  placement cache. The missing-model panel's separate Restore does refresh it.
-
 ### KB-186 · Checking a project's needs can stop on a newer picture material
 
 - **What happens.** After a linked material is edited in the user's library, `mapmaker needs <key> --editor` can
@@ -157,17 +102,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   escapes as `EditorError`. `carry_out_offer` treats that as failure before the write and closes the transfer.
 - **Finding.** Branch review at `6fee271a`. A mock editor accepted the write, lost its reply and failed the next
   read. The transfer was no longer pending and the message said nothing had been written.
-
-### KB-176 · Editing one of two equally named slots can change the wrong one
-
-- **What happens.** With distinct material slots named alike, a glow or picture edit can appear on both in the panel
-  and save only on the last.
-- **Since.** The introduction of model slot edits on the asset library branch (December 2026).
-- **Workaround.** Give each material a unique name before export.
-- **Cause.** [`asset_writes.py`](tools/viewer/asset_writes.py#L380) — `asset_view_rules.js` edits every slot
-  matching the name. `_slot_glows` builds a dictionary by name, keeping just the last match.
-- **Finding.** Branch review at `6fee271a`. Two slots named Metal with source indices 0 and 1 imported successfully.
-  Saving a glow of 2 for Metal changed only source 1.
 
 ### KB-167 · A check overlapping a save can cache the wrong model size
 

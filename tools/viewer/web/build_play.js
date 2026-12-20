@@ -27,18 +27,22 @@ import { api as projectApi, uuid } from './project.js';
 import { createSquadDialog, squadLine } from './squad.js';
 import { forecastWeight } from './asset_api.js';
 import { drawWeightBox } from './weight_box.js';
+import { weighs, weightDocument } from './weight_request.js';
 import { plural, short, text } from './dom_words.js';
 
 export function createBuildPlay({ $, actorIndex, findActor, bakeNote, banner, buildChanged, builderDocument, builderRecords, dirty, dragHint,
                                   flashHint, gizmo, headerMissions, mapLabel, needsPrepare, openBugReport, projectsAvailable, saveProject,
                                   selectActors, setZones, showFileDialog, showPop, showPrepare, showSpawn, zonesNow,
-                                  modelDocument = () => null, openAsset = () => {} }) {
+                                  weightRecords = () => null, openAsset = () => {} }) {
   // What the user's assets add to the map (asset_weight.py): the forecast of what is on screen for the Build options
-  // window, asked only when it places models (modelDocument(): {added} of its model placements, or null); the measured
-  // box of a finished build is its package's (builds.py assetWeight).
+  // window, of the document as the Build reads it (weight_request.js: its models and made pieces with their own ids and
+  // states, the map), asked only when it has any of the user's assets (a model, a material from pictures on a made
+  // piece); weightRecords(): {added, map} of a map's project, {pieces} of a prefab, or null. The measured box of a
+  // finished build is its package's (builds.py assetWeight).
   const weightForecast = projectId => {
-    const doc = modelDocument();
-    return doc?.added?.length ? forecastWeight(doc, projectId) : null;
+    const r = weightRecords();
+    const doc = !r ? null : r.pieces ? weightDocument(r.pieces, null, 'pieces') : weightDocument(r.added, r.map);
+    return doc && weighs(doc) ? forecastWeight(doc, projectId) : null;
   };
   let weightDrawn = null;
   // Build (Ctrl+B, the header's Build): a panel first asks whether to bake the lighting (build_options.js; off by default),

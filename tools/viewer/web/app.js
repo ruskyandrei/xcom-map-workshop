@@ -579,6 +579,9 @@ const { assetImport, assetWindow, makeMapBrowser, mapLabel, refreshMapList, rend
   // the Assets side's cards and opening (made further down: called through, since they are not made yet while this runs)
   assets: { pictureOf: m => modelsTab.pictureOf(m), placements: id => models.placements(id), projectId: () => project?.doc.id ?? null,
             open: id => assetView.open(id), imported: () => { modelsTab?.refresh(); savedLooks.changed(); }, reimported: id => assetView.reimported(id),
+            // (a model deleted or restored from its card: every placement of it drawn again, KB-187; why one can't be
+            // opened now, with no map or prefab open nor opening, KB-193)
+            changed: (kind, id) => { if (kind === 'model') void models.refreshAsset(id); }, opensWhy: () => assetView.opensWhy(),
             // (the materials made from pictures: a card's sample, opening one, pictures made into one, the open project's
             // made pieces naming one: material_view.js and material_cards.js, made further down)
             materialPicture: row => materialCards.pictureOf(row), openMaterial: id => materialView.open(id),
@@ -609,9 +612,10 @@ const { followBuild, followQueueForProject, landHere, openBuild, openPrefabTest,
   // (made with the Spawns and Landing zones views, further down: called through, since they are not made yet while
   // this runs)
   setZones: (next, words) => setZones(next, words), showSpawn: (actor, stream) => showSpawn(actor, stream),
-  // (what the user's assets add: the open document's model placements, and the asset view made further down)
-  modelDocument: () => ({ added: [...roots.values()].filter(r => !r.userData.deleted && isModel(r.userData.source))
-    .map(r => ({ id: r.userData.source.id, generated: r.userData.source.added.generated })) }),
+  // (what the user's assets add: the open document's records as the Build reads them, those it carries for a map the
+  // install lacks too, and its map (KB-194); and the asset view made further down)
+  weightRecords: () => (builderMode ? { pieces: builderDocument().pieces }
+    : { added: [...editState().added, ...(project?.carried?.added ?? [])], map: activeMapId }),
   openAsset: id => assetView.open(id) });
 // The game install and the editor's checks (setup.js): a first run asks for the install before anything else.
 const setupDialog = createSetupDialog({
@@ -1635,7 +1639,8 @@ const { frame, panCamera, setSnapMode, syncTools } = createNavigation({
   cancelSizeDrag, zoneRows,
   // (a let startScene sets: called through)
   applyLighting: () => applyLighting() });
-window.addEventListener('beforeunload', e => { if (!leaving && unsavedDocument()) e.preventDefault(); });
+// (the map's or the prefab's changes, and a model's open in the asset view: KB-190; a material's asks itself)
+window.addEventListener('beforeunload', e => { if (!leaving && (unsavedDocument() || assetView.unsaved)) e.preventDefault(); });
 function fitResolution() {
   if (renderer.getPixelRatio() === drawRatio()) return;
   renderer.setPixelRatio(drawRatio());
