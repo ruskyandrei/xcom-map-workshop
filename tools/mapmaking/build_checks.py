@@ -691,7 +691,7 @@ class BuiltMap:
         import play_checks_map
         import tile_links
         self.run = run
-        built = cover_checks.Built(run.upk)
+        built = cover_checks.Built(run.upk, ws=getattr(run, 'ws', None))
         self.p, self.world = built.p, built.world
         m = tile_links.Map(self.p)
         self.m = m

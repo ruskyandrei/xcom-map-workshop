@@ -68,11 +68,22 @@ class Built:
     (None for a map made up in a test), and each piece's place and turn (`poses`: {piece: (location, rotation)};
     read from the package when not given)."""
 
-    def __init__(self, upk=None, loaded=None, poses=None, meshes=None):
+    def __init__(self, upk=None, loaded=None, poses=None, meshes=None, ws=None):
         if loaded is None:
             from package import Package
             import diagonal_keep
-            loaded = diagonal_keep.Loaded(Package(str(upk)))
+            import settings
+            import tile_world
+            # A checked package is copied to a private build folder. Its script defaults
+            # must come from the game selected at workspace init, even on a portable install.
+            scripts = None
+            if ws is not None:
+                game, why = settings.game_install(ws.settings())
+                if game is None:
+                    raise Stop(UNAVAILABLE, 'Cannot read the workspace game for this build. %s' % why)
+                scripts = settings.game_cooked(game)
+            package = Package(str(upk))
+            loaded = diagonal_keep.Loaded(package, world=tile_world.World(package, scripts=scripts))
         self.ld = loaded
         self.p = getattr(loaded, 'p', None)
         self.world, self.corner, self.dims = loaded.world, tuple(loaded.corner), tuple(loaded.dims)
@@ -700,7 +711,7 @@ def open_build(args):
     ws = workspace.current(args)
     with project_checks.BuiltRun(ws, args.key, getattr(args, 'build_run', None)) as run:
         progress('reading the build of run %s (%s)' % (run.run.name, run.upk.name))
-        yield ws, run, Built(run.upk)
+        yield ws, run, Built(run.upk, ws=ws)
 
 
 def check_prefab_cover(ws, prefab):
@@ -723,7 +734,7 @@ def check_prefab_cover(ws, prefab):
     identity = dict(project=prefab_record.get('id'), prefab=build.name, revision=prefab_record.get('revision'),
                     packageSha256=(build.record.get('files') or {}).get(build.upk.name), buildRun=build.test,
                     mode='quick' if build.record.get('quick') else 'full', translation=build.shift, stageTile=build.tile)
-    built = Built(build.upk)
+    built = Built(build.upk, ws=ws)
     import model_assets
     check_cover(result, built, document, build.scene, tags=tags, donor=project_checks.donor_scenes(ws), identity=identity,
                 assets=model_assets.Assets.of(ws))
@@ -855,7 +866,7 @@ def why_prefab(ws, prefab, tiles, args):
     progress('reading the test build %s of %s (%s)' % (build.test, build.name, build.upk.name))
     result = Result('cover why', build.name)
     build.label(result)
-    built = Built(build.upk)
+    built = Built(build.upk, ws=ws)
     names = {}
     if build.scene is not None:
         document, tags = prefab_document(build)

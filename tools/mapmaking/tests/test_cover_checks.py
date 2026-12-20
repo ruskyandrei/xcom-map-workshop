@@ -21,6 +21,23 @@ import project_checks as pc
 P = fx.P
 
 
+class WorkspaceGame(unittest.TestCase):
+    def test_private_build_reads_class_defaults_from_the_workspace_game(self):
+        import settings
+        import tempfile
+        with tempfile.TemporaryDirectory() as root:
+            game = Path(root)
+            cooked = settings.game_cooked(game)
+            cooked.mkdir(parents=True)
+            ws = mock.Mock()
+            ws.settings.return_value = dict(game=game)
+            with mock.patch('package.Package') as package, mock.patch('tile_world.World') as world, \
+                    mock.patch('diagonal_keep.Loaded') as loaded:
+                cc.Built('Scratch.upk', ws=ws)
+                world.assert_called_once_with(package.return_value, scripts=cooked)
+                loaded.assert_called_once_with(package.return_value, world=world.return_value)
+
+
 def made(place, broken=None, more=()):
     """(document, Built, Doc) of a yard: made ground, what `place(d)` lays, each copy and block built as its record
     says; `broken(build, document)` may build some of them otherwise first (returning the actors it built). `more`:

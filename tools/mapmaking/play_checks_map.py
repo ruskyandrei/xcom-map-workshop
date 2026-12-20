@@ -727,7 +727,7 @@ def run_check_play(args):
                 '' if run.intent_from == run.run.name else ', from run %s: the generation this build stands on' % run.intent_from))
         progress('reading the build of run %s and the game\'s links (%s)' % (run.run.name, run.upk.name))
         import tile_links
-        built = cover_checks.Built(run.upk)
+        built = cover_checks.Built(run.upk, ws=ws)
         pieces = project_checks.Pieces(run.document, run.scene, run.sources, run.tags)
         names = {pc.actor: label for pc, label in cover_checks.built_names(built, pieces).items()}
 
