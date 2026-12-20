@@ -15,6 +15,8 @@ import paint_rows
 import surface_paint
 
 STANDARD_EDGE = 48
+# Cap the spacing, then tighten for narrow marks and variations within the footprint.
+DETAIL = {'coarse': (96, 3), 'standard': (STANDARD_EDGE, 4), 'fine': (24, 6)}
 MAX_VERTICES = 60_000
 
 
@@ -89,6 +91,7 @@ def layout(paint, generated):
     ramp = shape['shape'] == 'ramp'
     side_vertices, side_triangles = (10, 4) if ramp else (16, 8)
     limit = MAX_VERTICES - side_vertices
+    edge, samples_across = DETAIL[paint['surfaces'][0]['detail']]
     leaves = len(paint['surfaces'][0]['palette']['layers']) == 3
     bgra = surface_paint.ORIGINAL[shape['look']['material']]
     x, y = _Axis(bounds[0], bounds[2]), _Axis(bounds[1], bounds[3])
@@ -100,7 +103,7 @@ def layout(paint, generated):
             continue
         step = None
         if 'paths' in stroke:
-            step = min(STANDARD_EDGE, min(stroke['size']) / 4)
+            step = min(edge, min(stroke['size']) / samples_across)
             if (stroke.get('variation') or {}).get('amount'):
                 step = min(step, stroke['variation']['size'] / 2)
             centres = True
@@ -118,16 +121,20 @@ def layout(paint, generated):
     sparse = centres and len(xs) == len(ys) == 1 and (large or samples > limit)
     if not sparse and samples > limit:
         _too_many()
+    if not sparse:
+        paint_field.check_visits(samples * len(strokes))
     _precision(xs, centres)
     _precision(ys, centres)
     counts = dict(vertices=samples + side_vertices, triangles=cells * (4 if centres else 2) + side_triangles)
     sweeps = [paint_field.Sweep(s) for s in strokes]
+    smooth = any(s['op'] == 'smooth' for s in strokes)
     if sparse:
         xy, indices, _ = paint_rows.sparse(xs[0], ys[0], sweeps, limit, _too_many)
         paint_field.preflight(sweeps, xy)
         values = None
-        if len(xy) > limit:
+        if len(xy) > limit or smooth:
             values = paint_field.channels(strokes, xy, (bgra[2], bgra[1]), leaves, sweeps=sweeps)
+        if len(xy) > limit:
             xy, indices, values = paint_rows.compact(xy, indices, values, limit, _too_many)
         counts = dict(vertices=len(xy) + side_vertices, triangles=len(indices) // 3 + side_triangles)
         return xs, ys, strokes, centres, sweeps, (xy, indices, values), shape, leaves, counts
@@ -139,11 +146,21 @@ def layout(paint, generated):
         for gx, gy in grids:
             work += int(sweep.spans(0, gx)[1] @ sweep.spans(1, gy)[1]) * sweep.group
         paint_field.check_work(work)
-    return xs, ys, strokes, centres, sweeps, None, shape, leaves, counts
+    prepared = None
+    if smooth:
+        # Smoothing can add history-dependent lattice samples. Check the real budget before
+        # accepting the request and pass the sampled channels through to the writer unchanged.
+        xy, indices, clips = _top(xs, ys, centres)
+        values = paint_field.channels(strokes, xy, (bgra[2], bgra[1]), leaves, clips, sweeps)
+        prepared = (xy, indices, values)
+    return xs, ys, strokes, centres, sweeps, prepared, shape, leaves, counts
 
 
 def forecast(paint, generated):
-    """Exact counts for the complete patch, without constructing a mesh or sampling the field."""
+    """Exact costs before constructing a native mesh. Resolve smoothing and sparse compaction if needed."""
+    import baked_paint
+    if baked_paint.is_baked(paint):
+        return baked_paint.forecast(paint, generated)
     return layout(paint, generated)[-1]
 
 
@@ -208,7 +225,15 @@ def arrays(out, prepared):
     dest[corners] = [0, 1, 3, 2]
     n = counts['vertices']
     dest[~corners] = np.arange(offset, n, dtype=np.uint16)
-    indices = np.concatenate((dest[top], np.asarray(lod['indices'][1][6:], dtype=np.uint16)))
+    sides = np.asarray(lod['indices'][1][6:], dtype=np.uint16)
+    # A replacement on the top gets a separate slot. The sides and collision tree keep slot 0.
+    spec = shape.get('surfacePaint', {}).get('surfaces', [{}])[0].get('palette', {})
+    if spec.get('mode') == 'tiled' and any('source' in layer for layer in spec['layers']):
+        indices = np.concatenate((sides, dest[top]))
+        sections = [dict(slot=0, first=0, count=len(sides)), dict(slot=1, first=len(sides), count=len(top))]
+    else:
+        indices = np.concatenate((dest[top], sides))
+        sections = [dict(slot=0, first=0, count=len(indices))]
     assert len(indices) == counts['triangles'] * 3
     positions = np.empty((n, 3), dtype=np.float32)
     positions[:, 2] = lod['positions'][0][2]
@@ -237,7 +262,7 @@ def arrays(out, prepared):
         positions[offset:, 0] = x0 + u.ravel() * (shape['x1'] - x0)
         positions[offset:, 2] = shape['z0'] + u.ravel() * (shape['z1'] - shape['z0'])
     return dict(positions=positions, tangents=packed(tangent), normals=packed(normal), uv=uv, colours=colours,
-                indices=indices)
+                indices=indices, sections=sections)
 
 
 def refine(out, prepared):
@@ -253,5 +278,11 @@ def refine(out, prepared):
                                  for uv0, uv1 in streams['uv'][len(lod['vertices']):].tolist()]
     lod.update(positions=positions, colours=colours, vertices=vertices, positionHead=[12, n], vertexHead=n,
                colourHead=[4, n], colourArray=(4, n), vertexCount=n, indices=(2, streams['indices'].tolist()))
-    lod['sections'][0].update(maxVertex=n - 1, triangles=counts['triangles'])
+    first = lod['sections'][0]
+    lod['sections'] = []
+    for section in streams['sections']:
+        start, count = section['first'], section['count']
+        indices = streams['indices'][start:start + count]
+        lod['sections'].append(dict(first, first=start, slot=section['slot'], triangles=count // 3,
+                                    minVertex=int(indices.min()), maxVertex=int(indices.max())))
     out['counts'].update(counts)

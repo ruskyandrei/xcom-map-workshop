@@ -1051,10 +1051,20 @@ class MadeEdits:
                 self.trims_notes(numbers, name, where)
         if kind == 'wall' and 'fragments' in numbers and not self.fragments_field(numbers, name, where):
             return False
+        paint_materials = {}
         if 'surfacePaint' in rec:
-            import paint_mesh
             try:
-                paint_mesh.forecast(rec['surfacePaint'], named)
+                if kind == 'slab':
+                    import slab_paint
+                    slab_paint.check_owner(rec)
+                    slab_paint.forecast(rec['surfacePaint'], named)
+                else:
+                    import paint_mesh
+                    paint_mesh.forecast(rec['surfacePaint'], named)
+                    import custom_zones
+                    palette = rec['surfacePaint']['surfaces'][0]['palette']
+                    paint_materials = custom_zones.paint_materials(palette, self.c.model_edits.assets,
+                        lambda text: self.c.note('paint-material-revision', '%s: %s' % (name, text), **where))
             except ValueError as error:
                 # Dropping a painted patch would also remove a walkable floor. Keep the saved
                 # strokes recoverable and refuse the Build until its owner resolves the limit.
@@ -1062,10 +1072,12 @@ class MadeEdits:
                 return False
         # (its zones' materials, and their mappings: zone_edits.py; the copies take its rows)
         numbers = self.c.zone_edits.lower(rec, named, g['kind'], numbers, name, where)
-        # Editable paint belongs to one placement. Only the checked, lowered ground request carries
+        # Editable paint belongs to one placement. Only the checked, lowered request carries
         # the field inside its numbers, so previews, native mesh keys and both Builds see the same input.
         if 'surfacePaint' in rec:
             numbers = dict(numbers, surfacePaint=rec['surfacePaint'])
+            if paint_materials:
+                numbers['paintMaterials'] = paint_materials
         origin = mapping_origin(g['kind'], world_mapping(numbers), *pose) if well else None
         if origin:
             numbers['mappingOrigin'] = origin
@@ -1096,6 +1108,9 @@ class MadeEdits:
             self.c.note('unknown-field', '%s: a made shape\'s request has no %s; ignored' % (name, ', '.join(unknown)), **where)
             rec['generated'] = {k: v for k, v in g.items() if k in ('kind', 'version', 'shell')}
         self.shell_notes(name, n, where)
+        if 'surfacePaint' in rec:
+            # Keep the user's shape data unchanged and resolve the chart over the whole before mesh splitting.
+            rec['generated'] = dict(rec['generated'], shell=dict(n, surfacePaint=rec['surfacePaint']))
         # (the ground role's skins against the paint catalogue, and rough tops: made shells plan, sections 5 and 6.8)
         for code, words in made_shell_skin.paint_notes(n):
             self.c.note(code, '%s: %s' % (name, words), **where)

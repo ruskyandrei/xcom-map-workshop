@@ -104,7 +104,8 @@ def colours(block, strokes):
     result = np.zeros((len(xy), 4), dtype=np.uint8)
     result[:, 2] = 255
     if strokes:
-        result[used, 2] = paint_field.red(strokes, xy[used])
+        # The verified holder reads red as grass over dirt and green as leaves.
+        result[used, 1:3] = paint_field.channels(strokes, xy[used])[:, ::-1]
     return WHITE*4 + result[:4].tobytes() + WHITE*16 + result[4:].tobytes()
 
 

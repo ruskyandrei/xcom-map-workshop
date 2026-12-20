@@ -7,6 +7,10 @@ This avoids recursively evaluating a whole history at each neighbouring location
 import numpy as np
 
 MAX_SITES = 262_144
+# A pass retains weights for each affected input as well as a new set of lattice sites.
+# Successive overlapping passes can keep reusing earlier sites. Count that work separately.
+MAX_INPUTS = 524_288
+MAX_VISITS = 4_194_304
 OFFSETS = np.array([(x, y) for y in (-1, 0, 1) for x in (-1, 0, 1)], dtype=np.int32)
 KERNEL = np.array([1, 2, 1, 2, 4, 2, 1, 2, 1], dtype=np.float64)
 

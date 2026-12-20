@@ -12,6 +12,7 @@ export function weightDocument(records, map = null, key = 'added', state = null)
   const kept = (records ?? []).filter(r => r && typeof r.generated === 'object' && r.generated && !r.deleted)
     .map(r => ({ ...(typeof r.id === 'string' ? { id: r.id } : {}), generated: r.generated,
                   ...(r.surfacePaint ? { surfacePaint: r.surfacePaint, components: r.components } : {}),
+                  ...(r.surfacePaint && r.from ? { from: r.from } : {}),
                   ...(typeof r.state === 'string' ? { state: r.state } : {}) }));
   // A starter assignment can be the only edit. Its binding is the saved source, its extent the live grid.
   if (key === 'added' && state?.starterSurface) {

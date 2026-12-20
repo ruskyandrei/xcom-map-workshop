@@ -37,6 +37,7 @@ import { actorMatrix, movedMatrix, placedPose, sizeMatrix, unsizedActor } from '
 import { madeGroundShape } from './ground.js';
 import { freeShape, isFree, zoneKey } from './made_free.js';
 import { madeShellShape } from './made_shells.js';
+import { createPaintMaterials } from './paint_materials.js';
 import { faceLooks } from './wall_faces.js';
 import { withBasicFog, withLocalLights } from './lighting.js';
 import { isPlain } from './made_requests.js';
@@ -149,8 +150,18 @@ export function createScenePieces({ assetUrl, builtModel, camera, content, cover
   });
   async function texture(id, color = true, sampling = {channel:0,scale:[1,1]}) {
     if (!id || !data.textures[id]) return null;
-    const record = data.textures[id], url = assetUrl(record.url), srgb = Boolean(color && record.srgb);
-    const key = JSON.stringify([url, id, color, sampling]);
+    const record = data.textures[id], srgb = Boolean(color && record.srgb);
+    const page = record.url.startsWith('data:image/png;base64,');
+    const url = page ? record.url : assetUrl(record.url);
+    const key = JSON.stringify([page ? null : url, id, color, sampling]);
+    if (page && !texturePromises.has(key)) {
+      const prior = record.release;
+      record.release = () => {
+        prior?.();
+        texturePromises.get(key)?.then(tex => tex.dispose(), () => {});
+        texturePromises.delete(key);
+      };
+    }
     // (a texture that failed to load is asked for again by the next material that needs it: track)
     track(texturePromises, key, async () => {
       const blocks = record.container === 'dds' && isDds(record.url) ? BLOCKS[record.format] : null;
@@ -220,7 +231,7 @@ export function createScenePieces({ assetUrl, builtModel, camera, content, cover
       uniforms[u.name] = record.engine === 'cameraWorldPos' ? programCamera : { value: new THREE.Vector4(...record.value) };
       if (record.vector || record.scalars) {
         const values = { vectors: info?.vectors, scalars: info?.scalars };
-        movingUniforms.push({ uniform: uniforms[u.name], record, values });
+        if (!info?.diffuse?.startsWith('paint:baked:')) movingUniforms.push({ uniform: uniforms[u.name], record, values });
         // (worked out from the material's own values from its first frame: a model's slot drawn at its glow strength in
         // the Neutral look too, whose uniforms stand still once worked out)
         try { uniforms[u.name].value.fromArray(constantAt(record, values, 0)); } catch { /* a kind not worked out: its value */ }
@@ -436,6 +447,9 @@ gl_Position.z = gl_Position.w * 0.999999;`);
     map.set(key, promise);
   }
   const loaded = (map, key) => settled.get(map.get(key));
+  const { prepare: preparePaintMaterials, release: releasePaintMaterials } = createPaintMaterials({
+    scene: () => data, material, materialCache, materialKey, track
+  });
   // Measure a cached, unplaced mesh at a given transform, without moving the shared scene.
   function expandMeshBox(box, gltf, placed, precise = false) {
     const part = new THREE.Box3(), m = new THREE.Matrix4();
@@ -503,6 +517,16 @@ gl_Position.z = gl_Position.w * 0.999999;`);
     root.userData.source = obj; root.visible = !obj.hidden && !obj.environment;
     root.userData.flags = obj.initialFlags ? { ...obj.initialFlags } : null;     // its piece flags as the project sets them
     const parts = []; root.traverse(child => { if (child.isMesh) parts.push(child); });
+    if (obj.added?.surfacePaint && obj.added.generated?.kind === 'ground' && data.meshes[obj.mesh]?.made) {
+      try {
+        const ground = data.meshes[obj.mesh].post?.ground ?? obj.added.generated.ground;
+        obj.materials = await preparePaintMaterials(obj, ground, obj.added.surfacePaint);
+      } catch (error) {
+        obj.materials = parts.map(() => obj.materials[0]);
+        flashHint('Showing the original ground material. ' + error.message);
+      }
+      obj.paintBindings = obj.materials.length > 1;
+    }
     if (obj.tree) useTrunkForContact(parts[0], loaded(geometryCache, obj.mesh));
     for (const part of parts) if (part.isSkinnedMesh) privateSkins.add(part.skeleton);
     for (let i=0; i<parts.length; ++i) {
@@ -768,7 +792,7 @@ gl_Position.z = gl_Position.w * 0.999999;`);
     if (generated?.kind === 'fracSlab') return madeSlabShape(template, generated.slab, generated.blasts, data.meshes);
     if (generated?.kind === 'ground') return madeGroundShape(template, generated.ground, data.meshes);
     // (a made shape: its mesh asked for by POST with its numbers, its skins' materials the map's own of their paths)
-    if (generated?.kind === 'shell') return madeShellShape(template, generated.shell, data.meshes, data.materials);
+    if (generated?.kind === 'shell') return madeShellShape(template, surfacePaint ? { ...generated.shell, surfacePaint } : generated.shell, data.meshes, data.materials);
     // (a placed model of the user's assets: its asset's mesh at its scale, or its box while that comes: model_wiring.js)
     if (generated?.kind === 'model') return modelShape(template, generated);
     return generated?.kind === 'fracWall' ? madeWallShape(template, generated.wall, generated.blasts, data.meshes) : {};
@@ -844,5 +868,6 @@ gl_Position.z = gl_Position.w * 0.999999;`);
 
   return { addedObject, addRoots, baseMatrix, boundsOf, boxOf, buildPieces, buildRoot, drawLook, loaded, madeShape, material, programFrame,
            materialCache, materialKey, movedBox, originalOf, paintVisible, partsOf, pick, pickAll, placeObjects, PLAIN_MATERIAL, rayAt,
-           prepareShapes, previewMaterials, recipeOf, removeRoots, restoreGraphics, sourceBounds, templateFor, texture, track, unscaled, vertexBox };
+           preparePaintMaterials, releasePaintMaterials, prepareShapes, previewMaterials, recipeOf, removeRoots, restoreGraphics, sourceBounds, templateFor,
+           texture, track, unscaled, vertexBox };
 }

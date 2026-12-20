@@ -1029,18 +1029,35 @@ class Handler(SimpleHTTPRequestHandler):
         painted = split.path == '/generated/ground.glb' and method == 'POST'
         starter = split.path in ('/generated/starter-layout.json', '/generated/starter-ground.glb')
         joined = split.path == '/generated/paint-selection.json'
-        if split.path == '/generated/shell.glb' or painted or starter or joined:
+        floor = split.path == '/generated/fracslab.glb' and method == 'POST'
+        charts = split.path == '/generated/shell-paint.json'
+        pages = split.path == '/generated/baked-pages.json'
+        if split.path == '/generated/shell.glb' or painted or starter or joined or floor or charts or pages:
             if method != 'POST':
                 self.send_json(405, dict(error='Not allowed: a made shape is asked for by POST, its numbers the body.'))
                 return True
             self.body_read = False
             try:
                 body = self.body_json()
+                if pages:
+                    import baked_preview
+                    if not self.same_origin() or self.imports is None or self.builds is None:
+                        raise ProjectError(403, 'Use the editor to preview baked paint.')
+                    self.send_json(200, baked_preview.pages(body, self.imports.game(), self.builds.assets, self.library))
+                    return True
+                if charts:
+                    import shell_paint_preview
+                    self.send_json(200, shell_paint_preview.preview(body))
+                    return True
                 if joined:
                     import paint_selection
                     self.send_json(200, paint_selection.preview(body))
                     return True
-                if starter:
+                if floor:
+                    if self.imports is None:
+                        raise ProjectError(422, 'Choose an LWR install for floor wear.')
+                    payload = self.generated_meshes.painted_slab(body, self.imports.game())
+                elif starter:
                     import starter_preview
                     if not self.same_origin() or self.imports is None or self.builds is None:
                         raise ProjectError(403, 'Use the editor to preview starter ground.')

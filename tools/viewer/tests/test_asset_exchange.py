@@ -365,6 +365,39 @@ class Materials(Exchange):
         slots = [dict(s, material=dict(asset=material, revision=1)) for s in record['slots']]
         store.save('model', 'crate', dict(bare(record), slots=slots), expected=1)
 
+    def test_a_picture_named_only_by_paint_is_pinned_checked_and_remapped(self):
+        import asset_pins
+        import made_materials
+        import surface_paint
+        sf.save_material(self.a, 'sand', colour=(200, 180, 120))
+        sf.save_material(self.b, 'sand', colour=(20, 20, 20))
+        piece = ground_piece('sand')
+        g = piece['generated']['ground']
+        g.pop('materials')
+        g['look'] = dict(mesh=surface_paint.ROCK_MESH, material=surface_paint.ROCK, measure=1)
+        source = dict(asset='sand', revision=1)
+        piece['surfacePaint'] = surface_paint.record(
+            [dict(op='fill', layer='grass', clip=dict(bounds=[0, 0, 96, 96]))], material=surface_paint.ROCK,
+            sources=dict(earth=source, leaves=source))
+        doc = dict(prefab_doc(), pieces=[piece])
+        self.assertEqual(made_materials.document_assets(doc), {'sand': [1]})
+        pins = asset_pins.capture(self.a, doc, self.temp / 'pins')
+        self.assertEqual(len(pins.rows), 1)
+        self.assertEqual(asset_pins.changes(pins.table(), self.a), [])
+        # A different store holds the same ID and revision, but different image bytes.
+        self.assertTrue(asset_pins.changes(pins.table(), self.b))
+        self.pa.save(PREFAB, doc, 0)
+        data, manifest = asset_bundles.of_prefab(self.pa, self.a, PREFAB)
+        self.assertEqual(sorted(c['kind'] for c in manifest['contents']), ['material', 'prefab'])
+        incomplete, _ = asset_bundles.of_prefab(self.pa, self.a, PREFAB, with_models=False)
+        empty = AssetStore(self.temp / 'c' / 'assets')
+        result = asset_exchange.plan(asset_bundles.read(self.bundle(incomplete)), empty, self.pb)
+        self.assertIn('paint material sand', result['missing'][0]['words'])
+        self.taken(self.bundle(data), self.b, self.pb, {'material/sand': 'keep'})
+        rebuilt = self.pb.load(PREFAB)['pieces'][0]
+        self.assertEqual(list(made_materials.paint_sources(rebuilt)), [dict(asset='sand-2', revision=1)] * 2)
+        self.assertEqual(list(made_materials.paint_sources(piece)), [source] * 2)
+
     def test_a_material_alone_travels_whole_and_the_same_bytes(self):
         sf.save_material(self.a, 'sand', name='Sand', surface='sand')
         data, manifest = asset_bundles.of_material(self.a, 'sand')

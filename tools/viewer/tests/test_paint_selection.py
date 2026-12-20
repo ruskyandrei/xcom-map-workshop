@@ -3,6 +3,7 @@ import copy
 import unittest
 
 import paint_selection
+import shell_paint_preview
 
 
 def patch(x, y=0):
@@ -14,6 +15,19 @@ def patch(x, y=0):
 
 
 class Selection(unittest.TestCase):
+    def test_shell_chart_enumeration_separates_stacked_skins(self):
+        part = dict(kind='plate', outline=[[0, 0], [96, 0], [96, 96], [0, 96]], z0=0, z1=4)
+        skin = dict(look=patch(0)['generated']['ground']['look'])
+        shell = dict(role='ground', skins=[skin], parts=[part, dict(part, at=[10, 20, 64])])
+        request = dict(generated=dict(kind='shell', version=1, shell=shell))
+        low, high = shell_paint_preview.preview(request)['charts']
+        self.assertNotEqual(low['chart'], high['chart'])
+        self.assertEqual(high['bounds'], [10, 20, 106, 116])
+        self.assertEqual(len(high['triangles']), 2)
+        self.assertEqual({v for abc in high['triangles'] for v in abc[2::3]}, {68})
+        with self.assertRaises(ValueError):
+            shell_paint_preview.preview(dict(request, user='bad'))
+
     def test_offsets_only_or_local_history(self):
         body = dict(pieces=[patch(0), patch(384)])
         self.assertEqual(paint_selection.preview(body), dict(offsets=[[0, 0], [384, 0]]))

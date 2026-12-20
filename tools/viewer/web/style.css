@@ -1398,7 +1398,11 @@ body.tactical .buildrail .buildfly { display: none; }
 #paintMore .row { margin-top: 7px; font-size: 12px; }
 #paintMore .row input[type=number] { width: 9em; }
 #paintLayers { flex-wrap: wrap; }
-#paintShape { padding: 2px 6px; background: var(--field); border: 1px solid var(--border); border-radius: 4px; color: inherit; }
+.paintchoice { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 8px; margin: 5px 0; font-size: 12px; }
+#paintRepeat { gap: 4px; margin-bottom: 6px; font-size: 12px; }
+#paintRepeat label { display: flex; align-items: center; gap: 3px; min-width: 0; }
+#paintRepeat input, .paintchoice select { width: 100%; min-width: 0; }
+#paintRepeat input, .paintchoice select, #paintChart, #paintShape { padding: 2px 6px; background: var(--field); border: 1px solid var(--border); border-radius: 4px; color: inherit; }
 #paintLayers button { min-width: 78px; justify-content: center; }
 #paintLayers:has(button[data-layer=leaves]:not([hidden])) img { width: 24px; height: 22px; }
 #paintFold .paintfield:has(#paintStrength, #paintHardness) label::after { content: ' %'; color: var(--muted); }

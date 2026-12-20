@@ -185,7 +185,7 @@ def _key(p):
     return (round(p[0], 4), round(p[1], 4), round(p[2], 4))
 
 
-def _triangulated(polys):
+def _triangulated(polys, interpolate=False):
     """Each polygon as triangles carrying its attributes: [dict(p, n, uv, cuv, c) of 3 corners, poly (the source)]."""
     out = []
     for poly in polys:
@@ -198,14 +198,14 @@ def _triangulated(polys):
             fan = [(corners[0], corners[1], corners[2])]
         else:
             # (fanned from the polygon's middle, so a corner on a straight run keeps its edges)
-            mid = _mean_corner(corners)
+            mid = _mean_corner(corners, interpolate)
             fan = [(mid, corners[k], corners[(k + 1) % n]) for k in range(n)]
         for tri in fan:
             out.append(dict(c=list(tri), poly=poly))
     return out
 
 
-def _mean_corner(corners):
+def _mean_corner(corners, interpolate=False):
     n = len(corners)
 
     def mean(key, size):
@@ -215,10 +215,11 @@ def _mean_corner(corners):
         v = mean('n', 3)
         ll = math.sqrt(sum(x * x for x in v)) or 1.0
         normal = tuple(x / ll for x in v)
-    return dict(p=mean('p', 3), n=normal, uv=mean('uv', 2), cuv=mean('cuv', 2), c=corners[0]['c'])
+    colour = mean('c', 4) if interpolate else corners[0]['c']
+    return dict(p=mean('p', 3), n=normal, uv=mean('uv', 2), cuv=mean('cuv', 2), c=colour)
 
 
-def _middle(a, b, at):
+def _middle(a, b, at, interpolate=False):
     """The corner halfway along an edge (its point the edge's own, `at`), its attributes between a's and b's."""
     def half(x, y):
         return tuple((x[i] + y[i]) / 2 for i in range(len(x)))
@@ -227,10 +228,11 @@ def _middle(a, b, at):
         v = half(a['n'], b['n'])
         ll = math.sqrt(sum(x * x for x in v)) or 1.0
         normal = tuple(x / ll for x in v)
-    return dict(p=at, n=normal, uv=half(a['uv'], b['uv']), cuv=half(a['cuv'], b['cuv']), c=a['c'])
+    colour = half(a['c'], b['c']) if interpolate else a['c']
+    return dict(p=at, n=normal, uv=half(a['uv'], b['uv']), cuv=half(a['cuv'], b['cuv']), c=colour)
 
 
-def refine(tris, longest):
+def refine(tris, longest, interpolate=False):
     """The triangles cut until no edge is longer than `longest`, each always across its longest edge first (longest
     edge bisection: the triangles keep their shape as they get smaller, and two triangles that share an edge cut it
     alike)."""
@@ -275,7 +277,7 @@ def refine(tris, longest):
             if key not in mids:
                 a, b = sorted((c[k]['p'], c[(k + 1) % 3]['p']))
                 mids[key] = tuple((a[i] + b[i]) / 2 for i in range(3))
-            m = _middle(c[k], c[(k + 1) % 3], mids[key])
+            m = _middle(c[k], c[(k + 1) % 3], mids[key], interpolate)
             return split([c[k], m, c[(k + 2) % 3]]) + split([m, c[(k + 1) % 3], c[(k + 2) % 3]])
         out = []
         for t in tris:

@@ -22,6 +22,9 @@ class _Top:
         self.bounds = surface_paint.check_target(self.g)
         n = self.g['ground']
         self.look = n['look']
+        self.palette = ((piece.get('surfacePaint') or {}).get('surfaces') or [{}])[0].get('palette')
+        if self.palette and self.palette['mode'] == 'baked':
+            raise ValueError('Paint baked pages on a single ground patch at a time.')
         for key in ('rotation', 'location'):
             pose = piece.get(key)
             if (not isinstance(pose, list) or len(pose) != 3 or
@@ -111,6 +114,10 @@ def _layout(tops):
     for top in tops:
         if top.look != first.look or top.rotation != first.rotation or top.mapping != first.mapping:
             raise ValueError('Across a selection match the look, orientation and scale on all ground pieces.')
+        if top.look['material'] == surface_paint.ROCK and top.palette != first.palette:
+            default = surface_paint.palette(surface_paint.ROCK)
+            if (top.palette or default) != (first.palette or default):
+                raise ValueError('Use identical tiled pictures on every top before painting across the selection.')
         corners = [tuple(round(v, 6) for v in p) for p in top.corners]
         for i, a in enumerate(corners):
             b = corners[(i+1) % 4]
@@ -173,7 +180,7 @@ def _check_samples(tops):
                 pending[top, side] = samples[side]
 
 
-def candidate(g, bounds, old, stroke):
+def candidate(g, bounds, old, stroke, *, material=None):
     """Append one complete local stroke. Leave the prior record intact, including on a no-op."""
     area = surface_paint.affected(stroke, bounds) if stroke else bounds
     prior = old['surfaces'][0]['strokes'] if old else []
@@ -183,7 +190,15 @@ def candidate(g, bounds, old, stroke):
             or stroke['op'] == 'fill' and prior and prior[-1] == stroke):
         return old, area
     leaves = stroke.get('layer') == 'leaves' or bool(old and len(old['surfaces'][0]['palette']['layers']) == 3)
-    paint = surface_paint.record([], g['ground']['look']['material'], leaves)
+    if g['kind'] == 'fracSlab':
+        import slab_paint
+        paint = slab_paint.record([], g)
+    else:
+        paint = surface_paint.record([], material or g['ground']['look']['material'], leaves)
+        if old and old['surfaces'][0]['palette']['mode'] in ('tiled', 'baked'):
+            paint['surfaces'][0]['palette'] = old['surfaces'][0]['palette']
+    if old:
+        paint['surfaces'][0]['detail'] = old['surfaces'][0]['detail']
     paint['surfaces'][0]['strokes'] = [*prior, stroke]
     return paint, area
 

@@ -22,7 +22,7 @@ import { GROUND_LOOKS, groundLookOf } from './ground.js';
 import { catalogued, donorLook, entryForPiece, loadLooks, lookFromEntry, lookKey } from './looks.js';
 import { freeRequest, isFree } from './made_free.js';
 import { fromOf, stateOfRoot } from './piece_records.js';
-import { PAINT_CHANGE, paintTarget } from './surface_paint.js';
+import { PAINT_CHANGE, paintTarget, floorPalette } from './surface_paint.js';
 import { recall, remember } from './storage.js';
 import { faceLooks, faceNeeds, faceOf, faceWords, matchedFace, other, withBody, withFace } from './wall_faces.js';
 import { openingsInLook, SLAB_LOOKS, slabLookOf, storeysInLook, WALL_LOOKS, wallThickness, withStoreys } from './walls.js';
@@ -313,7 +313,7 @@ export function createMadeLooksWiring({ $, applyWall, assetUrl, boundsOf, camera
                state: { ...was, generated: { ...madeRequest(gen.kind, l, numbers, Boolean(look.plain)), ...broken } } };
     });
     if (entries.some(e => e.state.surfacePaint && (!paintTarget(e.state.generated)
-        || e.state.generated.ground.look.material !== e.state.surfacePaint.surfaces[0].palette.material.game))) {
+        || (e.state.generated.ground?.look?.material ?? floorPalette(e.state.generated)?.material.game) !== e.state.surfacePaint.surfaces[0].palette.material.game))) {
       flashHint(PAINT_CHANGE);
       return;
     }

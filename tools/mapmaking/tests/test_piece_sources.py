@@ -502,8 +502,9 @@ class MaterialsCommand(fx.Computer):
         code, answer, _ = self.run_looks('GroundForest')
         self.assertEqual(code, 0, answer)
         self.assertEqual(answer['data']['materials'][0]['paint'], '0000ff00')
-        self.assertEqual(answer['data']['surfacePaint'][path]['layers'], ['earth', 'grass'])
-        self.assertIn('original patch look', answer['summary'])
+        self.assertEqual(answer['data']['surfacePaint'][path]['layers'], ['earth', 'grass', 'leaves'])
+        self.assertEqual(answer['data']['surfacePaint'][path]['modes'], ['native', 'baked'])
+        self.assertIn('original ground look', answer['summary'])
 
     def test_on_a_kind_of_made_piece_the_answer_says_it_is_offered(self):
         offered = dict(self.ENTRY, fitness=dict(use='fracturing', status='offered', evidence='measured', tiling='tiles',

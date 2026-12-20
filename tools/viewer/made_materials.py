@@ -276,11 +276,27 @@ def _records(document):
     return records if isinstance(records, list) else []
 
 
+def paint_sources(record):
+    """Live material references in a placement's editable palette, including dormant layers.
+    Callers changing a reference work on a deep copy of the document."""
+    paint = record.get('surfacePaint') if _record(record) else None
+    surfaces = paint.get('surfaces') if _record(paint) else None
+    for s in surfaces if isinstance(surfaces, list) else ():
+        palette = s.get('palette') if _record(s) else None
+        layers = palette.get('layers') if _record(palette) else None
+        for layer in layers if isinstance(layers, list) else ():
+            ref = layer.get('source') if _record(layer) else None
+            if _record(ref) and 'asset' in ref and not asset_refs.reference_problem(ref, 'material'):
+                yield ref
+
+
 def document_assets(document):
     """{material id: sorted revisions} of the materials from pictures a project's added records (or a prefab's pieces)
-    name on their zones."""
+    name on their zones or in their paint layers."""
     out = {}
     for rec in _records(document):
+        for ref in paint_sources(rec):
+            out.setdefault(ref['asset'], set()).add(ref['revision'])
         g = rec.get('generated') if _record(rec) else None
         if not _record(g) or g.get('kind') not in KINDS or problem(g):
             continue
@@ -446,5 +462,5 @@ def set_trims(generated, X, value):
 
 __all__ = ['KINDS', 'FREE_VERSION', 'ZONES', 'FACE_ZONES', 'NO_TRIMS', 'LATER', 'ZONE_ORDER', 'MAPPING_ROLE', 'ZoneError',
            'is_entry', 'face_base', 'face_zones', 'trims_of', 'bases', 'path_of', 'asset_of', 'zone_problem', 'problem',
-           'named', 'left', 'document_paths', 'document_assets', 'stripped', 'game_zone', 'asset_zone', 'zone_keys',
+           'named', 'left', 'document_paths', 'document_assets', 'paint_sources', 'stripped', 'game_zone', 'asset_zone', 'zone_keys',
            'set_zone', 'zone_of', 'set_trims']

@@ -24,6 +24,7 @@ import { cachePrefix, data, lookPicker, pieces, roots, selected, setZoneActive, 
 import { catalogued, entryForPiece } from './looks.js';
 import { freeRequest, zoneKey } from './made_free.js';
 import { namedZones, zoneOf, zoneWords } from './made_materials.js';
+import { paintSources } from './paint_materials.js';
 import { ON, SAMPLES, sampleUvs } from './material_side.js';
 import { cardKey } from './look_picker.js';
 import { faceLooks, ownMesh } from './wall_faces.js';
@@ -416,6 +417,7 @@ export function createZoneRows({ $, changeWallFaces, flashHint, gizmo, lookTarge
     const project = new Set();
     for (const r of roots.values()) {
       if (r.userData.deleted) continue;
+      for (const ref of paintSources(r.userData.source.added)) project.add('asset:' + ref.asset);
       for (const [, e] of namedZones(r.userData.source.added?.generated)) {
         if (e?.material?.game) project.add(e.material.game);
         if (e?.material?.asset) project.add(`asset:${e.material.asset}`);

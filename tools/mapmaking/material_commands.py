@@ -329,14 +329,16 @@ def run_mine(args):
         found.append(dict(id=r['id'], name=record['name'], revision=record['revision'], repeat=record['repeat'],
                           mapping=record['mapping'], surface=record['surface'], uses=uses,
                           zone=dict(asset=r['id'], revision=record['revision']),
-                          surfacePaint=dict(supported=False, reason='Picture materials cannot receive native ground strokes.')))
+                          surfacePaint=dict(supported=False, sourceModes=['tiled', 'baked'],
+                                            reason='Use as a layer picture on a supported ground look.')))
         lines.append('%-24s %-28s rev %-3d %gx%g %-5s %-9s %s' % (
             r['id'][:24], record['name'][:28], record['revision'], record['repeat'][0], record['repeat'][1],
             record['mapping'], record['surface'], ', '.join(uses)))
     result.data.update(materials=found)
     result.summary = ('\n'.join(lines) + '\nName one on a zone as {"asset": <id>, "revision": <rev>} (a generator\'s '
                       'materials=, a change list\'s material operation), or on a model\'s slot with mapmaker asset set '
-                      '<model> --material <slot>=<id>.') if lines else (
+                      '<model> --material <slot>=<id>. In a ground palette give the same reference as source. '
+                      'Use mapmaker looks ground tiled or mapmaker looks ground baked for eligible pieces.') if lines else (
         'No material made from pictures here: mapmaker asset new material <id> --colour <file> makes one.')
     return result
 

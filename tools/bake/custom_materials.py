@@ -4,7 +4,7 @@ each use's base (made_materials' zones on made walls, floors, roofs and ground s
 library material), in the made pieces' package and its `Materials` group (model_writer.material_group), as a model's
 are. Each instance is written from names and values (material_recipe.instance_data) on its base's master, which the
 Build's staging brings into a map that lacks it (donors), with its surface's physical material, brought the same way
-(phys_donors), and never a game instance's bytes.
+(phys_donors). A tiled paint layer uses its own writer (paint_tiles), preserving its tested game's permutation.
 
     wanted(items)                   whether any made piece of `items` names a material from pictures (its copy's
                                     `materialSlots` rows that name an asset: tools/editor/custom_zones.py)
@@ -51,14 +51,19 @@ def custom_rows(items):
 
 
 def wanted(items):
-    return bool(custom_rows(items))
+    import baked_paint
+    import paint_tiles
+    return bool(custom_rows(items)) or any(paint_tiles.layers(item) or baked_paint.shape_of(item) for item in items or ())
 
 
 def _uses_of(copies):
     """[(aid, base, route, phys)] of every custom row and every model slot bound to a library material of the
     native edit's `copies`."""
+    import baked_paint
     out = []
     for c in copies or []:
+        if baked_paint.shape_of(c):
+            out.append(('paint', material_pictures.MADE_BASE, 'recipe', baked_paint.PHYS))
         for r in c.get('materialSlots') or []:
             m = r.get('material') or {}
             if 'asset' in m:
@@ -128,6 +133,21 @@ class CustomMaterials:
             raise ValueError('the material %s is not the content it was compiled with: compile it again' % aid)
         return m
 
+    def texture(self, g, group, net, aid, role, t):
+        """Write the shared texture once even across different kinds of material instances."""
+        if t['key'] in self.textures:
+            self.written['shared']['textures'] += 1
+            return self.textures[t['key']], 0
+        mips = t.get('mips') or material_make.encoded(self.cache, role, t['key'], t['make'], self.pool, t['alpha'])
+        name = texture_name(aid, t['key'], role)
+        body = material_make.texture_data(g, mips, role, net, g.next_offset())
+        index = material_recipe.write_texture(g, group, name, body)
+        self.textures[t['key']] = index
+        self.written['textures'].append(dict(name=name, export=index, role=role, width=mips[0][0],
+                                             height=mips[0][1], mips=len(mips), bytes=len(body), asset=aid,
+                                             key=t['key'][:16], format=material_make.format_of(mips)))
+        return index, 1
+
     def instance(self, g, p, group, net, aid, use, digest=None):
         """(export, net objects added) of the material `aid`'s instance for `use` (the module's notes)."""
         m = self._material(aid, digest)
@@ -139,19 +159,8 @@ class CustomMaterials:
         added = 0
         textures = {}
         for role, t in material_pictures.textures(m['record'], m['files'], plan['base']).items():
-            if t['key'] in self.textures:
-                self.written['shared']['textures'] += 1
-                textures[role] = self.textures[t['key']]
-                continue
-            mips = material_make.encoded(self.cache, role, t['key'], t['make'], self.pool, t['alpha'])
-            name = texture_name(aid, t['key'], role)
-            body = material_make.texture_data(g, mips, role, net + added, g.next_offset())
-            index = material_recipe.write_texture(g, group, name, body)
-            added += 1
-            self.textures[t['key']] = textures[role] = index
-            self.written['textures'].append(dict(name=name, export=index, role=role, width=mips[0][0],
-                                                 height=mips[0][1], mips=len(mips), bytes=len(body), asset=aid,
-                                                 key=t['key'][:16], format=material_make.format_of(mips)))
+            textures[role], n = self.texture(g, group, net + added, aid, role, t)
+            added += n
         base = material_bases.BASES[plan['base']]
         path = material_bases.master(plan['base'])
         if path not in self.masters:
@@ -182,12 +191,22 @@ class CustomMaterials:
 
     def rows(self, g, p, group, net, items):
         """Every custom row of the items given its instance's export (the module's notes): net objects added."""
+        import baked_paint
+        import paint_tiles
         added = 0
         for item, r in custom_rows(items):
             m = r['material']
             index, n = self.instance(g, p, group, net + added, m['asset'], m.get('use', 'wall'), m.get('digest'))
             added += n
             m['export'] = index
+        for item in items:
+            if shape := baked_paint.shape_of(item):
+                import baked_writer
+                added += baked_writer.bind(self, g, p, group, net + added, item, shape)
+                continue
+            layers = paint_tiles.layers(item)
+            if layers:
+                added += paint_tiles.bind(self, g, p, group, net + added, item, layers)
         return added
 
     def report(self):

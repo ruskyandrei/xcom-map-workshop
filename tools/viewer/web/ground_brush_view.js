@@ -76,7 +76,21 @@ export function groundBrushView(world, camera, projector) {
     preview.material.opacity = stroke.strength * 0.7;
     preview.scale.set(width, depth, 1);
     preview.position.set((g.x0 + g.x1) / 2, g.z1, (g.y0 + g.y1) / 2);
-    preview.visible = !joined;
+    preview.visible = !joined && !g.geometry;
+    if (g.geometry) {
+      const geometry = new THREE.BufferGeometry(), position = g.geometry.attributes.position;
+      const uv = new THREE.BufferAttribute(new Float32Array(2 * position.count), 2);
+      for (let i = 0; i < position.count; i++) uv.setXY(i, (position.getX(i) - g.x0) / width, 1 - (position.getZ(i) - g.y0) / depth);
+      geometry.setAttribute('position', position);
+      geometry.setAttribute('uv', uv);
+      const p = new THREE.Mesh(geometry, preview.material);
+      p.matrix.copy(root.matrixWorld);
+      p.matrixAutoUpdate = false;
+      p.renderOrder = preview.renderOrder;
+      p.raycast = () => {};
+      world.add(p);
+      pieces.push(p);
+    }
     for (const { frame, top: t, offset: [x, y] } of joined ?? []) {
       const geometry = new THREE.PlaneGeometry(t.x1 - t.x0, t.y1 - t.y0);
       const uv = geometry.attributes.uv;
@@ -125,13 +139,13 @@ export function groundBrushView(world, camera, projector) {
     else sweep(a, b);
     mask.needsUpdate = true;
   }
-  function draw(root, centre, anchor, brush, holding) {
+  function draw(root, centre, anchor, brush, holding, height) {
     group.visible = Boolean(root && anchor);
     if (!group.visible) return;
     group.matrixAutoUpdate = false;
     group.matrix.copy(root.matrixWorld);
     group.matrixWorldNeedsUpdate = true;
-    const z = paintRequest(root.userData.source.added.generated).ground.z1, radius = brush.size / 2;
+    const z = centre?.[2] ?? anchor[2] ?? height ?? paintRequest(root.userData.source.added.generated).ground.z1, radius = brush.size / 2;
     const [x, y] = centre ?? anchor;
     const rect = ['rectangle', 'square'].includes(brush.shape);
     const depth = ['rectangle', 'ellipse'].includes(brush.shape) ? brush.depth / 2 : radius;
@@ -144,10 +158,10 @@ export function groundBrushView(world, camera, projector) {
     core.position.copy(rim.position);
     core.scale.copy(rim.scale).multiplyScalar(brush.hardness / 100);
     core.visible = brush.hardness > 0 && brush.hardness < 100;
-    stem.position.set(anchor[0], z, anchor[1]);
+    stem.position.set(anchor[0], anchor[2] ?? height ?? z, anchor[1]);
     stem.scale.x = radius;
     stem.rotation.y = rim.rotation.y;
-    dot.position.set(anchor[0] + radius * Math.cos(rim.rotation.y), z, anchor[1] - radius * Math.sin(rim.rotation.y));
+    dot.position.set(anchor[0] + radius * Math.cos(rim.rotation.y), stem.position.y, anchor[1] - radius * Math.sin(rim.rotation.y));
     dot.visible = stem.visible = !holding;
     // Keep the grip on its own radius when the hover outline follows the pointer.
     stem.material.opacity = centre && centre !== anchor ? 0.35 : 0.65;

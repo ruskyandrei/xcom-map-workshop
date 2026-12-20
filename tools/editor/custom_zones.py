@@ -63,6 +63,28 @@ STATE_WORDS = dict(missing='is not in the asset library', newer='was saved by a 
                    unreadable="can't be read", damaged="has files damaged on disk", uncaptured='was not captured')
 
 
+def paint_materials(palette, pins, note):
+    """Preserve each source in the strokes. Hand the writer a separate immutable capture by layer id.
+    A missing layer invalidates the blend, including under an erase. Never omit the entire floor."""
+    capture = Captured(pins)
+    materials = {}
+    for layer in palette['layers']:
+        ref = layer.get('source')
+        if not isinstance(ref, dict) or 'asset' not in ref:
+            continue
+        aid = ref['asset']
+        got = capture(aid)
+        if got['state'] != 'ok':
+            why = got.get('reason') or STATE_WORDS.get(got['state'], 'is unavailable')
+            raise ValueError('Paint layer %s needs the material %s, which %s. Restore or replace the source.'
+                             % (layer['id'], aid, why))
+        if got['revision'] != ref['revision']:
+            note('Paint layer %s names revision %d of %s. The Build takes revision %d from the library.'
+                 % (layer['id'], ref['revision'], aid, got['revision']))
+        materials[layer['id']] = dict(asset=aid, revision=got['revision'], digest=got['digest'])
+    return materials
+
+
 def judged(kind, mine, custom, row, say, words):
     """[(zone, entry, fit)] of the zones naming materials from pictures (`mine` [(zone, entry)]) that go on: `fit` the
     lowering's record of one (label: its name; slot: each slot's row's material; surface: its default mapping; notes),

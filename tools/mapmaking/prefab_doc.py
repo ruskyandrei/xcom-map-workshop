@@ -279,10 +279,16 @@ class Prefab:
         return self._made(look, zoned({'kind': 'ground', 'version': 5, 'ground': g}, materials, tag), x, y, z, deg, tag, flags=flags,
                           box=[0, sx, 0, sy, z0, z1])
 
-    def paint(self, actor, stroke, *, snap='off', dry_run=False):
+    def paint(self, actor, stroke, *, snap='off', dry_run=False, chart=None, palette=None):
         """Paint patch, block or ramp tops with either original GroundForest_Dirt look.
         Pass a ground actor, or [first, second, ...] for joined tops with a common world size mapping.
         Use local XY of first or, on slopes under 60 degrees, X from x0 by distance uphill and local Y.
+        On original Balcony Low floors use layer char. On Pier AWH Floor Sub use clean. Neither takes smooth.
+        On ground shells choose chart='part:0:skin:0:top' from paint inspect. Use local XY after the part transform.
+        Set palette={'mode':'tiled','layers':[{'id':'earth','source':{'asset':'gravel','revision':1}}]}
+        on Rock Plateaus. Or use baked mode on flat GroundForest with layers grass, earth, optionally leaves.
+        Use {'op':'palette'} with a replacement palette to change pictures while keeping existing strokes.
+        On a painted native or tiled piece use {'op':'detail','detail':'fine'} for coarse, standard or fine output.
         Example stroke {'op':'paint', 'layer':'earth', 'paths':[[[48,96],[600,384]]], 'size':[192,192]}.
         Each path holds [x,y] points. One point is a dab. Defaults are ellipse, full diameters [192,192],
         turn 0 degrees, strength 1 and hardness 0.5. Or use shape 'rectangle'. Layers are earth, grass and leaves.
@@ -292,7 +298,7 @@ class Prefab:
         both diameters, turns and offsets from the first hit. Returns the resolved stroke, affected bounds
         and estimated mesh cost. dry_run=True changes nothing."""
         import paint_ops
-        return paint_ops.draw(self.pieces, actor, stroke, snap, dry_run)
+        return paint_ops.draw(self.pieces, actor, stroke, snap, dry_run, chart, palette, self.assets)
 
     def shell(self, donor, shell, x, y, z, deg=0, tag='shell', flags=None, hides=False, check=True):
         """A made shape: its numbers `shell` (tools/shapes/make.py's shell(...)) cloned from `donor`, a plain piece of

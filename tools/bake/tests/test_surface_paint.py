@@ -19,6 +19,8 @@ import looks  # noqa: E402
 import paint_brush  # noqa: E402
 import paint_field  # noqa: E402
 import paint_mesh  # noqa: E402
+import paint_smooth  # noqa: E402
+import paint_strokes  # noqa: E402
 import surface_paint as paint  # noqa: E402
 
 LOOK = dict(mesh=paint.MESH, material=paint.MATERIAL, measure=1)
@@ -143,9 +145,9 @@ class SurfaceReader(unittest.TestCase):
         size = 2 * len(json.dumps(piece['surfacePaint'], separators=(',', ':')).encode('utf-8'))
         for key, limit in [('MAX_BYTES', size), ('MAX_POINTS', 2), ('MAX_STROKES', 4)]:
             with self.subTest(key=key):
-                with patch.object(paint, key, limit):
+                with patch.object(paint_strokes, key, limit):
                     paint.validate_document(doc)
-                with patch.object(paint, key, limit - 1), self.assertRaises(ValueError):
+                with patch.object(paint_strokes, key, limit - 1), self.assertRaises(ValueError):
                     paint.validate_document(doc)
 
 
@@ -189,6 +191,41 @@ class SurfaceEvaluation(unittest.TestCase):
         ops = [brush(size=[1, 1], paths=[[[0, 0]]]), dict(smooth, paths=[[[0, 0]]])]
         self.assertAlmostEqual(paint.sample(paint.record(ops), 0, 0)['weights']['earth'], 4 / 9)
 
+    def test_smooth_limits_history_and_saved_interpolation_before_expansion(self):
+        smooth = dict(brush(op='erase'), op='smooth', spacing=48)
+        data = paint.record([brush(), smooth])
+        with (patch.object(paint_smooth, 'MAX_VISITS', 1), patch.object(paint_smooth, 'Pass') as plan,
+              self.assertRaisesRegex(ValueError, 'sample visits')):
+            paint_mesh.forecast(data, GENERATED)
+        plan.assert_not_called()
+        with (patch.object(paint_smooth, 'MAX_INPUTS', 1), patch.object(paint_smooth, 'Pass') as plan,
+              self.assertRaisesRegex(ValueError, 'affected samples')):
+            paint_mesh.forecast(data, GENERATED)
+        plan.assert_not_called()
+        # The original one point fits. Its second pass must also count the neighbours of the first.
+        with patch.object(paint_smooth, 'MAX_INPUTS', 2), self.assertRaisesRegex(ValueError, 'affected samples'):
+            paint_field.weights([brush(), smooth, smooth], [[384, 384]])
+        with patch.object(paint_smooth, 'MAX_SITES', 15), self.assertRaisesRegex(ValueError, 'lattice sites'):
+            paint_field.weights([brush(), smooth], [[384, 384]])
+        expected = paint_mesh.forecast(data, GENERATED)
+        streams = ground.paint_arrays(dict(RESOLVED, surfacePaint=data))
+        self.assertEqual(len(streams['positions']), expected['vertices'])
+
+    def test_updates_are_bounded_before_dab_generation_and_include_smooth_history(self):
+        brush_with_scatter = brush(scatter=dict(spacing=40, jitter=.5, offset=0))
+        with (patch.object(paint_field, 'MAX_VISITS', 2), patch.object(paint_brush, 'dabs') as dabs,
+              self.assertRaisesRegex(ValueError, 'sample updates')):
+            paint_mesh.forecast(paint.record([brush_with_scatter]), GENERATED)
+        dabs.assert_not_called()
+        smooth = dict(brush(op='erase'), op='smooth', spacing=48)
+        with patch.object(paint_field, 'MAX_VISITS', 10), self.assertRaisesRegex(ValueError, 'sample updates'):
+            paint_field.weights([brush(), smooth], [[384, 384]])
+
+    def test_surface_size_limit_is_charged_before_reading_later_strokes(self):
+        data = paint.record([fill(), None])
+        with patch.object(paint_strokes, 'MAX_BYTES', 128), self.assertRaisesRegex(ValueError, '128 bytes'):
+            paint.validate(data, GENERATED)
+
     def test_grouped_samples_match_independent_point_queries(self):
         rng = np.random.default_rng(164)
         xy = rng.uniform(0, 768, (300, 2))
@@ -212,7 +249,7 @@ class SurfaceEvaluation(unittest.TestCase):
         self.assertEqual(paint_field.red([op], xy).tolist(), [0, 255, 0, 0])
         piece = dict(generated=GENERATED, components=['Mesh'], surfacePaint=paint.record([fill()]))
         doc = dict(added=[piece], starterSurface=dict(surfacePaint=data))
-        with patch.object(paint, 'MAX_STROKES', 1), self.assertRaises(ValueError):
+        with patch.object(paint_strokes, 'MAX_STROKES', 1), self.assertRaises(ValueError):
             paint.validate_document(doc, starter_generated=GENERATED)
 
     def test_repeated_samples_and_retracing_do_not_accumulate_strength(self):
@@ -246,6 +283,20 @@ class SurfaceEvaluation(unittest.TestCase):
 
 
 class PaintedPatch(unittest.TestCase):
+    def test_detail_replays_the_same_path_at_a_different_cost(self):
+        path = brush(size=[384, 384], paths=[[[96, 96], [672, 672]]])
+        data = paint.record([path])
+        counts = []
+        for detail in ['coarse', 'standard', 'fine']:
+            data['surfaces'][0]['detail'] = detail
+            counts.append(paint_mesh.forecast(data, GENERATED)['triangles'])
+            self.assertEqual(data['surfaces'][0]['strokes'], [path])
+            self.assertEqual(paint.red(data, 384, 384), 0)
+        self.assertLess(counts[0], counts[1])
+        self.assertLess(counts[1], counts[2])
+        with self.assertRaises(ValueError):
+            paint.validate(data, GENERATED, starter=True)
+
     def test_block_and_ramp_unfold_the_top_and_protect_every_side_and_collision_record(self):
         for shape, initial, side_triangles in [('block', 20, 8), ('ramp', 14, 4)]:
             g = dict(RESOLVED, shape=shape, z0=0, z1=576)

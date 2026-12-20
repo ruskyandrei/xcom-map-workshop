@@ -490,6 +490,71 @@ def project_sample(page, fixture):
     return sample
 
 
+def paint_sample(page, session, repetitions):
+    """Measure real mouse input on a disposable copy of a project with a visible painted patch."""
+    page.evaluate("""() => {
+      const v = viewer, root = [...v.roots.values()].find(r => {
+        const p = r.userData.source.added;
+        return r.visible && p?.generated?.ground?.shape === 'patch' && p.surfacePaint;
+      });
+      if (!root) throw Error('Supply a project with a visible painted patch.');
+      v.select(root.userData.source.id);
+      v.setSnapMode('off');
+      const g = root.userData.source.added.generated.ground, w = g.x1 - g.x0, h = g.y1 - g.y0;
+      const at = (x,y,z) => root.position.clone().set(g.x0 + x*w,g.z1 + z,g.y0 + y*h).applyMatrix4(root.matrixWorld);
+      v.controls.target.copy(at(.65,.5,0));
+      v.camera.position.copy(at(.65,.4,1.55 * Math.max(w,h)));
+      v.controls.update(); v.camera.updateMatrixWorld(true);
+      const stroke = () => root.userData.source.added.surfacePaint.surfaces[0].strokes;
+      const xy = (x,y) => {
+        const p = at(x,y,0).project(v.camera), b = v.renderer.domElement.getBoundingClientRect();
+        return [b.left + (1+p.x)*b.width/2, b.top + (1-p.y)*b.height/2];
+      };
+      const tasks = [], observer = new PerformanceObserver(list => tasks.push(...list.getEntries().map(t => t.duration)));
+      observer.observe({type:'longtask'});
+      window.paintBench = {xy, stroke, tasks, observer, frames:[], baseline: JSON.stringify(stroke())};
+      let last = performance.now();
+      function frame() {
+        const now = performance.now();
+        paintBench.frames.push(now - last); last = now;
+        if (!paintBench.finished) requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+    }""")
+    page.locator('#paintFold > summary').click()
+    for key, value in [('Size', '451.996'), ('Strength', '61.2'), ('Hardness', '72.4')]:
+        field = page.locator('#paint' + key)
+        field.fill(value)
+        field.press('Enter')
+    initial = page.evaluate('paintBench.stroke().length')
+    page.evaluate('paintBench.frames.length = 0')
+    results = []
+    for i in range(repetitions):
+        a, b = page.evaluate('i => [paintBench.xy(.14,.18+.09*i),paintBench.xy(.84,.45+.09*i)]', i % 5)
+        page.mouse.move(*a)
+        page.mouse.down()
+        page.mouse.move(*b, steps=60)
+        t = time.perf_counter()
+        page.mouse.up()
+        dispatched = time.perf_counter()
+        page.wait_for_function("""n => paintBench.stroke().length === n &&
+          !document.querySelector('#paintCost').textContent.includes('Checking')""", arg=initial + i + 1, timeout=30000)
+        results.append(dict(releaseMs=round((dispatched-t)*1000, 2), acceptedMs=round((time.perf_counter()-t)*1000, 2)))
+    data = page.evaluate("""() => {
+      const b = paintBench, r = viewer.renderer.info;
+      b.finished = true; b.observer.disconnect();
+      const gaps = b.frames.sort((a,b)=>a-b);
+      return {frames:gaps.length, p50:gaps[Math.floor(gaps.length*.5)], p95:gaps[Math.floor(gaps.length*.95)],
+        maximum:gaps.at(-1), tasks:b.tasks, memory:r.memory, draws:r.render.calls, triangles:r.render.triangles,
+        points:b.stroke().reduce((n,s)=>n+(s.paths??[]).reduce((n,p)=>n+p.length,0),0)};
+    }""")
+    data.update(strokes=results, initial=initial, heap=session.send('Runtime.getHeapUsage'))
+    for _ in results:
+        page.keyboard.press('Control+z')
+    page.wait_for_function('JSON.stringify(paintBench.stroke()) === paintBench.baseline')
+    return data
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('--map', required=True, help='the map to open (its id in the map browser, such as URB_Bar)')
@@ -506,6 +571,8 @@ def main(argv=None):
     ap.add_argument('--control', action='store_true')
     ap.add_argument('--repeat', action='store_true')
     ap.add_argument('--project', type=Path, help='measure opening a copy of an existing project on --map')
+    ap.add_argument('--paint-strokes', type=int, help='draw and undo this many strokes on a painted patch in the --project copy')
+    ap.add_argument('--imported', help='local source folder for the scratch server')
     ap.add_argument('--scale', type=float, default=1, help='emulated device pixel ratio')
     ap.add_argument('--check-display', action='store_true', help='toggle the drawing limit in Game and check the canvas')
     ap.add_argument('--verify-game', action='store_true', help='compare same-frame pixels and interrupt passes')
@@ -517,6 +584,8 @@ def main(argv=None):
     ap.add_argument('--check-skins', action='store_true', help='verify mixed Bar paste bone textures and redo')
     ap.add_argument('--check-copies', action='store_true', help='require discarded Bar batches to plateau')
     args = ap.parse_args(argv)
+    if args.paint_strokes is not None and (not args.project or not 1 <= args.paint_strokes <= 100):
+        ap.error('--paint-strokes needs --project and a count from 1 to 100')
     args.picks |= args.check_picks
     if sum((bool(args.project), args.session, args.check_skins, args.idle, args.check_display, args.picks, args.memory or args.check_copies)) > 1:
         ap.error('run one workload at a time')
@@ -552,6 +621,8 @@ def main(argv=None):
                    '--port', str(args.port), '--no-open', '--projects', str(scratch / 'projects'),
                    '--prefabs', str(scratch / 'prefabs'), '--builds', str(scratch / 'builds'), '--dry-play',
                    '--logs', str(scratch / 'logs')]      # (the editor log kept, in the scratch folder)
+        if args.imported:
+            command += ['--imported', args.imported]
         with socket.socket() as check:
             check.bind(('127.0.0.1', args.port))
         started = time.monotonic()
@@ -601,7 +672,9 @@ def main(argv=None):
                     report['loads'] = page.evaluate('__probe.resources()')
                     urls = [url for url, *_ in report['loads'] if url.lower().endswith('.dds')]
                     report['dds'] = [len(urls), len(set(urls))]
-                if args.session:
+                if args.paint_strokes:
+                    report['paint'] = paint_sample(page, session, args.paint_strokes)
+                elif args.session:
                     report['open heap'] = session.send('Runtime.getHeapUsage')
                     report['clicks'] = click_latency(page)
                     scenario = (Path(__file__).parent / 'tests/perf_session.js').read_text(encoding='utf-8')

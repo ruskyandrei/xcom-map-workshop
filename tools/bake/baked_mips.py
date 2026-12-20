@@ -1,0 +1,99 @@
+"""Keep both bilinear taps identical across ground pages, down to the last compressed mip.
+
+At 128 and above a gutter overlaps a whole number of DXT blocks. Below that, adjacent
+edges must share a fitted palette. At low resolutions the sampler wraps across a page.
+Link both ends in this case and form groups transitively, including four-way junctions.
+"""
+from collections import defaultdict
+
+import numpy as np
+
+import dxt1
+import dxt5
+import material_make
+from model_slots import to_srgb
+
+
+def _groups(pairs):
+    parent = {}
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+
+    for a, b in pairs:
+        parent.setdefault(a, a)
+        parent.setdefault(b, b)
+        parent[find(a)] = find(b)
+    result = defaultdict(list)
+    for item in parent:
+        result[find(item)].append(item)
+    return list(result.values())
+
+
+def _pairs(nx, ny, n):
+    # At 64 there are two common samples, at 32 only the pixel centre.
+    shared = [(-2, 0), (-1, 1)] if n == 64 else [(-1, 0)] if n == 32 else [(-1, 0), (0, -1)]
+    for i in range(nx * ny):
+        for k in range(n):
+            for a, b in shared:
+                if i % nx + 1 < nx:
+                    yield (i, k, a % n), (i + 1, k, b % n)
+                if i + nx < nx * ny:
+                    yield (i, a % n, k), (i + nx, b % n, k)
+
+
+def _border(images, nx, ny):
+    n = images[0].shape[0]
+    if n > 64:
+        width = n // 32
+        for i, im in enumerate(images):
+            if i % nx:
+                im[:, :width] = images[i-1][:, -width:]
+            if i >= nx:
+                im[:width] = images[i-nx][-width:]
+        return []
+    pairs = list(_pairs(nx, ny, n))
+    for group in _groups(pairs):
+        value = np.mean([images[i][y, x] for i, y, x in group], axis=0)
+        for i, y, x in group:
+            images[i][y, x] = value
+
+    def block(v):
+        p, y, x = v
+        return p, y//4, x//4
+
+    return _groups((block(a), block(b)) for a, b in pairs)
+
+
+def _encode(images, groups, pool):
+    blobs = dxt1.encode_mips(images, pool)
+    if not groups:
+        return blobs
+    blocks = np.stack([dxt1.image_blocks(im) for im in images])
+    packed = np.stack([np.frombuffer(b, dtype='<u4') for b in blobs]).reshape(*blocks.shape[:3], 2)
+    by_size = defaultdict(list)
+    for group in groups:
+        by_size[len(group)].append(group)
+    for size, batch in by_size.items():
+        indices = tuple(np.asarray(batch).transpose(2, 0, 1))
+        data = dxt1.encode_linked_blocks(blocks[indices])
+        packed[indices] = np.frombuffer(data, dtype='<u4').reshape(len(batch), size, 2)
+    return [b.tobytes() for b in packed]
+
+
+def encode(role, tops, nx, ny, pool=None):
+    """One complete material_make-format chain per page, colour and mask halved in linear light."""
+    chains = [[] for _ in tops]
+    images = [np.array(t, dtype=np.float32, copy=True) for t in tops]
+    while True:
+        groups = _border(images, nx, ny)
+        codes = [dxt5.pad(material_make._unit(im) if role == 'Normal' else to_srgb(im)) for im in images]
+        side = codes[0].shape[0]
+        for chain, blob in zip(chains, _encode(codes, groups, pool)):
+            chain.append((side, side, blob))
+        if len(images[0]) == 1:
+            return chains
+        images = [material_make._halve(im) for im in images]

@@ -55,6 +55,14 @@ def encode_blocks(texels, refine=2):
     return _fit_blocks(x, refine)
 
 
+def encode_linked_blocks(groups, refine=2):
+    """Fit a shared RGB565 palette to each group of neighbouring seam blocks."""
+    x = np.asarray(groups, dtype=np.float64)
+    if x.ndim != 4 or x.shape[-2:] != (16, 3) or not x.shape[1]:
+        raise ValueError('Give groups of DXT1 blocks with 16 RGB texels each.')
+    return _fit_blocks(np.clip(x, 0, 1).reshape(len(x), -1, 3), refine)
+
+
 def _fit_blocks(x, refine):
     n = len(x)
     mean = x.mean(1)
@@ -86,6 +94,11 @@ def _fit_blocks(x, refine):
         idx = np.where(better[:, None], nidx, idx)
     solid = c0 == c1
     idx = np.where(solid[:, None], 0, idx)
+    if idx.shape[1] != 16:
+        copies = idx.shape[1] // 16
+        c0, c1 = c0.repeat(copies), c1.repeat(copies)
+        idx = idx.reshape(-1, 16)
+        n = len(idx)
     bits = (idx.astype(np.uint32) << (2 * np.arange(16, dtype=np.uint32))).sum(1, dtype=np.uint64).astype(np.uint32)
     out = np.empty((n, 2), '<u4')
     out[:, 0] = c0 | (c1 << 16)
@@ -108,7 +121,7 @@ def _indices(x, c0, c1):
     idx = d.argmin(-1)
     # Preserve the original sum over 16 RGB triples. Summing the rounded distances
     # instead can change which endpoint pair wins a very close comparison.
-    chosen = squared[np.arange(len(x))[:, None], np.arange(16), idx]
+    chosen = squared[np.arange(len(x))[:, None], np.arange(idx.shape[1]), idx]
     return idx, chosen.sum((1, 2))
 
 

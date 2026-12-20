@@ -1,6 +1,7 @@
 // A New map owns a single world-space field. Keep the stock actors selectable and ask
 // Build's layout reader which of them still participate after a move, deletion or resize.
 import * as THREE from 'three';
+import { sendJson } from './api.js';
 import { builderMode, data, project, roots, selected, setStarterSurface, starterSurface, stage } from './editor_state.js';
 import { SCHEMA_VERSION } from './project.js';
 import { starterAssignment, paintFits } from './surface_paint.js';
@@ -11,9 +12,7 @@ const donor = { package: 'CLrgScout_Stonewall', actor: 'TheWorld.PersistentLevel
 const look = { mesh: 'grassPlanes.grassPlaneFlat', material: 'GroundForest.Materials.GroundForest_Dirt', measure: 1 };
 
 async function request(path, document, block) {
-  const response = await fetch('/generated/starter-' + path, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ document, block }),
-  });
+  const response = await sendJson('POST', '/generated/starter-' + path, { document, block });
   if (!response.ok) throw Error((await response.json()).error ?? 'Could not draw the starter ground.');
   return response;
 }
@@ -138,7 +137,7 @@ export function starterGround({ $, drawLook, editState, flashHint, gizmo, gltfLo
     $('starterAssign').hidden = assigned;
     $('starterRestore').hidden = !assigned;
     $('starterAssign').disabled = reading;
-    $('starterNote').textContent = !assigned ? 'Use one dirt and grass blend across the original ground planes.'
+    $('starterNote').textContent = !assigned ? 'Blend dirt, grass and leaves across the original ground planes.'
       : 'World aligned · 192 units per repeat' + (layout ? ' · ' + layout.blocks.length + ' planes · ' + layout.skipped.length + ' skipped' : '');
     const why = reason || (!assigned ? 'Choose Use Ground Forest Dirt above to enable the brush.'
       : !layout ? 'Preparing starter ground…' : !block ? layout.skipped.find(b => b.actor === root.userData.source.actor)?.reason

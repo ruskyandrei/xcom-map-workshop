@@ -9,6 +9,17 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-210 · Dark bars outside a raised patch on flat starter ground
+
+- **What happens.** A distant overhead camera can show two short, dark rectangular bands
+  on the original planes outside a raised patch. The material on the patch stays continuous.
+- **Since.** Seen on a 26 × 34 LWR New map on 20 December 2026.
+- **Workaround.** Check the exposed starter ground from a distance in battle. No reliable
+  workaround has been established.
+- **Cause.** Still under investigation. The painted and plain builds contain identical
+  light and shadow textures and original plane transforms.
+- **Finding.** [F-1018](research/findings-register.md), [EXP-224](research/experiments/EXP-224-painted-surfaces.md).
+
 ### KB-209 · Some starter tiles have no stored route to the squad
 
 - **What happens.** `mapmaker check build` can report `start-cut-off` even for a bare New map.

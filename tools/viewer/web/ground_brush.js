@@ -1,5 +1,6 @@
 // Paint in the receiver's surface frame. The path keeps the first hit's offset under Snap.
 // Only a completed stroke enters surfacePaint. Mouse frequency does not change its strength.
+import { rockLook } from './paint_palette.js';
 import { surfaceSteps } from './made_mapping.js';
 import { stepped } from './snap_steps.js';
 import { ELEVATION, emptyPaint, paintTarget, nativePalette } from './surface_paint.js';
@@ -9,6 +10,7 @@ import { toolGround } from './ground.js';
 // A tile-snapped patch uses legacy dimensions. Resolve its real plate thickness before offering
 // paint. The converted request is saved only with a successful stroke, in the same undo step.
 export function paintRequest(g) {
+  if (g?.kind === 'fracSlab' && g.version === 2 && g.slab?.look) return freeRequest(g);
   return g?.kind === 'ground' && g.version === 2 && ['patch', 'block', 'ramp'].includes(g.ground.shape) && toolGround(g.ground)
     ? freeRequest(g) : g;
 }
@@ -30,6 +32,9 @@ export function brushProblem(generated, material) {
   if (!paintTarget(generated)) return 'Choose the Ground Forest Dirt look marked Paint to blend dirt and grass.';
   const sources = g.look.material === ELEVATION ? { ...SOURCES, Botom_Diffuse: 'EarthElevation.Textures.EarthElevation_DIF' } : SOURCES;
   const program = material?.program;
+  if (rockLook(g.look)) return material?.name === g.look.material && program?.map?.matched === 'exact'
+    && program.map.base === '172d031942d928ea4848ee82989329c6'
+    ? '' : 'This export lacks the Rock Plateaus blend. Refresh its map export.';
   if (material?.name !== generated.ground.look.material || program?.map?.matched !== 'exact'
       || program.map.base !== '22393f6b4d2c8e2352070cae0fd5f419' || program.map.switches?.length
       || program.map.by !== 'root' || material.parents?.length !== 2
@@ -104,8 +109,13 @@ export function withStroke(previous, stroke, material, palette = null) {
   if (['erase', 'smooth'].includes(stroke.op) && !previous) return previous;
   // Existing operations are immutable. A history step only adds one path.
   const leaves = stroke.layer === 'leaves' || previous?.surfaces[0].palette.layers.some(l => l.id === 'leaves');
-  const paint = emptyPaint(palette ?? nativePalette(material ?? previous?.surfaces[0].palette.material.game, leaves));
-  if (previous) paint.surfaces[0].strokes = previous.surfaces[0].strokes.slice();
+  const old = previous?.surfaces[0];
+  const custom = ['baked', 'tiled'].includes(old?.palette.mode) ? old.palette : null;
+  const paint = emptyPaint(palette ?? custom ?? nativePalette(material ?? old?.palette.material.game, leaves));
+  if (previous) {
+    paint.surfaces[0].strokes = previous.surfaces[0].strokes.slice();
+    paint.surfaces[0].detail = previous.surfaces[0].detail;
+  }
   const strokes = paint.surfaces[0].strokes;
   if (stroke.op === 'fill' && strokes.at(-1)?.op === 'fill' && strokes.at(-1).layer === stroke.layer
       && JSON.stringify(stroke.clip) === JSON.stringify(strokes.at(-1).clip)) return previous;

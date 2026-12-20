@@ -5,16 +5,13 @@ its swept footprints. Only separate operations build up strength. The native rec
 final weights to red and optionally green once. Blue and alpha are always protected.
 """
 import copy
-import json
 import math
 
 import free_form
+from paint_strokes import (MESH, MATERIAL, ELEVATION, MATERIALS, ROCK_MESH, ROCK, ORIGINAL, PALETTE, MAX_STROKES,
+                           MAX_POINTS, MAX_BYTES, MAX_EXCLUDED, MAX_UNIT, BRUSH_KEYS, _number, _vector,
+                           palette, read_surface)
 
-MESH = 'grassPlanes.grassPlaneFlat'
-MATERIAL = 'GroundForest.Materials.GroundForest_Dirt'
-ELEVATION = 'EarthElevation.Materials.GroundForest_Dirt'
-MATERIALS = (MATERIAL, ELEVATION)
-ORIGINAL = {MATERIAL: bytes.fromhex('0000ff00'), ELEVATION: bytes.fromhex('0721ed00')}
 # EXP-215 measured these inputs in the actual holder. A different map can carry another
 # version of the same material path, so the Build checks its binding again after staging.
 ROOT = 'GEN_MaterialParents.Vertex_Paint.VP_Terrain_Sharp'
@@ -24,47 +21,23 @@ TEXTURES = dict(Botom_Diffuse='GroundForest.Textures.GroundForestDirt_DIFF',
                 Mid_Diffuse='GroundCemetery.Textures.Grass_New_DIFF',
                 Top_Diffuse='GroundForest.Textures.GroundLeaves_DIFF',
                 Top_Normal='GroundForest.Textures.GroundLeaves_NORM')
-PALETTE = dict(mode='native', material=dict(game=MATERIAL), recipe=dict(id='vp-terrain-sharp-dirt', version=1),
-               layers=[dict(id='earth', slot='Botom_Diffuse'), dict(id='grass', slot='Mid_Diffuse')])
-MAX_STROKES = 20_000
-MAX_POINTS = 200_000
-MAX_BYTES = 8 * 1024 * 1024
-MAX_EXCLUDED = 841
-MAX_UNIT = 1_000_000
-BRUSH_KEYS = {'op', 'shape', 'size', 'turn', 'strength', 'hardness', 'seed', 'paths', 'clip'}
 
 
-def palette(material=MATERIAL, leaves=False):
-    if material not in MATERIALS:
-        raise ValueError('This material has no tested native ground paint recipe.')
-    out = copy.deepcopy(PALETTE)
-    if material == ELEVATION:
-        out['material']['game'] = ELEVATION
-        out['recipe']['id'] = 'vp-terrain-sharp-earth-elevation'
-    if leaves:
-        out['layers'].append(dict(id='leaves', slot='Top_Diffuse'))
-    return out
-
-
-def record(strokes, material=MATERIAL, leaves=None):
+def record(strokes, material=MATERIAL, leaves=None, sources=None):
     """A fresh editable record. A reset removes surfacePaint altogether."""
     if leaves is None:
         leaves = any(isinstance(s, dict) and s.get('layer') == 'leaves' for s in strokes)
-    return dict(version=1, surfaces=[dict(zone='top', origin=[0, 0], palette=palette(material, leaves),
+    return dict(version=1, surfaces=[dict(zone='top', origin=[0, 0], palette=palette(material, leaves, sources),
                                           detail='standard', strokes=copy.deepcopy(strokes))])
-
-
-def _number(n):
-    # The range test also rejects infinities, NaN and arbitrarily long integers.
-    return type(n) in (int, float) and -MAX_UNIT <= n <= MAX_UNIT
-
-
-def _vector(v, count):
-    return isinstance(v, list) and len(v) == count and all(_number(n) for n in v)
 
 
 def check_target(generated):
     """The paintable rectangle [x0, y0, x1, y1], or the specific reason the target is unsupported."""
+    if isinstance(generated, dict) and generated.get('kind') == 'fracSlab':
+        if not isinstance(generated.get('slab'), dict):
+            raise ValueError('Missing floor numbers for surface paint.')
+        import slab_paint
+        return slab_paint.check_target(generated)
     if not (isinstance(generated, dict) and generated.get('kind') == 'ground'
             and type(generated.get('version')) is int and generated['version'] in (5, 3)):
         raise ValueError('Surface paint needs a free-form ground patch.')
@@ -75,19 +48,21 @@ def check_target(generated):
     if g.get('plain') or g.get('materials', {}) != {} or generated.get('materials', {}) != {}:
         raise ValueError('Surface paint needs the original ground look. Clear the material assignment first.')
     look = g.get('look')
-    if not (isinstance(look, dict) and look.get('material') in MATERIALS and look.get('mesh') == MESH
+    if not (isinstance(look, dict) and ((look.get('material') in MATERIALS and look.get('mesh') == MESH)
+            or (look.get('material') == ROCK and look.get('mesh') == ROCK_MESH))
             and type(look.get('measure')) is int and look['measure'] == 1):
-        raise ValueError('Surface paint needs %s or %s on %s, measure 1.' % (MATERIAL, ELEVATION, MESH))
+        raise ValueError('Surface paint needs %s or %s on %s, or %s on %s, measure 1.'
+                         % (MATERIAL, ELEVATION, MESH, ROCK, ROCK_MESH))
     if 'recipe' in look:
         # The preview resolves its own recipe. The native writer accepts a resolved request
         # directly, so a stale embedded recipe must not change e.g. UVs only in that path.
         import looks
-        expected = looks.entry('ground', MESH, look['material'])
+        expected = looks.entry('ground', look['mesh'], look['material'])
         recipe = look['recipe']
         if not (expected and recipe == expected['recipe'] and type(recipe['slot']) is int
                 and type(recipe['sections']) is int and recipe['slot'] == 0 and recipe['sections'] == 1
                 and recipe['colours']['outside'] == ORIGINAL[look['material']].hex()):
-            raise ValueError('The resolved surface paint recipe differs from the measured GroundForest look.')
+            raise ValueError('The resolved surface paint recipe differs from the measured ground look.')
     if not all(_number(g.get(k)) for k in ('x0', 'x1', 'y0', 'y1', 'z0', 'z1')):
         raise ValueError('Surface paint needs finite extents within ±%d units.' % MAX_UNIT)
     x0, x1, y0, y1, z0, z1 = free_form.extents(g, 'a painted ground patch')
@@ -99,127 +74,45 @@ def check_target(generated):
     return [x0, y0, x1, y1]
 
 
-def _brush_options(stroke, op):
-    def size(n):
-        return _number(n) and n >= free_form.MIN_SIZE
-
-    def ratio(n):
-        return _number(n) and 0 <= n <= 1
-
-    if op == 'smooth' and not size(stroke['spacing']):
-        raise ValueError('use positive smoothing spacing from 0.01 to 1000000.')
-    if 'frame' in stroke:
-        frame = stroke['frame']
-        if not _vector(frame, 4) or abs(frame[2]) != 1 or abs(frame[3]) != 1:
-            raise ValueError('use frame [x, y, xSign, ySign] with signs 1 or -1.')
-    if 'variation' in stroke:
-        v = stroke['variation']
-        if not (isinstance(v, dict) and v.keys() == {'amount', 'size'} and ratio(v['amount']) and size(v['size'])):
-            raise ValueError('variation needs an amount from 0 to 1 and a positive feature size.')
-    if 'scatter' in stroke:
-        s = stroke['scatter']
-        if not (isinstance(s, dict) and s.keys() == {'spacing', 'jitter', 'offset'} and size(s['spacing'])
-                and ratio(s['jitter']) and _number(s['offset']) and s['offset'] >= 0):
-            raise ValueError('scatter needs positive spacing, jitter from 0 to 1 and a nonnegative offset.')
-
-
-def _stroke(stroke, remaining, starter, layers):
-    """Check the complete resolved operation and count points before any brush expansion."""
-    op = stroke.get('op') if isinstance(stroke, dict) else None
-    if op not in ('fill', 'paint', 'erase', 'smooth'):
-        raise ValueError('use fill, paint, erase or smooth.')
-    keys = {'op', 'layer', 'clip'}
-    if op != 'fill':
-        keys = BRUSH_KEYS | (stroke.keys() & {'frame', 'variation'})
-        if op == 'paint':
-            keys.add('layer')
-        if op == 'smooth':
-            keys.add('spacing')
-        elif 'scatter' in stroke:
-            keys.add('scatter')
-    if stroke.keys() != keys:
-        raise ValueError('%s takes exactly %s.' % (op, ', '.join(sorted(keys))))
-    if op in ('fill', 'paint') and stroke['layer'] not in layers:
-        raise ValueError('choose a layer from the saved palette.')
-    clip = stroke['clip']
-    keys = {'bounds', 'excluded'} if starter and isinstance(clip, dict) and 'excluded' in clip else {'bounds'}
-    if not (isinstance(clip, dict) and clip.keys() == keys and _vector(clip['bounds'], 4)):
-        raise ValueError('clip needs finite bounds [x0, y0, x1, y1].')
-    x0, y0, x1, y1 = clip['bounds']
-    if x0 >= x1 or y0 >= y1:
-        raise ValueError('the clip bounds must enclose an area.')
-    if 'excluded' in clip:
-        excluded = clip['excluded']
-        if not (isinstance(excluded, list) and 1 <= len(excluded) <= MAX_EXCLUDED
-                and all(_vector(r, 4) and r[0] < r[2] and r[1] < r[3] for r in excluded)):
-            raise ValueError('use 1 to %d excluded starter block rectangles.' % MAX_EXCLUDED)
-    if op == 'fill':
-        return 0
-    if (stroke['shape'] not in ('ellipse', 'rectangle') or not _vector(stroke['size'], 2)
-            or min(stroke['size']) < free_form.MIN_SIZE):
-        raise ValueError('use an ellipse or rectangle with sizes from %g through %d.' % (free_form.MIN_SIZE, MAX_UNIT))
-    _brush_options(stroke, op)
-    if not _number(stroke['turn']) or not all(_number(stroke[k]) and 0 <= stroke[k] <= 1
-                                              for k in ('strength', 'hardness')):
-        raise ValueError('use a finite turn in degrees and strength and hardness from 0 to 1.')
-    if type(stroke['seed']) is not int or not 0 <= stroke['seed'] < 2 ** 32:
-        raise ValueError('use an unsigned 32-bit seed.')
-    paths = stroke['paths']
-    if not isinstance(paths, list) or not paths:
-        raise ValueError('give at least one brush path.')
-    total = 0
-    for path in paths:
-        if not isinstance(path, list) or not path:
-            raise ValueError('each path needs at least one point.')
-        total += len(path)
-        if total > remaining:
-            raise ValueError('more than %d path points.' % MAX_POINTS)
-        if not all(_vector(point, 2) for point in path):
-            raise ValueError('use finite [x, y] points within ±%d units.' % MAX_UNIT)
-    return total
-
-
 def _read(paint, generated, totals, starter=False):
+    if isinstance(generated, dict) and generated.get('kind') == 'shell':
+        import shell_paint
+        return shell_paint.validate(paint, generated, totals)
+    surfaces = paint.get('surfaces') if isinstance(paint, dict) else None
+    if isinstance(surfaces, list) and surfaces and isinstance(surfaces[0], dict):
+        spec = surfaces[0].get('palette')
+        if isinstance(spec, dict) and spec.get('mode') == 'baked' and not starter:
+            import baked_paint
+            return baked_paint.validate(paint, generated, totals)
     check_target(generated)
+    details = ('standard',) if starter or generated['kind'] == 'fracSlab' else ('standard', 'coarse', 'fine')
     if not (isinstance(paint, dict) and paint.keys() == {'version', 'surfaces'} and type(paint['version']) is int
             and paint['version'] == 1 and isinstance(paint['surfaces'], list) and len(paint['surfaces']) == 1):
         raise ValueError('surfacePaint needs version 1 with one surface.')
     s = paint['surfaces'][0]
     if not (isinstance(s, dict) and s.keys() == {'zone', 'origin', 'palette', 'detail', 'strokes'}
-            and s['zone'] == 'top' and _vector(s['origin'], 2) and s['origin'] == [0, 0] and s['detail'] == 'standard'):
-        raise ValueError('Use the top surface, origin [0, 0] and standard detail.')
+            and s['zone'] == 'top' and _vector(s['origin'], 2) and s['origin'] == [0, 0] and s['detail'] in details):
+        raise ValueError('Use the top surface, origin [0, 0] and a supported detail setting.')
+    if generated['kind'] == 'fracSlab':
+        import slab_paint
+        expected = slab_paint.palette(generated)
+        if s['palette'] != expected or type(s['palette']['recipe']['version']) is not int:
+            raise ValueError('Use the matching wear palette for this floor.')
+        return read_surface(s, totals, layers=(expected['layers'][0]['id'],))
     material = generated['ground']['look']['material']
+    if material == ROCK:
+        spec = s['palette']
+        layers = spec.get('layers') if isinstance(spec, dict) else None
+        if not (isinstance(layers, list) and len(layers) == 3 and all(isinstance(row, dict) for row in layers)):
+            raise ValueError('Tiled painting needs the three Rock Plateaus layers.')
+        sources = {key: row['source'] for key, row in zip(('earth', 'grass', 'leaves'), layers) if 'source' in row}
+        if spec != palette(ROCK, sources=sources) or type(spec['recipe']['version']) is not int:
+            raise ValueError('Use the matching version 1 tiled palette for Rock Plateaus.')
+        return read_surface(s, totals, starter, leaves=True)
     leaves = s['palette'] == palette(material, True)
     if (not leaves and s['palette'] != palette(material)) or type(s['palette']['recipe']['version']) is not int:
         raise ValueError('Use the matching version 1 native palette for %s.' % material)
     read_surface(s, totals, starter, leaves)
-
-
-def read_surface(s, totals, starter=False, leaves=False, layers=None):
-    """Check an already identified paint chart, charging its strokes to the shared document budget."""
-    if not isinstance(s['strokes'], list) or not s['strokes']:
-        raise ValueError('Add a stroke or remove surfacePaint to reset.')
-    totals[0] += len(s['strokes'])
-    if totals[0] > MAX_STROKES:
-        raise ValueError('Surface paint exceeds %d strokes.' % MAX_STROKES)
-    if layers is None:
-        layers = ('earth', 'grass', 'leaves') if leaves else ('earth', 'grass')
-    for i, stroke in enumerate(s['strokes']):
-        try:
-            totals[1] += _stroke(stroke, MAX_POINTS - totals[1], starter, layers)
-            if len(layers) == 1 and stroke['op'] == 'smooth':
-                raise ValueError('Smoothing is unavailable on breakable floor sections.')
-            if 'scatter' in stroke:
-                import paint_brush
-                totals[3] += paint_brush.count(stroke)
-                if totals[3] > MAX_POINTS:
-                    raise ValueError('more than %d scattered dabs.' % MAX_POINTS)
-        except ValueError as error:
-            raise ValueError('Surface paint stroke %d: %s' % (i + 1, error)) from error
-    # Every accepted string is one of the ASCII constants above.
-    totals[2] += len(json.dumps(dict(version=1, surfaces=[s]), separators=(',', ':'), ensure_ascii=False).encode())
-    if totals[2] > MAX_BYTES:
-        raise ValueError('Surface paint exceeds %d bytes.' % MAX_BYTES)
 
 
 def validate(paint, generated, starter=False):
@@ -246,14 +139,17 @@ def validate_document(doc, starter_generated=None):
                 continue
             g = piece.get('generated')
             if isinstance(g, dict) and ('surfacePaint' in g or any(isinstance(g.get(k), dict)
-                    and 'surfacePaint' in g[k] for k in ('ground', 'slab', 'wall', 'shell', 'model'))):
+                    and g[k].keys() & {'surfacePaint', 'paintMaterials'} for k in ('ground', 'slab', 'wall', 'shell', 'model'))):
                 raise ValueError('surfacePaint belongs beside generated, outside the generated numbers.')
             if 'surfacePaint' not in piece:
                 continue
             other = piece.keys() & {'kind', 'template', 'light', 'effect', 'sound', 'cover', 'ladder'}
             if (field == 'overrides' or other or not isinstance(g, dict)
-                    or g.get('version') != 5):
+                    or (g.get('kind') != 'shell' and g.get('version') != (4 if g.get('kind') == 'fracSlab' else 5))):
                 raise ValueError('surfacePaint needs an added or prefab free-form ground patch.')
+            if g.get('kind') == 'fracSlab':
+                import slab_paint
+                slab_paint.check_owner(piece)
             components = piece.get('components')
             if not (isinstance(components, list) and len(components) == 1 and isinstance(components[0], str)
                     and components[0].strip()):

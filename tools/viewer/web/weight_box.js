@@ -25,6 +25,13 @@ export function drawWeightBox(root, box, { top = 3, names = {}, onOpen = null, m
       `Paint adds ${p.starter ? 'up to ' : ''}${p.extraVertices.toLocaleString()} vertices and ${p.extraTriangles.toLocaleString()} triangles across ${p.placements} ${count}.` }));
     if (p.starter) root.append(el('div', { className: 'wnote', textContent:
       `Includes ${p.starter.blocks} starter blocks. Their colour data adds up to ${p.starter.overrideBytes.toLocaleString()} bytes.` }));
+    if (p.pages) root.append(el('div', { className: 'wnote', textContent:
+      `Paint uses ${p.pages} baked pages. Their textures add ${mb(p.pageBytes)} beyond the asset estimate.` }));
+    if (p.tiledInstances) {
+      const instances = p.tiledInstances === 1 ? 'material instance' : 'material instances';
+      root.append(el('div', { className: 'wnote', textContent:
+        `Tiled paint adds ${p.tiledInstanceBytes.toLocaleString()} bytes for ${p.tiledInstances} ${instances} beyond the picture estimate.` }));
+    }
     if (!box.assets?.length && !box.missing?.length) return;
   }
   if (!w) return;

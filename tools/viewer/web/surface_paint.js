@@ -1,6 +1,7 @@
 // Editable ground strokes (project 25, prefab 13). The server checks every file and draft in
 // surface_paint.py. Also check a tab's own clipboard here before creating any preview requests.
 // tests/surface_paint_cases.json exercises both readers.
+import { allowedPictures, picturePalette, ROCK, rockLook } from './paint_palette.js';
 const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const fields = (v, names) => object(v) && Object.keys(v).length === names.length && names.every(k => Object.hasOwn(v, k));
 const number = v => Number.isFinite(v) && Math.abs(v) <= 1e6;
@@ -15,6 +16,7 @@ const PALETTE = {
 };
 export const PAINT_CHANGE = 'Reset paint before changing this material.';
 export function nativePalette(material, leaves = false) {
+  if (material === ROCK) return picturePalette('tiled');
   const p = structuredClone(PALETTE);
   if (material === ELEVATION) {
     p.material.game = ELEVATION;
@@ -29,13 +31,39 @@ export function emptyPaint(palette = PALETTE) {
   return { version: 1, surfaces: [{ zone: 'top', origin: [0, 0], detail: 'standard', palette: structuredClone(palette), strokes: [] }] };
 }
 
+const FLOORS = {
+  'URB_CommercialRestaurant_FRAC.Meshes.URBComRestBalconyLow_FRACTURED':
+    ['TexLibrary_Floor.Materials.FloorWoodDComRest', 'floor-wood-char', 'char'],
+  'URB_Pier_A_Building.Meshes.URBPierAWH_FloorSub_FRACTURED':
+    ['TexLibrary_Floor.Materials.FloorTileB_WhiteClean-Dirty_BLEND', 'floor-tile-clean', 'clean'],
+};
+export function floorPalette(g) {
+  const slab = g?.slab, look = slab?.look, values = FLOORS[look?.mesh];
+  if (!Array.isArray(values) || g.kind !== 'fracSlab' || g.version !== 4 || slab.free !== 1 || slab.plain
+      || look.measure !== 1 || !none(slab.materials) || !none(g.materials)) return null;
+  const [game, id, layer] = values;
+  return { mode: 'native', material: { game }, recipe: { id, version: 1 }, layers: [{ id: layer, slot: 'red' }] };
+}
+export const floorLook = entry => Object.hasOwn(FLOORS, entry.mesh);
+export function floorLimit(g) {
+  const palette = floorPalette(g);
+  if (!palette) return 'Use the original Balcony Low or Pier AWH Floor Sub look for wear.';
+  const n = g.slab;
+  if (Math.max(n.x1 - n.x0, n.y1 - n.y0) > 128 * 96) return 'Floor wear needs a slab at most 128 tiles on each side.';
+  if (palette.layers[0].id === 'clean' && Math.max(n.x1 - n.x0, n.y1 - n.y0) > 1536 + 1e-9)
+    return 'Pier tile wear needs a single slab up to 16 tiles on each side. Larger slabs have a visible join.';
+  return '';
+}
+
 export function paintTarget(g) {
+  if (g?.kind === 'fracSlab') return !floorLimit(g);
+  if (g?.kind === 'shell') return g.version === 1 && g.shell?.role === 'ground';
   const n = g?.ground, look = n?.look, recipe = look?.recipe;
   return g?.kind === 'ground' && g.version === 5 && n?.free === 1 && ['patch', 'block', 'ramp'].includes(n.shape)
     && (n.shape !== 'ramp' || (n.x1 - n.x0) / Math.hypot(n.x1 - n.x0, n.z1 - n.z0) > 0.5)
     && !n.plain && none(n.materials) && none(g.materials)
-    && look?.mesh === 'grassPlanes.grassPlaneFlat' && [MATERIAL, ELEVATION].includes(look.material) && look.measure === 1
-    && (recipe === undefined || (recipe?.material === look.material && recipe.colours?.outside === (look.material === ELEVATION ? '0721ed00' : '0000ff00')
+    && (rockLook(look) || (look?.mesh === 'grassPlanes.grassPlaneFlat' && [MATERIAL, ELEVATION].includes(look.material))) && look.measure === 1
+    && (recipe === undefined || (recipe?.material === look.material && recipe.colours?.outside === (look.material === ELEVATION ? '0721ed00' : rockLook(look) ? 'fe2be6ff' : '0000ff00')
       && recipe.slot === 0 && recipe.sections === 1))
     && ['x', 'y', 'z'].every(k => number(n[k + '0']) && number(n[k + '1']) && n[k + '1'] - n[k + '0'] >= 0.01);
 }
@@ -96,17 +124,41 @@ function validPiece(piece, total) {
   const p = piece?.surfacePaint;
   if (p === undefined) return true;
   if (!paintTarget(g) || ['kind', 'template', 'light', 'effect', 'sound', 'cover', 'ladder'].some(k => piece[k] !== undefined)
-      || !validField(p, total, false, g.ground.look.material)) return false;
+      || !validField(p, total, false, g)) return false;
   return true;
 }
 
-function validField(p, total, starter = false, material = MATERIAL) {
-  if (!fields(p, ['version', 'surfaces']) || p.version !== 1 || !Array.isArray(p.surfaces) || p.surfaces.length !== 1) return false;
-  const s = p.surfaces[0];
-  return fields(s, ['zone', 'origin', 'palette', 'detail', 'strokes']) && s.zone === 'top'
-    && vector(s.origin, 2) && s.origin.every(v => v === 0) && s.detail === 'standard' && matches(s.palette, nativePalette(material, !starter && s.palette?.layers?.length === 3))
-    && Array.isArray(s.strokes) && s.strokes.length > 0 && (total.strokes += s.strokes.length) <= 20_000
-    && s.strokes.every(op => operation(op, total, starter, s.palette.layers)) && (total.bytes += JSON.stringify(p).length) <= 8 * 1024 * 1024;
+function validField(p, total, starter = false, g = null) {
+  const shell = g?.shell, seen = new Set();
+  if (!fields(p, ['version', 'surfaces']) || p.version !== 1 || !Array.isArray(p.surfaces)
+      || (shell ? !p.surfaces.length : p.surfaces.length !== 1)) return false;
+  for (const s of p.surfaces) {
+    const keys = ['zone', 'origin', 'palette', 'detail', 'strokes'];
+    let material = g?.ground?.look?.material;
+    if (shell) {
+      keys.push('chart');
+      const match = /^part:(0|[1-9]\d*):skin:(0|[1-9]\d*):top$/.exec(s?.chart);
+      if (!match || seen.has(s.chart)) return false;
+      seen.add(s.chart);
+      const part = shell.parts?.[match[1]], skin = shell.skins?.[match[2]], look = skin?.look;
+      if (!['plate', 'surface'].includes(part?.kind) || (part.skin ?? 0) !== Number(match[2])
+          || (part.faces && !part.faces.includes('top')) || skin?.seeThrough
+          || look?.mesh !== 'grassPlanes.grassPlaneFlat' || (look.slot ?? 0) !== 0 || ![MATERIAL, ELEVATION].includes(look.material)) return false;
+      material = look.material;
+    }
+    const details = g?.ground && s?.palette?.mode !== 'baked' ? ['standard', 'coarse', 'fine'] : ['standard'];
+    if (!fields(s, keys) || s.zone !== 'top' || !vector(s.origin, 2) || s.origin.some(v => v !== 0) || !details.includes(s.detail)) return false;
+    let palette = floorPalette(g) ?? nativePalette(material, s.palette?.layers?.length === 3);
+    if (material === ROCK || s.palette?.mode === 'baked') {
+      if (!allowedPictures(s.palette, g?.ground)) return false;
+      palette = picturePalette(s.palette.mode, s.palette.layers);
+      palette.layers.length = s.palette.layers.length;
+    }
+    if (!matches(s.palette, palette) || !Array.isArray(s.strokes) || !s.strokes.length
+        || (total.strokes += s.strokes.length) > 20_000
+        || !s.strokes.every(op => (!g?.slab || op?.op !== 'smooth') && operation(op, total, starter, palette.layers))) return false;
+  }
+  return (total.bytes += JSON.stringify(p).length) <= 8 * 1024 * 1024;
 }
 
 export const starterAssignment = source => ({

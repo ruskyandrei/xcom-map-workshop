@@ -20,12 +20,12 @@ def numbers():
     return dict(piece['generated']['ground'], surfacePaint=piece['surfacePaint'])
 
 
-def preview_mesh(glb):
-    """One-slot GLB. Decode its vertex streams without going back through the writer."""
+def preview_mesh(glb, slot=0):
+    """Decode a GLB slot's vertex streams without going back through the writer."""
     size = struct.unpack_from('<I', glb, 12)[0]
     doc = json.loads(glb[20:20 + size])
     data = glb[28 + size:]
-    primitive, = doc['meshes'][0]['primitives']
+    primitive, = [p for p in doc['meshes'][0]['primitives'] if p['extras']['materialSlot'] == slot]
 
     def read(index):
         accessor = doc['accessors'][index]
@@ -39,6 +39,25 @@ def preview_mesh(glb):
 
 
 class PaintedPreview(unittest.TestCase):
+    def test_a_replaced_tiled_layer_is_only_on_the_drawn_top(self):
+        import surface_paint
+        shape = numbers()
+        shape['look'] = dict(mesh=surface_paint.ROCK_MESH, material=surface_paint.ROCK, measure=1)
+        shape['surfacePaint'] = surface_paint.record(shape['surfacePaint']['surfaces'][0]['strokes'],
+            material=surface_paint.ROCK, sources=dict(grass=dict(asset='sand', revision=3)))
+        glb = generated.Meshes().painted_ground(shape)
+        native = ground.build(dict(shape, look=looks.resolve('ground', shape['look'])))['mesh']['lods'][0]
+        self.assertEqual([s['slot'] for s in native['sections']], [0, 1])
+        for slot in (0, 1):
+            streams, indices = preview_mesh(glb, slot)
+            section = native['sections'][slot]
+            first = section['first']
+            np.testing.assert_array_equal(indices, native['indices'][1][first:first + 3 * section['triangles']])
+            bgra = np.rint(streams['COLOR_0'][:, [2, 1, 0, 3]] * 255).astype('uint8')
+            self.assertEqual(bgra.tobytes(), b''.join(native['colours']))
+            self.assertEqual(set(indices) & set(range(4, 20)), set() if slot else set(range(4, 20)))
+        self.assertEqual(set(native['colours'][4:20]), {bytes.fromhex('fe2be6ff')})
+
     def test_all_indices_positions_colours_and_uvs_match_the_native_data(self):
         shape = numbers()
         shape['mapping'] = dict(surfaces=dict(top=dict(mode='size', u=256, v=256, world=True)))

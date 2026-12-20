@@ -41,9 +41,13 @@ import { plural, short } from './dom_words.js';
 import { joinBusy } from './view_gizmo.js';
 import { faceLooks, faceSections } from './wall_faces.js';
 
+import { floorLimit, paintTarget } from './surface_paint.js';
+import { pagesFor } from './paint_palette.js';
+import { madeShellShape } from './made_shells.js';
+
 export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, controls, editChanged, flashHint, gizmo, painting,
                                     gltfLoader, groundPanel, HANDLE_PICK, libraryTemplate, material, materialCache,
-                                    materialKey, movedMatrix, partsOf,
+                                    materialKey, preparePaintMaterials, releasePaintMaterials, movedMatrix, partsOf,
                                     pickables, projector, rayAt, refreshHighlight, renderer, restingHint, sceneChanged,
                                     select, showPop, slabPanel, startWallDraw, track, volumeHint, wallPanel, world, zoneAnswer }) {
   // ---- made walls (custom geometry plan, stage M1; walls.js is the pure part). The Build menu's Wall draws a wall
@@ -82,7 +86,7 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
   function wallState(root) {
     const { source } = root.userData, { generated, surfacePaint } = source.added;
     return { generated: structuredClone(generated), ...actorPose(source, root.matrix),
-             ...(generated.kind === 'ground' ? { surfacePaint: surfacePaint ?? null } : {}) };
+             ...(['ground', 'fracSlab', 'shell'].includes(generated.kind) ? { surfacePaint: surfacePaint ?? null } : {}) };
   }
   // A made floor against the game's tiles (F-147; floors.js slabFloorTiles: the tiles it is floor on, by their centres, and
   // those it covers in part), or null when it is pitched or rolled or the map has no tile grid; and a slab turned off
@@ -106,6 +110,11 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
   // The mesh record for a made wall's numbers (as madeShape makes it), end styles and posts' strips, its key; `pose`
   // where it stands ({ location, rotation }: a free-form piece's surface aligned to the world is drawn from there).
   function madeMesh(o, generated, ends = null, pose = null, posts = null) {
+    if (generated.kind === 'shell') {
+      const shell = o.added.surfacePaint ? { ...generated.shell, surfacePaint: o.added.surfacePaint } : generated.shell;
+      const donor = data.meshes[o.mesh]?.fallback ?? o;
+      return madeShellShape(donor, shell, data.meshes, data.materials).mesh;
+    }
     if (isFree(generated)) {
       // (a free-form piece: made_free.js's spelling and bounds, the same endpoints)
       const m = freeMesh(generated.kind, generated[{ fracWall: 'wall', fracSlab: 'slab', ground: 'ground' }[generated.kind]], ends, generated.blasts, pose,
@@ -184,24 +193,35 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
   }
   // Resolve the very same mesh as applyWall before accepting an expensive brush edit. A limit
   // refusal leaves the last valid state and undo history intact.
+  const prepared = new Map();
   async function preparePaint(root, state) {
     const o = root.userData.source;
     const key = madeMesh({ ...o, added: { ...o.added, surfacePaint: state.surfacePaint } }, state.generated, null, state);
     track(geometryCache, key, () => gltfLoader.loadAsync(assetUrl(data.meshes[key].url)));
     const meshes = data.meshes;
+    // A cancelled request and a quick retry can be awaiting the same GLB.
+    prepared.set(key, (prepared.get(key) ?? 0) + 1);
+    const release = () => {
+      if (prepared.get(key) > 1) prepared.set(key, prepared.get(key) - 1);
+      else prepared.delete(key);
+      releasePaint(key, meshes);
+    };
     try {
       await geometryCache.get(key);
-      return () => releasePaint(key, meshes);
+      if (state.generated.kind === 'ground' && state.surfacePaint && state.surfacePaint.surfaces[0].palette.mode !== 'native')
+        await preparePaintMaterials(o, meshes[key].post.ground, state.surfacePaint);
+      return release;
     } catch (error) {
-      releasePaint(key, meshes);
+      release();
       throw error;
     }
   }
   // A discarded preview and a replaced stroke can each own a large path and a decoded mesh.
   // A second placement can still be using either. Undo regenerates from the saved operations.
   function releasePaint(key, meshes) {
-    if (meshes !== data?.meshes || !meshes[key]?.post?.ground) return;
+    if (prepared.has(key) || meshes !== data?.meshes || !Object.values(meshes[key]?.post ?? {}).some(n => n?.surfacePaint)) return;
     if ([...roots.values()].some(r => r.userData.source.mesh === key || r.userData.drawnMesh === key)) return;
+    releasePaintMaterials?.(key, meshes);
     const base = geometryCache.get(key);
     geometryCache.delete(key);
     delete meshes[key];
@@ -227,8 +247,15 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
     const key = madeMesh(o, state.generated, root.userData.joins?.ends, state, root.userData.joins?.posts), was = root.userData.drawnMesh ?? o.mesh;
     o.mesh = key;
     track(geometryCache, key, () => gltfLoader.loadAsync(assetUrl(data.meshes[key].url)));
-    let base;
-    try { base = await geometryCache.get(key); }
+    let base, paintKeys;
+    try {
+      base = await geometryCache.get(key);
+      if (state.generated.kind === 'ground' && (state.surfacePaint || o.paintBindings)) {
+        const args = data.meshes[key].post?.ground ?? state.generated.ground;
+        paintKeys = await preparePaintMaterials(o, args, state.surfacePaint);
+        if (root.userData.wallToken === token) o.paintBindings = paintKeys.length > 1;
+      }
+    }
     catch (error) {
       // a mesh the server didn't make (review finding 31): the piece keeps the numbers (its panel, handles and the save
       // have them, and the Build makes them) and its drawing the shape it had, which its mesh key says too; the hint says
@@ -240,7 +267,7 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
     }
     if (root.userData.wallToken !== token) return;
     // (a wall whose faces show other looks: those faces in their donors' materials, its own the same: wall_faces.js)
-    const keys = facedKeys(o, state.generated);
+    const keys = paintKeys ?? facedKeys(o, state.generated);
     const fresher = keys ? await Promise.all(keys.map(id => {
       const [at, tint] = materialKey(o, id);
       track(materialCache, at, () => material(id, tint));
@@ -270,12 +297,20 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
     pickables.splice(0, pickables.length, ...pickables.filter(p => !gone.has(p)), ...(roots.get(o.id) === root ? parts : []));
     root.updateMatrixWorld(true);
     sceneChanged();
+    if (selected === o.id && state.generated.kind === 'shell') { refreshHighlight(root); return; }
     if (selected === o.id) { refreshHighlight(root); (isMadeGround(o) ? groundPanel : isMadeSlab(o) ? slabPanel : wallPanel)(root); }
   }
   // One undo step from `before` to `after` (states), the piece picked again each way.
   function setWall(root, after, before) {
     const id = root.userData.source.id;
     after = { ...after, generated: versionedGround(after.generated) };
+    if (after.surfacePaint && (!paintTarget(after.generated)
+        || (after.surfacePaint.surfaces[0].palette.mode === 'baked' && pagesFor(after.generated.ground) > 16))) {
+      applyWall(root, before);
+      flashHint((after.generated.slab ? floorLimit(after.generated) : after.surfacePaint.surfaces[0].palette.mode === 'baked'
+        ? 'The resized top needs more than 16 baked pages.' : 'The resized slope cannot carry this paint.') + ' Reset paint before resizing.');
+      return;
+    }
     if (JSON.stringify(after) === JSON.stringify(before)) { applyWall(root, before); return; }
     gizmo.record({ label: 'Change made piece', redo: () => { applyWall(root, after); select(id, false, true); },
                    undo: () => { applyWall(root, before); select(id, false, true); } });

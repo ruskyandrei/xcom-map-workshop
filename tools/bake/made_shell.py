@@ -331,6 +331,15 @@ def check(shell):
     numbers as they are."""
     if not isinstance(shell, dict):
         raise ShellError('shell', 'a shell is its numbers, {skins, parts, ...}')
+    if 'surfacePaint' in shell:
+        # Compiler output only. The project reader keeps stroke budgets separate from shape limits.
+        import shell_paint
+        plain = {k: v for k, v in shell.items() if k != 'surfacePaint'}
+        try:
+            shell_paint.validate(shell['surfacePaint'], dict(kind='shell', version=1, shell=plain))
+        except ValueError as error:
+            raise ShellError('paint', str(error)) from error
+        return shell
     # (limits_problem's: its counts, then its size, before anything below cuts a line or fills an outline)
     problem, sized = measured_limits(shell)
     if problem:
@@ -662,6 +671,12 @@ def faces_of(shell):
         # (rough parts cut to different grains meet point for point: made_shell_rough.conform)
         faces.polys = made_shell_rough.conform(faces.polys, rough)
     made_shell_skin.apply(faces, shell)
+    if 'surfacePaint' in shell:
+        import shell_paint
+        try:
+            shell_paint.apply(faces, shell['surfacePaint'], LIMITS['triangles'])
+        except (ValueError, prof.ProfileError) as error:
+            raise ShellError('paint', str(error)) from error
     return faces
 
 

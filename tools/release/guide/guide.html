@@ -1952,7 +1952,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <p>Open <b class="ui">Paint</b> below <a href="#texture">Texture mapping</a>, choose <b class="ui">Dirt</b>
   and drag across the top. Click once for a dab. This also works in the
   <a href="#prefab-builder">prefab builder</a>. It changes the finish and leaves movement and cover alone.</p>
-<p>Select adjacent tops to paint one path across them. Match the look, orientation and texture size
+<p>Select adjacent tops and choose <b class="ui">Across selection</b> to paint one path across them. Match the look, orientation and texture size
   along full shared edges. A ramp needs a slope under 60° and a size mapping. If a join would
   show a step in the colour or texture, the editor leaves the selection unchanged.</p>
 <p>Choose a round, elliptical, square or rectangular brush. In <b class="ui">Brush settings</b>,
@@ -1965,7 +1965,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <ol class="legend">
   <li data-n="1"><b>Look</b> gives the patch its dirt and grass. Reset paint before changing the look.</li>
   <li data-n="2"><b>Paint</b> adds the chosen layer. <b>Erase</b> brings back the original surface, even after a fill.</li>
-  <li data-n="3"><b>Dirt</b> and <b>Grass</b> switch the brush back to painting. Drawn ground also offers <b>Leaves</b>.</li>
+  <li data-n="3"><b>Dirt</b> and <b>Grass</b> switch the brush back to painting. Ground also offers <b>Leaves</b>.</li>
   <li data-n="4"><b>Size</b> is the diameter in game units. Drag the white dot in the view or enter a number.
     One tile is 96. <a href="#snap">Snap</a> steps the size and movement from the first point.
     Turn it off for a smooth curve.</li>
@@ -1980,6 +1980,39 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   Each stroke, fill or reset takes one <kbd>Ctrl</kbd>+<kbd>Z</kbd> to undo. Use <kbd>Ctrl</kbd>+<kbd>Y</kbd>
   to redo. In an agent workspace, <code>mapmaker api paint</code> and <code>mapmaker paint inspect --help</code>
   show how to paint a patch and check a point on it.</p>
+<p>Keep drawing while the editor checks a stroke. The next stroke waits its turn.
+  <kbd>Ctrl</kbd>+<kbd>S</kbd> saves after those checks. The outline and temporary colour show the
+  brush footprint. The final blend follows the material, the shape and the available samples.
+  On a painted ground piece open <b class="ui">Brush settings</b> and change <b class="ui">Detail</b>
+  to replay the same path with closer or wider spacing. Try <b class="ui">Coarse</b> on large areas.
+  A single painted mesh can hold up to 60,000 vertices.</p>
+<h4 id="paint-materials">Use materials from your pictures</h4>
+<p>Search for <i>paint</i> in the ground look picker. The look determines which textures you can change.
+  Use one piece at a time. You can edit the textures later without redrawing the path.</p>
+<ul>
+  <li>For repeating materials choose the <b>Rock Plateaus</b> ground look marked <b class="ui">Paint</b>.
+    Under <b class="ui">Layer textures</b> pick a layer and choose a material from your library.
+    Repeat for up to three layers. Dirt and Leaves use the material’s normal map too.
+    The Grass layer uses colour alone. Erasing restores the original mix of your chosen textures.</li>
+  <li>For independent repeats on a flat patch choose the <b>Ground Forest Dirt</b> look from
+    <b>GroundForest</b>. Select <b class="ui">Baked pictures</b> under <b class="ui">Layer textures</b>.
+    Set the width, height and angle for each layer. One 512 × 512 page covers up to eight tiles on each
+    axis. A patch can have up to 16 pages. Fine detail softens with distance.
+    Erase reveals the grass layer.</li>
+</ul>
+<p>On bare ground your first stroke applies the textures. On painted ground use
+  <b class="ui">Apply textures</b> to change them across the top.
+  <b class="ui">Reset paint</b> removes these assignments as well as the strokes.
+  The original sides and the surface’s physical material stay in place.
+  Include the picture materials when sharing the prefab.</p>
+<h4 id="paint-wear">Wear on floors and paths on high ground</h4>
+<p>On a drawn floor choose <b>URBCom Rest Balcony Low</b> for <b class="ui">Char wood</b>
+  or <b>URBPier AWH Floor Sub</b> for <b class="ui">Clean tile</b>. Keep the original look’s
+  material. The Pier tile takes wear on a single slab up to 16 × 16 tiles. Erase restores
+  the original finish. Smooth is unavailable on breakable sections.</p>
+<p>On a scripted ground shape, choose the part under <b class="ui">Surface</b> when more than one
+  top is available. A stroke follows the chosen skin. Erase reveals the shape’s original colour
+  on the slope. A lower surface keeps its own strokes.</p>
 
 <h4 id="looks">Looks: the look picker</h4>
 <p>A <b>look</b> gives a drawn piece its shape and finish. A <b>material</b> changes a surface while keeping

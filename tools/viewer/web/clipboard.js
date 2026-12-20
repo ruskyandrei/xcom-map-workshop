@@ -29,7 +29,7 @@ import { isFloor } from './cover.js';
 import { CARRIED_KEY, CARRIED_TOLD, CARRIED_WORDS, carriedVolumes, keepPaintedCut, packCarried, unpackCarried, volumeClip } from './carried_clip.js';
 import { activeMapId, allRoots, boxesShown, builder, builderMode, buildingMeta, chooseToken, clipboard, copySerial, data, diagonalOn, effectRoots,
          geometryCache, groupIndex, hintTimer, library, libraryScope, lightsShown, nextChooseToken,
-         modelsTab, nextCopySerial, ownSet, pickedEffect, pickedSpawn, pickedZone, pieces, placing, pointer, prefabTab, project, roots, setClipboard, setGhostDirty,
+         modelsTab, nextCopySerial, ownSet, pickedEffect, pickedSpawn, pickedZone, pieces, placing, pointer, prefabTab, project, roots, starterSurface, setClipboard, setGhostDirty,
          setGroups, setLibraryScopeValue, setPlacing, snapMode, spawnsOn, volumesOn, zonesOn } from './editor_state.js';
 import { onHub } from './edit_hub.js';
 import { recordName } from './effects_rules.js';
@@ -139,7 +139,7 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
   const mapChain = key => groupChain(groupIndex.get(key));
   async function pasteSnapshot(clip, delta, step = null, { whole = false, first = null, replace = [] } = {}) {
     const incoming = clip.entries.map(e => e.state ?? e.source.added);
-    if (!paintFits(roots, incoming, { replace, kept: builderMode ? builder.kept : project?.carried?.added })) {
+    if (!paintFits(roots, incoming, { replace, starter: starterSurface, kept: builderMode ? builder.kept : project?.carried?.added })) {
       const why = 'The copy exceeds this document’s paint limit. Paste fewer painted patches.';
       flashHint(why);
       return Object.assign([], { lost: clip.entries.length, why, paintLimit: true });

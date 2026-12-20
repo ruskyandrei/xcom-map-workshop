@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import Mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -39,6 +40,34 @@ def compile_patches(pieces, version=25):
 
 
 class CompilePaint(unittest.TestCase):
+    def test_tiled_palette_uses_one_capture_and_refuses_a_missing_source(self):
+        piece = painted()
+        piece['generated']['ground']['look'] = dict(mesh=surface_paint.ROCK_MESH, material=surface_paint.ROCK, measure=1)
+        source = dict(asset='sand', revision=2)
+        piece['surfacePaint'] = surface_paint.record(piece['surfacePaint']['surfaces'][0]['strokes'],
+            material=surface_paint.ROCK, sources=dict(earth=source))
+        donor = scene()
+        donor['objects'][0]['materials'] = [surface_paint.ROCK]
+        donor['meshes']['m']['name'] = surface_paint.ROCK_MESH
+        doc = document(added=[piece], schemaVersion=26)
+        spec, report = compiler.compile_project(doc, donor)
+        self.assertFalse(spec)
+        error, = report['errors']
+        self.assertEqual(error['code'], 'surface-paint')
+        self.assertIn('sand', error['message'])
+        self.assertFalse(report['leftOut'])
+        pins = Mock()
+        pins.rows = [dict(kind='material', id='sand', state='ok', revision=3, digest='ab' * 32)]
+        pins.row.return_value = pins.rows[0]
+        pins.material.return_value = dict(record={}, digest='ab' * 32)
+        spec, report = compiler.compile_project(doc, donor, assets=pins)
+        self.assertTrue(report['ok'], refused(report))
+        lowered, = compiler.native_split(compiler.stream_only(spec))[1]['copies']
+        numbers = lowered['generated']['ground']
+        self.assertEqual(numbers['paintMaterials'], dict(earth=dict(asset='sand', revision=3, digest='ab' * 32)))
+        self.assertEqual(numbers['surfacePaint'], piece['surfacePaint'])
+        self.assertNotIn('paintMaterials', piece['generated']['ground'])
+
     def test_native_copy_keeps_every_control_on_only_the_painted_patch(self):
         pieces = [painted(), patch(2)]
         original = copy.deepcopy(pieces)

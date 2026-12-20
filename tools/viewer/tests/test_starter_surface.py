@@ -107,6 +107,19 @@ class StarterGround(unittest.TestCase):
         self.assertEqual(draw.local_strokes(block, areas), [])
         self.assertNotEqual(draw.local_strokes(layout['blocks'][1], areas), [])
 
+    def test_starter_leaves_keep_the_grass_underneath_across_all_four_corners(self):
+        doc, scene = fixture()
+        top = doc['starterSurface']
+        stroke = dict(top['surfacePaint']['surfaces'][0]['strokes'][0], layer='leaves')
+        top['surfacePaint'] = surface_paint.record([stroke])
+        layout = surface.layout(doc, scene)
+        areas = draw.regions(top, layout['bounds'])
+        for index, vertex in zip([0, 1, 3, 4], [6, 5, 7, 4]):
+            block = layout['blocks'][index]
+            data = draw.colours(block, draw.local_strokes(block, areas))
+            self.assertEqual(data[4*vertex:4*vertex+4], bytes([0, 255, 255, 0]))
+            self.assertEqual(data[32:96], draw.WHITE * 16)
+
     def test_preview_reuses_unpainted_phases_across_threads(self):
         doc, scene = fixture()
         doc['stage']['grid'] = [54, 54, 8]

@@ -18,6 +18,7 @@ import { isFree, zoneKey } from './made_free.js';
 import { assetOf, gameZone, namedZones, setZone, zoneLine } from './made_materials.js';
 import { inChunks } from './made_shells.js';
 import { PAINT_CHANGE, paintTarget } from './surface_paint.js';
+import { invalidatePaintMaterial, paintSources } from './paint_materials.js';
 
 // the most paths one records request takes (material_index.py PATHS_MOST)
 const PATHS_MOST = 64;
@@ -149,8 +150,11 @@ export function createZoneWiring({ applyWall, wallState, madeShape, material, ma
   /** One of the user's materials saved again: every made piece naming it asked of the server anew and drawn again, so
    *  it draws the library's revision and its rows can offer "Update to revision n" (zone_rows.js newerOf). */
   function materialSaved(aid) {
+    invalidatePaintMaterial(aid);
     for (const r of roots.values()) {
       const g = r.userData.source.added?.generated;
+      if (!r.userData.deleted && paintSources(r.userData.source.added).some(ref => ref.asset === aid))
+        applyWall(r, wallState(r));
       if (!r.userData.deleted && isFree(g) && namedZones(g).some(([, e]) => assetOf(e)?.asset === aid)) wantZones(g, true);
     }
   }

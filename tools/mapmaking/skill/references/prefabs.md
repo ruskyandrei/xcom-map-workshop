@@ -102,6 +102,8 @@ p.save()                                               # into the workspace's li
 
 In a new prefab use the [ground example](ground.md#paint-a-ground-patch) with
 `plot = p.ground(look, 0, 0, 0, 768, 768)` and `p.paint(plot, road, snap='off')`.
+The same `palette` option takes [custom ground pictures](ground.md#custom-ground-pictures).
+Use `chart` for [scripted high ground](ground.md#scripted-high-ground).
 For a saved workspace prefab inspect its existing pieces so unrelated work survives.
 
 1. List actors with `mapmaker paint inspect "<name>" --prefab`. Then use

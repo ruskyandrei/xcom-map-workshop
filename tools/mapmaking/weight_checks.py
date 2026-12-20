@@ -440,6 +440,11 @@ def forecast_size(ws, key):
                          'starter colours. Inactive blocks are included.' % paint['starter'])
         lines.append('Painted ground on %(placements)d patch(es) uses %(vertices)d vertices and %(triangles)d triangles. '
                      'Paint adds %(extraVertices)d vertices and %(extraTriangles)d triangles.' % paint)
+        if paint.get('pages'):
+            lines.append('Baked paint adds %(pages)d pages, %(pageBytes)d texture bytes beyond the asset estimate.' % paint)
+        if paint.get('tiledInstances'):
+            lines.append('Tiled paint adds %(tiledInstances)d material instance(s), '
+                         '%(tiledInstanceBytes)d bytes beyond the picture estimate.' % paint)
     for row in box['assets']:
         lines.append('  %s %s - %s on disk, %s in memory' % (
             row['kind'], row['id'], mb(row['disk']), mb(row['memory'])))

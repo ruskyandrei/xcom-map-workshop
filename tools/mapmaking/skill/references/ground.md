@@ -65,7 +65,7 @@ the game shows.
 
 An LWR New map has one map-wide target, `starter:ground`. Use
 `mapmaker paint inspect <key> starter:ground --json` to see the world XY bounds, active
-blocks, skipped locations and the cost of assigning its dirt and grass palette.
+blocks, skipped locations and the cost of assigning the palette. Use `earth`, `grass` or `leaves` on this surface.
 The brush crosses the original floor planes without adding a piece. A new assignment
 changes the whole active surface to grass. It uses the GroundForest look from
 `CLrgScout_Stonewall` with a 192-unit world repeat. Leave the map source and recipe alone.
@@ -149,6 +149,11 @@ result = d.paint(plot, road, snap='off')
   layer or scatter to soften earlier strokes on one surface. Sample spacing defaults to 12.
   Use `{"op":"reset"}` to remove
   every stroke while keeping the look and mapping.
+- To change output detail on one already painted native or tiled patch, block or ramp,
+  use `{"op":"detail","detail":"fine"}` as the stroke. Choose `coarse`, `standard` (default)
+  or `fine` for a sample interval up to 96, 48 or 24 game units. A narrow mark can need
+  closer samples. Check the dry run's vertex and triangle counts. Later strokes keep this choice.
+  Set detail back to `standard` before switching to baked pages.
 
 ### One road across several tops
 
@@ -197,6 +202,80 @@ game also depends on the texture alpha. Check `mapmaker check project <key>` and
 `mapmaker check size <key> --forecast`, then `mapmaker build <key> --quick` and
 `mapmaker check build <key>`. Compare the visible stripe, margins and joins in the editor
 and built map. A stored brush sample alone cannot verify how the game draws a narrow path.
+
+## Custom ground pictures
+
+Use `mapmaker looks material --mine --json` for the workspace's material ids and revisions.
+The layer uses a material's pictures. The ground keeps its gameplay surface. Assign a palette
+on one piece with the first stroke, or change pictures later with `{"op":"palette"}` as the
+stroke and the new `palette` beside it. A change list takes `palette` beside `target`. Keep the
+palette out of later strokes to reuse it. Reset clears the palette and strokes together.
+
+- **Tiled.** Find the Rock Plateaus look with `mapmaker looks ground tiled`. Each layer keeps
+  the donor's pictures unless given a `source`. Earth and leaves take colour and normal.
+  Grass takes colour only. All three use the same mapping. For joins, assign the same
+  pictures to each top before drawing across them.
+- **Baked.** Use `mapmaker looks ground baked` for a flat GroundForest patch. List grass,
+  earth and optionally leaves in that order. Each can have its own size mapping in game
+  units. Snap steps the two repeats and the turn in degrees. A 768 by 768 patch needs one
+  512 by 512 page. Each patch takes up to 16 pages. Check narrow details at game distance.
+
+For a material called `gravel` at revision 1, on separate plots in a generator, use
+
+```api
+earth = dict(id='earth', source=dict(asset='gravel', revision=1))
+rock = ctx.sources.look('ground', 'RockPlateaus.Materials.RockPlateaus_Ground')
+west = d.ground(rock, 'patch', x, y, z, 768, 768)
+road = dict(op='paint', layer='earth', paths=[[[384, 0], [384, 768]]])
+d.paint(west, road, palette=dict(mode='tiled', layers=[earth]))
+forest = ctx.sources.look('ground', 'GroundForest.Materials.GroundForest_Dirt')
+east = d.ground(forest, 'patch', x + 768, y, z, 768, 768)
+path = dict(earth, mapping=dict(mode='size', u=192, v=240, turn=30))
+d.paint(east, road, palette=dict(mode='baked', layers=[dict(id='grass'), path]))
+```
+
+Verify `data.palette`, `data.dependencies` and `data.cost` with
+`mapmaker paint inspect <key> added:<id> --json`. If a material changed, review the new
+revision before rebinding it. Run `mapmaker check size <key> --forecast`. The asset
+estimate includes the tiled pictures. The report lists instance counts and baked page
+bytes separately. Check the finished package after Build.
+
+## Floor wear
+
+Use `mapmaker looks slab paint --json` to find the two verified original floor looks.
+Keep the donor and its top material. Use local XY over the whole unsplit floor. Inspect
+an intact point outside any holes. A brush changes red only and erase exposes the underlying
+floor. Smooth is unavailable on breakable sections.
+
+- `URBCom Rest Balcony Low` wood takes layer `char`. A clean floor starts at red 255.
+- `URBPier AWH Floor Sub` takes layer `clean`. Keep both dimensions at or below 1536 units.
+  Original red varies by vertex. Inspect reports a weight and an unknown red value where
+  the original still contributes.
+
+```api
+wood = ctx.sources.look('slab', 'URBCom Rest Balcony Low')
+deck = d.slab(wood, x, y, z, 768, 768)
+mark = dict(op='paint', layer='char', paths=[[[240, 192]]], size=[288, 192])
+d.paint(deck, mark)
+```
+
+## Scripted high ground
+
+A ground shell can have several plate or terrain tops at the same X,Y. Give each one
+its own part, using a supported GroundForest or EarthElevation skin. Get `data.charts` with
+`mapmaker paint inspect <key> added:<id> --json`. For a prefab use
+`mapmaker paint inspect <name> piece:<actor> --prefab --json`. The chart id identifies a
+part and its skin, both numbered from zero. After reordering the script's parts or skins,
+inspect their ids again. A chart stays together when Build splits its mesh.
+
+```api
+mark = dict(op='paint', layer='earth', paths=[[[96, 96], [288, 192]]])
+d.paint(hill, mark, chart='part:0:skin:0:top')
+```
+
+Use the shell's local XY after the part's own move and turn. In a change list give `chart`
+beside `target`. Check `mapmaker paint inspect <key> added:<id> --chart part:0:skin:0:top --at 96 96`.
+Erase reveals the skin's previous slope and edge colours. Reset clears just the named top.
 
 ## A kept ship and laid ground
 

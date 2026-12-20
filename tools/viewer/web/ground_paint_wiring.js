@@ -2,11 +2,14 @@
 import * as THREE from 'three';
 import { assetOpen, builder, builderMode, data, lookPicking, project, roots, selected, setTileKey, snapMode, starterSurface, tacticalOn } from './editor_state.js';
 import { surfaceSteps } from './made_mapping.js';
-import { paintFits } from './surface_paint.js';
+import { paintFits, floorLimit, floorPalette } from './surface_paint.js';
 import { stepsOf, stepped } from './snap_steps.js';
 import { paintSelection, slopeFrame } from './paint_tops.js';
 import { addPoint, brushTop, brushProblem, brushSize, newStroke, paintRequest, withStroke } from './ground_brush.js';
 import { groundBrushView } from './ground_brush_view.js';
+import { paintSources } from './paint_sources.js';
+import { layerSlots, pagesFor, ROCK } from './paint_palette.js';
+import { shellCharts, editChart } from './paint_charts.js';
 import { starterGround } from './starter_ground.js';
 import { paintQueue } from './paint_queue.js';
 
@@ -23,26 +26,44 @@ export function createGroundPaint(options) {
   });
   const joining = paintSelection(options, () => { if (owner && owner === roots.get(selected)) panel(owner); });
   const shape = root => starter.eligible(root) ? starter.generated() : paintRequest(root.userData.source.added.generated);
-  const top = root => brushTop(shape(root).ground);
+  const charts = shellCharts($, () => {
+    if (owner && owner === roots.get(selected) && shape(owner).shell) { anchor = centre = null; panel(owner); }
+  });
+  const top = root => {
+    const g = shape(root);
+    return g.shell ? charts.top(root) : g.slab ?? brushTop(g.ground);
+  };
   const frame = root => starter.eligible(root) ? starter.proxy : slopeFrame(root);
   const home = fold.parentElement, sibling = fold.nextElementSibling;
   function select(root) {
     const plane = starter.eligible(root);
     $('starterBox').hidden = !plane;
-    if (plane) {
-      if (fold.parentElement !== $('starterBox')) $('starterBox').append(fold);
-      panel(root);
-    } else if (fold.parentElement !== home) home.insertBefore(fold, sibling);
+    const generated = root?.userData.source?.added?.generated;
+    const target = plane ? $('starterBox') : generated?.slab ? $('slabBox')
+      : generated?.shell?.role === 'ground' ? $('shellBox') : home;
+    if (fold.parentElement !== target) target.insertBefore(fold, target === home ? sibling : null);
+    if (plane || target === $('shellBox')) panel(root);
   }
   const queue = paintQueue(commit, count => {
     if (!count && !draft) view.clear();
     if (owner && owner === roots.get(selected)) panel(owner);
   }, e => flashHint(`Paint unchanged. ${e.message}`));
+  const sources = paintSources($, flashHint, (root, palette) => {
+    if (root === current() && !busy()) queue.push({ root, palette });
+  });
   const pending = () => queue.size() > 0;
   const busy = () => Boolean(draft || pending());
   const active = root => Boolean(root && owner === root && fold.open && !problem && !tacticalOn && !assetOpen && !lookPicking);
-  const current = () => active(owner) && (starter.eligible(owner) || joining.group(owner) || handleWall() === owner) ? owner : null;
-  const strokes = root => (starter.eligible(root) ? starterSurface : root?.userData.source.added)?.surfacePaint?.surfaces[0].strokes ?? [];
+  const current = () => active(owner) && owner === roots.get(selected) && !owner.userData.deleted && owner.visible
+    && (starter.eligible(owner) || charts.current(owner) || !$('paintScopeRow').hidden || handleWall() === owner) ? owner : null;
+  $('paintResolution').onchange = () => {
+    if (current() && !busy()) queue.push({ root: owner, detail: $('paintResolution').value });
+  };
+  $('paintScope').onchange = () => { cancel(); if (owner) panel(owner); };
+  const strokes = root => {
+    const surfaces = (starter.eligible(root) ? starterSurface : root?.userData.source.added)?.surfacePaint?.surfaces;
+    return surfaces?.find(s => s.chart === charts.current(root)?.chart)?.strokes ?? [];
+  };
   const field = key => $('paint' + key[0].toUpperCase() + key.slice(1));
 
   function syncFields() {
@@ -71,35 +92,58 @@ export function createGroundPaint(options) {
     $('paintFill').disabled = busy() || brush.mode !== 'paint';
     $('paintReset').disabled = busy() || !(joining.group(owner)?.owners ?? [owner]).some(r => strokes(r).length);
     $('paintDone').disabled = pending();
+    for (const id of ['paintScope', 'paintChart', 'paintResolution', 'paintMethod', 'starterRestore']) $(id).disabled = busy();
+    const step = starter.eligible(owner) ? 24 : owner?.userData.source.added?.surfacePaint?.surfaces[0].palette.mode === 'baked' ? 768 / 496 : 0;
+    const narrow = ['ellipse', 'rectangle'].includes(brush.shape) ? Math.min(brush.size, brush.depth) : brush.size;
+    $('paintDetail').hidden = !step || narrow >= 2 * step;
+    $('paintDetail').textContent = 'Fine marks may miss samples. Try a width of ' + Math.ceil(2 * step) + ' units or more.';
   }
   function panel(root) {
-    const { source: o } = root.userData, g = top(root);
+    const { source: o } = root.userData, generated = shape(root);
+    const shellIssue = generated.shell ? charts.inspect(root, generated) : '';
+    const chart = generated.shell && charts.current(root), floor = floorPalette(generated), g = top(root);
+    $('paintChartRow').hidden = !chart || !charts.multiple();
     const plane = starter.eligible(root) ? starter.panel(root) : null;
     if (owner !== root) {
       cancel();
       owner = root;
+      $('paintScope').value = 'single';
       centre = null;
       anchor = null;
     }
     if (!anchor || anchor[0] < g.x0 || anchor[0] > g.x1 || anchor[1] < g.y0 || anchor[1] > g.y1)
       anchor = plane?.block?.location.slice(0, 2) ?? [(g.x0 + g.x1) / 2, (g.y0 + g.y1) / 2];
-    const material = plane?.material ?? data.materials[o.materials[0]];
-    problem = plane ? plane.why : brushProblem(shape(root), material) || joining.layout(root);
-    const many = !plane && joining.group(root);
-    fold.querySelector('[data-layer=leaves]').hidden = Boolean(plane);
-    fold.querySelector('[data-mode=smooth]').disabled = Boolean(many);
-    if (plane && brush.layer === 'leaves') brush.layer = 'earth';
-    if (many && brush.mode === 'smooth') brush.mode = 'paint';
+    $('paintScopeRow').hidden = Boolean(plane || !generated.ground || gizmo.selection().length < 2);
+    const across = !$('paintScopeRow').hidden && $('paintScope').value === 'joined';
+    const material = plane?.material ?? data.materials[o.materials[chart?.skin ?? 0]];
+    problem = plane ? plane.why : generated.shell ? shellIssue : generated.slab ? floorLimit(generated)
+      : brushProblem(generated, material) || joining.layout(root, across);
+    if ((generated.slab || generated.shell) && gizmo.selection().length > 1) problem = 'Select one floor or high ground piece to paint.';
+    const many = across && joining.group(root);
+    const savedField = o.added?.surfacePaint?.surfaces[0], savedPalette = savedField?.palette;
+    $('paintResolutionRow').hidden = !generated.ground || !savedField || many || savedPalette.mode === 'baked';
+    $('paintResolution').value = savedField?.detail ?? 'standard';
+    if (many && (savedPalette?.mode === 'baked' || generated.ground.look.material === ROCK))
+      problem = 'Select one piece to paint a custom blend.';
+    sources.sync(root, plane || many || problem ? null : generated.ground, savedPalette);
+    const layers = floor ? [floor.layers[0].id] : ['earth', 'grass', 'leaves'];
+    const phase = savedPalette?.mode;
+    $('paintReset').title = phase === 'baked' || phase === 'tiled'
+      ? 'Remove all strokes and layer texture assignments from this top' : 'Remove the strokes from this surface';
+    for (const el of $('paintLayers').children) el.hidden = !layers.includes(el.dataset.layer);
+    fold.querySelector('[data-mode=smooth]').disabled = Boolean(many || floor);
+    if (!layers.includes(brush.layer)) brush.layer = layers[0];
+    if ((many || floor) && brush.mode === 'smooth') brush.mode = 'paint';
     $('paintTools').hidden = Boolean(problem);
     $('paintWhy').textContent = problem;
     $('paintWhy').hidden = !problem;
     const count = strokes(root).length;
     $('paintSummary').textContent = problem ? 'Unavailable' : many ? many.owners.length + ' tops' : count ? `Top · ${count}` : 'Top';
     if (problem) return;
-    const slots = Object.values(material.program.textures);
+    const slots = Object.values(material?.program?.textures ?? {});
     for (const b of $('paintLayers').children) {
-      const param = b.dataset.layer === 'earth' ? 'Botom_Diffuse' : b.dataset.layer === 'leaves' ? 'Top_Diffuse' : 'Mid_Diffuse';
-      const texture = data.textures[slots.find(t => t.parameter === param)?.texture];
+      const param = generated.ground?.look?.material === ROCK ? layerSlots[b.dataset.layer] : b.dataset.layer === 'earth' ? 'Botom_Diffuse' : b.dataset.layer === 'leaves' ? 'Top_Diffuse' : 'Mid_Diffuse';
+      const texture = data.textures[(floor ? slots[0] : slots.find(t => t.parameter === param))?.texture];
       const img = b.querySelector('img');
       img.hidden = !texture?.url;
       if (img.hidden) continue;
@@ -107,11 +151,14 @@ export function createGroundPaint(options) {
       img.onerror = () => { img.hidden = true; };
       if (img.getAttribute('src') !== url) img.src = url;
     }
+    sources.swatches();
     $('paintCount').textContent = count === 1 ? '1 stroke' : `${count} strokes`;
     const triangles = (many?.owners ?? [root]).reduce((n, item) => n + (item.userData.parts ?? [])
       .reduce((s, p) => s + (p.geometry.index ?? p.geometry.attributes.position).count / 3, 0)
       - (item.userData.source.added?.generated?.ground?.shape === 'ramp' ? 6 : 10), 0);
     $('paintCost').textContent = draft?.stroke ? 'Brush preview' : pending() ? `Checking… ${queue.size()}`
+      : savedPalette?.mode === 'baked' ? pagesFor(g) + ' × 512² pages'
+      : floor || chart ? (triangles + 10) + ' triangles'
       : plane ? `${plane.cost} triangles` : count ? `+${Math.max(0, triangles)} triangles` : '';
     syncFields();
   }
@@ -140,7 +187,7 @@ export function createGroundPaint(options) {
         }
       }
     }
-    view.draw(frame(root), centre, anchor, brush, Boolean(draft?.stroke));
+    view.draw(frame(root), centre, anchor, brush, Boolean(draft?.stroke), top(root).z1);
   }
   function stop() {
     cancel();
@@ -201,17 +248,22 @@ export function createGroundPaint(options) {
 
   // Do not insert a stroke or clear redo while the generator can still refuse its output size.
   // A different selection, pose, edit, undo or document invalidates the waiting result.
-  async function commit({ root, stroke }, valid) {
+  async function commit({ root, stroke, palette, detail }, valid) {
     if (root !== current()) return;
     if (starter.eligible(root)) return starter.commit(stroke, () => valid() && root === current());
     if (joining.group(root)) return joining.commit(stroke, valid, (records, replace) =>
       paintFits(roots, records, { starter: starterSurface, replace, kept: builderMode ? builder.kept : project?.carried?.added }));
     const before = wallState(root), previous = before.surfacePaint;
-    const next = stroke ? withStroke(previous, stroke, shape(root).ground.look.material) : null;
+    const chart = charts.current(root), g = shape(root);
+    if (palette?.mode === 'baked' && previous?.surfaces[0].detail !== 'standard')
+      throw Error('Choose Standard detail before switching to baked pictures.');
+    const next = (palette || detail) && previous ? { ...previous, surfaces: [{ ...previous.surfaces[0], ...(palette ? { palette } : { detail }) }] }
+      : chart ? editChart(previous, chart, stroke)
+      : stroke ? withStroke(previous, stroke, g.ground?.look.material, floorPalette(g) ?? sources.forStroke(root, stroke)) : null;
     if (previous === next) return;
     const after = { ...before, generated: paintRequest(before.generated), surfacePaint: next };
     if (!paintFits(roots, [after], { starter: starterSurface, replace: [root], kept: builderMode ? builder.kept : project?.carried?.added })) {
-      flashHint('This stroke exceeds the paint limit. Use a shorter path or reset paint.');
+      flashHint('This stroke or palette exceeds the paint budget. Check the brush spacing and surface size.');
       return;
     }
     let releasePreview;
@@ -219,6 +271,7 @@ export function createGroundPaint(options) {
       if (next) releasePreview = await preparePaint(root, after);
       if (!valid() || current() !== root || JSON.stringify(before) !== JSON.stringify(wallState(root))) return;
       setWall(root, after, before);
+      if (chart) panel(root);
     } finally {
       releasePreview?.();
     }
@@ -236,6 +289,18 @@ export function createGroundPaint(options) {
   function hitTop(root, x, y) {
     const g = top(root);
     const ray = rayAt(x, y), local = ray.ray.clone().applyMatrix4(frame(root).matrixWorld.clone().invert());
+    if (charts.current(root)) {
+      const q = charts.point(root, ray);
+      if (!q || local.direction.y >= 0 || !paintVisible(ray, root, new THREE.Vector3(q[0], q[2], q[1]).applyMatrix4(root.matrixWorld))) return null;
+      return q;
+    }
+    if (shape(root).slab) {
+      const hit = ray.intersectObjects(root.userData.parts, false)[0];
+      if (!hit || hit.face.normal.y < 0.99 || !paintVisible(ray, root, hit.point)) return null;
+      const p = root.worldToLocal(hit.point.clone());
+      if (Math.abs(p.y - g.z1) > 2) return null;
+      return [p.x, p.z, p.y];
+    }
     if (local.direction.y >= 0 || local.origin.y < g.z1) return null;
     const p = local.at((g.z1 - local.origin.y) / local.direction.y, new THREE.Vector3());
     if (p.x < g.x0 || p.x > g.x1 || p.z < g.y0 || p.z > g.y1) return null;
@@ -244,9 +309,9 @@ export function createGroundPaint(options) {
     return [p.x, p.z];
   }
   function dab(hit) {
-    const previous = draft.path?.at(-1), q = addPoint(draft, hit);
+    const previous = draft.path?.at(-1), q = addPoint(draft, hit?.slice(0, 2));
     if (!q) return;
-    centre = q;
+    centre = hit.length > 2 ? [...q, hit[2]] : q;
     view.segment(previous ?? q, q, !previous, draft.stroke.paths.length - 1);
   }
   function start(e) {
@@ -256,7 +321,7 @@ export function createGroundPaint(options) {
     const g = top(root), size = view.near(frame(root), e);
     const hit = point(root, e.clientX, e.clientY);
     if (!size && !hit) return true;
-    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -g.z1).applyMatrix4(frame(root).matrixWorld);
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(anchor?.[2] ?? g.z1)).applyMatrix4(frame(root).matrixWorld);
     const local = ev => {
       const p = rayAt(ev.clientX, ev.clientY).ray.intersectPlane(plane, new THREE.Vector3());
       if (!p) return null;

@@ -74,8 +74,6 @@ def validate(doc):
         if 'surfacePaint' in data:
             target = generated(doc)
     surface_paint.validate_document(doc, target)
-    if target and data['surfacePaint']['surfaces'][0]['palette'] != surface_paint.PALETTE:
-        raise ValueError('Only grass and earth are verified on starter planes.')
 
 
 def _sizes(count):

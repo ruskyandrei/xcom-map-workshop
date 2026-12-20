@@ -394,12 +394,13 @@ def check_ground_paint(p, comp, mesh, item):
     from the donor mesh's section would disappear when that mesh is replaced.
     """
     import surface_paint
-    if not mesh or p.name(mesh) != surface_paint.MESH or item.get('materialSlots'):
-        raise ValueError('Surface paint needs the original %s with no slot replacements.' % surface_paint.MESH)
-    materials = p.effective(comp, 'Materials')
-    slots = p.refs(materials) if materials else []
     look = item.get('generated', {}).get('ground', {}).get('look') or {}
     material = look.get('material', surface_paint.MATERIAL)
+    expected = surface_paint.ROCK_MESH if material == surface_paint.ROCK else surface_paint.MESH
+    if not mesh or p.name(mesh) != expected or item.get('materialSlots'):
+        raise ValueError('Surface paint needs the original %s with no slot replacements.' % expected)
+    materials = p.effective(comp, 'Materials')
+    slots = p.refs(materials) if materials else []
     if not slots or slots[0] <= 0 or p.name(slots[0]) != material:
         raise ValueError('Surface paint needs %s in component slot 0.' % material)
     check_ground_material(p, slots[0], material)
@@ -412,6 +413,9 @@ def check_ground_material(p, mat, material=None):
     import shader_cache
     import surface_paint
     material = material or surface_paint.MATERIAL
+    if material == surface_paint.ROCK:
+        import paint_tiles
+        return paint_tiles.check_material(p, mat)
     if (not mat or mat <= 0 or material not in surface_paint.MATERIALS or p.name(mat) != material
             or p.cls(mat) != 'MaterialInstanceConstant'):
         raise ValueError('Surface paint needs the original %s instance.' % material)
@@ -1108,7 +1112,7 @@ def component_data(g, walker, p, old, new, mesh_index, built, paint, matrix, lig
     if paint is None and not any(f['paint'] is not None for f in (faces or {}).values()):
         block = b'\0'
     else:
-        colours = painted(paint, built, faces)
+        colours = built['wearColours'] if 'wearColours' in built else painted(paint, built, faces)
         block = b'\x01' + struct.pack('<2I', 4, len(colours)) + struct.pack('<2i', 4, len(colours)) + b''.join(colours)
     data = bytes(data[:flag] + block + data[end:])
     if shadow:
@@ -1313,6 +1317,10 @@ def shell_materials(p, shell, files=None, opened=None):
     look's material found by its path in the map, else in the map its look names (`files`: {map: its staged file},
     transplant's; the material then brought into the staged map, so found there by path). ValueError for a material
     that can't be found."""
+    painted = set()
+    if 'surfacePaint' in shell:
+        made_shell.check(shell)
+        painted = {int(s['chart'].split(':')[3]) for s in shell['surfacePaint']['surfaces']}
     out = []
     for k, skin in enumerate(shell['skins']):
         path = skin['look']['material']
@@ -1320,6 +1328,8 @@ def shell_materials(p, shell, files=None, opened=None):
         if not found:
             raise ValueError("skin %d's material %s is not in the map (its look's map %s was not staged)"
                              % (k, path, skin['look'].get('map') or 'is not named'))
+        if k in painted:
+            check_ground_material(p, found, path)
         out.append(found)
     return out
 
@@ -1757,6 +1767,10 @@ def add_walls(g, p, items, grid, bake=True, assets=None, cache=None, report=None
             lod = out['mesh']['lods'][0]
             out['cleanWood'] = wood_vertices(p, comp_old, lod)
             clean_wood(lod['colours'], out['cleanWood'])
+            if 'surfacePaint' in gen['slab']:
+                import slab_wear
+                placement = slab_wear.donor(p, comp_old, template, gen['slab'])
+                slab_wear.apply(out, gen['slab'], placement)
         else:
             out, name = frac_wall.build(gen['wall'], template), frac_wall.mesh_name(gen['wall'])
         built.append((item, comp_old, donor_mesh, template, *broken_made(item, p, comp_old, out, name)))

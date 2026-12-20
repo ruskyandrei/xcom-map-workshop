@@ -17,7 +17,7 @@
 // units; a piece's frame has x and y across, z up.
 import { GROUND_LOOKS, groundBox, groundLookOf, POINTS_VERSION } from './ground.js';
 import { mappingOrigin, reframed } from './made_mapping.js';
-import { paintedMesh } from './made_shells.js';
+import { paintedMesh, wearMesh } from './made_shells.js';
 import { bases, namedZones, trimsOf } from './made_materials.js';
 import { faceLooks, faceSections, ownMesh, tidySides, tidyTrims } from './wall_faces.js';
 import { blastQuery, madeRecord, SLAB_LOOKS, slabLookOf, spelledLook, WALL_LOOKS, wallSpec, wallTop } from './walls.js';
@@ -251,6 +251,8 @@ export function freeMesh(kind, n, ends = null, blasts = null, pose = null, posts
   // (a wall's faces of other looks: their sections after its own, wall_faces.js)
   // (a ground shape's its look's slots, KB-148: a donor's top may be its third, generated.py with_recipe)
   const sections = kind === 'fracWall' ? faceSections(n) : kind === 'fracSlab' ? slabLookOf(n)?.sections ?? 2 : groundLookOf(n)?.sections ?? 1;
+  if (surfacePaint && kind === 'fracSlab')
+    return { ...wearMesh({ ...numbers, surfacePaint }, blasts), sections, bounds: freeBounds(kind, n, ends) };
   if (surfacePaint && kind === 'ground')
     return { ...paintedMesh({ ...numbers, surfacePaint }), sections, bounds: freeBounds(kind, n, ends) };
   return { key: `made:${path}:${JSON.stringify(numbers)}${broken.key}`, sections, bounds: freeBounds(kind, n, ends),

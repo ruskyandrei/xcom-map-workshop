@@ -263,7 +263,7 @@ class Doc:
         return self._made(look, zoned({'kind': 'ground', 'version': 5, 'ground': g}, materials, tag), x, y, z, deg, tag, flags=flags,
                           box=[0, sx, 0, sy, z0, z1])
 
-    def paint(self, actor, stroke, *, snap='off', dry_run=False, assign=False):
+    def paint(self, actor, stroke, *, snap='off', dry_run=False, assign=False, chart=None, palette=None):
         """Paint GroundForest or EarthElevation tops, or New map starter ground in world XY.
         On a New map use d.paint('starter', {'op':'assign'}) to give the original ground a grass base.
         Alternatively give the first stroke assign=True. All original planes share this field.
@@ -271,6 +271,12 @@ class Doc:
         Pass a patch, block or ramp actor from ground with either original GroundForest_Dirt look.
         For joined pieces pass [first, second, ...] with matching world size mapping. Use local XY of first
         or, on slopes under 60 degrees, X from x0 by distance uphill and local Y.
+        On original Balcony Low floors use layer char. On Pier AWH Floor Sub use clean. Neither takes smooth.
+        On ground shells choose chart='part:0:skin:0:top' from paint inspect. Use local XY after the part transform.
+        Set palette={'mode':'tiled','layers':[{'id':'earth','source':{'asset':'gravel','revision':1}}]}
+        on Rock Plateaus. Or use baked mode on flat GroundForest with layers grass, earth, optionally leaves.
+        Use {'op':'palette'} with a replacement palette to change pictures while keeping existing strokes.
+        On a painted native or tiled piece use {'op':'detail','detail':'fine'} for coarse, standard or fine output.
         Example stroke {'op':'paint', 'layer':'earth', 'paths':[[[48,96],[600,384]]], 'size':[192,192]}.
         Each path holds [x,y] points. One point is a dab. Defaults are ellipse, full diameters [192,192],
         turn 0 degrees, strength 1 and hardness 0.5. Or use shape 'rectangle'. Layers are earth, grass and leaves.
@@ -281,6 +287,8 @@ class Doc:
         and estimated mesh cost. dry_run=True changes nothing."""
         import paint_ops
         if actor in ('starter', 'starter:ground'):
+            if chart is not None or palette is not None:
+                raise ValueError('Starter ground has its own shared palette and chart.')
             import starter_paint_ops
             candidate = dict(self.d, added=self.added, groups=self.groups)
             update = starter_paint_ops.apply(candidate, self.scene, stroke, snap, assign=assign, dry_run=dry_run)
@@ -292,7 +300,7 @@ class Doc:
             return update
         if assign is not False:
             raise ValueError('Only New map starter ground takes an assignment.')
-        return paint_ops.draw(self.added, actor, stroke, snap, dry_run)
+        return paint_ops.draw(self.added, actor, stroke, snap, dry_run, chart, palette, self.assets)
 
     def shell(self, donor, shell, x, y, z, deg=0, tag='shell', flags=None, check=True, hides=False):
         """A made shape: its numbers `shell` (tools/shapes/make.py's shell(...)) cloned from `donor`, a plain piece of

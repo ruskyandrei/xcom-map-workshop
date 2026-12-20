@@ -81,6 +81,7 @@ class Materials(fx.Computer):
         self.assertEqual(code, 0, answer)
         self.assertEqual(answer['data']['materials'][0]['zone'], dict(asset='blue-dado', revision=2))
         self.assertFalse(answer['data']['materials'][0]['surfacePaint']['supported'])
+        self.assertEqual(answer['data']['materials'][0]['surfacePaint']['sourceModes'], ['tiled', 'baked'])
         self.assertFalse(self.user_assets.exists())
 
     def test_a_picture_the_reader_refuses_writes_nothing(self):

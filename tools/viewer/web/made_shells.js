@@ -7,6 +7,11 @@
 
 export const SHELL_URL = '/generated/shell.glb';
 const PAINT_URL = '/generated/ground.glb';
+const WEAR_URL = '/generated/fracslab.glb';
+export function wearMesh(slab, blasts) {
+  const post = { slab, ...(blasts?.length && { blasts }) }, key = 'made:slab:' + stableJson(post);
+  return { key, url: WEAR_URL + '#' + digest(key), post };
+}
 
 /** A value's JSON with every record's keys in order (the same numbers, the same text: the mesh's key). */
 export function stableJson(value) {
@@ -247,7 +252,7 @@ export function postedMeshes(loader, meshes, waiting = null) {
   };
   loader.loadAsync = async (url, ...rest) => {
     const path = String(url);
-    const endpoint = [SHELL_URL, PAINT_URL].find(url => path.includes(`${url}#`));
+    const endpoint = [SHELL_URL, PAINT_URL, WEAR_URL].find(url => path.includes(`${url}#`));
     if (!endpoint) return load(url, ...rest);
     asked();
     try { return await posted(path, endpoint); } finally { come(); }

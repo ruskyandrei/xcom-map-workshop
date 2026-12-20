@@ -574,12 +574,24 @@ def run_looks(args):
     result = Result('looks', args.kind)
     with workspace_server.session(ws) as client:
         looks = client.get('/looks/%s.json' % LOOK_KINDS[args.kind])['looks']
-    if args.kind == 'ground':
+    if args.kind in ('ground', 'slab'):
         import paint_ops
+
+    def floor(e):
+        can = paint_ops.floor_support(e.get('mesh'))
+        if can['supported'] and (can['package'] != e.get('map') or can['actor'] != game_scene.short(e.get('actor') or '')):
+            return dict(supported=False, reason='This donor has no verified floor wear recipe.')
+        return can
 
     def words(e):
         material = ground_material(e) if args.kind == 'ground' else ''
-        tags = 'paint earth grass leaves' if material and paint_ops.support(material, e.get('mesh') or '')['supported'] else ''
+        tags = ''
+        if material:
+            can = paint_ops.support(material, e.get('mesh') or '')
+            if can['supported']:
+                tags = 'paint earth grass leaves ' + ' '.join(can['modes'])
+        if args.kind == 'slab' and floor(e)['supported']:
+            tags = 'paint wear ' + floor(e)['layers'][0]
         return '%s %s %s %s' % (e.get('name') or '', e.get('setting') or '', material or '', tags)
 
     found = [e for e in looks if game_scene.matches(' '.join(args.words), words(e))]
@@ -596,6 +608,12 @@ def run_looks(args):
             can = paint_ops.support(material, e.get('mesh') or '')
             row.update(material=material, surfacePaint=can)
             lines[-1] += '  %s%s' % (material or '', '  Paint top (earth, grass, leaves)' if can['supported'] else '')
+            if can['supported']:
+                lines[-1] += '  ' + ', '.join(can['modes'])
+        if args.kind == 'slab':
+            row['surfacePaint'] = can = floor(e)
+            if can['supported']:
+                lines[-1] += '  Paint top (%s)' % can['layers'][0]
     if len(found) > args.limit: lines.append('... and %d more (add a word, or --limit)' % (len(found) - args.limit))
     result.data['looks'] = rows
     result.summary = '\n'.join(lines) if lines else 'No look matches.'
@@ -708,7 +726,7 @@ def add_commands(commands):
     p = commands.leaf('looks', run_looks, 'List the looks a made wall, floor or ground can take, or the game\'s materials',
                       description='List the catalogue of looks for pieces made from numbers: each one\'s name (what a generator '
                       'asks for), its setting and its size. Ground results include the material path and native paint '
-                      'support. Use mapmaker looks ground paint to find paintable looks. '
+                      'support. Use mapmaker looks ground paint for terrain or mapmaker looks slab paint for floor wear. '
                       'With material, search every material of the game\'s maps by '
                       'its path, root, tags or tiling, from an index the server makes once (--scan): its tiling and '
                       'repeat, and whether the game draws it on a plain or a fracturing piece; --on wall, floor or ground '

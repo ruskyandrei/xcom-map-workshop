@@ -557,6 +557,10 @@ class ThingChanges:
         import paint_ops
         target = c.get('target') or ', '.join(c['targets'])
         try:
+            if 'palette' in c and ('targets' in c or target == 'starter:ground'):
+                raise ValueError('Assign a palette on one added piece at a time.')
+            if 'chart' in c and ('targets' in c or target == 'starter:ground'):
+                raise ValueError('Choose one shell and its chart.')
             if 'targets' in c:
                 entries = [self.target(t, c.get('was')) for t in c['targets']]
                 if any(e.part != 'added' for e in entries) or 'assign' in c:
@@ -578,7 +582,8 @@ class ThingChanges:
                 if entry.part != 'added' or 'assign' in c:
                     raise PatchError('Use an added patch for paint or starter:ground for assignment.', 'bad-paint')
                 target = entry.target
-                update = paint_ops.apply(entry.record, c['stroke'], self.changes.snap_name)
+                update = paint_ops.apply(entry.record, c['stroke'], self.changes.snap_name, chart=c.get('chart'),
+                                         palette=c.get('palette'), assets=self.assets)
         except PatchError:
             raise
         except ValueError as error:

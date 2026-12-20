@@ -422,11 +422,17 @@ def build(shape, template=None, colour=None):
     (default_template() when None), with dict(solids, lightmapRect, counts). `colour` (4 bytes): every vertex's colour,
     which the game's blend materials read (the ground's are painted: the Build gives the donor's commonest painted
     colour, so the shape shows the donor's main layer); None: the donor mesh's commonest, else the look's."""
-    request, paint = shape, None
+    request, paint, pages = shape, None, False
     if 'surfacePaint' in request:
         # The original patch determines the lightmap charts, solids and trace triangles.
         # Check the cost once before building. The geometry and collision helpers take the plain shape.
-        paint = paint_mesh.layout(request['surfacePaint'], dict(kind='ground', version=3, ground=request))
+        import baked_paint
+        pages = baked_paint.is_baked(request['surfacePaint'])
+        target = dict(kind='ground', version=3, ground=request)
+        if pages:
+            baked_paint.forecast(request['surfacePaint'], target)
+        else:
+            paint = paint_mesh.layout(request['surfacePaint'], target)
         shape = {k: v for k, v in request.items() if k != 'surfacePaint'}
     R = look_of(shape)
     if not isinstance(shape.get('look'), dict):
@@ -443,7 +449,9 @@ def build(shape, template=None, colour=None):
     guid = hashlib.md5(('ground|%r' % (sorted(_named(request).items(), key=str),)).encode()).digest()
     R = dict(R, slots={})
     out = made_mesh.assemble(faces, records, template, R, guid, slots=R['sections'], what='a ground shape')
-    if paint is not None:
+    if pages:
+        baked_paint.refine(out, request)
+    elif paint is not None:
         paint_mesh.refine(out, paint)
     return dict(out, solids=solids(shape))
 

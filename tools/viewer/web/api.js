@@ -35,9 +35,13 @@ export function hex16(text) {
 /** Ask the server: `method` at `url`, `body` sent as JSON (undefined: no body). `fallback(response)`: the refusal's
  *  words when the answer has no `error`; `init`: more fetch options (cache, for one). */
 export async function call(method, url, body, { fallback = serverSaid, init = {} } = {}) {
-  const response = await fetch(url, { method, ...init,
+  return answer(await sendJson(method, url, body, init), fallback);
+}
+
+/** A JSON request with a response the caller reads, including a generated mesh. */
+export function sendJson(method, url, body, init = {}) {
+  return fetch(url, { method, ...init,
     ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) });
-  return answer(response, fallback);
 }
 
 /** The JSON of a GET of `url`, or null when it fails: refused, not answered, or not JSON. For the reads a failure leaves

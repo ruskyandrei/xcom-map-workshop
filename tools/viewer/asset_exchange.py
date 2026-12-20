@@ -406,12 +406,9 @@ def _model_of(record):
 
 
 def _materials_of(record):
-    """The materials from pictures a made piece's zones name, by id."""
+    """The picture materials a made piece's zones and paint layers name, by id."""
     import made_materials
-    g = record.get('generated') if isinstance(record, dict) else None
-    if not isinstance(g, dict) or g.get('kind') not in made_materials.KINDS or made_materials.problem(g):
-        return set()
-    return {ref['asset'] for ref in (made_materials.asset_of(e) for _, e in made_materials.named(g)) if ref}
+    return set(made_materials.document_assets(dict(added=[record])))
 
 
 def _remap_zones(record, final):
@@ -420,6 +417,9 @@ def _remap_zones(record, final):
     g = record.get('generated')
     if not _materials_of(record) & set(final):
         return
+    for ref in made_materials.paint_sources(record):
+        if ref['asset'] in final:
+            ref['asset'], ref['revision'] = final[ref['asset']]
     for zone, entry in made_materials.named(g):
         ref = made_materials.asset_of(entry)
         if ref and ref['asset'] in final:
@@ -561,9 +561,13 @@ def plan(checked, store, prefab_store=None, project_store=None):
     named = [(m['id'], 'its model %s\'s slot %d names' % (m['id'], k + 1), slot['material']['asset'])
              for m in checked['models'] for k, slot in enumerate(m['record']['slots'])
              if isinstance(slot.get('material'), dict) and 'asset' in slot['material']]
+    painted = set()
     if checked['prefab']:
-        named += [(checked['prefab']['id'], 'its prefab\'s zones name', aid)
-                  for aid in asset_bundles.material_ids(checked['prefab']['document'])]
+        import made_materials
+        doc = checked['prefab']['document']
+        painted = {ref['asset'] for piece in doc.get('pieces') or [] for ref in made_materials.paint_sources(piece)}
+        named += [(checked['prefab']['id'], 'its paint layers name' if aid in painted else 'its prefab\'s zones name', aid)
+                  for aid in asset_bundles.material_ids(doc)]
     import saved_looks
     for look in checked.get('looks') or []:
         named += [(look['id'], 'its look %s names' % look['id'], aid) for aid in saved_looks.assets_of(look['record'].get('choices'))]
@@ -571,6 +575,11 @@ def plan(checked, store, prefab_store=None, project_store=None):
         if aid in carried:
             continue
         mine = mine_here.get(aid)
+        if aid in painted and (not mine or mine.get('state') != 'ok'):
+            missing.append(dict(kind='material', id=aid, by=by,
+                                words='The prefab needs the paint material %s. Import it or replace the source before '
+                                      'building the painted surface.' % aid))
+            continue
         missing.append(dict(kind='material', id=aid, by=by, words='%s the material %s, which the bundle does not carry: %s'
                             % (where, aid, 'your library has one (revision %s), which they take' % mine.get('revision')
                                if mine and mine.get('state') == 'ok' else 'a Build draws a zone naming it in its look\'s own '
@@ -672,6 +681,9 @@ def _plain(document):
             piece['generated']['model'].pop('revision', None)
         if _materials_of(piece):
             _drop_revisions(piece['generated'])     # (its materials' revisions too)
+            import made_materials
+            for ref in made_materials.paint_sources(piece):
+                ref.pop('revision')
     return asset_store.prefab_digest(doc)
 
 

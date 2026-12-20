@@ -87,7 +87,8 @@ STROKE_HELP = ('{"op":"paint","layer":"earth","paths":[[[48,96],[600,384]]],"siz
                'Or use shape rectangle. Layers are earth, grass and leaves. Optional seed, '
                'variation {"amount":0.4,"size":48}, scatter {"spacing":96,"jitter":0.2,"offset":0}. '
                'Omit layer for erase and smooth. Smooth one top at a time without scatter (spacing defaults to 12). '
-               'Fill takes op and layer. '
+               'Fill takes op and layer. On a painted native or tiled piece use {"op":"detail","detail":"fine"} '
+               'to change output detail. Options are coarse, standard or fine. '
                'Reset takes just {"op":"reset"}.')
 
 
@@ -279,11 +280,18 @@ OPERATIONS = {
                        'or EarthElevation.Materials.GroundForest_Dirt. The first stroke converts a tile-drawn version 2 '
                        'piece to free-form version 5 at the same size. Use an added target or an earlier ground ref. '
                        'Inspect local XY bounds with mapmaker paint inspect. On ramps X runs by distance uphill from x0. '
+                       'On Balcony Low floors use char, on Pier AWH Floor Sub clean. Neither accepts smooth. '
+                       'For a ground shell choose its chart and use shell-local XY. '
                        'Snap steps diameters and turns and moves relative to the first hit. '
                        'On starter:ground use world XY and stroke {"op":"assign"} before painting. '
                        'Reset keeps the assignment. {"op":"reset","restore":true} restores stock ground.',
                        [TARGET_FIELD, ('targets', 'targets', 'joined tops with matching mapping, in the first top\'s local frame'),
                         ('stroke', 'object', STROKE_HELP), WAS,
+                        ('chart', 'text', 'one ground shell chart id from paint inspect, such as part:0:skin:0:top'),
+                        ('palette', 'object', 'single piece. For Rock Plateaus use {"mode":"tiled","layers":[{"id":"earth",'
+                         '"source":{"asset":"gravel","revision":1}}]}. On flat GroundForest use mode baked, layers grass, '
+                         'earth and optionally leaves, each with optional source and size mapping. To change just the '
+                         'palette on painted ground use stroke {"op":"palette"}.'),
                         ('assign', 'bool', 'assign the starter palette and apply the first stroke together')],
                        required=('stroke',), one_of=[('target', 'targets')]),
     'material': Operation('7b', 'Name a game material on a zone of a made wall, floor, roof or ground shape, by its path, a '

@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { readMaterial } from './asset_api.js';
 import { data, pieces, roots } from './editor_state.js';
 import { assetOf, namedZones } from './made_materials.js';
+import { paintSources } from './paint_materials.js';
 import { SAMPLES, sampleUvs } from './material_side.js';
 
 const el = (tag, props = {}) => Object.assign(document.createElement(tag), props);
@@ -104,7 +105,8 @@ export function createMaterialCards({ material, materialCache, materialKey, trac
     for (const r of roots.values()) {
       if (r.userData.deleted) continue;
       const g = r.userData.source.added?.generated;
-      if (g?.kind === 'model' ? users.has(g.model?.asset) : namedZones(g).some(([, e]) => assetOf(e)?.asset === id)) n++;
+      if (g?.kind === 'model' ? users.has(g.model?.asset) : namedZones(g).some(([, e]) => assetOf(e)?.asset === id)
+          || paintSources(r.userData.source.added).some(ref => ref.asset === id)) n++;
     }
     return n;
   }

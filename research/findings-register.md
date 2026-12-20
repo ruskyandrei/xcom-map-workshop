@@ -645,6 +645,23 @@ The same module's prefab import already checks a proposal reference.
 
 ## Rendering
 
+### F-1018 · Floor wear, separate ground tops and picture layers survive a Build
+
+**Measured and played** (20 December 2026, [EXP-224](experiments/EXP-224-painted-surfaces.md), LWR).
+Charring crossed a wood slab cut and remained on the intact parts after a blast. A separate
+tile recipe needs a single slab. On a stacked ground shape the upper layer stayed separate
+from the ground underneath. Three tiled pictures worked on a slope. Four baked pages
+reimported into an empty library matched the original compressed chains at all ten levels.
+These tests also found dark bars on the surrounding original planes. A control without paint
+had the same lighting bytes. The source of the bars remains unresolved.
+
+### F-1017 · Sparse sampling lets a long brush path cross a large patch
+
+**Measured** (20 December 2026, [EXP-223](experiments/EXP-223-terrain-paint-stress.md), LWR).
+A 32-pass road used 5,989 vertices on a 128 × 128 patch and 11,991 at 256 × 256.
+Both Quick exports matched their previews after native readback. Smoothing needs its
+own limit on cumulative lattice work. Export success establishes no game memory limit.
+
 ### F-1016 · One field spans the original planes of a flat New map
 
 **Measured and played** (20 December 2026, [EXP-222](experiments/EXP-222-starter-ground-paint.md), LWR).

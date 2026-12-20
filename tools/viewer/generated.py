@@ -373,8 +373,11 @@ def ground_numbers(text):
 
 
 def painted_glb(shape):
-    """The plain single-section path in viewer_mesh, preserving native UV and colour precision.
+    """The ground path in viewer_mesh, preserving native UV and colour precision.
     Keep the arrays packed through to the GLB writer. Index and attribute types stay identical."""
+    import baked_paint
+    if baked_paint.is_baked(shape.get('surfacePaint')):
+        return glb_bytes(viewer_mesh(ground_shapes.build(shape)))
     import numpy as np
     m = ground_shapes.paint_arrays(shape)
     def floats(values):
@@ -387,7 +390,7 @@ def painted_glb(shape):
                           normals=floats(normal[:, [0, 2, 1]]), tangents=floats(tangent[:, [0, 2, 1, 3]]),
                           uvs=[floats(m['uv'][:, j]) for j in range(2)],
                           colors=floats(m['colours'][:, [2, 1, 0, 3]] / 255.0), indices=indices,
-                          sections=[dict(slot=0, first=0, count=len(indices))]))
+                          sections=m['sections']))
 
 
 def viewer_mesh(built, gone=()):
@@ -540,6 +543,11 @@ class Meshes:
         cut = ([(0.0, 0.0, 0.0, built)] if len(cut) == 1
                else [(built['x0'] + dx, built['y0'] + dy, 0.0, n) for dx, dy, n in cut])
         return self.made(key, self.pieces(frac_slab.build, cut, blasts, slab=True), sections or SLAB_SLOTS, 'slab')
+
+    def painted_slab(self, body, game):
+        """Use the donor component's own vertex colours as the basis for wear."""
+        import slab_preview
+        return slab_preview.glb(body, game)
 
     def painted_ground(self, numbers):
         """POST carries the resolved path in the body. Cache by canonical content including mapping."""

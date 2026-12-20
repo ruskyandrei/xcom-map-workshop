@@ -84,6 +84,8 @@ def references(document):
     import made_materials
     out = {}
     for rec in list(document.get('added') or []) + list(document.get('pieces') or []):
+        for ref in made_materials.paint_sources(rec):
+            out.setdefault(('material', ref['asset']), set()).add(ref['revision'])
         g = rec.get('generated') if isinstance(rec, dict) else None
         if not isinstance(g, dict):
             continue

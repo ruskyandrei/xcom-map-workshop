@@ -416,6 +416,9 @@ def _last_light(last, pid, aid, digest, scale, offset=None):
 def _paint_counts(document):
     """Exact drawn patch counts, plus an upper bound over the original and grown starter layout."""
     import paint_mesh
+    import baked_paint
+    import shell_paint
+    import slab_paint
     import starter_surface
     from projects import ProjectError
     painted = [r for key in ('added', 'pieces') for r in (document or {}).get(key) or []
@@ -425,17 +428,39 @@ def _paint_counts(document):
         return {}
     try:
         starter_surface.validate(document)
-        counts = [paint_mesh.forecast(r['surfacePaint'], r['generated']) for r in painted]
+        counts, plain, tiled = [], [], set()
+        for r in painted:
+            g = r['generated']
+            if g['kind'] in ('fracSlab', 'shell'):
+                forecast = slab_paint.forecast if g['kind'] == 'fracSlab' else shell_paint.forecast
+                counts.append(forecast(r['surfacePaint'], g))
+                plain.append(forecast(None, g))
+            elif baked_paint.is_baked(r['surfacePaint']):
+                counts.append(baked_paint.forecast(r['surfacePaint'], g))
+                plain.append(dict(vertices=20, triangles=10))
+            else:
+                palette = r['surfacePaint']['surfaces'][0]['palette']
+                if palette['mode'] == 'tiled':
+                    slots = tuple((l['slot'], l['source']['asset']) for l in palette['layers'] if 'source' in l)
+                    if slots:
+                        tiled.add(slots)
+                counts.append(paint_mesh.forecast(r['surfacePaint'], g))
+                plain.append(dict(vertices=14, triangles=6) if g['ground']['shape'] == 'ramp'
+                             else dict(vertices=20, triangles=10))
         starter = starter_surface.forecast(document) if has_starter else None
     except ValueError as error:
         raise ProjectError(422, f'Cannot forecast surface paint. {error}') from None
     vertices = sum(c['vertices'] for c in counts)
     triangles = sum(c['triangles'] for c in counts)
-    # A wedge loses six side vertices and four triangles against the box. Stock CFloor_864 has 24 and 12.
-    ramps = sum(r['generated']['ground']['shape'] == 'ramp' for r in painted)
     totals = dict(placements=len(painted), vertices=vertices, triangles=triangles,
-                  extraVertices=vertices - 20 * len(painted) + 6 * ramps,
-                  extraTriangles=triangles - 10 * len(painted) + 4 * ramps)
+                  extraVertices=vertices - sum(c['vertices'] for c in plain),
+                  extraTriangles=triangles - sum(c['triangles'] for c in plain))
+    if any('pages' in c for c in counts):
+        totals.update(pages=sum(c.get('pages', 0) for c in counts),
+                      pageBytes=sum(c.get('bytes', 0) for c in counts))
+    if tiled:
+        totals['tiledInstances'] = len(tiled)
+        totals['tiledInstanceBytes'] = 1333 * len(tiled)  # EXP-217 Rock Plateaus holder, before package compression
     if starter:
         totals['starter'] = starter
         totals['placements'] += starter['blocks']
@@ -520,9 +545,10 @@ def forecast_box(store, cache, document, last=None, instance=None):
     # places whole, their breaks' wrecks and the wrecks of those built broken, never the whole model of one built broken
     # alone, KB-194: material_weight.py)
     import material_weight
+    paint = _paint_counts(document)
     pictured, gone = material_weight.rows(store, cache, document, models=sorted(by_asset))
     return _box('forecast', rows + pictured, light=dict(known=known, left=left, **({'quick': True} if quick else {})),
-                missing=missing + gone, **_paint_counts(document))
+                missing=missing + gone, **paint)
 
 
 def _swapped(name, first):

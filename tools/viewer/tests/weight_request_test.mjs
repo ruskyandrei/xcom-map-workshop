@@ -37,4 +37,9 @@ assert.deepEqual(starter, { ...state, added: [] });
 assert.equal(weighs(starter), true);
 assert.equal(weighs(weightDocument([], null, 'pieces', state)), false);
 assert.equal(weighs(weightDocument([], 'Blank', 'added', { ...state, starterSurface: null })), false);
+// Painted floor eligibility also checks its donor actor and exact mesh component.
+const floor = { ...copy, generated: { kind: 'fracSlab' }, surfacePaint: { version: 1, surfaces: [] } };
+const weighed = weightDocument([floor], 'Test').added[0];
+assert.deepEqual(weighed.from, floor.from);
+assert.deepEqual(weighed.components, floor.components);
 console.log('weight_request: ok');

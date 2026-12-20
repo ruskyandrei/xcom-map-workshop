@@ -1,15 +1,11 @@
 // Each planar top has an orthonormal surface frame. A ramp measures X along its
 // slope. A joined selection unfolds at full shared edges in the first top's frame.
 import * as THREE from 'three';
+import { call } from './api.js';
 import { brushTop, paintRequest } from './ground_brush.js';
 
 export async function queryPaint(route, body) {
-  const response = await fetch('/generated/' + route + '.json', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-  });
-  const value = await response.json();
-  if (!response.ok) throw Error(value.error ?? 'Cannot paint this selection.');
-  return value;
+  return call('POST', '/generated/' + route + '.json', body);
 }
 
 const slopes = new WeakMap();
@@ -38,17 +34,21 @@ export function paintSelection({ gizmo, wallState, preparePaint, applyWall }, re
                ...(surfacePaint && { surfacePaint }), ...(root.userData.sizeBy && { sizeBy: root.userData.sizeBy }) };
     });
   }
-  function layout(root) {
+  function layout(root, across) {
     const picked = gizmo.selection();
-    if (picked.length < 2) {
+    if (!across || picked.length < 2) {
       if (key) { sequence++; group = null; key = ''; problem = ''; }
       return '';
     }
     const owners = [root, ...picked.filter(r => r !== root)];
-    if (owners.some(r => r.userData.source.added?.generated?.kind !== 'ground' || !r.visible || r.userData.deleted))
+    if (owners.some(r => r.userData.source.added?.generated?.kind !== 'ground' || !r.visible || r.userData.deleted)) {
+      sequence++;
+      group = null;
+      key = '';
       return 'Select only visible patches, blocks and ramps to paint across them.';
+    }
     const records = pieces(owners), id = JSON.stringify(records.map(({ surfacePaint, ...r }) => r));
-    if (key !== id) {
+    if (key !== id || group && owners.some((r, i) => group.owners[i] !== r)) {
       key = id;
       group = null;
       const token = ++sequence;

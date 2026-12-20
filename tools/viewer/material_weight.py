@@ -50,7 +50,7 @@ def _instance(record, base, aid, digest):
     return material_recipe.instance_data(_Names(), 0, 1, facts, values, custom_materials.instance_name(aid, digest, base), -1)
 
 
-def exports(record, files, cache=None, bases=None, digest=None):
+def exports(record, files, cache=None, bases=None, digest=None, paint_roles=None):
     """weigh's export rows of the material (the module's notes): [dict(kind, name, role?, bytes, disk)]."""
     import custom_materials
     import material_make
@@ -58,11 +58,14 @@ def exports(record, files, cache=None, bases=None, digest=None):
     import model_weight
     aid = record['id']
     digest = digest or hashlib.sha256(repr(sorted((record.get('files') or {}).items())).encode()).hexdigest()
-    bases = bases or sorted({b for b, _ in material_pictures.USE_BASES.values()})
+    bases = ([material_pictures.MADE_BASE] if paint_roles is not None else
+             bases or sorted({b for b, _ in material_pictures.USE_BASES.values()}))
     rows, blobs, seen = [], {}, set()
     g = _Names()
     for base in bases:
         for role, t in material_pictures.textures(record, files, base).items():
+            if paint_roles is not None and role not in paint_roles:
+                continue
             if t['key'] in seen:
                 continue
             seen.add(t['key'])
@@ -70,6 +73,8 @@ def exports(record, files, cache=None, bases=None, digest=None):
             name = PREFIX + custom_materials.texture_name(aid, t['key'], role)
             blobs[name] = material_make.texture_data(g, mips, role, 0, 0)
             rows.append(dict(asset=aid, kind='texture', name=name, role=role, assetKind='material'))
+        if paint_roles is not None:
+            continue  # Paint binds a shared instance per set of layers, outside ordinary zone instances.
         name = PREFIX + custom_materials.instance_name(aid, digest, base)
         blobs[name] = _instance(record, base, aid, digest)
         rows.append(dict(asset=aid, kind='material', name=name, assetKind='material'))
@@ -129,7 +134,16 @@ def named(document, store=None, extra=(), models=None):
     given. `models`: the models the Build makes of the document in place of those it places (asset_weight.forecast_box:
     a placement built broken is its asset's wreck alone, so its whole model's slots name nothing for it, KB-194)."""
     import made_materials
-    out = {aid: ['zones'] for aid in made_materials.document_assets(document)}
+    pieces = list((document or {}).get('added') or []) + list((document or {}).get('pieces') or [])
+    zones = [dict(generated=r['generated']) for r in pieces if isinstance(r, dict) and 'generated' in r]
+    out = {aid: ['zones'] for aid in made_materials.document_assets(dict(added=zones))}
+    for record in pieces:
+        for ref in made_materials.paint_sources(record):
+            for top in record['surfacePaint']['surfaces']:
+                palette = top['palette']
+                for layer in palette['layers']:
+                    if layer.get('source') is ref:
+                        out.setdefault(ref['asset'], []).append('%s %s' % (palette['mode'], layer['id']))
     if store is not None:
         import asset_refs
         seen, ids = set(), []
@@ -164,7 +178,15 @@ def rows(store, cache, document, extra=(), models=None):
         except ProjectError:
             missing.append(aid)
             continue
-        exp = exports(record, files, cache, digest=digest)
+        paint_roles = None
+        if all(key.startswith(('tiled ', 'baked ')) for key in where):
+            if not any(key.startswith('tiled ') for key in where):
+                # A baked-only source is still required. Its pictures are drawn into pages counted by asset_weight.
+                continue
+            paint_roles = {'Diffuse'}
+            if 'tiled earth' in where or 'tiled leaves' in where:
+                paint_roles.add('Normal')
+        exp = exports(record, files, cache, digest=digest, paint_roles=paint_roles)
         b = {k: 0 for k in ('mesh', 'material', 'texture', 'light')}
         for e in exp:
             b[e['kind']] += e['bytes']

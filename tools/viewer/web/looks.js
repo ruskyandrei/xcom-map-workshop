@@ -96,12 +96,16 @@ export function lookWords(kind, entry) {
 const MINOR_WARNINGS = [/^the detail at its ends\b/];
 /** The tags a look's row shows ([text, title]): what the made piece lacks (Simpler, for a warning that isn't a minor
  *  one), and whether only Long War Rebalance has it. */
-export const paintLook = entry => entry.mesh === 'grassPlanes.grassPlaneFlat'
+import { rockLook } from './paint_palette.js';
+import { floorLook } from './surface_paint.js';
+export const paintLook = entry => floorLook(entry) || rockLook(entry) || entry.mesh === 'grassPlanes.grassPlaneFlat'
   && ['GroundForest.Materials.GroundForest_Dirt', 'EarthElevation.Materials.GroundForest_Dirt'].includes(entry.material);
 
 export function lookTags(entry) {
   const tags = [], warnings = entry.warnings ?? [];
-  if (paintLook(entry)) tags.push(['Paint', 'Dirt, grass and leaves on a patch, block or gentle ramp.']);
+  if (floorLook(entry)) tags.push(['Paint', 'Brush local wear on this floor.']);
+  else if (rockLook(entry)) tags.push(['Paint', 'Tile up to three materials from your pictures across the top.']);
+  else if (paintLook(entry)) tags.push(['Paint', 'Dirt, grass and leaves on a patch, block or gentle ramp.']);
   if (warnings.some(w => !MINOR_WARNINGS.some(r => r.test(w)))) tags.push(['Simpler', `Made simpler than its donor: ${warnings.join('; ')}`]);
   if (entry.lwrOnly) tags.push(['LWR', 'Only Long War Rebalance has this piece: the Build makes it on an install of Long War Rebalance']);
   return tags;

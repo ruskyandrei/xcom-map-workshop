@@ -243,7 +243,7 @@ function readLooks() {
 // (nothing of it runs as the page loads but a few tables and vectors made).
 const { addedObject, addRoots, baseMatrix, boundsOf, boxOf, buildPieces, buildRoot, drawLook, loaded, madeShape, material,
         materialCache, materialKey, movedBox, originalOf, paintVisible, partsOf, pick, pickAll, placeObjects, programFrame, rayAt, recipeOf, removeRoots,
-        prepareShapes, previewMaterials, restoreGraphics, sourceBounds, templateFor, texture, track, unscaled, vertexBox } = createScenePieces({
+        preparePaintMaterials, releasePaintMaterials, prepareShapes, previewMaterials, restoreGraphics, sourceBounds, templateFor, texture, track, unscaled, vertexBox } = createScenePieces({
   camera, content, gltfLoader, gridOrigin, pickables, renderer, textureLoader, texturePromises,
   lookChanged: () => { setTileKey(null); touchShadows(); refreshBaked(); if (builderMode) refreshBuilder(); },
   // (made further down: called through, since they are not made yet while this runs)
@@ -1021,7 +1021,7 @@ const { applyWall, applyWallSoon, cancelPointDrag, changeWall, dropQueuedWall, e
         pointGizmo, preparePaint, releaseRockPoint, rockCorners, seedPointsOf, setWall, slabStepsOf, slabTilesOf, startWallDrag, updateWallHandles,
         wallHandleNear, wallHandlePoint, wallHandlesNow, wallLookOf, wallPiecesWords, wallState, wallTemplate } = createMadeHandles({
   actorPose, alongLine, assetUrl, camera, controls, editChanged, flashHint, gizmo, gltfLoader, HANDLE_PICK,
-  libraryTemplate, material, materialCache, materialKey, movedMatrix, partsOf, pickables, projector, rayAt, refreshHighlight, renderer, restingHint,
+  libraryTemplate, material, materialCache, materialKey, preparePaintMaterials, releasePaintMaterials, movedMatrix, partsOf, pickables, projector, rayAt, refreshHighlight, renderer, restingHint,
   sceneChanged, select, showPop, track, volumeHint, world,
   // (made further down: called through, since they are not made yet while this runs)
   groundPanel: root => groundPanel(root), painting: root => paint.active(root),

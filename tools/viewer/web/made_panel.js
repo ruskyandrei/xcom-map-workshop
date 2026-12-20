@@ -219,6 +219,7 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
     lookRow('slab', o.added.generated, madeLookName(look), tool);
     zones.zoneSection(root);
     texturePanel(root, tool);
+    paintPanel(root);
     const breaks = slabBreaks(o.added.generated, root.userData.durability);
     const cut = slabTiles(s).some(n => n > SLAB.pieceTiles)
       ? ` The Build makes it as slabs of at most ${SLAB.pieceTiles} by ${SLAB.pieceTiles} tiles side by side`

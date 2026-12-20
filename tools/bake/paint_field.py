@@ -16,6 +16,7 @@ import paint_brush
 GROUP = 12
 MAX_WORK = 64_000_000         # complete segment tests in overlapping groups, per surface
 MAX_SCAN = 64_000_000         # samples visited along the narrower axis of the query
+MAX_VISITS = 64_000_000       # composing weights, including replays on smoothing sites
 BATCH = 65_536                # point/segment pairs per distance array
 CACHE_BYTES = 32 << 20
 _lock = threading.Lock()
@@ -128,13 +129,25 @@ def check_work(count):
                          % MAX_WORK)
 
 
+def check_visits(count):
+    if count > MAX_VISITS:
+        raise ValueError('Surface paint exceeds %d sample updates. Use smaller patches or fewer strokes.'
+                         % MAX_VISITS)
+
+
+class _Work:
+    """One limit across all sample sets, including reverse and forward smoothing passes."""
+    def __init__(self):
+        self.work = self.scan = 0
+
+
 class _Samples:
-    def __init__(self, xy, clips):
+    def __init__(self, xy, clips, budget=None):
         self.xy = xy
         self.clips = clips
         self.order = [np.argsort(xy[:, k], kind='stable') for k in range(2)]
         self.sorted = [xy[self.order[k], k] for k in range(2)]
-        self.work = self.scan = 0
+        self.budget = budget or _Work()
 
     def groups(self, sweep):
         """Choose the axis with fewer candidates and enumerate bounded batches of group ranges."""
@@ -145,8 +158,8 @@ class _Samples:
         lo, sizes = spans[axis]
         ends = np.cumsum(sizes)
         starts = ends - sizes
-        self.scan += ends[-1]
-        if self.scan > MAX_SCAN:
+        self.budget.scan += ends[-1]
+        if self.budget.scan > MAX_SCAN:
             raise ValueError('Too many overlapping brush ranges. Split the dense area across patches.')
         for start in range(0, ends[-1], 256_000):
             offsets = np.arange(start, min(start + 256_000, ends[-1]))
@@ -159,8 +172,8 @@ class _Samples:
                 a, b, c, d = sweep.clip
                 mask &= (x >= a) & (y >= b) & (x <= c) & (y <= d)
             group, index = group[mask], index[mask]
-            self.work += len(index) * sweep.group
-            check_work(self.work)
+            self.budget.work += len(index) * sweep.group
+            check_work(self.budget.work)
             yield group, index
 
     def coverage(self, sweep):
@@ -207,6 +220,7 @@ class _Samples:
 
 def preflight(sweeps, xy):
     """Count candidates on an irregular surface only when the dense upper bound is too large."""
+    check_visits(len(xy) * len(sweeps))
     if len(xy) * sum(len(s.box) * s.group for s in sweeps) <= min(MAX_SCAN, MAX_WORK):
         return
     probe = _Samples(xy, None)
@@ -250,18 +264,32 @@ def coverage(stroke, x, y):
     return float(_Samples(np.array([[x, y]], dtype=np.float64), None).coverage(Sweep(stroke))[0])
 
 
-def _prepare(strokes, sweeps, xy, clips):
+def _prepare(strokes, sweeps, xy, clips, work):
     import paint_smooth
     plans = {}
-    budget = paint_smooth.MAX_SITES
+    budget, inputs = paint_smooth.MAX_SITES, paint_smooth.MAX_INPUTS
+    visits = smooth = 0
+    check_visits(len(strokes) * len(xy))
     for i in range(len(strokes) - 1, -1, -1):
+        visits += len(xy) * (1 + len(sweeps[i].excluded))
+        check_visits(visits)
         if strokes[i]['op'] != 'smooth':
             continue
-        amount = _cached(_Samples(xy, clips), _signature(xy, clips), sweeps[i])
-        if not amount.any():
+        smooth += len(xy)
+        if smooth > paint_smooth.MAX_VISITS:
+            raise ValueError('Surface smoothing exceeds %d sample visits. Use fewer smoothing passes.'
+                             % paint_smooth.MAX_VISITS)
+        amount = _cached(_Samples(xy, clips, work), _signature(xy, clips), sweeps[i])
+        active = np.count_nonzero(amount)
+        if not active:
             continue
+        inputs -= active
+        if inputs < 0:
+            raise ValueError('Surface smoothing exceeds %d affected samples. Reduce its overlap or pass count.'
+                             % paint_smooth.MAX_INPUTS)
         plan = plans[i] = paint_smooth.Pass(strokes[i], xy, amount, budget)
         budget -= len(plan.xy)
+        check_visits(visits + (len(xy) + len(plan.xy)) * i)
         xy = np.concatenate((xy, plan.xy))
         if clips is not None:
             clips = np.concatenate((clips, plan.xy))
@@ -273,8 +301,10 @@ def weights(strokes, xy, clips=None, sweeps=None):
     seams clips specifies which region each copy of a boundary vertex belongs to."""
     xy = np.ascontiguousarray(xy, dtype=np.float64).reshape(-1, 2)
     strokes = tuple(strokes)
+    check_visits(len(strokes) * len(xy))
     sweeps = sweeps if sweeps is not None else list(map(Sweep, strokes))
-    plans, xy, clips = _prepare(strokes, sweeps, xy, clips)
+    work = _Work()
+    plans, xy, clips = _prepare(strokes, sweeps, xy, clips, work)
     points = None
     values = np.zeros((len(xy), 4), dtype=np.float64)
     values[:, 0] = 1
@@ -288,7 +318,7 @@ def weights(strokes, xy, clips=None, sweeps=None):
                 points = None
             continue
         if points is None:
-            points = _Samples(xy, clips)
+            points = _Samples(xy, clips, work)
             signature = _signature(xy, clips)
         amount = _cached(points, signature, sweep)
         values *= (1 - amount[:, None])
