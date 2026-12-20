@@ -85,6 +85,12 @@ Materials, and a made piece's zone row or a model's slot (Choose..., then Mine) 
 named when the material is saved again; its row offers "Update to revision n", and a Build takes the workspace's
 revision either way.
 
+A material the user made, or saved again since the workspace offered it, is in their library, not here:
+`mapmaker needs <key> --editor` names `mapmaker asset fetch <id> --editor --type material` for each one a map names
+that the workspace lacks or holds an older copy of, and that line copies it whole (its record and its pictures, its
+revision and content digest theirs), only reading there. `mapmaker asset import <id> --editor --type material --proposal`
+offers one of the workspace's to theirs.
+
 ## What to check
 
 - `mapmaker check project <key>` says each zone that names one and each it leaves to its look: a material the

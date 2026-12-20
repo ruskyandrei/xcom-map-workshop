@@ -6,6 +6,7 @@ stays pending, and a later recover settles it from the user's library; an offer 
 library holds as the workspace does, under another revision, is sent naming theirs; needs on a material the user saved
 since says what to do. Each case is judged by the user's assets folder and the workspace's records afterwards, never
 by an exit code alone. Every model and picture is made by the test."""
+import json
 import unittest
 import uuid
 
@@ -91,6 +92,77 @@ class OfferFidelity(pf.Steps, pf.TwoEditors):
         self.assertEqual(list(changed), ['roughness'], preview['data']['differs'])
         self.assertEqual((changed['roughness']['theirs'], changed['roughness']['ours']), (None, True))
         self.assertTrue(self.proposal_of(aid, preview['data']['proposal'], 'material')['record']['roughness'])
+
+    # ---- KB-186: needs on a material the user saved since ------------------------------------------------------------------
+    def wall_naming(self, aid, serial=7):
+        """A made wall whose face A names the material `aid` (revision 1)."""
+        import paths
+        paths.use('viewer')
+        import made_materials
+        record = pf.made_wall(serial, [0, 960, 0])
+        record['generated'] = made_materials.set_zone(record['generated'], 'A.surface', made_materials.asset_zone(aid, 1))
+        return record
+
+    def test_needs_on_a_material_the_user_saved_since_says_what_to_do(self):
+        aid = 'dune-%s' % self.tag
+        sf.save_material(self.ours(), aid, name='Dune sand', surface='sand')
+        key, _ = self.made_here('Dunes %s' % self.tag, added=pf.project('x')['added'] + [self.wall_naming(aid)], nextSerial=8)
+        code, answer = self.offered(aid, '--type', 'material')
+        self.assertEqual(code, 0, answer)
+        record = self.theirs().load('material', aid)                        # the user changes its surface in their library
+        self.theirs().save('material', aid, dict(record, surface='dirt'), expected=record['revision'])
+        theirs = self.theirs().capture('material', aid)
+        self.assertEqual((theirs[0]['revision'], theirs[0]['surface']), (2, 'dirt'))
+        code, answer = self.mm('needs', key, '--editor', self.editor_url)
+        row, = [r for r in answer['data']['needs'] if r['role'] == 'asset' and r['id'] == aid]
+        fetch = 'mapmaker asset fetch %s --editor %s --type material' % (aid, self.editor_url)
+        self.assertEqual((row['state'], row['next']), ('present', fetch), row)
+        self.assertIn('newer than the workspace\'s copy', row['why'])
+        self.assertIn(fetch, answer['next'])
+        # the step it names copies theirs whole, and needs then has nothing more to say of it
+        code, answer = self.mm(*fetch.split()[1:])
+        self.assertEqual(code, 0, answer)
+        held = self.ours().capture('material', aid)
+        self.assertEqual((held[0]['revision'], held[0]['surface'], held[2]), (2, 'dirt', theirs[2]))
+        link = read_json(self.ws.state / 'asset-links' / ('material-%s.json' % aid))
+        self.assertEqual((link['kind'], link['how'], link['theirs']['digest']), ('material', 'fetched', theirs[2]))
+        code, answer = self.mm('needs', key, '--editor', self.editor_url)
+        row, = [r for r in answer['data']['needs'] if r['role'] == 'asset' and r['id'] == aid]
+        self.assertEqual((row['state'], row['next'], row['offer']), ('present', None, None), row)
+
+    def test_a_material_the_workspace_lacks_is_fetched_from_the_users_library(self):
+        aid = 'loam-%s' % self.tag
+        sf.save_material(self.theirs(), aid, name='Loam', surface='dirt')
+        key, _ = self.made_here('Loam %s' % self.tag, added=pf.project('x')['added'] + [self.wall_naming(aid)], nextSerial=8)
+        code, answer = self.mm('needs', key, '--editor', self.editor_url)
+        row, = [r for r in answer['data']['needs'] if r['role'] == 'asset' and r['id'] == aid]
+        fetch = 'mapmaker asset fetch %s --editor %s --type material' % (aid, self.editor_url)
+        self.assertEqual((row['state'], row['next']), ('missing', fetch), row)
+        self.assertEqual(self.mm(*fetch.split()[1:])[0], 0)
+        digest = self.theirs().capture('material', aid)[2]
+        self.assertEqual(self.ours().capture('material', aid)[2], digest)
+        # a fetch cut short after its copy was kept, its link not written: recover records it, as a model's
+        home = self.ws.state / 'asset-transfers' / ('material-%s' % aid)
+        (self.ws.state / 'asset-links' / ('material-%s.json' % aid)).unlink()
+        (home / 'op1').mkdir(parents=True)
+        (home / 'pending.json').write_text(json.dumps(dict(kind='fetch', id=aid, operation='op1', phase='read', source=aid,
+                                                           revision=1, digest=digest, expected=0, editor=self.editor_url,
+                                                           assetKind='material')), encoding='utf-8', newline='\n')
+        code, answer = self.mm('asset', 'fetch', aid, '--editor', self.editor_url, '--type', 'material')
+        self.assertEqual((code, answer['data']['code']), (3, 'pending'), answer)
+        code, answer = self.mm('asset', 'recover', aid, '--apply')
+        self.assertEqual((code, answer['data']['transfers'][0]['action']), (0, 'finish'), answer)
+        link = read_json(self.ws.state / 'asset-links' / ('material-%s.json' % aid))
+        self.assertEqual((link['kind'], link['how'], link['theirs']['digest']), ('material', 'fetched', digest))
+        self.assertFalse((home / 'pending.json').exists())
+        # a material of the workspace's own of that id is never written over
+        other = 'clay-%s' % self.tag
+        sf.save_material(self.theirs(), other, name='Clay', surface='dirt')
+        sf.save_material(self.ours(), other, name='Clay here', colour=(10, 200, 10))
+        before = self.ours().capture('material', other)[2]
+        code, answer = self.mm('asset', 'fetch', other, '--editor', self.editor_url, '--type', 'material')
+        self.assertEqual((code, answer['data']['code']), (3, 'id-taken'), answer)
+        self.assertEqual(self.ours().capture('material', other)[2], before)
 
 
 class ReviewFields(unittest.TestCase):

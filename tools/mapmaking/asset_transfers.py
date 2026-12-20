@@ -3,8 +3,9 @@ through the user's running editor and copied into the workspace, and a model of 
 there only on the user's yes, through the editor's own route and checks (tools/viewer/asset_offers.py).
 
     mapmaker asset list --editor [<url>] [<words>]        the user's models, read only
-    mapmaker asset fetch <id> --editor [<url>] [--as <id>]
-                                                          one of them copied whole into the workspace's assets
+    mapmaker asset fetch <id> --editor [<url>] [--as <id>] [--type material]
+                                                          one of them (or a material made from pictures) copied whole
+                                                          into the workspace's assets
     mapmaker asset import <id> --editor [<url>] [--as <id>] [--proposal [<reference>]] [--apply]
                                                           a model of the workspace offered to the user's library (a
                                                           material made from pictures with --type material, a saved
@@ -278,94 +279,106 @@ def _mb(n):
 
 # ---- asset fetch ---------------------------------------------------------------------------------------------------------
 
+def fetch_line(aid, url, kind='model', *more):
+    """The `asset fetch` line that copies the user's `kind` `aid` into the workspace."""
+    return ' '.join(['mapmaker asset fetch %s %s' % (aid, editor_arg(url))] + (['--type %s' % kind] if kind != 'model' else [])
+                    + [m for m in more if m])
+
+
 @answering('asset fetch')
 def run_fetch(args, result):
     ws = workspace.current(args)
     theirs_id, aid = args.id, args.as_id or args.id
+    kind = getattr(args, 'type', None) or 'model'
     for word in (theirs_id, aid):
         problem = asset_refs.id_problem(word)
         if problem:
             raise Stop(USAGE, '%r is not an asset id: %s' % (word, problem[1]), code='id')
-    refuse_pending(ws, aid, args.editor)
+    refuse_pending(ws, aid, args.editor, kind)
     client, identity, listing = connect_library(ws, args.editor, result)
     result.target = aid
-    theirs = theirs_of(client, theirs_id)
+    theirs = theirs_of(client, theirs_id, kind)
+    again_line = fetch_line(theirs_id, client.base, kind)
     if theirs is None:
-        raise Stop(UNAVAILABLE, 'the user\'s asset library has no model %s: nothing was copied' % theirs_id, code='no-asset',
-                   next='mapmaker asset list %s lists them by id' % editor_arg(client.base))
+        raise Stop(UNAVAILABLE, 'the user\'s asset library has no %s %s: nothing was copied' % (kind, theirs_id), code='no-asset',
+                   next='mapmaker asset list %s lists their models by id' % editor_arg(client.base) if kind == 'model' else
+                   'mapmaker needs <key> %s names the materials a map names and the user\'s library holds'
+                   % editor_arg(client.base))
     if theirs['state'] != 'ok':
-        raise Stop(UNAVAILABLE, 'the user\'s model %s %s: nothing was copied (%s)' % (
-            theirs_id, 'was saved by a newer editor' if theirs['state'] == 'newer' else 'can\'t be read', theirs.get('error')),
+        raise Stop(UNAVAILABLE, 'the user\'s %s %s %s: nothing was copied (%s)' % (
+            kind, theirs_id, 'was saved by a newer editor' if theirs['state'] == 'newer' else 'can\'t be read', theirs.get('error')),
             code='newer-schema' if theirs['state'] == 'newer' else 'unreadable',
             next='install the editor\'s own version, then run mapmaker init on this workspace again'
-            if theirs['state'] == 'newer' else 'ask the user to open it in the editor\'s asset view, which says what is wrong')
+            if theirs['state'] == 'newer' else 'ask the user to open it in the editor\'s %s view, which says what is wrong'
+            % ('asset' if kind == 'model' else kind))
     store = store_of(ws)
-    ours, link = ours_of(store, aid), read_link(ws, aid)
-    result.data.update(id=aid, source=theirs_id, revision=theirs['revision'], digest=theirs['digest'], editor=client.base,
-                       library=listing.get('folder'), files=theirs['files'])
+    ours, link = ours_of(store, aid, kind), read_link(ws, aid, kind)
+    show = 'mapmaker asset show %s%s' % (aid, '' if kind == 'model' else ' --type %s' % kind)
+    result.data.update(id=aid, kind=kind, source=theirs_id, revision=theirs['revision'], digest=theirs['digest'],
+                       editor=client.base, library=listing.get('folder'), files=theirs['files'])
     if theirs.get('drafts'):
-        result.warn('draft', 'a page of the editor keeps unsaved changes of this model: the copy is its saved revision %s, '
-                    'without them' % theirs['revision'])
+        result.warn('draft', 'a page of the editor keeps unsaved changes of this %s: the copy is its saved revision %s, '
+                    'without them' % (kind, theirs['revision']))
     expected = 0
     if ours is not None:
         was = tied(link, theirs_id, listing.get('folder'))
         if ours[2] == theirs['digest']:
-            write_link(ws, aid, (link or {}).get('how') or 'same', dict(theirs, id=theirs_id), listing, client, identity, ours)
+            write_link(ws, aid, (link or {}).get('how') or 'same', dict(theirs, id=theirs_id), listing, client, identity, ours,
+                       kind)
             result.revision = ours[0]['revision']
-            result.summary = ('The workspace holds the user\'s model %s as %s already (the same content, %s): nothing was '
-                              'copied.' % (theirs_id, aid, theirs['digest'][:12]))
-            result.next = 'mapmaker asset show %s' % aid
+            result.summary = ('The workspace holds the user\'s %s %s as %s already (the same content, %s): nothing was '
+                              'copied.' % (kind, theirs_id, aid, theirs['digest'][:12]))
+            result.next = show
             return result
         if was is None or was.get('digest') != ours[2]:
-            raise Stop(CONFLICT, 'the workspace has its own model %s (%s): it is never written over, and nothing was copied'
-                       % (aid, 'changed here since it was taken from the user\'s library' if was else 'not one taken from the '
-                          'user\'s library'), code='id-taken',
-                       next='mapmaker asset fetch %s %s --as <another id> copies the user\'s beside it'
-                            % (theirs_id, editor_arg(client.base)))
+            raise Stop(CONFLICT, 'the workspace has its own %s %s (%s): it is never written over, and nothing was copied'
+                       % (kind, aid, 'changed here since it was taken from the user\'s library' if was else 'not one taken '
+                          'from the user\'s library'), code='id-taken',
+                       next='%s copies the user\'s beside it' % fetch_line(theirs_id, client.base, kind, '--as <another id>'))
         expected = ours[0]['revision']
         result.note('replaces', 'the workspace\'s copy of the user\'s revision %s, unchanged here, is replaced by their '
                     'revision %s (the one before is kept as the store\'s previous revision)' % (was.get('revision'), theirs['revision']))
     transfer = begin(ws, aid, 'fetch', source=theirs_id, revision=theirs['revision'], digest=theirs['digest'],
-                     expected=expected, editor=client.base, library=listing.get('folder'))
-    folder = home_of(ws, aid) / transfer['operation']
+                     expected=expected, editor=client.base, library=listing.get('folder'),
+                     **({'assetKind': kind} if kind != 'model' else {}))
+    folder = _home(ws, transfer) / transfer['operation']
     files = {}
     for row in theirs['files']:
-        progress('reading %s of the user\'s model %s (%s)' % (row['name'], theirs_id, _mb(row['bytes'])))
+        progress('reading %s of the user\'s %s %s (%s)' % (row['name'], kind, theirs_id, _mb(row['bytes'])))
         target = folder / row['name'].replace('/', '__')
         try:
-            client.download('/assets/models/%s/file' % _q(theirs_id), target, row['sha256'],
+            client.download('/assets/%ss/%s/file' % (kind, _q(theirs_id)), target, row['sha256'],
                             query={'name': row['name'], 'sha256': row['sha256']}, timeout=900)
         except (EditorError, ValueError) as error:
             close(ws, transfer, 'not-made', why=str(error))
-            raise Stop(CONFLICT, 'the user\'s model %s was saved or changed while it was read (%s): nothing was copied'
-                       % (theirs_id, getattr(error, 'message', error)), code='moved-while-read',
-                       next='mapmaker asset fetch %s %s' % (theirs_id, editor_arg(client.base)))
+            raise Stop(CONFLICT, 'the user\'s %s %s was saved or changed while it was read (%s): nothing was copied'
+                       % (kind, theirs_id, getattr(error, 'message', error)), code='moved-while-read', next=again_line)
         files[row['name']] = target.read_bytes()
-    again = theirs_of(client, theirs_id)
+    again = theirs_of(client, theirs_id, kind)
     if not again or again.get('digest') != theirs['digest'] or again.get('revision') != theirs['revision']:
         close(ws, transfer, 'not-made', why='saved while it was read')
-        raise Stop(CONFLICT, 'the user\'s model %s was saved again while it was read: nothing was copied' % theirs_id,
-                   code='moved-while-read', next='mapmaker asset fetch %s %s' % (theirs_id, editor_arg(client.base)))
+        raise Stop(CONFLICT, 'the user\'s %s %s was saved again while it was read: nothing was copied' % (kind, theirs_id),
+                   code='moved-while-read', next=again_line)
     mark(ws, transfer, 'read')
     try:
-        answer = store.adopt('model', aid, theirs['record'], files, expected=expected)
+        answer = store.adopt(kind, aid, theirs['record'], files, expected=expected)
     except ProjectError as error:
         close(ws, transfer, 'not-made', why=error.message)
-        raise Stop(CONFLICT if error.status == 409 else FAILED, 'the user\'s model %s could not be kept in the workspace: %s. '
-                   'Nothing was copied' % (theirs_id, error.message), code=error.extra.get('code') or 'not-kept')
+        raise Stop(CONFLICT if error.status == 409 else FAILED, 'the user\'s %s %s could not be kept in the workspace: %s. '
+                   'Nothing was copied' % (kind, theirs_id, error.message), code=error.extra.get('code') or 'not-kept')
     if answer['digest'] != theirs['digest']:
         close(ws, transfer, 'made', digest=answer['digest'])
-        raise Stop(FAILED, 'the copy of %s reads back as another model than the user\'s (%s, not %s)' % (
-            theirs_id, answer['digest'][:12], theirs['digest'][:12]), code='not-as-sent')
-    ours = store.capture('model', aid)
-    write_link(ws, aid, 'fetched', dict(theirs, id=theirs_id), listing, client, identity, ours)
+        raise Stop(FAILED, 'the copy of %s reads back as another %s than the user\'s (%s, not %s)' % (
+            theirs_id, kind, answer['digest'][:12], theirs['digest'][:12]), code='not-as-sent')
+    ours = store.capture(kind, aid)
+    write_link(ws, aid, 'fetched', dict(theirs, id=theirs_id), listing, client, identity, ours, kind)
     close(ws, transfer, 'made', revision=answer['revision'])
     result.revision = answer['revision']
-    result.keep(store.place('model', aid), 'the workspace\'s copy')
-    result.summary = ('Copied the user\'s model %s (revision %s, %s) into the workspace\'s assets%s, whole: %d file(s). Nothing '
-                      'was written to the user\'s editor.' % (theirs_id, theirs['revision'], theirs['digest'][:12],
+    result.keep(store.place(kind, aid), 'the workspace\'s copy')
+    result.summary = ('Copied the user\'s %s %s (revision %s, %s) into the workspace\'s assets%s, whole: %d file(s). Nothing '
+                      'was written to the user\'s editor.' % (kind, theirs_id, theirs['revision'], theirs['digest'][:12],
                                                               ' as %s' % aid if aid != theirs_id else '', len(files)))
-    result.next = 'mapmaker asset show %s' % aid
+    result.next = show
     return result
 
 
@@ -845,17 +858,18 @@ def pendings(ws, aid=None):
 def recover_fetch(ws, store, transfer, apply, result):
     """A fetch cut short: kept whole (the store holds the model of the digest it read: its link written) or not at all
     (what it downloaded taken away). Gives the words."""
-    held = ours_of(store, transfer['id'])
+    kind = transfer.get('assetKind') or 'model'
+    held = ours_of(store, transfer['id'], kind)
     folder = _home(ws, transfer) / transfer['operation']
     if held is not None and held[2] == transfer.get('digest'):
-        words = 'the workspace holds the user\'s model %s whole (revision %s): the fetch was made' % (
-            transfer.get('source'), held[0]['revision'])
+        words = 'the workspace holds the user\'s %s %s whole (revision %s): the fetch was made' % (
+            kind, transfer.get('source'), held[0]['revision'])
         if apply:
-            old = read_link(ws, transfer['id']) or {}
-            link = dict(old, kind='model', id=transfer['id'], how='fetched', at=now(), library=transfer.get('library'),
+            old = read_link(ws, transfer['id'], kind) or {}
+            link = dict(old, kind=kind, id=transfer['id'], how='fetched', at=now(), library=transfer.get('library'),
                         editor=dict(url=transfer.get('editor')), workspace=dict(revision=held[0]['revision'], digest=held[2]),
                         theirs=dict(id=transfer.get('source'), revision=transfer.get('revision'), digest=transfer.get('digest')))
-            write_json(link_path(ws, transfer['id']), link)
+            write_json(link_path(ws, transfer['id'], kind), link)
             close(ws, transfer, 'made', revision=held[0]['revision'])
         return 'finish', words
     downloaded = sorted(p.name for p in folder.iterdir()) if folder.is_dir() else []
@@ -1086,19 +1100,18 @@ def needs_rows(ws, client, rows, url):
             o = None
         offer = 'mapmaker asset import %s %s%s --proposal' % (aid, editor_arg(url), ' --type material' if kind == 'material'
                                                               else '')
-        fetch = 'mapmaker asset fetch %s %s' % (aid, editor_arg(url)) if kind == 'model' else None
+        # (a model's or a material's: each is copied whole by asset fetch, --type material for a material)
+        fetch = fetch_line(aid, url, kind)
         seen = dict(state='none' if t is None else t.get('state', 'ok'), revision=(t or {}).get('revision'),
                     digest=(t or {}).get('digest'))
         if t is not None and o is None:
-            if fetch:
-                seen['fetch'] = fetch
+            seen['fetch'] = fetch
         elif t is None and o is not None:
             seen['offer'] = offer
         elif t is not None and o is not None and t.get('digest') != o[2]:
             was = tied(link, aid, folder)
             if was is not None and was.get('digest') == o[2]:
-                if fetch:
-                    seen['fetch'] = fetch
+                seen['fetch'] = fetch
                 seen['newer'] = True
             elif was is not None and was.get('digest') == t.get('digest'):
                 seen['offer'] = offer
@@ -1117,20 +1130,23 @@ def needs_key(row):
 # ---- the commands ------------------------------------------------------------------------------------------------------------
 
 def add_commands(commands):
-    p = commands.leaf('fetch', run_fetch, 'Copy one of the user\'s models into the workspace\'s assets (from the user\'s '
-                      'editor to this workspace)', group='asset', description=(
+    p = commands.leaf('fetch', run_fetch, 'Copy one of the user\'s models (or materials) into the workspace\'s assets (from '
+                      'the user\'s editor to this workspace)', group='asset', description=(
                           'Copy one model of the user\'s asset library into this workspace\'s own assets, whole: its record '
                           'and every file it keeps (its model.glb, and the .gltf and files a model made from one keeps under '
-                          'source/), only reading there. The copy keeps the user\'s revision, dates and origin, so its '
-                          'content digest is theirs and a later offer of it back is known for the same model or a newer '
+                          'source/), only reading there; --type material copies a material made from pictures the same '
+                          'way, its record and its pictures. The copy keeps the user\'s revision, dates and origin, so its '
+                          'content digest is theirs and a later offer of it back is known for the same asset or a newer '
                           'revision of it (the tie is kept in .mapmaker/asset-links). Each file is read by its SHA-256 and '
-                          'the model read again after: a save meanwhile stops it, with nothing copied. A model of that id in '
+                          'the asset read again after: a save meanwhile stops it, with nothing copied. An asset of that id in '
                           'the workspace is never written over, unless it is an unchanged copy of an earlier revision of the '
-                          'same model of the user\'s (then replaced, the one before kept as its previous revision): --as '
+                          'same asset of the user\'s (then replaced, the one before kept as its previous revision): --as '
                           '<id> copies it under another id. A fetch cut short is settled by mapmaker asset recover.'))
-    p.add_argument('id', help='the model\'s id in the user\'s library (mapmaker asset list --editor gives them)')
+    p.add_argument('id', help='the asset\'s id in the user\'s library (mapmaker asset list --editor gives their models; '
+                   'mapmaker needs <key> --editor names the materials a map names)')
     project_patch.editor_option(p)
     p.add_argument('--as', dest='as_id', metavar='<id>', help='the id the workspace keeps it as (default: the user\'s)')
+    p.add_argument('--type', choices=('model', 'material'), default='model', help='its kind (default: model)')
     p = commands.leaf('recover', run_recover, 'Settle an offer or a fetch of a model that may have been cut short',
                       group='asset', description=(
                           'An offer (asset import <id> --editor) and a fetch (asset fetch) keep what they do in the '

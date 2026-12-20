@@ -2960,8 +2960,10 @@ digest); a write is behind the server's same-origin check and answered with `Cac
   `origin`, `licence`, `credits`) is the agent's; `id`, `revision`, `created` and `savedAt` the store's. The log's
   `asset` line: `{do: offer, by: agent, assetKind: model, id, name, revision, expected, proposal, bytes}`.
 - **The map maker's side** ([asset_transfers.py](../tools/mapmaking/asset_transfers.py)): `asset list --editor` reads
-  the listing; `asset fetch <id> --editor [--as <id>]` reads `files.json` and each file by its hash, reads `files.json`
-  again (a save meanwhile stops it, `moved-while-read`), and keeps the user's record whole in the workspace
+  the listing; `asset fetch <id> --editor [--as <id>] [--type material]` reads `files.json` and each file by its hash
+  (a material from pictures through `/assets/materials/<id>/files.json` and `file`, its link
+  `asset-links/material-<id>.json`, its transfer under `asset-transfers/material-<id>`), reads `files.json` again (a
+  save meanwhile stops it, `moved-while-read`), and keeps the user's record whole in the workspace
   (`AssetStore.adopt`: its revision, dates and origin kept, so the content digest is theirs); `asset import <id>
   --editor [--as <id>] [--proposal [<reference>]] [--apply]` judges the offer by content digest and the workspace's
   link to the user's model (`.mapmaker/asset-links/model-<id>.json`: `{kind, id, how: fetched|offered|same, theirs {id,
@@ -2990,8 +2992,9 @@ digest); a write is behind the server's same-origin check and answered with `Cac
   another id (`asset-offered-as`), another model of that id (`asset-id-taken`) and one both sides changed
   (`asset-both-changed`) refuse it with nothing written; one the user's own copy places, one they hold as the workspace
   does or newer than the workspace's unchanged copy, needs nothing. `needs --editor` and a fetch name `asset fetch <id>
-  --editor` for a model the workspace lacks and the user's library holds, and add the offer's line (`offer`, a
-  `need-offer` warning) for one their library lacks or holds older.
+  --editor` (a material's with `--type material`) for a model or a material the workspace lacks, or holds an
+  unchanged older copy of, and the user's library holds, and add the offer's line (`offer`, a `need-offer` warning)
+  for one their library lacks or holds older.
 
 ## 27d. The asset view's tiles and cover, a slot's glow, and the instances weighed (18 December 2026, asset library stage L2a part 3)
 
