@@ -152,12 +152,13 @@ def editor_shots(args):
     from playwright.sync_api import sync_playwright
     with tempfile.TemporaryDirectory(prefix='likeness-') as scratch:
         scratch = Path(scratch)
-        for name in ('projects', 'prefabs', 'builds'):
+        for name in ('projects', 'prefabs', 'builds', 'assets'):
             (scratch / name).mkdir()
         command = [sys.executable, '-B', str(REPO / 'tools' / 'viewer' / 'viewer.py'), 'serve',
                    *([args.cache] if args.cache else []), '--port', str(args.port), '--no-open',
                    '--projects', str(scratch / 'projects'), '--prefabs', str(scratch / 'prefabs'),
-                   '--builds', str(scratch / 'builds'), '--dry-play', '--logs', str(scratch / 'logs')]
+                   '--builds', str(scratch / 'builds'), '--assets', str(scratch / 'assets'), '--dry-play',
+                   '--logs', str(scratch / 'logs')]
         server = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             base = 'http://127.0.0.1:%d/' % args.port
