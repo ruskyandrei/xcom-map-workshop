@@ -182,7 +182,7 @@ def run_bundle_import(args):
             result.next = 'mapmaker asset import "%s" --keep-both, or --replace' % source
         return result
     choices = _choices(judged, args)
-    seen = {r['key']: dict(state=r['state'], revision=(r.get('here') or {}).get('revision')) for r in rows}
+    seen = asset_exchange.seen_of(judged)
     try:
         items, prefab, outcome, look = asset_exchange.resolve(checked, judged, store, prefabs, choices, seen)
         answer = store.commit_many(items, prefab, look=look) if items or prefab or look else dict(assets=[], prefab=None)

@@ -120,8 +120,7 @@ class Library:
         token, check = self.judged(data)
         assert check['ok'], check
         plan = check['plan']
-        rows = plan['models'] + plan['materials'] + plan['looks'] + ([plan['prefab']] if plan['prefab'] else [])
-        seen = {r['key']: dict(state=r['state'], revision=(r.get('here') or {}).get('revision')) for r in rows}
+        seen = asset_exchange.seen_of(plan)
         status, answer = self.ask('POST', '/assets/bundles/%s/import' % token, {'choices': choices or {}, 'seen': seen})
         return status, answer, plan
 
@@ -294,7 +293,7 @@ class TwoLibraries(unittest.TestCase):
         token, check = b.judged(data)
         plan = check['plan']
         self.assertEqual((plan['models'][0]['state'], plan['models'][0]['choices']), ('conflict', ['keep', 'replace']))
-        seen = {r['key']: dict(state=r['state'], revision=(r.get('here') or {}).get('revision')) for r in plan['models']}
+        seen = asset_exchange.seen_of(plan)
         status, answer = b.ask('POST', '/assets/bundles/%s/import' % token, {'choices': {}, 'seen': seen})
         self.assertEqual((status, answer.get('code'), answer.get('conflicts')), (400, 'choice', ['model/crate']))
         self.assertEqual(library_of(b.store.root), before)
@@ -374,8 +373,7 @@ class TwoLibraries(unittest.TestCase):
                         raise Kill(name)
                 checked = asset_bundles.read(path)
                 judged = asset_exchange.plan(checked, b.store, b.prefabs)
-                rows = judged['models'] + judged['materials'] + judged['looks'] + [judged['prefab']]
-                seen = {r['key']: dict(state=r['state'], revision=(r.get('here') or {}).get('revision')) for r in rows}
+                seen = asset_exchange.seen_of(judged)
                 items, prefab, _, look = asset_exchange.resolve(checked, judged, b.store, b.prefabs, {'model/post': 'replace'}, seen)
                 with self.assertRaises(Kill):
                     b.store.commit_many(items, prefab, stop, look=look)
@@ -461,7 +459,7 @@ class QueuedBuild(unittest.TestCase):
         """The other library's tile taken in, replacing this one's (the page's import: asset_exchange)."""
         checked = asset_bundles.read(self.bundle)
         judged = asset_exchange.plan(checked, self.assets)
-        seen = {r['key']: dict(state=r['state'], revision=(r.get('here') or {}).get('revision')) for r in judged['materials']}
+        seen = asset_exchange.seen_of(judged)
         items, prefab, _, look = asset_exchange.resolve(checked, judged, self.assets, None, {'material/tile': 'replace'}, seen)
         self.assets.commit_many(items, prefab, look=look)
         self.assertEqual(self.assets.load('material', 'tile')['revision'], 2)

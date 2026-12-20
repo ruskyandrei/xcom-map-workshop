@@ -3101,9 +3101,15 @@ digest); a write is behind the server's same-origin check and answered with `Cac
     takes its next revision).
   - `missing` names a model the prefab places that the bundle lacks, and a library material a slot binds (not carried
     yet).
-  - **`POST /assets/bundles/<upload>/import {choices {key: keep | replace}, seen {key: {state, revision}}}`**:
-    - A plan that differs now from `seen` is a 409 `changed` with the plan as it is. A conflict left unanswered is a
-      400 `choice` naming each.
+  - **`POST /assets/bundles/<upload>/import {choices {key: keep | replace}, seen {key: {state, revision, digest,
+    reuse}}}`**:
+    - `seen` is `asset_exchange.seen_of(plan)`: each row's state, the revision and content digest of the asset of its
+      id here (`here.revision`, `here.digest`; a prefab's digest is `asset_store.prefab_digest`), and the asset it
+      reuses. The Import window and `mapmaker asset import <bundle.zip>` send it.
+    - A plan that differs now from `seen` is a 409 `changed` with the plan as it is: an asset deleted and made again
+      at the same revision is a fresh review. A conflict left unanswered is a 400 `choice` naming each.
+    - A replace's write holds the content digest it was reviewed over (`commit_many` items' `digest`, checked in its
+      lock with the revision), so a change between the import's own plan and its write is a 409 `changed` too.
     - Otherwise every model to write and the prefab are written as one change (`AssetStore.commit_many`):
       - Every model is staged whole first. Each folder is put in under one journal
         (`.workshop/journal/many-<id>.json`, `publication.swap_many`).

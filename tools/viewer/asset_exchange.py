@@ -28,7 +28,10 @@ handle_assets asks this module first for its addresses; a write is behind the se
                                     the bundle written as it was judged: each model and the prefab as the check said, a
                                     conflict as `choices` answers it (keep: both, the incoming one under a new id and every
                                     reference to it in the bundle's prefab remapped; replace: its next revision), all
-                                    together or none; the upload let go once it is written
+                                    together or none; the upload let go once it is written. `seen` (seen_of) holds each
+                                    row's state and the revision and content digest of the asset it was judged against:
+                                    a library that differs from it now, or that changes between this plan and the
+                                    write, is a 409 `changed` with the plan as it is
 
 A bundle's model is added (its id is free here), the same (this library holds it, by content digest: nothing written),
 reused (this library holds the same content under another id: the prefab's references are pointed there, nothing
@@ -472,7 +475,7 @@ def plan(checked, store, prefab_store=None, project_store=None):
         if not isinstance(mine, dict):
             prefab['state'] = 'add'
         else:
-            prefab['here'] = dict(revision=mine.get('revision'), name=mine.get('name'))
+            prefab['here'] = dict(revision=mine.get('revision'), name=mine.get('name'), digest=asset_store.prefab_digest(mine))
             # (the same only if its models and materials are too: one that places another model of an id here is
             # another prefab)
             states = {r['id']: r for r in rows}
@@ -639,20 +642,43 @@ def _drop_revisions(value):
             _drop_revisions(v)
 
 
+SEEN = ('state', 'revision', 'digest', 'reuse')
+
+
+def _rows(judged):
+    return judged['models'] + (judged.get('materials') or []) + (judged.get('looks') or []) + (
+        [judged['prefab']] if judged['prefab'] else [])
+
+
+def _seen(row):
+    """What an import holds a row of its plan to (SEEN): its state, the revision and the content digest of the asset of
+    its id here, and the asset it reuses."""
+    here = row.get('here') or {}
+    return dict(state=row['state'], revision=here.get('revision'), digest=here.get('digest'), reuse=row.get('reuse'))
+
+
+def seen_of(judged):
+    """{key: {state, revision, digest, reuse}} of a plan's rows: what an import's `seen` sends back of the plan that was
+    shown (the Import window's seenOf sends the same), so the write goes ahead only on the very assets reviewed."""
+    return {r['key']: _seen(r) for r in _rows(judged)}
+
+
 def _seen_matches(row, seen):
     was = seen.get(row['key']) if isinstance(seen, dict) else None
     if not isinstance(was, dict):
         return False
-    return was.get('state') == row['state'] and was.get('revision') == (row.get('here') or {}).get('revision')
+    now = _seen(row)
+    return all(was.get(k) == now[k] for k in SEEN)
 
 
 def resolve(checked, judged, store, prefab_store, choices, seen):
     """The writes of an import (commit_many's items and prefab) as `choices` answers each conflict, after the plan
-    `judged` (made again now) is the one the page saw (`seen` {key: {state, revision}}): a 409 `changed` with the plan
-    now where it is not, a 400 `choice` naming each conflict left unanswered."""
+    `judged` (made again now) is the one the page saw (`seen`, seen_of's: each row's state, and the revision and content
+    of the asset it was judged against): a 409 `changed` with the plan now where it is not (an asset deleted and made
+    again at the same revision is another review, KB-178), a 400 `choice` naming each conflict left unanswered. A
+    replace's write holds the content digest it was reviewed over (commit_many checks it in its lock)."""
     choices = choices if isinstance(choices, dict) else {}
-    rows = judged['models'] + (judged.get('materials') or []) + (judged.get('looks') or []) + (
-        [judged['prefab']] if judged['prefab'] else [])
+    rows = _rows(judged)
     moved = [r['key'] for r in rows if not _seen_matches(r, seen)]
     if moved:
         raise ProjectError(409, 'Your library changed since the bundle was checked (%s): look at it again.' % ', '.join(moved),
@@ -712,7 +738,7 @@ def resolve(checked, judged, store, prefab_store, choices, seen):
         doc['schemaVersion'] = prefabs.SCHEMA_VERSION
         for k in ('revision', 'savedAt'):
             doc.pop(k, None)
-        pid, expected = p['id'], 0
+        pid, expected, digest = p['id'], 0, None
         if p['state'] == 'conflict' and choices.get(p['key']) == 'keep':
             pid = str(uuid.uuid4())
             names = {str(x.get('name')).lower() for x in prefab_store.list()}
@@ -725,6 +751,7 @@ def resolve(checked, judged, store, prefab_store, choices, seen):
             doc.pop('created', None)
         elif p['state'] == 'conflict':
             expected = p['here']['revision']
+            digest = p['here'].get('digest')
         try:
             prefabs.validate(doc, pid)
         except ProjectError as error:
@@ -735,7 +762,7 @@ def resolve(checked, judged, store, prefab_store, choices, seen):
         for aid in asset_bundles.model_ids(doc):
             if aid not in written and aid not in here_ids and aid in by_id:
                 raise ProjectError(500, 'The remapped prefab names %s, which the import would not hold.' % aid)
-        prefab = dict(store=prefab_store, id=pid, document=doc, expected=expected)
+        prefab = dict(store=prefab_store, id=pid, document=doc, expected=expected, digest=digest)
         outcome.append(dict(kind='prefab', id=pid, source=p['id'], name=doc.get('name'),
                             action='kept both' if pid != p['id'] else 'replaced' if expected else 'add'))
     elif p is not None:
@@ -755,7 +782,7 @@ def _settle(r, choice, items, outcome, item):
         items.append(item(final[0], 0))
     else:
         final = (r['id'], r['here']['revision'] + 1)
-        items.append(item(r['id'], r['here']['revision']))
+        items.append(dict(item(r['id'], r['here']['revision']), digest=r['here'].get('digest')))
     outcome.append(dict(kind=r['kind'], id=final[0], source=r['id'], revision=final[1],
                         action='kept both' if choice == 'keep' and r['state'] == 'conflict' else
                         'replaced' if choice == 'replace' and r['state'] == 'conflict' else r['state']))
@@ -808,7 +835,15 @@ def import_bundle(store, prefab_store, project_store, token, body, boundary=None
     checked = asset_bundles.read(path, IMPORT_BYTES)
     judged = plan(checked, store, prefab_store, project_store)
     items, prefab, outcome, look = resolve(checked, judged, store, prefab_store, body.get('choices'), body.get('seen'))
-    answer = store.commit_many(items, prefab, boundary, look=look) if items or prefab or look else dict(assets=[], prefab=None)
+    try:
+        answer = store.commit_many(items, prefab, boundary, look=look) if items or prefab or look else dict(assets=[], prefab=None)
+    except ProjectError as error:
+        if error.status != 409 or error.extra.get('code') != 'conflict':
+            raise
+        # (an asset saved or made again between this plan and the write, which held to it: reviewed again)
+        raise ProjectError(409, 'Your library changed since the bundle was checked (%s %s): look at it again.' % (
+            error.extra.get('kind') or 'an asset', error.extra.get('id') or ''), code='changed',
+            plan=plan(checked, store, prefab_store, project_store)) from None
     asset_writes.discard(store, token, why=None)
     for row in outcome:
         if row['action'] in ('add', 'kept both', 'replaced'):
@@ -865,5 +900,5 @@ def answer(method, parts, query, store, cache, prefab_store, project_store, json
     raise ProjectError(405 if method != 'GET' else 404, 'Not allowed.')
 
 
-__all__ = ['CHOICES', 'IMPORT_BYTES', 'Zip', 'answer', 'check_bundle', 'file_word', 'import_bundle', 'missing_models', 'plan', 'reimport',
-           'reimport_preview', 'resolve', 'uses_of']
+__all__ = ['CHOICES', 'IMPORT_BYTES', 'SEEN', 'Zip', 'answer', 'check_bundle', 'file_word', 'import_bundle', 'missing_models',
+           'plan', 'reimport', 'reimport_preview', 'resolve', 'seen_of', 'uses_of']

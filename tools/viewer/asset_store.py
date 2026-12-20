@@ -798,14 +798,15 @@ class AssetStore:
 
     def commit_many(self, items, prefab=None, boundary=None, look=None):
         """Several assets written as their next revisions together, all of them or none (a bundle's import: the asset
-        library plan, section 5). `items`: [dict(kind, id, record, files, expected, read?)], each as save's (a model's
-        file read through the one checked reader unless `read` gives it, the record checked whole, `expected` its
-        revision now, 0 for none), every one staged whole first; `prefab`: dict(store (a prefabs.PrefabStore), id,
-        document, expected) saved by its own store once every asset is in, as the last write. A failure at any step
+        library plan, section 5). `items`: [dict(kind, id, record, files, expected, read?, digest?)], each as save's (a
+        model's file read through the one checked reader unless `read` gives it, the record checked whole, `expected`
+        its revision now, 0 for none, `digest` the content digest it must have now: a replace's, reviewed over),
+        every one staged whole first; `prefab`: dict(store (a prefabs.PrefabStore), id, document, expected, digest?)
+        saved by its own store once every asset is in, as the last write. A failure at any step
         (another save meanwhile, a staging or a swap refused, the prefab refused) leaves every asset as it was; a stop
         part way (the program ended) is settled whole by the next recovery (publication.swap_many). Answers
         dict(assets=[the save answers], prefab=the prefab's save answer or None). `look` (a bundle's saved look, stage
-        M6: dict(id, record, expected)) is the last write instead of a prefab, after the materials it names."""
+        M6: dict(id, record, expected, digest?)) is the last write instead of a prefab, after the materials it names."""
         if look is not None and prefab is not None:
             raise ProjectError(400, 'A change writes a prefab or a look last, not both.')
         if look is not None:
@@ -833,7 +834,7 @@ class AssetStore:
                                            where=error.where, **error.numbers) from None
                 _same_slots(record, [s if s >= 0 else None for s in model['slots']])
                 _same_detail(record, model)
-            prepared.append((kind, asset_id, record, files, item.get('expected', 0)))
+            prepared.append((kind, asset_id, record, files, item.get('expected', 0), item.get('digest')))
         ids = [(k, a) for k, a, *_ in prepared]
         if len(set(ids)) != len(ids):
             raise ProjectError(400, 'An asset is named twice in one change.')
@@ -845,20 +846,24 @@ class AssetStore:
                 if look is not None:
                     have = self._current('look', look['id'])
                     revision = have.get('revision', 0) if have else 0
-                    if revision != look.get('expected', 0):
+                    if revision != look.get('expected', 0) or (look.get('digest') and content_digest(
+                            'look', have, {}) != look['digest']):
                         raise ProjectError(409, f'The look {look["id"]} was saved since (revision {revision}).',
                                            code='conflict', kind='look', id=look['id'], revision=revision)
                 if prefab is not None:
                     path = prefab['store']._find(prefab['id'])
                     here = prefab['store']._read(path) if path else None
                     revision = here.get('revision', 0) if isinstance(here, dict) else 0
-                    if revision != prefab['expected']:
+                    if revision != prefab['expected'] or (prefab.get('digest') and prefab_digest(here) != prefab['digest']):
                         raise ProjectError(409, f'The prefab was saved since (revision {revision}).', code='conflict',
                                            kind='prefab', id=prefab['id'], revision=revision)
-                for kind, asset_id, record, files, expected in prepared:
+                for kind, asset_id, record, files, expected, digest in prepared:
                     current = self._current(kind, asset_id)
                     revision = current.get('revision', 0) if current else 0
-                    if expected != revision:
+                    # (a replace holds to the content it was reviewed over, not its revision alone: one deleted and made
+                    # again since stands at the same revision, KB-178)
+                    if expected != revision or (digest and content_digest(kind, current, {
+                            n: e['sha256'] for n, e in current['files'].items()}) != digest):
                         raise ProjectError(409, f'The {kind} {asset_id} was saved since (revision {revision}).',
                                            code='conflict', kind=kind, id=asset_id, revision=revision)
                     if kind == 'model':

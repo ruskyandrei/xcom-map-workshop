@@ -126,6 +126,6 @@ export const bundleAddress = (kind, aid, models = true) => `/assets/bundles/${ki
 /** A bundle sent (uploadModel's, `bundle`) checked whole and judged against the library (asset_exchange.plan), or
  *  {ok: false, refused}. Nothing is written. */
 export const checkBundle = token => call('GET', `/assets/bundles/${token}.json`, undefined, { init: { cache: 'no-store' } });
-/** The bundle written as judged: `choices` {key: 'keep' | 'replace'} for each conflict, `seen` {key: {state, revision}}
- *  as the check said them. */
+/** The bundle written as judged: `choices` {key: 'keep' | 'replace'} for each conflict, `seen` {key: {state, revision,
+ *  digest, reuse}} as the check said them (asset_exchange.seen_of). */
 export const importBundle = (token, choices, seen) => call('POST', `/assets/bundles/${token}/import`, { choices, seen });

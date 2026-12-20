@@ -1,9 +1,11 @@
 """What a bundle's import relies on in the library it comes into (asset_exchange.plan and resolve, AssetStore.commit_many;
-the asset library plan, 5; the branch review's KB-164 and KB-165): a model or a saved look naming a material
+the asset library plan, 5; the branch review's KB-164, KB-165 and KB-178): a model or a saved look naming a material
 from pictures is judged by that material's content, so one whose material here holds other pictures is never `same` or
-reused, and after Keep both every model, wreck and look that came in is drawn with what came in; and a library asset the
-import relies on (reused, or the same) is never one it may also replace or change. Every model, picture and look is
-made by the test."""
+reused, and after Keep both every model, wreck and look that came in is drawn with what came in; a library asset the
+import relies on (reused, or the same) is never one it may also replace or change; and Replace goes ahead only on the
+very content that was reviewed, its id deleted and made again at the same revision meanwhile being a fresh review, in
+the plan the window saw and between the import's own plan and its write. Every model, picture and look is made by the
+test."""
 from pathlib import Path
 import sys
 import unittest
@@ -158,6 +160,57 @@ class Dependencies(Exchange):
         _, outcome = self.taken(path, self.b, self.pb, choices)
         aid, _ = self.ends_as(outcome, 'model', 'crate')
         self.assertEqual(self.drawn_with(self.b, aid), [self.a.capture('material', 'dune')[2]])
+
+
+    # ---- KB-178: Replace holds to the content reviewed
+
+    def test_replace_after_the_target_was_made_again_at_the_same_revision_is_a_fresh_review(self):
+        from projects import ProjectError
+        self.a.import_model(sf.box_model(), name='Crate', asset_id='crate', file_name='crate.glb')
+        path = self.bundle(asset_bundles.of_model(self.a, 'crate')[0])
+        self.b.import_model(sf.box_model(size=(1.0, 1.0, 1.0)), name='Reviewed', asset_id='crate', file_name='r.glb')
+        checked = asset_bundles.read(path)
+        seen = asset_exchange.seen_of(asset_exchange.plan(checked, self.b))
+        # (while the window is open: the reviewed crate deleted and another made under its id, at revision 1 again)
+        self.b.delete('model', 'crate')
+        self.b.import_model(sf.box_model(size=(5.0, 1.0, 1.0)), name='Another', asset_id='crate', file_name='a.glb')
+        other = self.b.capture('model', 'crate')[2]
+        judged = asset_exchange.plan(checked, self.b)
+        self.assertEqual((judged['models'][0]['state'], judged['models'][0]['here']['revision']), ('conflict', 1))
+        with self.assertRaises(ProjectError) as caught:
+            asset_exchange.resolve(checked, judged, self.b, None, {'model/crate': 'replace'}, seen)
+        self.assertEqual((caught.exception.status, caught.exception.extra.get('code')), (409, 'changed'))
+        self.assertEqual(self.b.capture('model', 'crate')[2], other)
+        # (reviewed again, it goes ahead)
+        items, prefab, _, look = asset_exchange.resolve(checked, judged, self.b, None, {'model/crate': 'replace'},
+                                                        asset_exchange.seen_of(judged))
+        self.b.commit_many(items, prefab, look=look)
+        self.assertEqual(self.b.capture('model', 'crate')[2], self.a.capture('model', 'crate')[2])
+
+    def test_a_target_made_again_between_the_imports_plan_and_its_write_is_a_fresh_review(self):
+        import io
+        from unittest import mock
+        import asset_writes
+        from projects import ProjectError
+        self.a.import_model(sf.box_model(), name='Crate', asset_id='crate', file_name='crate.glb')
+        data = asset_bundles.of_model(self.a, 'crate')[0]
+        self.b.import_model(sf.box_model(size=(1.0, 1.0, 1.0)), name='Reviewed', asset_id='crate', file_name='r.glb')
+        token = asset_writes.receive(self.b, io.BytesIO(data), len(data), 'crate.zip', most=asset_exchange.IMPORT_BYTES)['upload']
+        seen = asset_exchange.seen_of(asset_exchange.plan(asset_bundles.read(asset_writes._staged(self.b, token)[0]), self.b))
+        real = asset_exchange.resolve
+
+        def meanwhile(*args, **kwargs):
+            out = real(*args, **kwargs)
+            # (after this import's own plan and before its write: the crate deleted and another made at revision 1)
+            self.b.delete('model', 'crate')
+            self.b.import_model(sf.box_model(size=(5.0, 1.0, 1.0)), name='Another', asset_id='crate', file_name='a.glb')
+            return out
+        with mock.patch('editor_log.write'), mock.patch.object(asset_exchange, 'resolve', meanwhile):
+            with self.assertRaises(ProjectError) as caught:
+                asset_exchange.import_bundle(self.b, None, None, token, {'choices': {'model/crate': 'replace'}, 'seen': seen})
+        self.assertEqual((caught.exception.status, caught.exception.extra.get('code')), (409, 'changed'))
+        self.assertEqual(caught.exception.extra['plan']['models'][0]['here']['digest'], self.b.capture('model', 'crate')[2])
+        self.assertEqual(self.b.load('model', 'crate')['name'], 'Another')
 
 
 if __name__ == '__main__':
