@@ -2,7 +2,7 @@
 // each picture size and its light chip): a model opens as a document of its own over what was open, the header's
 // second button reading "Model · <name>". The map or prefab stays as it was, with its selection, camera and unsaved
 // work, out of sight, and comes back on Close. Here:
-// - the stage: the model alone on a floor of tiles with the grid, a soldier's outline for scale and a cross on the
+// - the stage: the model alone on a floor of tiles with the grid, a labelled soldier for scale and a cross on the
 //   floor where its pivot is, drawn as a placement is (model_wiring.js, clipboard.js previewGroup) in the Look the dock
 //   shows, lit by the open map's light (the dock's chip: Live light);
 // - its size (one factor of the file's, 0.01 to 100) by white handles on stems out of its box (H, the rail's Size),
@@ -44,6 +44,7 @@ import { drawAssetWeight } from './weight_box.js';
 import { activeMapId, assetCollision, assetLightmap, assetTiles, assetTurn, assetWreck, builderMode, data, mapCatalogue, setAssetCollision, setAssetLightmap,
          setAssetOpen, setAssetTiles, setAssetTurn, snapMode } from './editor_state.js';
 import { createStageLight } from './asset_stage_light.js';
+import { createScaleGuide } from './asset_scale_guide.js';
 import { createAssetBake } from './asset_bake.js';
 import { SOURCE_WORDS, createSourceLook } from './source_look.js';
 import { createLightmapView } from './asset_lightmap_view.js';
@@ -106,13 +107,14 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   handlesLayer.visible = false;
   world.add(handlesLayer);
 
-  // ---- the stage: a floor of tiles, its grid, the pivot's cross and a soldier's outline (made for the model's box)
+  // ---- the stage: a floor of tiles, its grid, the pivot's cross and a soldier for scale
   const floorMaterial = new THREE.MeshStandardMaterial({ color: 0x3e4a44, roughness: 1, metalness: 0 });
   const gridMaterial = new THREE.LineBasicMaterial({ color: 0x8fb39a, transparent: true, opacity: 0.35 });
   // (the pivot's cross: bright where it is seen, faint through the model)
   const crossMaterial = new THREE.LineBasicMaterial({ color: 0xffe27a });
   const crossThrough = new THREE.LineBasicMaterial({ color: 0xffe27a, depthTest: false, transparent: true, opacity: 0.3 });
-  const soldierMaterial = new THREE.LineBasicMaterial({ color: 0xdfe8ec, transparent: true, opacity: 0.9 });
+  const guide = createScaleGuide();
+  stage.add(guide.group);
   const solidMaterial = new THREE.MeshBasicMaterial({ color: 0x9be37a, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
   const solidEdges = new THREE.LineBasicMaterial({ color: 0xb8f59a, transparent: true, opacity: 0.9 });
   // (the Collision view's model: each of its materials as a faint copy, writing no depth and casting no shadow, so the
@@ -154,17 +156,8 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     const c = 28, crossGeometry = new THREE.BufferGeometry().setFromPoints([P(-c, 0, 0), P(c, 0, 0), P(0, -c, 0), P(0, c, 0), P(0, 0, 0), P(0, 0, c)]);
     const cross = new THREE.LineSegments(crossGeometry, crossMaterial), through = new THREE.LineSegments(crossGeometry, crossThrough);
     through.renderOrder = 8;
-    // the soldier: a body of 1.8 m (115 units) on a ring, a tile beside the model's box
-    const soldier = new THREE.Group();
-    const body = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.CylinderGeometry(15, 13, 72, 10)), soldierMaterial);
-    body.position.y = 36 + 24;
-    const legs = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(26, 24, 12)), soldierMaterial); legs.position.y = 12;
-    const head = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.SphereGeometry(10, 8, 6)), soldierMaterial); head.position.y = 105;
-    const ring = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.CircleGeometry(26, 20).rotateX(-Math.PI / 2)), soldierMaterial);
-    soldier.add(body, legs, head, ring);
-    soldier.position.copy(P(box[0] - TILE * 0.75, (box[1] + box[4]) / 2, 0));      // (on the side away from the panel)
-    soldier.userData.tip = 'A soldier, 1.8 m: for scale';
-    floor.add(plate, lines, cross, through, soldier);
+    guide.group.position.copy(P(box[0] - TILE * 0.75, (box[1] + box[4]) / 2, 0));
+    floor.add(plate, lines, cross, through);
     stage.add(floor);
   }
 
@@ -998,6 +991,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     if (!kept) return;          // (a model's document, or a material's in the same frame)
     hideMap();
     stageLight.tick();
+    guide.tick(camera, renderer.domElement.clientHeight);
     if (!state) return;
     updateHandles();
     tilesView.tick();

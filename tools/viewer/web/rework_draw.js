@@ -14,14 +14,14 @@ export function reworkLines(points) {
   return seg;
 }
 
-/** A label's texture: `text` in the warning colour on a dark rounded box (40 pixels high, as wide as the text). */
-export function labelTexture(text) {
+/** A label on a dark rounded box (40 pixels high), in warning colours unless given its own palette. */
+export function labelTexture(text, { background = 'rgba(28, 26, 20, 0.88)', border = '#6f5a35', ink = '#f2c94c' } = {}) {
   const font = '600 26px system-ui, Segoe UI, sans-serif', probe = document.createElement('canvas').getContext('2d');
   probe.font = font;
   const w = Math.ceil(probe.measureText(text).width) + 24, canvas = Object.assign(document.createElement('canvas'), { width: w, height: 40 });
   const c = canvas.getContext('2d');
-  c.fillStyle = 'rgba(28, 26, 20, 0.88)'; c.beginPath(); c.roundRect(1, 1, w - 2, 38, 7); c.fill();
-  c.strokeStyle = '#6f5a35'; c.lineWidth = 2; c.stroke();
-  c.fillStyle = '#f2c94c'; c.font = font; c.textBaseline = 'middle'; c.fillText(text, 12, 21);
+  c.fillStyle = background; c.beginPath(); c.roundRect(1, 1, w - 2, 38, 7); c.fill();
+  c.strokeStyle = border; c.lineWidth = 2; c.stroke();
+  c.fillStyle = ink; c.font = font; c.textBaseline = 'middle'; c.fillText(text, 12, 21);
   return new THREE.CanvasTexture(canvas);
 }

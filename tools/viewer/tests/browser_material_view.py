@@ -238,6 +238,19 @@ def check_repeat(page):
     return dict(off=after, on=snapped, steps=steps)
 
 
+def check_scale_guide(page):
+    """The shared stage carries one labelled, life-size reference, separate from the editable samples and model."""
+    guide = page.evaluate("""() => {
+      const stage = viewer.assetView.frame.stage, guide = stage.getObjectByName('soldier scale guide');
+      if (!guide?.visible) return null;
+      const body = guide.children.find(c => c.isMesh), label = guide.children.find(c => c.isSprite);
+      body.geometry.computeBoundingBox();
+      const {min, max} = body.geometry.boundingBox;
+      return [min.y, max.y, label.position.y, label.name, label.visible, label.material.sizeAttenuation, body.castShadow];
+    }""")
+    assert guide == [0, 115, 115, 'Soldier · 1.8 m', True, False, False], guide
+
+
 def check_frame(page):
     """Frame (F) in a narrow window: the samples fitted to the part of the view the panel leaves, none under it."""
     size = page.viewport_size
@@ -377,6 +390,7 @@ def check_model_typed(page, stamp):
     page.evaluate(HOLD_BAKES, aid)
     page.evaluate(f"() => viewer.assetView.open({aid!r})")
     page.wait_for_function(f"() => viewer.assetView.info()?.id === {aid!r}", timeout=60000)
+    check_scale_guide(page)
     assert page.evaluate(FIELD_KEYS, ['#assetPanel input.assetname', ['c', 'v', 'x', 'a', 'o']]) == ['o']
     revision = page.evaluate(f"() => fetch('/assets/models/{aid}.json', {{ cache: 'no-store' }}).then(r => r.json()).then(r => r.revision)")
     typed_and_saved(page, '#assetPanel input.assetname', f'{name} 2')
@@ -766,6 +780,7 @@ def check_material_view(ctx):
         check_draft(page, stamp)
         out['leave'] = check_leave_draft(page)
         out['repeat'] = check_repeat(page)
+        check_scale_guide(page)
         check_frame(page)
         first = check_typed_draft(page, stamp)
         assert first['id'] and first['revision'] == 1 and not first['draft'], first
