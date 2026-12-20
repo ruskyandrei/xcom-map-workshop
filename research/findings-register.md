@@ -9323,6 +9323,15 @@ two packages are byte for byte the ones EXP-206 played (none of its models draws
   test failed on its assertion without the fix; so did `LeggedDecks`. A deck's cursor floors now stand over the tiles
   it is a floor on, not its whole box: the 128-square platform of KB-172's test brings them over its part of the two
   tiles whose middles it covers.
+- **Recorded inputs** (stage R8, base 7582ae91 against its head). Every compile of the editor suite
+  (`compile_record.py`) is the same but in the calls that place a deck model (12 tests, each a crate or cart model
+  that collides with its Floor on): their `model-deck` note and `build.tops`, and once a `floor-headroom` warning,
+  where two crate decks of one test stand in each other and the taller one's top is 64 over the other's (a deck's top
+  now counts as a flat piece's, as a plate on posts did). The 16 project inputs of `build_outputs.py`, none with a
+  model, build the same packages, manifests and compiles on both, quick and baked (only the build log, the manifest
+  with its folders and the code's hashes, differs: `compare --decoded` finds them the same). Stage T7's trial, built
+  again: the deck drawn with its legs brings 0 to 166, 166 to 384 and 384 to 576, read back from its package, as the
+  plate on posts beside it; the compile no longer warns `ladder-climb` on its ladder. Not played.
 - **What was seen.** On the trial map (the map's cursor floors breaking at 192 and 384), a model of a plate 168 to 184
   with four legs drawn in the same model to the ground, colliding and its Floor on, kept the map's floors over it
   (0 to 192, 192 to 384, 384 to 576, read back from the package's listed cursor volumes). Beside it a plate model 168

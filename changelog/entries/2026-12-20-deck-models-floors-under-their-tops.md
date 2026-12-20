@@ -34,7 +34,13 @@ nothing to stand on. The recorded test, its mark taken off, failed on its assert
 under the plate, and an invisible ladder to its top on Bar's grid climbing. Both failed before the fix: the slab from
 0, and `ladder-climb`. [test_model_floors.py](../../tools/bake/tests/test_model_floors.py) `ModelDecks`, built on the
 install's URB_Bar, reads the written map's listed cursor volumes over a legged deck 164 to 180: 0 to 162 and 162 to
-402. The deck model is [shared_fixtures.py](../../tools/tests/shared_fixtures.py) `legged_deck_model`. Not played.
+402. The deck model is [shared_fixtures.py](../../tools/tests/shared_fixtures.py) `legged_deck_model`.
+
+Recorded inputs, base against head: every compile of the editor suite is the same except in the calls that place a
+deck model. Those gain the note and `build.tops`, and once a `floor-headroom` warning, where a test's two crate decks
+stand in each other: a deck's top now counts as a flat piece's. The 16 project inputs of `build_outputs.py` build
+the same packages, manifests and compiles, quick and baked. Stage T7's trial map, built again, reads 0 to 166 and 166
+to 384 over its deck drawn with its legs. Not played.
 
 Agent use: nothing new to call. A generator places a deck as before, `d.model(..., flags={'floor': True})`, with its
 legs drawn in the model or as models of their own. `mapmaker compile <key>` lists a note `model-deck` for each deck in
