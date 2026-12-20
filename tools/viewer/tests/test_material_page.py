@@ -100,6 +100,14 @@ class Page(unittest.TestCase):
         own = material_page.record(self.store, self.cache, 'dado')
         self.assertEqual(drawn['diffuse'], own['materials'][own['material']]['diffuse'])
         self.assertIn(drawn['diffuse'], rec['textures'])
+        # (the file's own material beside it, which Reset draws at once: the one an unbound slot is drawn in)
+        whole = asset_page.model(self.store, self.cache, 'crate')
+        record['slots'][0].pop('material')
+        self.store.save('model', 'crate', record, expected=2)
+        unbound = asset_page.model(self.store, self.cache, 'crate')
+        self.assertNotIn('own', unbound['slots'][0])
+        self.assertEqual(whole['materials'][slot['own']], unbound['materials'][unbound['slots'][0]['material']])
+        self.assertIn(whole['materials'][slot['own']]['diffuse'], whole['textures'])
 
     def test_who_names_it(self):
         self.store.import_model(sf.box_model(), name='Crate', asset_id='crate', file_name='crate.glb')

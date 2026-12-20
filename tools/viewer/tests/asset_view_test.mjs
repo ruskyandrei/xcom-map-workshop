@@ -56,6 +56,15 @@ assert.deepEqual(rolesOf(defaults, edit), defaults.structure);
 assert.deepEqual(rolesOf(defaults, { ...edit, collision: { mode: 'none' } }), defaults.scenery);
 assert.deepEqual(flagsWith(defaults, edit, 'cover', false), { cover: false });
 assert.equal(flagsWith(defaults, { ...edit, flags: { cover: false } }, 'cover', true), null);
+// (one that breaks into a wreck is a floor by default, F-776: its wreck's top is one only so; leaving nothing, not)
+const wrecked = { ...edit, breaks: { hitPoints: 5, wreck: { asset: 'crate-wreck', revision: 1 } } };
+const withWreck = { ...defaults, wreck: { floor: true } };
+assert.equal(rolesOf(withWreck, wrecked).floor, true);
+assert.equal(rolesOf(withWreck, { ...wrecked, breaks: { hitPoints: 5 } }).floor, false);
+assert.equal(rolesOf(withWreck, { ...wrecked, collision: { mode: 'none' } }).floor, false);
+assert.equal(flagsWith(withWreck, wrecked, 'floor', true), null);
+assert.deepEqual(flagsWith(withWreck, wrecked, 'floor', false), { floor: false });
+assert.equal(rolesOf(withWreck, { ...wrecked, flags: { floor: false } }).floor, false);
 assert.equal(rolesLine(defaults.structure), 'blocks walking and sight · gives cover · no floor');
 assert.equal(collisionLine('none', []), 'None: units walk through it, and it gives no cover');
 assert.equal(collisionLine('hulls', [[], []]), '2 solids: a hull round each of its parts');
@@ -88,13 +97,22 @@ assert.equal(lines[2].warn, true);
 assert.equal(tileLines({ counts: { filled: 1, partly: 0, covered: 0, low: 0, high: 0, floors: 1, gaps: 0 } }).map(l => l.text).join(' '),
              'Tiles: it fills 1 tile. Cover: no tile round it gets cover from it. Floor: 1 tile on it to stand on.');
 // which light charts, and why (stage C1): the file's own, or the Build's with the reason its own were passed over
-const { chartsLine } = await import('../web/asset_view_rules.js');
-assert.equal(chartsLine('second', []), 'Light charts: its file\'s own second texture coordinates');
-assert.equal(chartsLine('first', [{ method: 'second', words: 'its own second texture coordinates leave 88% thin' }, { code: 'light-charts-thin', words: 'y' }]),
+// (the Light section's line short, the reason whole in its tip)
+const { chartsLine, chartsTip } = await import('../web/asset_view_rules.js');
+const passedOver = [{ method: 'second', words: 'its own second texture coordinates leave 88% thin' }, { code: 'light-charts-thin', words: 'y' }];
+const thinOwn = [{ code: 'light-charts-thin', words: 'its own leave 91% thin: its baked light may show blotches' }];
+assert.equal(chartsLine('second', []), 'Light charts: the file\'s own');
+assert.equal(chartsLine('first', passedOver), 'Light charts: the Build\'s (its own passed over)');
+assert.equal(chartsLine('second', thinOwn), 'Light charts: the file\'s own (they may light unevenly)');
+assert.equal(chartsLine('split', []), 'Light charts: the Build\'s, split');
+assert.equal(chartsTip('second', []), 'Light charts: its file\'s own second texture coordinates');
+assert.equal(chartsTip('first', passedOver),
              'Light charts: laid out by the Build from its texture\'s islands, since its own second texture coordinates leave 88% thin');
-assert.equal(chartsLine('first', [{ method: 'second', words: 'the file has no second texture coordinates' }]),
+assert.equal(chartsTip('first', [{ method: 'second', words: 'the file has no second texture coordinates' }]),
              'Light charts: laid out by the Build from its texture\'s islands, since the file has no second texture coordinates');
-assert.equal(chartsLine('second', [{ code: 'light-charts-thin', words: 'its own leave 91% thin: its baked light may show blotches' }]),
+assert.equal(chartsTip('second', thinOwn),
              'Light charts: its file\'s own second texture coordinates; its own leave 91% thin: its baked light may show blotches');
+for (const why of [[], passedOver, thinOwn]) for (const m of ['second', 'first', 'split']) assert.ok(chartsLine(m, why).length <= 64, chartsLine(m, why));
 assert.equal(chartsLine(null), '');
+assert.equal(chartsTip(null), '');
 console.log('asset_view: ok');

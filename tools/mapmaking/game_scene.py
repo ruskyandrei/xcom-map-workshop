@@ -52,6 +52,9 @@ class Scene:
             self.by_mesh.setdefault(self.mesh_names.get(o['mesh'], '?'), []).append(o)
         grid = data['tileGrid']
         self.origin = list(grid['origin'])
+        # (the corner the game counts its tiles from: its world data's, a unit under the level volume's on every axis
+        # for an export that names none; the compiler's tile_corner)
+        self.tiles = [float(v) for v in grid['tiles'][:3]] if grid.get('tiles') else [float(v) - 1 for v in self.origin[:3]]
         self.dimensions = list(grid['dimensions'])
 
     def mesh(self, o):

@@ -105,6 +105,19 @@ class Models(unittest.TestCase):
         spec, report = self.compile([placed('Crate_copy1', flags={'cover': False})])
         self.assertNotIn('cover-gap', fx.warned(report))
 
+    def test_its_tiles_are_forecast_on_the_tiles_the_game_counts(self):
+        # (KB-135: the game counts its tiles from a unit under the level volume's grid on every axis, so a side a unit
+        # or two from a tile's middle line is met or missed by the cover sweep as the game's grid has it, not the
+        # editor's: the forecast's tiles are the game's)
+        import compiler_tables
+        spec, report = self.compile([placed('Crate_copy1')])
+        gap = next(w for w in report['warnings'] if w['code'] == 'cover-gap')
+        corner = compiler_tables.tile_corner(fx.scene()['tileGrid'])
+        self.assertTrue(gap['tiles'])
+        for at in gap['tiles']:
+            for k in range(2):
+                self.assertLess(abs((at[k] - corner[k]) % 96 - 48), 0.01, at)
+
     def test_boxes_of_its_own_are_its_collision_its_cover_gap_and_what_they_close(self):
         # (stage C1: the crate's own boxes, in its own frame: one as large as the crate keeps its side 32 into its tile,
         # one 96 across puts it on the tile line, one 50 past its +X side fills open space, its side 82 into its tile)

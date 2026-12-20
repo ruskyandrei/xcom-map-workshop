@@ -6,7 +6,8 @@ traces: research/native/cover-build.md) run on the model's solids at its place a
         dict(corner, dims, tiles, filled, partly, floors, covered, gaps, counts): `solids` the placed collision
         (made_model.solids' elements, the mesh's frame, the placement's scale baked in), turned by the actor's
         `rotation` (a rotator: pitch, yaw and roll in the game's units, 65,536 a turn; a fraction of a unit is kept)
-        and moved to `location`; the tile grid's lines through `origin` (x, y: a tile corner of the map)
+        and moved to `location`; the tile grid's lines through `origin` (x, y: a tile corner of the map, in a map
+        the one the game counts its tiles from, its `tileGrid.tiles`: KB-135)
         and its ground's top at `floor`; `roles` the model's flags as the Build writes them (piece_flags.model_roles:
         walking, cover, sight, floor); `margin` tiles round its footprint looked at.
     of_asset(record, geo, mode=None, cell=None)
@@ -18,8 +19,8 @@ traces: research/native/cover-build.md) run on the model's solids at its place a
         the same placement's wreck after it breaks (the asset library plan, 32.4; stage B1): the breaking model's wreck
         moved by its offset (model_wrecks.placed), its collision by the wreck's own record, on the flat ground at the
         whole model's foot, at `turn` quarter turns; its roles the breaking model's (the actor keeps its flags when its
-        mesh is swapped) with its top a floor, as the game's tile rebuild at the break makes it (F-715): a unit stands
-        on a low wreck, with the cover its edges give the tiles beside it. None where the wreck has no solid
+        mesh is swapped), its Floor on by default (piece_flags.MODEL_WRECK, F-776): a unit stands on a low wreck, with
+        the cover its edges give the tiles beside it. None where the wreck has no solid
     wreck_solids(record, wreck_record, wreck_geo, scale)
         the wreck's placed collision (made_model.solids' elements) at a placement's signed scale
 
@@ -165,11 +166,12 @@ def of_asset(record, geo, mode=None, cell=None):
 
 def wreck_roles(record, own=None):
     """The roles a wreck stands with after the break: the breaking model's (piece_flags.model_roles of its record, the
-    placement's `own` flags over them: the actor keeps them when its mesh is swapped), its top a floor (F-715)."""
+    placement's `own` flags over them: the actor keeps them when its mesh is swapped). Its top is a floor where the
+    model's Floor is on, as it is by default for one that breaks into a wreck (piece_flags.MODEL_WRECK, F-776)."""
     import piece_flags
     roles = piece_flags.model_roles(record)
     roles.update({k: v for k, v in (own or {}).items() if k in roles and isinstance(v, bool)})
-    return dict(roles, floor=True)
+    return roles
 
 
 def wreck_solids(record, wreck_record, wreck_geo, scale=(1.0, 1.0, 1.0)):

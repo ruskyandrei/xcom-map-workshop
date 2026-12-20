@@ -1038,15 +1038,18 @@ def check_materials(result, document, labels, table, custom=None):
     return dict(pieces=pieces, named=named, leftOff=left)
 
 
-def check_models(result, pieces, origin):
+def check_models(result, pieces, origin, corner=None):
     """Each placed model whose collision fills a tile and gives the tile beyond no cover (F-318), forecast before any
     build from its asset's collision at its place, turn and scale on the map's tile grid over flat ground at its foot
     (model_tiles.forecast, the Build's tile rule): `cover-gap`, as the compiler's for a sized copy; a built map's own
-    tiles are mapmaker check cover's. A model whose cover is off, or that collides with nothing, has none to lose."""
+    tiles are mapmaker check cover's. A model whose cover is off, or that collides with nothing, has none to lose.
+    `corner` the tile corner the game counts from (game_scene.Scene.tiles; a unit under `origin` where it is not
+    given: KB-135)."""
     import asset_refs
     import made_model
     import model_tiles
     models = [p for p in pieces.items if p['kind'] == 'model' and p.get('roles') is not None]
+    corner = list(corner) if corner else [float(v) - 1 for v in origin]
     gaps = forecast = 0
     for p in models:
         if not p['roles'].get('cover') or not p.get('collides'):
@@ -1067,7 +1070,8 @@ def check_models(result, pieces, origin):
         if not elements:
             continue
         rotation = p['record'].get('rotation') or [0, 0, 0]
-        f = model_tiles.forecast(elements, p['record']['location'], rotation, origin[:2], p['box'][4], p['roles'])
+        # (on the tiles the game counts, a unit under the level volume's grid, as the compiler's: KB-135)
+        f = model_tiles.forecast(elements, p['record']['location'], rotation, corner[:2], p['box'][4], p['roles'])
         forecast += 1
         for gap in f['gaps']:
             gaps += 1
@@ -1165,7 +1169,7 @@ def check_document(result, document, scene, sources=None, tags=None, boxes=None,
                leftovers=lambda: check_leftovers(result, document, scene, pieces, dims),
                # (and its breaking models: their wrecks, a durability on a whole one, a blast near the squad or an
                # objective: model_break_checks.py)
-               models=lambda: dict(check_models(result, pieces, origin),
+               models=lambda: dict(check_models(result, pieces, origin, scene.tiles),
                                    **model_break_checks.check(result, pieces, document, scene, origin),
                                    **check_slot_materials(result, pieces)),
                materials=lambda: check_materials(result, document, labels, materials or no_materials, custom))

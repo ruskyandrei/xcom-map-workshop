@@ -25,6 +25,11 @@ from editor_client import MAIN, check_loopback
 
 OPEN_SECONDS = 900          # a map's first open exports it
 READY = """([map, project, prefab]) => {
+  // (the page asking for another map instead, its Open window over the loading screen with a warning, opens nothing
+  // more: said at once; the window preparing the map asked for, its first open, is waited for)
+  const dialog = document.getElementById('mapDialog'), said = document.getElementById('mapMessage');
+  if (dialog && !dialog.hidden && said && !said.hidden && said.classList.contains('warn') && !document.querySelector('#loading')?.hidden)
+    return {asked: said.textContent || 'choose a map'};
   if (!window.viewer || !document.querySelector('#loading')?.hidden) return false;
   if (prefab) return viewer.builderMode === true && Boolean(viewer.builderRecords?.()?.pieces?.length);
   if (project) return viewer.project?.()?.id === project;
@@ -171,12 +176,16 @@ class PageSession:
         self.errors.clear()
         self.page.goto(self.client.base + '/?' + urlencode(query))
         try:
-            self.page.wait_for_function(READY, arg=[map_id, project, prefab], timeout=timeout * 1000)
+            got = self.page.wait_for_function(READY, arg=[map_id, project, prefab], timeout=timeout * 1000).json_value()
         except Exception as error:      # noqa: BLE001 (Playwright's timeout)
             words = self.page.evaluate("() => document.querySelector('#loading')?.innerText ?? ''")
             raise Stop(FAILED, 'the page did not open %s%s in %d seconds (%s; the page says: %s)'
                        % (map_id or 'the prefab', ' with its project' if project else ' in the prefab builder' if prefab else '', timeout,
                           str(error).splitlines()[0], (words or '').strip()[:300] or 'nothing'))
+        if isinstance(got, dict) and got.get('asked'):
+            raise Stop(FAILED, 'the page did not open %s: it asks for a map instead (%s)' % (
+                map_id or 'the prefab', ' '.join(str(got['asked']).split())[:300]), code='map-asked',
+                next='mapmaker prepare <map> (mapmaker maps lists them), then name it with --map')
         opened = self.page.evaluate('() => viewer.data?.name')
         if map_id and (not isinstance(opened, str) or opened.lower() != map_id.lower()):
             raise Stop(FAILED, 'the page opened %s, not %s' % (opened, map_id))

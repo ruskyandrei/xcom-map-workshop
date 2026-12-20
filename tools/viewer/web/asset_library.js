@@ -25,7 +25,7 @@ import { bundleAddress, deleteLook, deleteMaterial, deleteModel, deletedModels, 
          starModel } from './asset_api.js';
 import { isPicture } from './material_view_rules.js';
 import { exportWords } from './asset_exchange_words.js';
-import { CHIPS, cardLines, chipCounts, deletedWhen, emptyWords, shownAssets, weightWords } from './asset_words.js';
+import { CHIPS, cardLines, chipCounts, deletedWhen, emptyWords, placeWords, shownAssets, weightWords } from './asset_words.js';
 import { plural } from './dom_words.js';
 import { nextStop, tabOrder } from './modal.js';
 
@@ -148,6 +148,7 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
     if (!ids.has(chosen)) chosen = list[0] ? keyOf(list[0]) : (chip === 'deleted' ? null : IMPORT);
     els.count.textContent = !loaded ? '' : `${plural(models.length + materials.length + looks.length, 'asset')}${deleted.length ? ` · ${deleted.length} deleted` : ''}`;
     note(error ? `Your assets could not be listed: ${error}` : '');
+    if (els.place) els.place.textContent = placeWords(chip);
     paintChosen(false);
   }
   function paintChosen(focus) {

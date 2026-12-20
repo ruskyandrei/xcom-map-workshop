@@ -466,9 +466,20 @@ def model(store, cache, aid, control=None):
     # (a slot bound to a material from pictures is drawn in it, as the Build writes it: material_page.py)
     bound = bound_of(record)
     mids = ['asset:%s:m%d' % (digest[:16], k) for k in range(len(page['slots']))]
+    owns = set()
     for k, slot in enumerate(page['slots']):
         ids = {role: 'asset:' + t['key'][:24] for role, t in slot['textures'].items()}
         mid = mids[k]
+        glow = glows.get(slot['name'], material_make.GLOW)
+        plan = slot.get('plan') or plan_of(None)
+        values = _with_glow(slot.get('values') or dict(scalars={}, vectors={}), plan, glow)
+        base, why = base_of(plan, values)
+        if base is not None and (base.get('program') or plan['base'] == 'PROP_Objects'):
+            mine = slot_material(base, ids, '%s · %s' % (record['name'], slot['name']), textures, glow, plan, values)
+            fell = None
+        else:
+            mine = plain_material(ids, '%s · %s' % (record['name'], slot['name']), glow, plan)
+            fell = (slot['name'], plan['base'], why or 'its program could not be sliced')
         if slot['name'] in bound:
             import material_page
             try:
@@ -480,19 +491,16 @@ def model(store, cache, aid, control=None):
                 # (its id ends with the material's content: a page holding the model's materials by id draws a
                 # material saved since as it is now)
                 mid = mids[k] = '%s:%s' % (mids[k], own['digest'][:12])
+                # (drawn in the material it is bound to; the file's own beside it, `own`, which Reset draws at
+                # once)
                 materials[mid] = dict(own['materials'][own['material']], name='%s · %s' % (record['name'], slot['name']))
                 textures.update(own['textures'])
+                materials[mid + ':own'] = mine
+                owns.add(slot['name'])
                 continue
-        glow = glows.get(slot['name'], material_make.GLOW)
-        plan = slot.get('plan') or plan_of(None)
-        values = _with_glow(slot.get('values') or dict(scalars={}, vectors={}), plan, glow)
-        base, why = base_of(plan, values)
-        if base is not None and (base.get('program') or plan['base'] == 'PROP_Objects'):
-            materials[mid] = slot_material(base, ids, '%s · %s' % (record['name'], slot['name']), textures, glow, plan,
-                                           values)
-        else:
-            materials[mid] = plain_material(ids, '%s · %s' % (record['name'], slot['name']), glow, plan)
-            plain.append((slot['name'], plan['base'], why or 'its program could not be sliced'))
+        materials[mid] = mine
+        if fell:
+            plain.append(fell)
     if plain:
         if all(b == 'PROP_Objects' for _, b, _ in plain) and len({w for _, _, w in plain}) == 1:
             approximation = ('Drawn in a plain material (its colour texture, lit by the view\'s lights): the game\'s '
@@ -510,6 +518,7 @@ def model(store, cache, aid, control=None):
                             **({'bound': bound[s['name']], 'binding': next(
                                 dict(x['material']) for x in record['slots'] if x.get('name') == s['name'])}
                                if s['name'] in bound else {}),
+                            **({'own': mids[k] + ':own'} if s['name'] in owns else {}),
                             **({'base': s['plan']['base'], 'draws': s['plan']['draws'], 'backs': s['plan']['backs']}
                                if s.get('plan') else {}))
                        for k, s in enumerate(page['slots'])],
@@ -546,7 +555,8 @@ def model(store, cache, aid, control=None):
 
 def _role_defaults():
     import piece_flags
-    return {k: dict(piece_flags.MADE_SHELL[k]) for k in ('structure', 'scenery')}
+    # (and what one that breaks into a wreck takes over a structure's: asset_view_rules.js rolesOf)
+    return dict({k: dict(piece_flags.MADE_SHELL[k]) for k in ('structure', 'scenery')}, wreck=dict(piece_flags.MODEL_WRECK))
 
 
 def _lenient(store, aid, error):

@@ -216,6 +216,10 @@ nothing or another model of the workspace as its wreck where it stood, with an e
   another's wreck), and the build makes it one mesh at each placement's scale.
 - `mapmaker asset show <id>` says how it breaks, its hit points, its presets, a blast's reach in tiles, and the tiles
   its wreck leaves (`data.wreckTiles`): a low wreck is a floor units stand on, its edges cover for the tiles beside it.
+- A model that breaks into a wreck has its Floor on by default (`data.roles`), the whole model's top a floor as well:
+  the game keeps a prop's flags when it swaps its mesh, so its wreck's top is a floor only where the whole model's is,
+  as the game's own props that leave a wreck to stand on are made. With a placement's `flags={'floor': False}` neither
+  is a floor (built broken, its wreck neither), and a unit's tile on the wreck is the ground's under it.
 - A blast hurts soldiers and aliens and breaks what stands in reach: keep a model with one away from where the squad
   starts and from objectives (`mapmaker check project <key>` warns, `model-blast-near`). `mapmaker asset check <id>`
   and the compile's `model-blast` say how far it reaches past the model's sides (`beyond`): the small blast is counted
@@ -250,7 +254,9 @@ nothing or another model of the workspace as its wreck where it stood, with an e
   `--wreck` also takes the Wreck view of a model that leaves a wreck (`wreck.png`): the wreck where it stands against
   the model by its offset (`mapmaker asset set <id> --wreck-offset turn=<degrees>`), the whole model as an outline, and the
   wreck's tiles and cover on the floor.
-  The shot list (`shots.json`) gives each picture's look, view, camera and light.
+  The shot list (`shots.json`) gives each picture's look, view, camera and light. The page opens over a prepared
+  map, the blank stage first: a new map's blank base (`mapmaker blank`'s) opens only with its project, so in a
+  workspace begun with `mapmaker blank` run `mapmaker prepare CB2_MP_Blank` first; the command says so at once.
 - `mapmaker asset show <id>` says what one placement would add to the map on disk and in the game's memory, before
   any build; `mapmaker check size <key>` says what the build's models did add ("Your assets"). Custom textures stay
   in the game's memory all battle.

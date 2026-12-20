@@ -11,7 +11,7 @@ browser_smoke.py (the `materials` run of --all).
 """
 import json
 
-from browser_common import open_viewer
+from browser_common import open_viewer, type_project_name
 from browser_material_pick import ENTRY, PASTE, ROWS, SHAPE, STATE, WALL, choose_card, open_materials, paste, row
 from browser_walls import draw_room, key, room_walls
 
@@ -28,6 +28,44 @@ def wait_sides(page, wall, want, timeout=30000):
     page.wait_for_function(f"([id, want]) => JSON.stringify(({SIDES})(id)) === want", arg=[wall, json.dumps(want, separators=(',', ':'))],
                            timeout=timeout)
     page.wait_for_function("id => viewer.wallMeshReady(id)", arg=wall, timeout=90000)
+
+
+def check_trims_kept(page, wall, want, copy):
+    """A wall's per-face trims (`want`, its sides) kept through a prefab made of it, Match (face 2 shown as face 1's
+    side, then matched again) and a project's Save, read back from the server; its duplicate (`copy`, pasted above)
+    among the walls saved."""
+    out = {}
+    # a prefab of the wall: its piece's faces as the wall's
+    page.evaluate('id => viewer.select(id)', wall)
+    saved = page.evaluate("name => viewer.savePrefab(name)", f'Trims kept {page.evaluate("Date.now()")}')
+    doc = page.evaluate("id => fetch(`/prefabs/${id}/prefab.json`, { cache: 'no-store' }).then(r => r.json())", saved['id'])
+    walls = [q['generated']['wall'] for q in doc['pieces'] if (q.get('generated') or {}).get('kind') == 'fracWall']
+    assert len(walls) == 1 and walls[0].get('sides') == want, walls
+    out['prefab'] = saved['id']
+    # Match: face 2 made to show face 1's side, then matched again: face 1's trims kept through both
+    page.evaluate('''async id => { const looks = await import('/looks.js'); await looks.loadLooks('wall');
+      const mesh = viewer.wallState(id).generated.wall.look?.mesh ?? 'URB_Bar_FRAC.Meshes.URB_BarIntWallB_FRACTURED';
+      await viewer.setWallFace(id, 'B', looks.lookFromEntry('wall', looks.entryForPiece('wall', mesh)), 'A'); }''', wall)
+    wait_sides(page, wall, {**want, 'B': 'A'})
+    page.evaluate('id => viewer.select(id)', wall)
+    page.wait_for_selector('#wallFaceRows:not([hidden])')
+    page.locator('#wallFaceB .facematch').click()
+    wait_sides(page, wall, want)
+    out['match'] = True
+    # Save: the project saved and read back from the server, the wall's faces as they were
+    key(page, 'Control+s')
+    page.wait_for_selector('#fileDialog:not([hidden])')
+    type_project_name(page, f'Smoke trims {page.evaluate("Date.now()")}')
+    page.locator('#fileName').press('Enter')
+    page.wait_for_function('() => viewer.project()?.revision >= 1 && !viewer.project().dirty', timeout=60000)
+    pid = page.evaluate('viewer.project().id')
+    doc = page.evaluate("id => fetch(`/projects/${id}/project.json`, { cache: 'no-store' }).then(r => r.json())", pid)
+    faces = [a['generated']['wall'].get('sides') or {} for a in doc.get('added') or [] if (a.get('generated') or {}).get('kind') == 'fracWall']
+    kept = [f for f in faces if isinstance(f.get('A'), dict) and f['A'].get('trims') == 'none']
+    assert len(kept) >= 2 and all(k == want for k in kept), kept
+    assert page.evaluate(SIDES, copy) == want
+    out['saved'] = pid
+    return out
 
 
 def check_wall_body(browser, url, open_viewer_=open_viewer):
@@ -118,6 +156,7 @@ def check_wall_body(browser, url, open_viewer_=open_viewer):
     copy = next(i for i in page.evaluate('[...viewer.roots.keys()]') if i not in before)
     assert page.evaluate(SIDES, copy) == {'A': {'trims': 'none'}} and page.evaluate(FRAGS, copy) == 'smaller'
     page.keyboard.press('Escape')
+    out['kept'] = check_trims_kept(page, wall, {'A': {'trims': 'none'}}, copy)
     # (the page mirrors a wall across its thickness as a mirror along it and a half turn, mirror.js: its record's faces
     # stay as they were, so the face of no trims now looks the other way, as a mirror puts it)
     page.evaluate('id => viewer.select(id)', wall)

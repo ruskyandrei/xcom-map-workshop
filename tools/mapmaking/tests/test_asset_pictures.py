@@ -39,6 +39,45 @@ class ChosenMap(unittest.TestCase):
             ap.chosen_map(Client([dict(id='URB_Bar', ready=False)]), None)
         self.assertIn('prepare', str(stop.exception.next))
 
+    def test_a_new_maps_blank_base_is_never_chosen(self):
+        # (a fresh workspace whose only prepared map is `mapmaker blank`'s base: the page would ask for another map and
+        # wait, as it opens a blank base only with its project)
+        base = dict(id='NMap_039d36c995e50f2a3571', ready=True, blankBase=True)
+        with self.assertRaises(Stop) as stop:
+            ap.chosen_map(Client([base, dict(id='URB_Bar', ready=False)]), None)
+        self.assertEqual((stop.exception.status, stop.exception.code), (UNAVAILABLE, 'not-prepared'))
+        self.assertIn('blank base', str(stop.exception))
+        self.assertIn('mapmaker prepare CB2_MP_Blank', str(stop.exception.next))
+        self.assertEqual(ap.chosen_map(Client([base, dict(id='URB_Bar', ready=True)]), None), 'URB_Bar')
+        with self.assertRaises(Stop) as stop:
+            ap.chosen_map(Client([base]), base['id'].lower())
+        self.assertEqual((stop.exception.status, stop.exception.code), (USAGE, 'blank-base'))
+
+
+class PageAsksForAMap(unittest.TestCase):
+    def test_the_page_asking_for_another_map_is_said_at_once(self):
+        # (page_runner.READY: the Open window over the loading screen with a warning ends the wait with its words; the
+        # window preparing the map asked for, its first open, is waited for)
+        import json
+        import shutil
+        import subprocess
+        import page_runner
+        node = shutil.which('node')
+        if node is None:
+            self.skipTest('node is not installed')
+        script = '''const READY = %s;
+const els = { mapDialog: { hidden: false }, mapMessage: { hidden: false, textContent: 'No map called NMap_x is listed. Choose one.',
+              classList: { contains: c => c === 'warn' } } };
+globalThis.window = globalThis; globalThis.viewer = {};
+globalThis.document = { getElementById: id => els[id] ?? null, querySelector: s => (s === '#loading' ? { hidden: false } : null) };
+const out = [READY(['NMap_x', null, null])];
+els.mapMessage.classList = { contains: () => false };
+out.push(READY(['NMap_x', null, null]));
+console.log(JSON.stringify(out));''' % page_runner.READY
+        done = subprocess.run([node, '-e', script], capture_output=True, text=True, encoding='utf-8')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout), [{'asked': 'No map called NMap_x is listed. Choose one.'}, False])
+
 
 class CommandLine(unittest.TestCase):
     def test_the_parser_takes_it(self):

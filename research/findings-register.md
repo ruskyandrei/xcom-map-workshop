@@ -22,9 +22,10 @@ Statuses:
   stage B3's trial by day). The small blast's ring is the game's reach (F-770); a placement built broken is its wreck
   alone, not destructible, lit by its own bake, with its forecast floors and cover through a load, and one whose model
   leaves nothing leaves its place open (F-771 to F-774); a pair's wreck swaps in where its file put it, with the same
-  cover (F-775). Left: on the swapped wreck the cursor finds no floor and one slab tile took no move (F-776, KB-140);
-  the weight box's count (F-769, KB-138); the small blast's burst and sound at this size; a built-broken wreck under an
-  offset; plain Enemy Within.
+  cover (F-775). The swapped wreck's floor (F-776, KB-140) is fixed offline in stage D1: a model that breaks into a
+  wreck saves `bPathColliding` on, as the game's own props that leave one to stand on (F-892); its game run waits. The
+  weight box's count (F-769, KB-138) is fixed offline. Left: the small blast's burst and sound at this size; a
+  built-broken wreck under an offset; plain Enemy Within.
 - F-813, F-815 (19 December, [EXP-199](experiments/EXP-199-materials-made-from-pictures-by-day.md), stage
   L4a's kit of five materials made from pictures, by day). Every use drew, lit, broke, saved and gave cover as its
   twin (F-810, F-814, F-816); the colours are the pictures' under the map's warm light (F-812); the dune sand's
@@ -7300,7 +7301,7 @@ truck stop's convenience store window, a pane facing away from the sun).
 ## A model's own collision boxes and its own light unwrap (the asset library plan, stage C1)
 
 ### F-819 · The asset view hides each frame what its parts add to the world: the Wreck view's handle, the sun's rings
-**Open**, offline (19 December 2026; stage C1, found building the own boxes' handles; KB-160).
+**Fixed**, offline (19 December 2026, stage D1: KB-160 out; found in stage C1, building the own boxes' handles).
 - **What was seen.** Probed on a test server: in the Wreck view with Size (H) on, its hint says to drag the white
   handle and the view's state says it is sizing, but no handle is drawn (its sphere's `visible` read false each
   frame); the drag still works where the handle would be. With the stage's sun picked (T) and the asset view closed,
@@ -7310,6 +7311,11 @@ truck stop's convenience store window, a pane facing away from the sun).
   wreck's size handle (`asset_wreck_view.js`, added to the world) and the stage light's gizmos (`asset_stage_light.js`)
   are not in it, so the handle is hidden each frame after its tick showed it, and a gizmo picked at close is shown
   again in the map. The own boxes' gizmo and handles are kept (in `KEEP`, and on the stage).
+- **Fix** (stage D1): `KEEP` holds everything the view and its parts add to the world as they are made (what the world
+  holds after them that it did not before), the wreck's size handle and the stage light's markers and gizmos among
+  them, so each part shows and hides its own and only the map's things are put aside. The browser runs `breaking` (the
+  handle drawn while sizing) and `asset-light` (the sun's marker and rings drawn when picked, gone when the model is
+  closed with the sun picked) failed before it.
 
 ### F-821 · KB-139 traced: a model's sun shadow field searched across its charts, and a building's shadow at a box's foot
 **Fixed** offline (19 December 2026; stage C1; the fix not yet seen in the game; F-745, KB-139).
@@ -7489,7 +7495,8 @@ KB-123).
   faces; the Bake preview has them lit as the game does.
 
 ### F-641 · The Bake preview draws a model darker and warmer than the game, most on faces the sun strikes at a slant
-**Measured** (19 December 2026, EXP-197; KB-125).
+**Measured** (19 December 2026, EXP-197; KB-125; traced in F-895: the map's sky the Build bakes, which the preview's
+blank stage lacks).
 - On the faces of F-640, the preview reads 0.78 to 0.82 of the game's luma on the corner post's face (turned to the
   sun) and 0.38 to 0.49 on the base's south and east faces (struck at a slant). Its warmth (R over B) is 1.41 to 1.46,
   the game's 1.24 to 1.29.
@@ -8073,14 +8080,18 @@ F-725).
 
 ### F-715 · After a break the game makes a floor of the wreck's top; the wreck's forecast now does too
 **Verified** (19 December 2026, offline against EXP-194's readings; KB-122; in the game,
-[EXP-198](experiments/EXP-198-models-that-break-from-their-records.md), F-721, F-722).
+[EXP-198](experiments/EXP-198-models-that-break-from-their-records.md), F-721, F-722). **Read again by F-776** (stage
+D1, offline): while the breaking actor saves `bPathColliding` off the tile build gives the wreck's top no floor; a low
+wreck's tiles keep the ground's floor under it, which a save marks floor and occupied as well, and a unit sent there
+stands on the wreck by its collision. The forecast's floor on the wreck is right since stage D1, when a model that
+breaks into a wreck saves `bPathColliding` on.
 - The breaking actor saves bPathColliding false and bCanClimbOnto true (kept from its plain donor), yet EXP-194's
   soldiers stood on the wreck's low body 42 above the street and the quicksave holds those tiles floor and occupied:
   the game's rebuild at the break gives the wreck's top a floor (F-623).
 - The wreck's forecast (`model_tiles.of_wreck`, the compiler's `model-wreck-tiles` note) is made with the wreck's top a floor: over r2-custom1's and
   r2-default's wrecks it gives no low cover on the tiles units stand on, where the run read none on two and one low
   side more (+X) on two; beside the slab its high cover as the run read it. The mirrored wreck's (-1297,911), forecast
-  +Y high and read none, is left for EXP-198 (KB-135).
+  +Y high and read none, is left for EXP-198 (KB-135; the forecast's grid, a unit off the game's: F-893).
 - Seen in EXP-194 before any break: an alien stood on a whole model's top ledge (z 111). Whether the game makes a
   floor of a whole breaking model's top too is for EXP-198.
 - **EXP-198**: every wreck tile read was as forecast (a1-wreck, a2-offset, a3-standable), soldiers standing on the
@@ -8139,7 +8150,7 @@ note's "For stage B1's findings" section.
   on the wreck, -X low, +X low; a3-standable +Y high, +X high; a2-offset +X low; a2-mirrored (-1009,-241) +Y low and
   -Y high, (-817,-241) +Y low: all as forecast. One more side than forecast: a2-mirrored's (-913,-241) also -Y high.
 - The tile of KB-135's kind beside the mirrored wreck's slab read as forecast here (a different map and tile from
-  EXP-194's).
+  EXP-194's). The one more side, (-913,-241)'s -Y high, is the forecast's on the game's grid (F-893).
 
 ### F-722 · A whole breaking model's top is a floor units stand on
 **Verified** (19 December 2026, [EXP-198](experiments/EXP-198-models-that-break-from-their-records.md); EXP-194's
@@ -8148,6 +8159,9 @@ alien at z 111 the first sign).
   next run two Sectoids of a pod stood on another whole model's top at z 106. The breaking actor saves
   bCanClimbOnto true, kept from its donor.
 - **So** units can stand on a breaking model before the break as after it; a break drops them to the wreck's top.
+- **Read again by F-776** (stage D1): those models saved `bPathColliding` off, so the tile build gave their tops no
+  floor; the landing and the pod's spawn set those units there. Since stage D1 a model that breaks into a wreck saves it
+  on, and its whole top is a floor by the tile build.
 
 ### F-723 · By day a wreck lit by one texel reads as an unlit one: 'none' stays the default
 **Accepted** (19 December 2026, [EXP-198](experiments/EXP-198-models-that-break-from-their-records.md)).
@@ -8498,12 +8512,17 @@ game, [EXP-202](experiments/EXP-202-small-blast-ring-a-pair-and-placements-built
   (F-775). The cursor finds no floor on it and one slab tile took no move (F-776, KB-140).
 
 ### F-769 · The weight box counts a placement built broken as its whole model with its wreck
-**Open** (19 December 2026, stage B3; KB-138). F-767.
+**Fixed** (19 December 2026, stage D1, offline: KB-138 out; first seen in stage B3). F-767.
 - The weight box's forecast (asset_weight.forecast_box) reads every placement by the asset it names and its wreck by
   the breaking model's reference: a placement built broken is counted as the whole model's mesh, its light and its
   wreck's swapped mesh, where the Build writes the wreck's offset variant alone with a lightmap of its own.
-- **Fix candidate**: count a placement built broken as a placement of its wreck at its scale under the offset
-  (model_wrecks.offset_digest's variant), and the whole model not at all unless another placement builds it.
+- **Fix** (stage D1): `asset_weight.placements` reads each placement's state; one built broken is counted as a
+  placement of its asset's wreck at its scale under the asset's offset (`model_wrecks.offset_digest`'s variant, the
+  geometry `model_wrecks.placed`), its light the last Build's where it was built broken there under the same offset,
+  and the whole model not at all unless another placement builds it; nothing where the asset leaves nothing. A
+  breaking whole model's wreck is now counted as the swap the Build writes (its variant under the offset, named
+  `_W<n>`), a mesh apart from the wreck's own: on the D1 trial's map (a crate whole, the same crate built broken) the
+  forecast and the Build's measure have the same meshes by count, within a tenth by bytes.
 
 ## Stage B3 played (EXP-202)
 
@@ -8567,17 +8586,33 @@ F-768.
   b1's, but for F-776's bits.
 
 ### F-776 · On a wreck swapped in by a break the cursor finds no floor, and one slab tile took no move
-**Open** (19 December 2026, [EXP-202](experiments/EXP-202-small-blast-ring-a-pair-and-placements-built-broken.md);
-KB-140). F-775, F-773.
+**Fixed** (19 December 2026, offline, stage D1; seen in
+[EXP-202](experiments/EXP-202-small-blast-ring-a-pair-and-placements-built-broken.md); KB-140 out). F-775, F-773,
+F-715, F-892.
 - `aim` over p1's wreck read the ground's 64 on every tile, the stump's included, from 22 tiles off and again from 4;
   the same soldier read b1's 80 and 115.
 - A soldier ordered onto (-433, 815) by `goto` "moved 7 tiles" and ended on (-433, 911), on the ground beside the
   wreck; b1's like tile (143, 815) took a soldier at z 83. p1's (-433, 719) had taken one at z 83.
 - In the save three of p1's slab tiles carry low bits b1's do not: (-433, 815) 0x4 (one of the four direction bits),
   (-337, 719) 0x10, the stump's tile 0x14; the other flags are b1's.
-- **Not known**: whether the break's tile rebuild or the cursor's own floor search makes the difference, and whether
-  every tile of a swapped wreck is affected or only some. A move onto each slab tile, and a wreck of EXP-198's walked
-  the same way, would show it.
+- **Cause** (traced offline in stage D1): the two actors' flags. The breaking actor saved `bPathColliding` off, the
+  whole model's Floor (a structure's roles: no floor), which it keeps when its mesh is swapped; the same wreck built
+  broken is a plain model made with its Floor on. The tile build's floor line passes an actor without
+  `bPathColliding` by (cover-build.md), so after the break each slab tile kept the ground's floor under the slab
+  (occupied, not fully: a save marks it floor and occupied as it would a floor on top), the cursor's floor height read
+  the ground there, and the cover sweep, starting 52 over that floor, met the stump's top (51.2) where from the slab's
+  top it passes over. The Build's own tile emulation (`model_tiles.forecast`) on the trial's wreck with the Floor off
+  gives exactly the save's extra bits: 0x4 on (-433, 815), 0x10 on (-337, 719), 0x14 on the stump's tile, none on
+  (-433, 719), and every other flag as with the Floor on. The meshes are alike (the swap's `_W1` has the built-broken
+  mesh's collision, simple-collision flags and body setup, its sections numbered after the model's slots); the
+  components differ only in their archetype.
+- **Fix**: a model whose record breaks into a wreck takes a floor over a structure's roles (`piece_flags.MODEL_WRECK`,
+  in `model_roles`, its page twins in piece_flags.js and asset_view_rules.js), so its actor saves `bPathColliding` on
+  from the start, as the game's own props that leave a wreck to stand on do (F-892), and as the built-broken wreck is
+  made; its whole model's top is a floor too. Its asset's or placement's Floor off makes neither a floor, swapped or
+  built broken (`model_tiles.wreck_roles` no longer forces it). The forecast stays as it was for the wreck.
+- **To see in the game**: stage D1's trial (`private/breaking/d1-trial-notes.md`): the cursor's height over each tile
+  of a swapped wreck and a move onto each, beside the same wreck built broken.
 
 ### F-777 · Hidden runs: the cursor's height over a swapped wreck, and a shot in the blast's own line
 **Seen** (19 December 2026, [EXP-202](experiments/EXP-202-small-blast-ring-a-pair-and-placements-built-broken.md)).
@@ -8594,6 +8629,73 @@ F-773.
   against b1's stump, before any check; another pod scampered against s1's sides.
 - The pods stood among the cases, not at the east edge the trial notes say they were moved to (as in EXP-194, EXP-198
   and EXP-201).
+
+## The defects pass before the closing check (stage D1)
+
+Stage D1 of the asset library plan: the defects the stages and game runs left, traced and fixed offline.
+
+### F-892 · The game's own props that leave a wreck to stand on save bPathColliding, so the whole prop is a floor too
+**Verified** (19 December 2026, offline: read from the install's maps). F-776, F-610.
+- Of the 705 `XComDestructibleActor`s of URB_CommercialAlley, URB_Bar and CsmallScout_Farm whose destroyed events
+  swap their mesh, 184 save `bPathColliding` true (122, 8 and 54) and 521 take the class default (off). Of the 184, 40
+  keep `bCanStepUpOn` (a floor): the alley's planters `StatueBaseAPlanter_2x1` (70.9 high, `bCanClimbOnto` true)
+  swapping to `StatueBaseAPlanterDestroyed_2x1` (35.1), its air conditioners `ACUnit_B` (160.6) to `ACUnit_B_Destro`
+  (56.2), its parking meters to a 12.6-high stump; the other 144 save `bCanStepUpOn` false, which closes their tiles
+  (shelves 128 to 157 high to wrecks 11 to 15 high: F-363's rule).
+- The flag is the actor's, set before the break: the prop's own top is a floor too where the tile build reaches it (a
+  tall one's is out of reach but for a flier). No action of the game's changes an actor's flags at a break.
+
+### F-893 · A model's tile forecast counted from the level volume's grid, a unit off the game's: a side met or missed
+**Fixed** (19 December 2026, offline, stage D1; KB-135 out). F-715, F-721, F-623.
+- The game counts its tiles from its world data's corner, a unit under the level volume on every axis
+  (cover-build.md; the export's `tileGrid.tiles`), so its tile middles stand a unit lower in x and y than the
+  editor's grid's (URB_Bar's (-1297, 911) where the grid puts (-1296, 912)). The compiler's and `mapmaker check
+  project`'s model forecasts counted from `tileGrid.origin`.
+- The cover sweep reaches a unit to each side of the tile's middle line (the Build's emulation sweeps a box of half-size
+  1, 1, 8: `tile_rule.EXTENT`, the size cover-build.md read in the helper). EXP-194's mirrored
+  wreck (stage B0's trial, r3-mirrored at scale (-1.5, 1.5, 1.5)) has a block whose west side stands at x -1295.5:
+  from the editor's middle (-1296) the sweep toward +Y meets it (+Y high, the forecast), from the game's (-1297) it
+  passes it by (no cover, as the soldier there read). On the game's grid the same forecast gives (-1297, 911) no
+  cover and (-913, 1103) +Y low, both as read. EXP-198's a2-mirrored (-913,-241), read with one high side more than
+  the forecast, is +Y low and -Y high on the game's grid, as read.
+- The Floor (F-776) has nothing to do with it: the forecast is the same there with it on or off.
+- **Fix**: the forecasts in a map count from the game's corner (`model_edits.game_tiles`, `compiler_tables.tile_corner`;
+  `game_scene.Scene.tiles` for `mapmaker check project`). The asset view's and `mapmaker asset show`'s forecast, one
+  placement at its pivot on a tile corner, keep their own corner.
+
+### F-894 · A breaking model's retype put its donor's archetype's flags after the ones its copy was given
+**Fixed** (19 December 2026, offline, stage D1; found by the breaking browser run after F-776's fix). F-776.
+- **What was seen**: the Build of a breaking model placed on URB_Bar failed its check of the flags it wrote:
+  "bCanStepUpOn reads back as False (actor), not True on the actor". The compiler had given the copy a donor whose
+  archetype (the fog pod's, `FogPod.Archetypes.ARC_FogPod`) saves `bCanStepUpOn` off.
+- **The cause**: the copy's flags are written on its clone first (`native_copy.set_roles`: the Floor writes
+  `bCanStepUpOn` on); the retype (`model_breaks.make`) then adds what the old archetypes saved and the original actor
+  did not, without asking what the clone saves by then, so the archetype's `bCanStepUpOn` false followed the written
+  true, and the reader took the later one. Before F-776 a breaking model's Floor was off and nothing of it was written;
+  a placement's own flags on a breaking model could meet it the same way.
+- **Fix**: the retype adds an old archetype's property only where the copy does not save it already. The flags the
+  copy was given stand; its others come from its old archetypes as before.
+
+### F-895 · KB-125 traced: the Build bakes a model's light with its map's sky, the Bake preview's blank stage has none
+**Open** (19 December 2026, offline, stage D1; KB-125). F-641, F-642, F-182, EXP-197.
+- **The map's sky in a Build**: the relight gathers its bounce with the light every ray that leaves the scene brings
+  back, the map's WorldInfo Lightmass `EnvironmentColor` times `EnvironmentIntensity` (`relight.Scene`,
+  `bounce.environment_radiance`), into every lightmap it makes, a placed model's among them; the game's sky light
+  lights no static piece (F-182), so a placed model's shaded sides in the game are lit by that and the bounce alone.
+  URB_TruckStop_EWI saves a pale blue (R 187, G 185, B 214, the intensity its default 1); URB_Bar and
+  URB_CommercialStreet save theirs too. The blank stage (CB2_MP_Blank), on which a Bake preview is built, saves no
+  Lightmass settings: its sky is black, and the preview's model is lit by the sun and what the stage's floor bounces.
+- **Against EXP-197's numbers**: the game's shaded side (42.7 luma, warmth 0.91: the large model's north-west post,
+  lit by the sky and the lot's bounce) is about the blue of that colour (R over B 0.87). Added to the preview's faces
+  as linear light (the sRGB curve undone), it gives 72.1, 51.4, 50.3, 71.8 and 52.1 against the game's 73.5, 65.7,
+  54.3, 69.0 and 54.6 (the small model's post, south and east faces, the large one's post and south face): four of
+  five within 7 per cent, the small model's south face 22 per cent short. So one value accounts for most of the gap,
+  the map's own sky, which the Build already bakes, and it is bluish, which takes the preview's warmth (1.41 to 1.46)
+  toward the game's (1.24 to 1.29). Not a light the page should add as it draws: it is the Build's to bake.
+- **The fix, not made**: an As in map Bake preview baked with the open map's environment (its colour and intensity
+  given to the preview's relight, the preview's key counting them), Stage keeping the blank stage's none. It needs the
+  preview's Build to carry an environment down to its relight (build, native copy and relight options, or a field the
+  project does not have), and its check is EXP-197's pictures taken again: left to a follow-up.
 
 ## Fire
 

@@ -25,3 +25,6 @@ back), the made-shape tests and the repo suite, and in the game:
 
 Known gaps: vertices are not joined between triangles; the collision is one hull a part; the glow's strength was
 tried only at the base material's; saving and loading, see-through parts and several materials were not tried.
+
+Agent use: none at the time: the proof had no command and no API, and its generator was not shipped. A model is
+brought in now with `mapmaker asset import <file.glb>` and placed as an asset (the asset library plan).

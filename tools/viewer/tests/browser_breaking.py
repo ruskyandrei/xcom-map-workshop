@@ -269,6 +269,9 @@ def check_wreck_view(page):
     page.wait_for_function("() => viewer.assetView.info().breaking.wreckView.sizing", timeout=10000)
     at = page.evaluate('() => viewer.assetView.breaking.wreck.handlePoint()')
     assert at, 'the size handle is in sight'
+    # (and drawn, frame after frame: not put aside with the map's things, F-819)
+    page.wait_for_timeout(300)
+    assert breaking(page)['wreckView']['handleShown'], 'the size handle is drawn'
     drag(page, at, 70, -10)
     size = breaking(page)['wreckView']['offset']['size']
     assert size != 1 and abs(size * 1000 - round(size * 1000)) > 1e-6, size

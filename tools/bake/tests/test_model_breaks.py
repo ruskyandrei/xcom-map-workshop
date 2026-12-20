@@ -187,7 +187,7 @@ class Requests(unittest.TestCase):
         self.assertIn('1.7 tiles', break_presets.words('blast', 'car'))
 
 
-def model_request(pins, asset, label, scale=None, breaks=None):
+def model_request(pins, asset, label, scale=None, breaks=None, roles=None):
     import asset_refs
     import made_model
     import piece_flags
@@ -196,7 +196,8 @@ def model_request(pins, asset, label, scale=None, breaks=None):
     s = asset_refs.scale_of(g)
     digest = pins.row('model', asset)['digest']
     key = made_model.variant_key(digest, s, 'hulls', 0.2)
-    g['build'] = dict(digest=digest, cut=[0, 1], placement=label, collides=True, roles=piece_flags.model_roles(record),
+    g['build'] = dict(digest=digest, cut=[0, 1], placement=label, collides=True,
+                      roles=dict(piece_flags.model_roles(record), **(roles or {})),
                       box=made_model.local_box(pins.geometry(asset), s, 0.2, None, key))
     if breaks:
         g['build']['breaks'] = breaks
@@ -233,7 +234,9 @@ class BreakingModels(unittest.TestCase):
         cls.pins = pins = fixture_store(root)
         wreck = dict(asset='crate-wreck', digest=pins.row('model', 'crate-wreck')['digest'])
         turned = dict(wreck, offset=dict(move=[40.0, 0.0, 0.0], turn=90.0, size=0.5))
+        # (Floor: its roles as the compiler gives a model that breaks into a wreck, piece_flags.MODEL_WRECK)
         cases = [('Hide1', None, request(health=1), None),
+                 ('Floor', None, request(health=5, wreck=wreck), None),
                  ('Wreck90', None, request(health=90, wreck=wreck, effect='metal'), None),
                  ('Mirror', [-1.5, 1.5, 1.5], request(health=90, wreck=wreck, light='even'), None),
                  ('Car', None, request(health=90, wreck=wreck, blast='car'), None),
@@ -249,7 +252,8 @@ class BreakingModels(unittest.TestCase):
         copies = []
         for k, (label, scale, breaks, group) in enumerate(cases):
             copies.append(dict(actor='XComLevelActor_131', label=label, location=[-1728.0, -1100.0 + 240 * k, 0.0],
-                               rotation=[0, 0, 0], generated=model_request(pins, 'crate', label, scale, breaks),
+                               rotation=[0, 0, 0], generated=model_request(pins, 'crate', label, scale, breaks,
+                                                                           dict(floor=True) if label == 'Floor' else None),
                                **({'breakGroup': group} if group else {})))
         out = root / 'out'
         cls.m = native_copy.build(native_copy.BuildState(str(BAR), out, 'Breaks', copies, assets=root / 'pins',
@@ -337,6 +341,15 @@ class BreakingModels(unittest.TestCase):
         self.assertAlmostEqual(turned['box'][1] - turned['box'][0], (rec['box'][3] - rec['box'][2]) * 0.5, places=2)
         self.assertAlmostEqual((turned['box'][0] + turned['box'][1]) / 2, 40.0 + (rec['box'][2] + rec['box'][3]) / -4, places=2)
         self.assertAlmostEqual(turned['box'][5], rec['box'][5] * 0.5, places=2)
+
+    def test_its_floor_is_its_roles_whose_wreck_keeps_it_through_the_swap(self):
+        # (F-776, KB-140: the swap keeps the actor's flags, so the wreck's top is a floor only where the breaking actor
+        # saves bPathColliding, as the game's props that leave a wreck to stand on do; the retype to a prop, whose class
+        # default is off, keeps what the roles wrote)
+        self.assertIs(self.q.effective(self.sec['Floor'], 'bPathColliding', False), True)
+        self.assertEqual(self.d['Floor']['class'], 'XComDestructibleActor')
+        self.assertEqual(self.d['Floor']['destroyed'][0]['cls'], 'SwapStaticMesh')
+        self.assertIs(self.q.effective(self.sec['Wreck90'], 'bPathColliding', False), False)     # (a structure's roles)
 
     def test_a_car_like_blast_burns_a_turn_first(self):
         d = self.d['Car']

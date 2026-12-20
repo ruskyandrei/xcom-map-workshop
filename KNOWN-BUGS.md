@@ -20,53 +20,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   writes none for a made wall, and the game makes none at run time for a wall that has none.
 - **Finding.** [F-859](research/findings-register.md), [F-851](research/findings-register.md).
 
-### KB-140 · On a model's wreck after a break the cursor finds no floor, and a move onto it can end beside it
-
-- **What happens.** After a model that breaks into a wreck is broken in the game, the 3D cursor over the wreck stays
-  at the ground's height, the wreck's top and stump included; a soldier ordered onto one of its slab tiles ended on
-  the ground beside the wreck, though another of its tiles took him on its top. The same wreck placed built broken
-  takes the cursor on its top and a soldier on the same tile. Its cover is as forecast either way.
-- **Since.** 19 December 2026 (seen in the asset library's stage B3 trial, EXP-202), on its branch only; wrecks swapped
-  in since stage B0 may share it.
-- **Workaround.** Order the move onto another tile of the wreck's top, or place the model built broken where it
-  should start as its wreck.
-- **Cause.** Not known: three of the swapped wreck's tiles in the save carry low bits the built-broken wreck's do not;
-  whether the break's tile rebuild or the cursor's floor search makes the difference is open.
-- **Finding.** [F-776](research/findings-register.md).
-
-### KB-138 · The weight box counts a model built broken as the whole model with its wreck
-
-- **What happens.** A placed model set to start broken (Break on its Damage section, or a change list's `damage`) is
-  counted in the weight box and `mapmaker asset show`'s forecast as a placement of the whole model, with its wreck,
-  where the Build writes its wreck alone: the forecast says more than the map takes.
-- **Since.** 19 December 2026 (the asset library's stage B3), on its branch only.
-- **Workaround.** After a Build, `mapmaker check size <key>` gives what the map really holds.
-- **Cause.** The forecast reads each placement by the asset it names and never by its built-broken state.
-- **Finding.** [F-769](research/findings-register.md).
-
-### KB-160 · The asset view's Wreck view draws no size handle, and the stage's sun rings can stay over the map
-
-- **What happens.** In the asset view's Wreck view, Size (H) says to drag the white handle, but none is drawn. And
-  with the stage's sun picked (T) when the asset view is closed, the sun gizmo's two rings stay drawn over the map.
-- **Since.** 19 December 2026 (stages B2 and L3b), on the asset library branch only.
-- **Workaround.** In the Wreck view, drag from just off the middle of the wreck's longest side's end, where the handle
-  would be. Let the sun go (Esc) before closing a model; a reload takes stray rings away.
-- **Cause.** Each frame the asset view hides what is in the world but the few things it keeps; the wreck's handle
-  and the stage light's gizmos are not among them.
-- **Finding.** [F-819](research/findings-register.md).
-
-### KB-135 · A mirrored wreck's forecast gives high cover on one tile the game gives none
-
-- **What happens.** Beside a mirrored placement's wreck, one tile that the forecast (the compiler's
-  `model-wreck-tiles` note, the asset view's wreck tiles) gives high cover read none in the game; the same wreck
-  unmirrored read as forecast.
-- **Since.** 18 December 2026 (the asset library's stage B0 trial), on the asset library branch only.
-- **Workaround.** Check a mirrored wreck's cover in the game before counting on it.
-- **Cause.** Not known: the forecast mirrors the wreck's collision as the Build makes it. EXP-198 did not reproduce it:
-  on another map and tile, the mirrored wreck's tile of that kind read exactly as forecast, and one tile beside it one
-  high side more than forecast (F-721). Not being EXP-194's map and tile, that does not settle it as no defect.
-- **Finding.** [F-715](research/findings-register.md), [F-721](research/findings-register.md).
-
 ### KB-125 · The asset view's Bake preview draws a model darker and warmer than the game
 
 - **What happens.** Under As in map, a model's Bake preview shows the right faces lit, but darker and browner than
@@ -76,8 +29,10 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Since.** 19 December 2026 (stage L3b, seen in EXP-197), on the asset library branch only.
 - **Workaround.** Read the preview for which faces are lit and where shadows, trim and glow fall; expect the game
   lighter and greyer, most on faces lit at a slant and in shade.
-- **Cause.** Not traced: the preview's light (no sky on the blank stage), the asset view's grade or its exposure.
-- **Finding.** [F-641](research/findings-register.md).
+- **Cause.** The Build bakes a placed model's light with its map's sky (the map's Lightmass environment colour: a
+  pale blue on URB_TruckStop_EWI), which lights its shaded sides and cools every face; a Bake preview is baked on the
+  blank stage, which has none. An As in map preview baked with the open map's sky would close most of it; not made.
+- **Finding.** [F-641](research/findings-register.md), [F-895](research/findings-register.md).
 
 ### KB-136 · A model that burned before it blew burns again after a load, as the game's own cars do
 

@@ -244,11 +244,16 @@ export function shellRoles(contract, shell) {
 /** Whether a placed model collides: its asset's collision mode is not 'none' (piece_flags.model_collides). */
 export const modelCollides = model => model?.collision?.mode !== 'none';
 
+/** Whether a model's record breaks into a wreck (piece_flags.model_leaves_wreck). */
+export const modelLeavesWreck = model => Boolean(model?.breaks?.wreck && typeof model.breaks.wreck === 'object');
+
 /** A placed model's role flags as the Build writes them: piece_flags.model_roles' twin (a structure's, scenery's with
- * no collision, its asset's `flags` over them; `model` the asset's record). */
+ * no collision, a floor where it collides and breaks into a wreck (contract.modelWreck, F-776), its asset's `flags`
+ * over them; `model` the asset's record). */
 export function modelRoles(contract, model) {
   const m = contract.madeShell ?? {};
   const out = { ...(modelCollides(model) ? m.structure : m.scenery) };
+  if (modelCollides(model) && modelLeavesWreck(model)) Object.assign(out, contract.modelWreck ?? {});
   for (const [k, v] of Object.entries(model?.flags ?? {})) if (k in out) out[k] = Boolean(v);
   return out;
 }

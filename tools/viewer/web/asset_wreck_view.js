@@ -280,7 +280,7 @@ export function createWreckView({ $, alongLine, camera, changed = () => {}, cont
     handlePoint: () => { const h = sizing && handleNow(); return h ? projector()(handlePoint(h)) : null; },
     gizmoPoint: () => { const p = gizmoPoint(); return p ? projector()(p) : null; },
     info: () => ({ on: assetWreck, wreck: wid, drawn: Boolean(drawn?.group), shown: pose.visible, offset: offsetNow(), pose: wreckPose(offsetNow()),
-                   mode: gizmoMode, sizing, outline: Boolean(outline), outlineOn, tilesOf: tilesOfNow,
+                   mode: gizmoMode, sizing, handleShown: handle.visible, outline: Boolean(outline), outlineOn, tilesOf: tilesOfNow,
                    tilesDrawn: tilesView.drawn ? (tilesOfNow === 'whole' ? 'whole' : 'wreck') : null,
                    forecasts: { whole: forecasts.whole?.counts ?? null, wreck: forecasts.wreck?.counts ?? null },
                    wreckForecast: Boolean(forecasts.wreck) }),

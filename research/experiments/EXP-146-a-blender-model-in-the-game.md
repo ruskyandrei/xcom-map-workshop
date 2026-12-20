@@ -33,8 +33,8 @@ instance and textures that our tools wrote, not the game's cook.
 {"role": "structure", "light": {"density": 0.2},
  "skins": [{"look": {"mesh": "ArcadeMachine.Meshes.ArcadeMachineA", "material": "ArcadeMachine.Materials.ArcadeMachine",
                      "map": "URB_Bar"},
-            "custom": {"model": "rail-bastion", "hash": "<the file's>"}}],
- "parts": [{"kind": "mesh", "model": "rail-bastion", "hash": "<the file's>", "scale": 1.0}]}
+            "custom": {"model": "specimen-a", "hash": "<the file's>"}}],
+ "parts": [{"kind": "mesh", "model": "specimen-a", "hash": "<the file's>", "scale": 1.0}]}
 ```
 
 ## Offline

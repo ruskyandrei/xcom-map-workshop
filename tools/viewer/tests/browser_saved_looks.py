@@ -106,6 +106,33 @@ def open_yours(page, wall):
     page.wait_for_function("() => viewer.lookPickerState()?.cards?.some(c => c.saved)", timeout=60000)
 
 
+def count_line(st):
+    """The picker's count line read: (yours, the game's shown, all the game's), each as the cards are."""
+    import re
+    got = re.match(r'(?:(\d[\d,]*) of yours · )?(\d[\d,]*) of (\d[\d,]*) (faces of looks|looks)', st['status'])
+    assert got, st['status']
+    return tuple(int((g or '0').replace(',', '')) for g in got.groups()[:3])
+
+
+def check_face_count(page, wall):
+    """A face's Choose… with a saved look: the picker in face mode, Yours counted apart from the game's faces."""
+    page.evaluate('id => viewer.select(id)', wall)
+    page.wait_for_timeout(300)
+    page.locator('#wallFaceA .facechoose').click()
+    page.wait_for_function("() => viewer.lookPickerState()", timeout=60000)
+    page.evaluate("viewer.pickerSide('looks')")
+    page.wait_for_function("() => viewer.lookPickerState()?.side === 'looks' && viewer.lookPickerState().cards.length > 600", timeout=60000)
+    page.wait_for_function("() => viewer.lookPickerState().cards.some(c => c.saved)", timeout=30000)
+    st = page.evaluate('viewer.lookPickerState()')
+    mine, game, every = count_line(st)
+    saved = [c for c in st['cards'] if c.get('saved')]
+    assert mine == len(saved) and game == len(st['cards']) - len(saved) and game <= every, (
+        st['status'], len(st['cards']), len(saved), st.get('chip'), [c for c in st['cards'][:3]])
+    page.locator('.lookpicker button[aria-label="Close"]').click()
+    page.wait_for_function("() => !viewer.lookPickerState()", timeout=10000)
+    return st['status']
+
+
 def give(page, wall, look, more=()):
     """The look given from `wall`'s picker under Yours (with `more` selected beside it): one undo step. Gives the new
     pieces' ids in the order of `wall` and `more`, matched by their own seeds."""
@@ -116,6 +143,9 @@ def give(page, wall, look, more=()):
     saved = [c for c in st['cards'] if c.get('saved')]
     assert saved and st['chip'] is not None, st
     assert st['cards'].index(saved[0]) < next(k for k, c in enumerate(st['cards']) if not c.get('saved')), 'Yours comes first'
+    # (the count line: yours counted apart, the game's looks or faces of looks shown of all of them)
+    mine, game, every = count_line(st)
+    assert mine == len(saved) and game == len(st['cards']) - len(saved) and game <= every, st['status']
     depth = page.evaluate('viewer.gizmo.undoDepth()')
     olds = (wall, *more)
     seeds = [page.evaluate(GENERATED, w)['wall']['seed'] for w in olds]
@@ -202,6 +232,9 @@ def check_card_and_rename(page, look, stamp):
     assert f'look:{look["id"]}' in {c['key'] for c in page.evaluate('viewer.assetWindow.state()')['cards']}, 'In this map'
     page.evaluate("() => viewer.assetWindow.setChip('looks')")
     page.wait_for_timeout(300)
+    # (the line under the chips is the Looks chip's own, not the models')
+    place = page.locator('#openAssetPlace').inner_text()
+    assert place.startswith('A look') and '.glb' not in place, place
     card(page, look).click()
     page.locator('#openAssetActs button', has_text='Rename').click()
     box = page.locator('#openAssetActs input.prefabrename')
@@ -229,6 +262,30 @@ def delete_look(page, look):
     page.locator('#openAssetActs button', has_text='Delete it').click()
     page.wait_for_function(f"() => fetch('/assets/looks.json', {{ cache: 'no-store' }}).then(r => r.json())"
                            f".then(a => !a.looks.some(l => l.id === {look['id']!r}))", timeout=30000)
+
+
+def check_open_and_restore(page, look, name):
+    """The deleted look restored from the Deleted chip (its name and choices back), then its card's Open: the look
+    opened read only, its name said, and closed again."""
+    gone = next(d for d in page.evaluate("() => fetch('/assets/deleted.json', { cache: 'no-store' }).then(r => r.json()).then(a => a.deleted)")
+                if d['id'] == look['id'])
+    page.evaluate("() => viewer.assetWindow.setChip('deleted')")
+    page.locator(f'#openAssetCards .card[data-id="{gone["entry"]}"]').click()
+    page.locator('#openAssetActs button', has_text='Restore').click()
+    page.wait_for_function(f"([id, name]) => fetch('/assets/looks.json', {{ cache: 'no-store' }}).then(r => r.json())"
+                           f".then(a => a.looks.some(l => l.id === id && l.name === name && l.state === 'ok'))", arg=[look['id'], name], timeout=30000)
+    back = next(r for r in page.evaluate(LISTING)['looks'] if r['id'] == look['id'])
+    assert back['choices'] == look['choices'], (back['choices'], look['choices'])
+    page.evaluate("() => viewer.assetWindow.setChip('looks')")
+    page.wait_for_timeout(300)
+    card(page, look).click()
+    page.locator('#openAssetOk').click()
+    page.wait_for_function("() => viewer.lookWindow.state()?.mode === 'open'", timeout=30000)
+    shown = page.evaluate('viewer.lookWindow.state()')
+    assert shown['title'] == f'Look · {name}' and shown['pictures'] == 2 and shown['rows'], shown
+    page.locator('#lookDialogClose').click()
+    page.wait_for_function("() => !viewer.lookWindow.isOpen", timeout=10000)
+    return back
 
 
 def second_library(ctx):
@@ -346,6 +403,7 @@ def check_saved_looks(ctx):
         out['dressed'] = chosen = dress(page, first)
         dressed = page.evaluate(GENERATED, first)
         look, out['keeps'] = save_look(page, first, stamp)
+        out['faceCount'] = check_face_count(page, first)
         assert look['choices'].get('sides') == dressed['wall'].get('sides'), (look['choices'], dressed)
         second = check_one(page, second, dressed, look)
         third, fourth = check_two(page, third, fourth, dressed, look)
@@ -355,7 +413,8 @@ def check_saved_looks(ctx):
         folder = Path(ctx.args.screenshot).parent if ctx.args.screenshot else Path(__import__('tempfile').mkdtemp(prefix='looks-'))
         bundle = export_look(page, look, folder)
         delete_look(page, look)
-        close_assets(page)
+        # (restored from Deleted, then opened read only from its card: the window closes the Open window)
+        check_open_and_restore(page, look, f'Renamed look {stamp}')
         for w, g in walls.items():
             assert page.evaluate(GENERATED, w) == g, f'a wall changed with its look renamed or deleted: {w}'
         out['imported'] = check_import(ctx, bundle, look, f'Renamed look {stamp}')

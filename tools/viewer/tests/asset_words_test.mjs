@@ -2,7 +2,7 @@
 // found rows and refusal, a picture's stored size and costs, and the weight box in words (forecast, measured, warning).
 // Run: node tools/viewer/tests/asset_words_test.mjs
 import assert from 'node:assert/strict';
-import { boxWords, cardLines, change, collisionRow, chipCounts, deletedWhen, dxtBytes, emptyWords, foundNote, foundRows, mb, pictureSizes,
+import { boxWords, cardLines, change, collisionRow, chipCounts, deletedWhen, dxtBytes, emptyWords, foundNote, foundRows, mb, pictureSizes, placeWords,
          refusalWords, remedyWords, shownAssets, storedSide, textureLine, weightWords } from '../web/asset_words.js';
 
 // ---- figures
@@ -55,6 +55,12 @@ assert.match(emptyWords('looks'), /Save as look/);
 assert.deepEqual(cardLines({ ...materials[0], kind: 'material', facts: { ...materials[0].facts, repeat: [96, 288], mapping: 'along' } })[0],
                  'Material · repeat 1 × 3 tiles, along');
 assert.match(emptyWords('all', false), /Import…/);
+// (the line under the chips: each chip its own, a model's words only where models are shown)
+assert.match(placeWords('models'), /Add panel's Models/);
+assert.match(placeWords('materials'), /^A material/);
+assert.match(placeWords('looks'), /^A look/);
+assert.doesNotMatch(placeWords('materials') + placeWords('looks'), /\.glb|Add panel/);
+assert.equal(new Set(['all', 'models', 'materials', 'looks', 'deleted'].map(placeWords)).size, 5);
 
 // ---- pictures
 assert.equal(storedSide(2048, 1024), 1024);

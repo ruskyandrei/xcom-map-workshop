@@ -2333,8 +2333,9 @@ A model of the user's assets (section 24) stands in a map or a prefab as a made 
   (each asset the capture holds: `kind`, `id`, `state`, `revision`, `digest`, `placements`, `reason`).
 - **The Build's request** of each copy is the record's `generated` with the compiler's `build`: `{digest, cut: [k, n],
   placement, roles, collides, box}` (`roles` the five flags as [piece_flags.py](../tools/viewer/piece_flags.py)
-  `model_roles` gives them: a structure's, or scenery's with collision `none`, the asset's `flags` over them; `box` the
-  cut's box in its mesh's frame). [model_writer.py](../tools/bake/model_writer.py) `check` holds it to those fields and
+  `model_roles` gives them: a structure's, or scenery's with collision `none`, with a floor where it collides and its
+  record breaks into a wreck (`piece_flags.MODEL_WRECK`, F-776), the asset's `flags` over them; `box` the cut's box in
+  its mesh's frame). [model_writer.py](../tools/bake/model_writer.py) `check` holds it to those fields and
   the writer holds it to the capture (its digest and box).
 - **What the Build writes** ([made_model.py](../tools/bake/made_model.py), [model_writer.py](../tools/bake/model_writer.py),
   [material_make.py](../tools/bake/material_make.py)): a mesh a variant (the asset's content digest, signed scale,
@@ -2417,7 +2418,9 @@ placement out with that code.
   low|high}, gaps, onModel}], filled, partly, floors, gaps: [{tile, at, ways}], counts}`. A gap is a free tile beside a
   filled one that gets no cover from it because that side ends 32 to 56 units into the filled tile (F-318).
   `model_tiles.words` says it in a line. Used by the compiler's `cover-gap` warning on a placed model (its place, turn
-  and scale on the map's grid), by `mapmaker asset show` and `asset check` (one placement at its pivot on a tile
+  and scale on the tiles the game counts: `origin` the map's `tileGrid.tiles`, a unit under its level volume's grid on
+  every axis, `compiler_tables.tile_corner`; a side a unit or two from a tile's middle line is met or missed by the
+  cover sweep as the game's grid has it, KB-135), by `mapmaker asset show` and `asset check` (one placement at its pivot on a tile
   corner: `data.collision`, `data.tiles`) and by `mapmaker check project`'s `models` part; the page may call it through
   a route of its own.
 - **Own boxes in the Build** (stage C1): mode `own` is a mode as the others are: its solids are in the variant's mesh
@@ -2588,7 +2591,7 @@ The findings are F-610 to F-617, F-710 to F-717 and F-729 to F-735.
   as `footprint`, from which the Build places it. The wreck comes from the build's
   capture: a wreck missing from it, that breaks, whose collision can't be made or that is more than one mesh at the
   placement's scale builds as leaving nothing, warned (`model-wreck-missing`). The wreck's tiles after the break are
-  noted (`model-wreck-tiles`: model_tiles.of_wreck, its top a floor, F-715). The report's model row carries `breaks`
+  noted (`model-wreck-tiles`: model_tiles.of_wreck, its roles the whole model's, F-776). The report's model row carries `breaks`
   {health, invincible, wreck, effect, blast, burnsFirst, cuts, bakedShadow}. With the asset's `bakedShadow` none every
   cut's request says `shadow: 'none'` and the note says it casts no baked shadow.
 - **A placement built broken** (stage B3, the plan's D30; project schema 24 and prefab schema 12, grown in place): the
@@ -2597,12 +2600,17 @@ The findings are F-610 to F-617, F-710 to F-717 and F-729 to F-735.
   it once broken: where the asset leaves a wreck, a plain placed model of the wreck asset at the placement's pose and
   signed scale, its geometry under the whole model's `wreckOffset` (the request's `build.offset: {move, turn, size}`,
   its variant key model_wrecks.offset_digest's, [model_writer.py](../tools/bake/model_writer.py) drawing the wreck
-  under it), its roles the whole model's with its top a floor (model_tiles.wreck_roles, F-715) and its collision the
+  under it), its roles the whole model's (model_tiles.wreck_roles: a floor by default, F-776) and its collision the
   wreck's: no destructible actor, no event, effect, blast or sound, lit by the bake at the wreck's own light density as
   any model (`model-built-broken` note; its tiles noted as `model-wreck-tiles`; the report's model row `builtBroken:
   {model, wreck, offset?}`). Where the asset leaves nothing, or its wreck is missing or breaks itself, nothing is built
   (`model-built-broken`, a warning for the latter). A state but 'destroyed', or a model whose asset stays whole, is left
   out with `model-state` saying why and what to do. A durability on it is ignored (`durability-built-broken`).
+- **Its Floor** (F-776): the game keeps a prop's flags when it swaps its mesh, so a wreck's top is a floor after the
+  break only where the whole model's actor saves `bPathColliding`, as the game's own props that leave a wreck to stand
+  on save it. So a model whose record breaks into a wreck takes a floor over a structure's roles
+  (`piece_flags.MODEL_WRECK`, in the page's contract as `modelWreck`), its whole model's top a floor too; its asset's or
+  placement's Floor off makes neither a floor, built broken or swapped.
 - **Groups.** A breaking model is breakable in a group that breaks together (an indestructible placement stays, as a
   prop's); a model of several cuts in no such group gets a break group of its own, numbered after the user's
   (`model-cuts-break`), so its actors break as one.
@@ -2808,8 +2816,9 @@ The page reads the user's models through the server ([asset_page.py](../tools/vi
   `{name, textures: [{role: Diffuse|Normal|Spc_Ems_Mpc_Opc, side (stored), limit, pictures: [{role (the file's:
   baseColor, emissive, normal, metallicRoughness), name, width, height, bytes}]}]}`) and, for a model saved by a newer
   editor, `readOnly: {code: "newer", words, schemaVersion}` (its fields this editor knows, read to be shown; the store
-  still refuses every write to it), and `roleDefaults: {structure, scenery}` (the roles a placement takes before the
-  asset's own `flags`: `piece_flags.MADE_SHELL`'s, scenery's where its collision mode is `none`; the asset view's Flags).
+  still refuses every write to it), and `roleDefaults: {structure, scenery, wreck}` (the roles a placement takes before
+  the asset's own `flags`: `piece_flags.MADE_SHELL`'s, scenery's where its collision mode is `none`, `wreck`
+  (`piece_flags.MODEL_WRECK`) over a structure's where its record breaks into a wreck; the asset view's Flags).
   **`GET /assets/models/<id>/collision.json?mode=<mode>&cell=<cell>`**: `{id, mode, cell, solids, notes}`, the solids
   a mode (and for boxes a cell; none: the record's) would make at the saved size and pivot, with their notes (leaks,
   closed spaces, a file without helpers).
@@ -2902,7 +2911,12 @@ through [model_forecast.py](../tools/mapmaking/model_forecast.py)):
   words, which `mapmaker asset show` notes); a placement's light taken from the project's last package where that placement is
   the same there (its asset's content digest and its scale), the rest left out and counted (`light: {known, left,
   quick?}`); each slot's material instance counted where the server reads a game install (section 27d), left out
-  and said where it does not; an asset the store can't give listed in `missing`.
+  and said where it does not; an asset the store can't give listed in `missing`. A placement built broken (`state:
+  'destroyed'`) is counted as the Build makes it (KB-138): a placement of its asset's wreck, that wreck's variant under
+  the asset's `wreckOffset` at its scale, its light the last package's where it was built broken there the same (its
+  model row's `builtBroken.offset`); nothing of its whole model, nothing played, and nothing at all where the asset
+  leaves nothing. A breaking whole model's wreck is counted as its swap (`_W<n>`, under the offset), a mesh apart from
+  the wreck's own variant.
 - **One asset** (`asset_box`; `GET /assets/models/<id>/weight.json?project=<id>`): `{id, name, disk, memory, bytes,
   disks (on disk by kind, as `bytes` is memory by kind), meshes, textures, density, light: {disk, memory} | null, limit}`, `light` a placement's in the project's last
   package where it holds one of this content.
@@ -3289,7 +3303,8 @@ kind `material` a material, counted once.
 - `GET /assets/materials/<id>/sample.png` its Diffuse's first mip decoded, a PNG.
 - `POST /materials/zones.json` names a material from pictures by the store's live capture (section 25a).
 - `GET /assets/models/<id>.json` draws a slot bound to one in it (`slots[k].bound` its id, `slots[k].binding`
-  {asset, revision}: section 27i).
+  {asset, revision}: section 27i), and gives the file's own material beside it (`slots[k].own`, a page material id,
+  `asset:<digest>:m<k>:own`), which a Reset draws at once.
 
 The page draws a zone naming one in the Game look ([made_zone_wiring.js](../tools/viewer/web/made_zone_wiring.js):
 the zones' answer, then the material's record, into the scene's tables), and the piece panel's read-only line names it
@@ -3590,7 +3605,10 @@ fold): each slot's row says what it is drawn in, Choose… (the picker on Mine a
 'slot'}` gives no game rows, since the Build builds a bound slot from a material from pictures only) and Reset. The
 edit is `slots[k].material {asset, revision}` (asset_view_rules.js `boundWith`), saved by the model's PUT
 (asset_writes: null takes the binding away, a game material is a 400); the stage draws the bound slot from the
-material's page record, and the model's page record gives a bound slot `binding {asset, revision}` beside `bound`.
+material's page record, and the model's page record gives a bound slot `binding {asset, revision}` beside `bound`,
+and `own`, the file's own material for it: a slot saved bound and Reset in the edit is drawn in that at once, before
+any save (stage D1). The material view's Frame (F) fits the samples to the part of the view the panel leaves
+(material_view_rules.js `framedView`: every corner within nine tenths of it, in perspective).
 
 **For agents:** `mapmaker shots asset <material id> [--type material] [--map] [--light stage|map] [--turn]`
 ([material_shots.py](../tools/mapmaking/material_shots.py)) takes the material view: `game.png`, `game-close.png`,

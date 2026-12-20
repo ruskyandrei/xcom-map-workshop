@@ -5,8 +5,8 @@
 // Run: node tools/viewer/tests/material_view_test.mjs
 import assert from 'node:assert/strict';
 import { changesOf, dirtyOf, drawnKey, editFromReading, editFromRecord, greenWords, hexTint, isPicture, pictureLine, readingRows,
-         repeatDragged, repeatTyped, repeatWords, requestOf, sizeChoices, tilesWords, tintHex, usesLine, usesShort, valueTyped,
-         weightWords, withPicture, withoutPicture } from '../web/material_view_rules.js';
+         framedView, repeatDragged, repeatTyped, repeatWords, requestOf, sizeChoices, tilesWords, tintHex, usesLine, usesShort,
+         valueTyped, weightWords, withPicture, withoutPicture } from '../web/material_view_rules.js';
 
 // ---- a draft from a reading: each role's picture, the green read, a name
 const reading = {
@@ -107,4 +107,23 @@ assert.equal(isPicture({ name: 'a.PNG' }), true);
 assert.equal(isPicture({ name: 'crate.glb' }), false);
 assert.equal(isPicture({ name: 'bundle.zip' }), false);
 for (const words of [usesLine(uses), readingRows(reading).map(r => r.words).join(' ')]) assert.ok(!/untried/i.test(words));
+// ---- Frame: the samples in the part of the view the panel leaves
+{
+  const corners = [];
+  for (const a of [-380, 380]) for (const b of [-260, 260]) for (const c of [-220, 240]) corners.push([a, b, c]);
+  const onScreen = (f, width, aspect) => {
+    const tanX = Math.tan(25 * Math.PI / 180) * aspect;
+    return corners.map(([a, b]) => width / 2 * (1 + (a - f.shift) / ((f.distance - b) * tanX)));
+  };
+  const wide = framedView({ width: 1600, covered: 0, fov: 50, aspect: 1.6, corners, least: 1150 });
+  assert.deepEqual(wide, { distance: 1150, shift: 0 });            // (a wide view with no panel: as it was)
+  const narrow = framedView({ width: 800, covered: 312, fov: 50, aspect: 800 / 700, corners, least: 1150 });
+  const xs = onScreen(narrow, 800, 800 / 700);
+  // (every corner in the part the panel leaves, with a twentieth of it to spare on each side)
+  assert.ok(Math.min(...xs) >= 0.05 * 488 - 1e-6 && Math.max(...xs) <= 488 - 0.05 * 488 + 1e-6, xs);
+  assert.ok(narrow.distance > 1150 && narrow.shift > 0, narrow);
+  // (a panel wider than two thirds of the view: a third of it kept for the samples)
+  const most = framedView({ width: 600, covered: 590, fov: 50, aspect: 1, corners, least: 1150 });
+  assert.ok(Math.max(...onScreen(most, 600, 1)) <= 200 + 1e-6, most);
+}
 console.log('material_view_test: ok');

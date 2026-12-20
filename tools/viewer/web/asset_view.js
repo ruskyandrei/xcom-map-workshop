@@ -36,7 +36,7 @@
 import * as THREE from 'three';
 import { collisionOf, lightLayout, modelWeight, saveModel, tilesOf } from './asset_api.js';
 import { createSlotMaterials } from './asset_slot_materials.js';
-import { DENSITIES, GLOW_HIGH, GLOW_LOW, MODE_TIPS, MODE_WORDS, ROLES, ROLE_WORDS, boundWith, changesOf, chartsLine, collisionLine, collisionShort, dirtyOf, editOf, factorLine,
+import { DENSITIES, GLOW_HIGH, GLOW_LOW, MODE_TIPS, MODE_WORDS, ROLES, ROLE_WORDS, boundWith, changesOf, chartsLine, chartsTip, collisionLine, collisionShort, dirtyOf, editOf, factorLine,
          flagsWith, glowTyped, glowWith, liveBox, liveTransform, pivotCommand, pivotLine, pivotMoved, rolesLine, rolesOf, rolesShort, sizeDragged,
          sizeLine, tileLines } from './asset_view_rules.js';
 import { ROLE_WORDS as TEXTURE_WORDS, mb, pictureSizes, textureLine, weightWords } from './asset_words.js';
@@ -75,6 +75,8 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
                                    projector, relight, renderer, restingHint, restoreSelection, select, setLibraryScope, showPieces, showPop, sun, viewport,
                                    world, onSaved = () => {}, slotMaterials: slotDeps = null }) {
   let state = null, kept = null, sizing = false, hover = null, sizeDrag = null, saving = false;
+  // (what is in the world before the view's own parts add theirs: those the parts add are the view's, KEEP's)
+  const before = new Set(world.children);
   const stage = new THREE.Group(); stage.name = 'asset stage';
   // (the model and its solids turned together about the pivot while the Tiles view looks at a turn)
   const turnGroup = new THREE.Group(); stage.add(turnGroup);
@@ -83,7 +85,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   const slotMaterials = slotDeps && createSlotMaterials({ holder, flashHint, ...slotDeps, onBind: (name, ref) => {
     edit(x => boundWith(x, name, ref), null);
     flashHint(ref ? `${name}: ${slotMaterials.nameOf(ref.asset) ?? ref.asset} (revision ${ref.revision}) · Ctrl+Z puts it back`
-      : `${name}: the file's own material again, drawn once it is saved · Ctrl+Z puts it back`);
+      : `${name}: the file's own material again · Ctrl+Z puts it back`);
   } });
   const solidsLayer = new THREE.Group(); turnGroup.add(solidsLayer);
   const tilesView = createTilesView({ camera, parent: stage });
@@ -231,7 +233,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
                                         changed: () => { bake.changed(); render(); } });
   const bake = createAssetBake({ $, flashHint, hasExtension, parts: meshesOf, stage: () => stageLight.inputs(), turn: () => (assetTiles ? assetTurn : 0),
     look: () => $('lighting').value,
-    now: () => (state ? { aid: state.aid, record: state.record, base: state.base, edit: state.edit, readOnly: state.readOnly, charts: state.charts } : null),
+    now: () => (state ? { aid: state.aid, record: state.record, base: state.base, edit: state.edit, readOnly: state.readOnly, charts: state.chartsTip } : null),
     shown: tiles => { builtTiles = tiles; stageLight.baked = Boolean(tiles); if (state) { drawTiles(); render(); } } });
   const sourceLook = createSourceLook({ renderer, camera, viewport, follow: () => holder, box: () => (state ? state.record.facts.box : null) });
   const lightmapView = createLightmapView({ holder });
@@ -245,6 +247,10 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   const boxes = createAssetBoxes({ alongLine, camera, controls, edit: (change, label) => edit(change, label), flashHint, hint: words => hint(words),
     now: () => state, live: () => liveEdit(), parent: turnGroup, picked: () => stageLight.picked, projector, render: () => render(), renderer, restingHint,
     showView: () => setCollision(true), viewport, world });
+  // (the world's things the view and its parts made: the handles, the gizmos, the stage light's markers and the wreck's
+  // size handle; each shows or hides them itself, and the map's are put aside round them, F-819)
+  const viewsOwn = world.children.filter(o => !before.has(o));
+  before.clear();
   const EDITOR_FOV = camera.fov;
   let cameraTurn = -1;
 
@@ -519,7 +525,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
             e.light.density, d => edit(x => ({ ...x, light: { ...x.light, density: d } }), `Light density ${d}`), readOnly),
       el('p', { className: 'lightnote', textContent: w?.light ? `A placement's light in this map's last build: about ${mb(w.light.memory)} of memory.`
         : 'Each placement takes its own lightmap in a baked Build; Bake preview, in the dock, bakes this one\'s here.' }),
-      ...(state.charts ? [el('p', { className: 'lightnote', textContent: `${state.charts}.` })] : []),
+      ...(state.charts ? [el('p', { className: 'lightnote', textContent: `${state.charts}.`, title: `${state.chartsTip}.` })] : []),
       ...stageLight.panel(el, readOnly),
       el('div', { className: 'row' }, el('button', { type: 'button', textContent: assetLightmap ? 'Hide the lightmap (Shift+N)' : 'Show the lightmap (Shift+M)',
         title: 'The Lightmap view: the Build\'s layout of its lightmap at this density, drawn on it', onclick: () => setLightmap(!assetLightmap) })),
@@ -650,7 +656,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
 
   // ---- opening and closing: the map's things put aside and back
   function KEEP() {
-    const keep = new Set([content, handlesLayer, pivotGizmo.helper, pivotGizmo.proxy, boxes.gizmo.helper, boxes.gizmo.proxy]);
+    const keep = new Set([content, ...viewsOwn]);
     for (const o of world.children) if (o.isLight) { keep.add(o); if (o.target) keep.add(o.target); }
     return keep;
   }
@@ -714,7 +720,8 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     void lightLayout(aid, [1, 1, 1]).then(l => {
       if (state?.aid !== aid || state.record !== record) return;
       // (and which light charts, and why: the Light section's line and the light chip's tip, stage C1)
-      counts = l.counts ?? null; state.charts = chartsLine(l.charts, l.chartsWhy ?? []); bake.draw(); render();
+      counts = l.counts ?? null; state.charts = chartsLine(l.charts, l.chartsWhy ?? []); state.chartsTip = chartsTip(l.charts, l.chartsWhy ?? []);
+      bake.draw(); render();
     }).catch(() => null);
   }
   function frameModel() {
@@ -1021,7 +1028,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
                            glow: (state.record.slots ?? []).map(s => data?.materials[s.material]?.scalars?.EmsValue ?? null),
                            builtTiles: builtTiles?.counts ?? null, counts, notes: [...(state.record.notes ?? []), ...buildNotes(counts)],
                            stage: stageLight.info(), bakePreview: bake.info(), source: sourceLook.info(), lightmap: assetLightmap ? lightmapView.info() : null,
-                           look: $('lighting').value, breaking: breaking.info(), boxes: boxes.info(),
+                           look: $('lighting').value, breaking: breaking.info(), boxes: boxes.info(), slotsDrawn: slotMaterials ? slotMaterials.drawn(state) : null,
                            camera: { fov: camera.fov, at: camera.position.toArray(), target: controls.target.toArray(), turn: cameraTurn } } : null),
     handlePoint: key => { const h = state && handlesNow().find(x => x.key === key); return h ? projector()(handlePoint(h)) : null; },
     gizmoPoint: () => { const p = gizmoPoint(); return p ? projector()(p) : null; },

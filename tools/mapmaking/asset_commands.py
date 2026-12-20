@@ -142,6 +142,10 @@ def run_show(args):
                                  for i in model['images']], record=record)
     result.data['materials'] = report_slots(result, geo.get('materials') or [])
     result.data['detail'] = report_detail(result, geo.get('detail'))
+    # (the roles a placement takes before its own flags, as the Build writes them: a floor where it breaks into a
+    # wreck, F-776)
+    import piece_flags
+    result.data['roles'] = piece_flags.model_roles(record)
     result.keep(store.place('model', args.id), 'the asset\'s folder')
     result.summary = ('model %s, "%s", revision %d: %s by %s tiles and %s storeys (%s levels) at size %g, %d triangles, '
                       '%d slot(s)' % (args.id, record['name'], record['revision'], facts['tiles'][0], facts['tiles'][1],

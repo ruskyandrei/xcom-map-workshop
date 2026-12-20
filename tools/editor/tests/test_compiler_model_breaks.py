@@ -324,6 +324,28 @@ class BreakingModels(unittest.TestCase):
         _, native = compiler.native_split(spec)
         self.assertEqual([a['path'] for a in native['breakAssets']], break_presets.assets_of('sparks', 'car', None))
 
+    def test_a_model_that_breaks_into_a_wreck_is_a_floor_as_its_wreck_built_broken_is(self):
+        # (F-776, KB-140: the actor keeps its flags when its mesh is swapped, so its wreck's top is a floor after the
+        # break only where the whole model's Floor is on: on by default for one that breaks into a wreck, as for the
+        # same wreck built broken; the asset's own flags over both)
+        self.breaks(hitPoints=60, wreck=dict(asset='crate-wreck', revision=1))
+        spec, report = self.compile([placed('Crate_copy1'), placed('Crate_copy2', state='destroyed')])
+        self.assertTrue(report['ok'], report['errors'])
+        got = self.models(spec)
+        self.assertEqual([got[k]['build']['roles']['floor'] for k in ('Crate_copy1', 'Crate_copy2')], [True, True])
+        self.assertIn('wreck', got['Crate_copy1']['build']['breaks'])
+        # (one that leaves nothing keeps a structure's: no floor)
+        self.breaks(hitPoints=60)
+        spec, report = self.compile([placed('Crate_copy1')])
+        self.assertFalse(self.models(spec)['Crate_copy1']['build']['roles']['floor'])
+        # (Floor turned off on the asset: neither the whole nor its wreck, swapped or built broken)
+        record = self.store.load('model', 'crate')
+        record.update(breaks=dict(hitPoints=60, wreck=dict(asset='crate-wreck', revision=1)), flags=dict(floor=False))
+        self.store.save('model', 'crate', record, expected=record['revision'])
+        spec, report = self.compile([placed('Crate_copy1'), placed('Crate_copy2', state='destroyed')])
+        got = self.models(spec)
+        self.assertEqual([got[k]['build']['roles']['floor'] for k in ('Crate_copy1', 'Crate_copy2')], [False, False])
+
     def test_a_placement_built_broken_of_a_model_that_leaves_nothing_is_built_as_nothing(self):
         self.breaks(hitPoints=60)
         spec, report = self.compile([placed('Crate_copy1', state='destroyed'), placed('Crate_copy2')])
@@ -467,6 +489,53 @@ class CompiledThenBuilt(unittest.TestCase):
             self.assertTrue(mesh.startswith('Model_crate_wreck_'), mesh)
             self.assertNotEqual(mesh, rec['Crate_copy2']['breaks']['wreck']['name'])
             self.assertEqual(broken['mesh'], 'XComMapEdGeo.' + mesh)
+            # (the weight, KB-138: forecast as the Build writes it, the one built broken a placement of the wreck under
+            # the offset, the whole model's row its whole placement's; mesh for mesh as measured)
+            import asset_weight
+            import model_weight
+            measured = {a['id']: a for a in model_weight.measure(out / 'Compiled.upk', m)['assets']}
+            box = asset_weight.forecast_box(case.store, case.root / 'cache', fx.document(added=[
+                placed('Crate_copy1', state='destroyed'), placed('Crate_copy2')]))
+            rows = {r['id']: r for r in box['assets']}
+            for aid in ('crate', 'crate-wreck'):
+                meshes = sum(1 for e in measured[aid]['exports'] if e['kind'] == 'mesh' and not e.get('collision'))
+                self.assertEqual(rows[aid]['meshes'], meshes, aid)
+                self.assertLess(abs(rows[aid]['bytes']['mesh'] - measured[aid]['bytes']['mesh']),
+                                measured[aid]['bytes']['mesh'] / 10, aid)
+            self.assertEqual((rows['crate']['placements'], rows['crate-wreck']['placements']), (1, 1))
+        finally:
+            case.tearDown()
+
+    def test_its_flags_are_kept_through_the_retype_over_what_its_donors_archetype_saves(self):
+        # (F-894: a donor whose archetype saves bCanStepUpOn off, the fog pod's of URB_Bar: the floor the breaking copy's
+        # flags write on its clone is not followed by the old archetype's value when the copy is retyped)
+        import model_breaks
+        import native_copy
+        import piece_flags
+        from package import Package
+        case = BreakingModels('test_a_model_that_stays_whole_compiles_as_before')
+        case.setUp()
+        try:
+            case.breaks(hitPoints=60, wreck=dict(asset='crate-wreck', revision=1))
+            spec, report = case.compile([placed('Crate_copy1')])
+            self.assertTrue(report['ok'], report['errors'])
+            copy = next(o for o in spec['objects'] if o['type'] == 'copy')
+            gen = next(g for g in copy['generated'] if g and g.get('kind') == 'model')
+            self.assertTrue(gen['build']['roles']['floor'])
+            donor = Package(str(BAR))
+            fog = piece_flags.resolve(donor, donor.by_name[PL + 'XComLevelActor_10'])
+            self.assertEqual((fog['raw']['bCanStepUpOn'], fog['source']['bCanStepUpOn']), (False, 'archetype'))
+            out = case.root / 'out'
+            m = native_copy.build(native_copy.BuildState(str(BAR), out, 'Compiled', [
+                dict(actor='XComLevelActor_10', label='Crate_copy1', location=[-1728.0, -1100.0, 0.0], rotation=[0, 0, 0],
+                     generated=gen)], assets=case.root / 'pins', asset_cache=case.root / 'cache'))
+            q = Package(out / 'Compiled.upk')
+            sec = {c['label']: c['export'] for c in m['nativeCopies']['copies']}
+            self.assertEqual(model_breaks.describe(q, sec['Crate_copy1'])['class'], 'XComDestructibleActor')
+            r = piece_flags.resolve(q, sec['Crate_copy1'])
+            self.assertEqual({k: (r['raw'][k], r['source'][k]) for k in ('bPathColliding', 'bCanStepUpOn')},
+                             dict(bPathColliding=(True, 'actor'), bCanStepUpOn=(True, 'actor')))
+            self.assertTrue(piece_flags.states('XComDestructibleActor', r['raw'])['floor'])
         finally:
             case.tearDown()
 

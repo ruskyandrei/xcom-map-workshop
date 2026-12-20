@@ -78,6 +78,14 @@ export function chipCounts(models, deleted, here = () => 0, materials = [], look
   return { all: both.length, models: models.length, materials: materials.length, looks: looks.length, favourites: both.filter(a => a.favourite).length,
            here: both.filter(a => here(a) > 0).length, deleted: deleted.length };
 }
+/** The line under the chips: how what the chip shows is used, and how one is made (each chip its own). */
+export function placeWords(chip) {
+  if (chip === 'models') return 'A model is placed from the Add panel\'s Models (P). Drop a .glb file or a .zip bundle anywhere on this window to import it.';
+  if (chip === 'materials') return 'A material is given to a made piece\'s zone with its Choose…, or to a model\'s slot in the asset view. Drop its pictures anywhere on this window to make one.';
+  if (chip === 'looks') return 'A look is given to a made wall with its Look row\'s Choose… (yours come first). Pick a made wall and Save as look… in its Wall section to make one.';
+  if (chip === 'deleted') return 'A deleted asset waits here until it is restored: Restore puts it back under its id.';
+  return 'Models are placed from the Add panel\'s Models (P); materials and looks are given with a made piece\'s Choose…. Drop a .glb, a .zip bundle or pictures anywhere on this window to import them.';
+}
 /** The line a chip with no cards shows. */
 export function emptyWords(chip, any) {
   if (chip === 'materials') return 'No materials yet: drop the pictures of a surface on this window (a colour picture, with its normal map and others if you have them), or choose them with Import…';

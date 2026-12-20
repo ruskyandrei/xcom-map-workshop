@@ -283,6 +283,8 @@ export function createStageLight({ $, camera, controls, renderer, world, stage, 
 
   return {
     opened, closed, boxed, tick, setMode, letGo, panel, pick, pickSun, ringPoint, forPicture,
+    /** The test hooks': whether its markers, the sun's rings and the test light's arrows are drawn (open or closed). */
+    shown: () => ({ markers: helpers.visible, rings: sunGizmo.helper.visible, arrows: lightGizmo.helper.visible }),
     /** The test hooks': the gizmo's middle on the screen (the test light's), or null. */
     gizmoPoint: () => (picked === 'light' && lightGizmo.enabled ? projector()(lightGizmo.proxy.position) : picked === 'sun' && sunGizmo.enabled ? projector()(sunGizmo.proxy.position) : null),
     /** What a Bake preview is given of it (the sun as the view draws it in As in map). */
