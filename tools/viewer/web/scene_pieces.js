@@ -295,7 +295,9 @@ gl_Position.z = gl_Position.w * 0.999999;`);
   async function programColours(obj, part) {
     if (!part.material?.userData?.programReads?.color) return;
     const geometry = part.geometry;
-    if (obj.paint) {
+    // Generated meshes carry their own colours. The donor's paint indexes its original
+    // vertices, even when the two meshes happen to have the same vertex count.
+    if (obj.paint && !data.meshes[obj.mesh]?.made) {
       track(paintBytes, obj.paint, async () => new Uint8Array(await bytesOf(assetUrl(obj.paint))));
       let bytes = null;
       try { bytes = await paintBytes.get(obj.paint); } catch { bytes = null; }

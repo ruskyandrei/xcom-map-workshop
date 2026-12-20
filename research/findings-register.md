@@ -12,10 +12,6 @@ Statuses:
 
 ## Open now
 
-- F-432 (20 December, [Rendering](#rendering)). A fractional texture scale shifts the stripe
-  across fragments of a made brick wall (KB-108).
-- F-431 (20 December, [Rendering](#rendering)). A made floor can inherit a charred wood pattern
-  missing from its preview (KB-107).
 - F-427 (19 December, [EXP-180](experiments/EXP-180-wildfire-roof-sight.md#pod-placement-on-the-mirrored-build)).
   Two hostile Sectoids shared a position outside the cargo roofs in a direct skirmish (KB-106).
   The nearby stored tile data matched the original map.
@@ -560,7 +556,7 @@ The same module's prefab import already checks a proposal reference.
 
 ### F-432 · A stripe shifts across the fragments of a made brick wall
 
-**Open** (20 December 2026, KB-108). Checked the generated mesh, exported shader and texture offline.
+**Fixed** (20 December 2026, KB-108). Checked the generated mesh, exported shader and texture offline.
 On RO Beta Wall North, side B, slot 0, the orange stripe occupies the middle of the base texture.
 [The wall generator](../tools/bake/frac_wall.py) calls [held](../tools/bake/free_form.py) on each
 polygon to keep half-float texture coordinates near zero. Removing a whole unit preserves the
@@ -571,11 +567,18 @@ the same height (150) had V about 0.260 and −0.740 on different fragments. The
 `ROBrickWhite-OrangeStripe-LGDirty_BLEND` scales UVs by 1.25 before sampling. The resulting
 texture rows at 32.5% and 7.5% were orange and grey respectively. A wall with two doors and a
 window also sampled both colours at height 59. This discontinuity is present before lighting or
-damage. No battle check.
+damage.
+
+[Wall measurement](../tools/bake/wall_measure.py) now records how many UV units repeat a material
+exactly. For a scale of 1.25 that is four units, for 1.5 two, and for 1.2 five. Each face shifts by
+a multiple of its slot's period. Both sides keep their periods when borrowing another wall's face.
+On the same two-door wall all fragments across height 150 now sample orange and those across 59
+sample the grey band. On three joined walls from a quick build, the written texture coordinates
+along the stripe agreed with the continuous pattern to within 0.001 repeat. No battle check.
 
 ### F-431 · The preview misses the charred layer of a made wooden floor
 
-**Open** (20 December 2026, KB-107). The reported floor's look is unknown. Reproduced the difference
+**Fixed** (20 December 2026, KB-107). The reported floor's look is unknown. Reproduced the difference
 offline on URBCom Rest Balcony Low. [The preview](../tools/viewer/generated.py) builds a slab
 from its numbers. [The Build](../tools/bake/frac_walls.py) also transfers the original component's
 paint by nearest vertex in the same material slot. The exported `FloorWoodDComRest` shader
@@ -587,7 +590,14 @@ Compared top vertices of free slabs from local (0, 0), z −8 to 0, no holes, se
 On an 8 × 8 tile slab the preview gave red 255 throughout. After the Build's paint transfer,
 red reached 17, enough for fully charred wood. Separate 8 × 4 slabs kept red 255 throughout
 for both seeds. Balcony High reached 6 even at 8 × 4. Splitting changes which paint the new
-pieces sample. There is no common size threshold. No battle check.
+pieces sample. There is no common size threshold.
+
+For generated slabs the Build now sets red to 255 on slots that blend in charred wood, in the
+mesh and in the placement's paint. The other channels, including the damage mask, stay intact.
+[The view](../tools/viewer/web/scene_pieces.js) uses the generated mesh's own colours even if its
+vertex count happens to match the original. A 6 × 6 Balcony High at seed 1 has that coincidence.
+Read back 8 × 8 Balcony Low, Balcony High and Roof384 Deck from a quick build on another map.
+All three had red 255 on every wood vertex in the preview, mesh and placement. No battle check.
 
 ### F-417 · The opening page used to render deleted originals before reading the project
 

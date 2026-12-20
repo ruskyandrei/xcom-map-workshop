@@ -343,6 +343,16 @@ class CatalogueFile(unittest.TestCase):
         self.assertEqual(self.raw.decode('utf-8'), wall_catalogue.text(self.catalogue))
         self.assertEqual((self.catalogue['measure'], self.catalogue['built']), (wall_measure.VERSION, '<game>'))
 
+    def test_fractional_material_scales_set_the_uv_period_for_each_slot(self):
+        recipes = {e['mesh']: e['recipe'] for e in self.catalogue['looks']}
+        # The stock scales are 1.25, 1.2 and 1.5. A single wall can have different scales on opposite sides.
+        self.assertEqual(recipes['URB_ResearchOutpost_FRAC.Meshes.ROBetaWallNorth_FRACTURED']['uvPeriods'],
+                         {'0': 4, '1': 4})
+        self.assertEqual(recipes['URB_Pier_A_Building.Meshes.URBPierAWH_WallMainSouth_FRACTURED']['uvPeriods'],
+                         {'1': 5})
+        self.assertEqual(recipes['BLDG_TrainShed.Meshes.ROShedWallEast_FRACTURED']['uvPeriods'], {'0': 2, '1': 4})
+        self.assertEqual(frac_wall.shaped(dict(free=1))['uvPeriods'], recipes[frac_wall.RECIPE['donor']]['uvPeriods'])
+
     def test_it_holds_every_wall_of_the_audit_each_with_its_twin_and_warnings(self):
         audit = json.loads(wall_catalogue.AUDIT.read_text(encoding='utf-8'))['walls']
         looks = {e['mesh']: e for e in self.catalogue['looks']}

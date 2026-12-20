@@ -9,28 +9,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
-### KB-108 · Grey bricks interrupt the orange stripe on a made wall
-
-- **What happens.** In RO Beta Wall North, the stripe can stop short at a corner post or have grey
-  wedges in its middle. The breaks appear in the editor and in the mesh the Build makes.
-- **Since.** The free wall generator (21 November 2026). Checked offline on 20 December.
-- **Workaround.** Use a wall face with an unstriped finish and check its joints. No reliable way
-  to keep this stripe aligned across all fragments is known.
-- **Cause.** The generator shifts texture coordinates by whole units per face. The material then
-  multiplies them by 1.25, turning a one-unit difference into a quarter-pattern offset.
-- **Finding.** [F-432](research/findings-register.md#rendering).
-
-### KB-107 · A clean wood floor in the editor can have charred patches in the build
-
-- **What happens.** A made floor in URBCom Rest Balcony Low or High can show patches of charred
-  wood on intact boards even when the preview shows clean wood throughout.
-- **Since.** Measured slab looks (November 2026). Checked offline on 20 December.
-- **Workaround.** Try separate smaller slabs and check the result in a build. This depends on the
-  look and dimensions. Police Station2nd Floor uses dirty wood for its second texture.
-- **Cause.** The Build transfers painted colours from the original placement that control the
-  blend with charred wood. The generated preview can miss that paint.
-- **Finding.** [F-431](research/findings-register.md#rendering).
-
 ### KB-106 · Two hostile Sectoids can start at the same point on Wildfire
 
 - **What happens.** One direct skirmish on a variant of the crashed supply ship put two members

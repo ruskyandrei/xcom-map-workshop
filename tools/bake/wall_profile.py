@@ -109,7 +109,7 @@ def as_measured(R):
                 splits=dict(A=[float(R['storey'])], B=[float(R['storey'])]), faceUV=dict(sorted(face_uv.items())),
                 caps=caps, colours=dict(R['colours']), cell=[float(v) for v in R['cell']], jitter=float(R['jitter']),
                 collisionHalf=ch, collisionY=[-ch, ch], lightmap=dict(R['lightmap']), sections=6, storeys=2,
-                storey=float(R['storey']))
+                storey=float(R['storey']), uvPeriods=R.get('uvPeriods', {}))
 
 
 def thickened(R, y0, y1, check=True):
@@ -379,6 +379,7 @@ def faced(R, others, y0, y1, z0, z1, band, sides):
     body = _shape(R, y0, y1, z0, z1, band, sides, check=False)
     profile, strips, splits, slots = dict(body['profile']), dict(body['strips']), dict(body['splits']), dict(body['slots'])
     face_uv = dict(body['faceUV'])
+    periods = dict(body.get('uvPeriods', {}))
     shift = float(body.get('uvShiftZ', 0.0))
     shifts = dict(A=shift, B=shift)
     offsets, total, faces = {}, int(body.get('sections', 6)), {}
@@ -389,6 +390,8 @@ def faced(R, others, y0, y1, z0, z1, band, sides):
         L = _shape(look['recipe'], y0, y1, z0, z1, band, {X: S}, check=False)
         if look['mesh'] not in offsets:
             offsets[look['mesh']] = total
+            for slot, period in L.get('uvPeriods', {}).items():
+                periods[str(total + int(slot))] = period
             total += int(L.get('sections', 6))
         off = offsets[look['mesh']]
 
@@ -406,7 +409,7 @@ def faced(R, others, y0, y1, z0, z1, band, sides):
         faces[X] = dict(mesh=look['mesh'], side=S, offset=off, sections=int(L.get('sections', 6)), frame=L.get('frame'),
                         colours=dict(L.get('colours') or {}))
     out = dict(body, profile=profile, strips=strips, splits=splits, slots=slots, faceUV=dict(sorted(face_uv.items())),
-               sections=total, uvShiftZSides=shifts, faces=faces)
+               sections=total, uvShiftZSides=shifts, uvPeriods=periods, faces=faces)
     least, at = thinnest(out)
     if least < THINNEST:
         raise NumbersError('thickness', "a wall whose faces show sides of other looks, with its faces %g..%g, leaves its "
