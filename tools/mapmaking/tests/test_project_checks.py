@@ -45,11 +45,13 @@ class Overlaps(unittest.TestCase):
         parts = ('overlaps', 'support')
         r = check(trailer(), parts)
         self.assertEqual(codes(r, 'error'), [])
-        self.assertEqual(codes(r, 'judge'), ['overlap-source', 'support-source'])
+        # (the roof rests on the side along the whole of its edge: held, as a top on a wall along one side is (F-981);
+        # until then a strip that narrow left it to judge, and moved off its source's place it floated)
+        self.assertEqual(codes(r, 'judge'), ['overlap-source'])
         self.assertIn('floats', codes(check(trailer(lift=100), parts), 'error'))
         for d in (trailer(shift=1), trailer(size=[1.1, 1, 1])):
             self.assertIn('overlap', codes(check(d, parts), 'error'))
-            self.assertIn('floats', codes(check(d, parts), 'error'))
+            self.assertNotIn('floats', codes(check(d, parts), 'error'))
 
     def test_original_panel_gap_and_wall_bracket(self):
         for position in [(62, 0, 132), (76, 0, 82)]:
@@ -419,7 +421,7 @@ class Runs(unittest.TestCase):
 class Command(mfx.Computer):
     def test_the_report_is_kept_and_noted_on_the_run(self):
         ws = self.workspace()
-        d = trailer()
+        d = trailer(position=(62, 0, 132))      # (its roof 12 over the side, as in its source map: support-source)
         d.at_tile('crate', 3, 3)
         d.at_tile('crate', 3, 3)
         document = d.document()
@@ -447,7 +449,7 @@ class Command(mfx.Computer):
         report = run.path('project-check-report.json')
         self.assertTrue(report.is_file())
         self.assertEqual(map_runs.read_json(run.file)['checks']['project']['status'], 'failed')
-        self.assertEqual(json.loads(report.read_text(encoding='utf-8'))['counts'], {'error': 1, 'judge': 2})
+        self.assertEqual(json.loads(report.read_text(encoding='utf-8'))['counts'], {'error': 1, 'judge': 1})
         self.assertEqual(answer['data']['inspected'], dict(run=run.name, revision=None, sha256=run.record['project']['sha256'], current=True))
 
     def test_incomplete_generation_is_bound_to_the_save(self):

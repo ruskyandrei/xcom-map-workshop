@@ -13,10 +13,10 @@ Statuses:
 ## Open now
 
 - F-980 to F-983 (20 December, offline, stage T7's trial builds for the last game run). A deck model drawn with its
-  legs brought no cursor floors (F-980: fixed offline in stage R8, its floors break under its tops); the support
-  check calls a top on thin posts floating (F-981, KB-204); `check build` advises a flat model an argument `d.model`
-  does not take (F-982); `mapmaker doctor` fails on the build queue's lock its own server holds (F-983, KB-205). The
-  trial itself waits for its game run.
+  legs brought no cursor floors (F-980), and the support check called a top on thin posts floating (F-981): both
+  fixed offline in stage R8. `check build` advises a flat model an argument `d.model` does not take (F-982);
+  `mapmaker doctor` fails on the build queue's lock its own server holds (F-983, KB-205). The trial itself waits for
+  its game run.
 - F-881 (20 December, [EXP-205](experiments/EXP-205-the-closing-test-map-in-the-game.md), the asset library's
   closing test map by day). It loads from its README's lines with its sky and ground (F-873), matches the editor's
   pictures at the kit's two angles (F-874), the arch is walked through and under with cover from both legs (F-875),
@@ -9340,7 +9340,22 @@ two packages are byte for byte the ones EXP-206 played (none of its models draws
   marked as an expected failure until the fix.
 
 ### F-981 · `check project` calls a top held by thin posts floating
-**Open** (20 December 2026, offline, stage T7's trial map; KB-204).
+**Fixed** (20 December 2026, offline; stage R8). Was open (stage T7's trial map; KB-204).
+- **The rule now** (`project_checks.held_by`). A thing stands when what is under it holds it up together: the boxes
+  whose tops are at its bottom (within 8 under it, or up to 30 into it), each a surface or a thing that stands itself
+  (checked lowest first, so a cluster hanging from what it holds vouches for nothing), meet its footprint so that
+  between them they cover a fifth of it, or the box round where they meet it holds its middle (posts at its corners, a
+  column under its middle, legs at its two ends), or they run along the whole of one of its sides, a side at least
+  half its longer one (a wall along one edge, posts at the two ends of a side). A post at one corner, a column off to
+  a side, or a stub of wall at the middle of an edge holds nothing up, and a thing with nothing at its bottom floats
+  as before; the old rule (one box alone covering a fifth) is one of these ways, so nothing that stood before floats
+  now. A roof resting along the whole of one edge on a truck's side, which a strip that narrow left to judge
+  (`support-source`) and, moved off its source's place, called floating, now stands.
+- **Checked.** `test_placed_models` `Checks`: a top on four posts at its corners, on one column under its middle, on
+  a wall along any one edge and on two blocks covering a fifth between them stands; the same posts 56 short, posts
+  that stand on nothing, the column at a corner, a stub of wall, a wall 20 under it, one block alone and nothing
+  under it float. Each failed before the fix. The recorded test scaled its posts and top as if the box model were 96
+  high (it is 64): its posts stood 112 high, 56 short of the top, which floats by any rule; it is made 168 now.
 - **What was seen.** The two plates on posts of F-980 (each 192 square, on four post models 12 square under its
   corners, their tops at its underside) gave `check project` two `floats` errors ("nothing under it for 166 units"), so
   it FAILED; `check build`, `check cover` and `check play` (both tops reached by their ladders) were ok.

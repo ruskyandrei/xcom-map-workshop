@@ -325,22 +325,58 @@ class Checks(unittest.TestCase):
         self.assertEqual(len(floats), 1)
         self.assertIn('high', floats[0]['message'])
 
-    @unittest.expectedFailure
-    def test_a_top_on_thin_posts_stands(self):
-        # (KB-204, F-981: kept failing until it is fixed; take the mark off with the fix) a deck's top as a model of its
-        # own, 192 square at 168 to 184, on four post models 12 square under its corners: no one post holds a fifth of
-        # its footprint, so the support check calls it floating, an error
+    def floating(self, *under):
+        """The `floats` errors of the support part for a top 192 square at 168 to 184 standing on `under`: [(x, y, z,
+        size x, size y, height)] boxes made of the fixture's box model (128 by 256 by 64, from its low corner)."""
         import command_results
         import project_checks
-        d = self.doc
-        d.model('market-stall', 0, 0, 168, scale=[1.5, 0.75, 16 / 96], tag='top')
-        for x in (0, 180):
-            for y in (0, 180):
-                d.model('market-stall', x, y, 0, scale=[12 / 128, 12 / 256, 168 / 96], tag='post')
+        d = Doc(base(), self.scene, sf.kept_sources(), assets=self.assets)
+        self.doc = d
+        d.model('market-stall', 0, 0, 168, scale=[1.5, 0.75, 16 / 64], tag='top')
+        for x, y, z, sx, sy, h in under:
+            d.model('market-stall', x, y, z, scale=[sx / 128, sy / 256, h / 64], tag='under')
         result = command_results.Result('check project', 'yard')
         floors = [(48 + 96 * i, 48 + 96 * j, 0) for i in range(12) for j in range(12)]
         project_checks.check_support(result, self.pieces(), [0, 0, 0], floors)
-        self.assertEqual([f['message'] for f in result.findings if f['code'] == 'floats'], [])
+        return [f['message'] for f in result.findings if f['code'] == 'floats']
+
+    def test_a_top_on_thin_posts_stands(self):
+        # (KB-204, F-981) a deck's top as a model of its own, 192 square at 168 to 184, on four post models 12 square
+        # under its corners, their tops at its underside: no one post holds a fifth of its footprint, and the support
+        # check called it floating, an error. Now what is under it holds it together: the box round the posts holds its
+        # middle. (The test as recorded scaled the posts and the top as if the box model were 96 high: posts 112 high,
+        # 56 short of the top's underside, which floats by any rule.)
+        posts = [(x, y, 0, 12, 12, 168) for x in (0, 180) for y in (0, 180)]
+        self.assertEqual(self.floating(*posts), [])
+        # the other ways: the same posts 56 short of it; posts reaching it that stand on nothing themselves
+        [words] = self.floating(*[(x, y, z, sx, sy, 112) for x, y, z, sx, sy, _ in posts])
+        self.assertIn('top', words)
+        self.assertIn('nothing under it for 168 units', words)
+        # (those hang from the top, as a lamp from a ceiling, and hold it up no more than nothing: the top is said)
+        [words] = self.floating(*[(x, y, 100, sx, sy, 68) for x, y, z, sx, sy, _ in posts])
+        self.assertIn('(top) has nothing under it for 168 units', words)
+
+    def test_a_top_on_one_column_under_its_middle_stands(self):
+        self.assertEqual(self.floating((84, 84, 0, 24, 24, 168)), [])
+        # the other way: the same column under one corner holds nothing up
+        [words] = self.floating((0, 0, 0, 24, 24, 168))
+        self.assertIn('nothing under its middle or along a whole side', words)
+
+    def test_a_top_on_a_wall_along_one_edge_stands(self):
+        self.assertEqual(self.floating((0, 0, 0, 192, 12, 168)), [])
+        self.assertEqual(self.floating((0, 180, 0, 192, 12, 168)), [])
+        self.assertEqual(self.floating((0, 0, 0, 12, 192, 168)), [])
+        # the other ways: a stub of wall at the middle of one edge, and the wall 20 under it
+        self.assertEqual(len(self.floating((72, 0, 0, 48, 12, 168))), 1)
+        self.assertEqual(len(self.floating((0, 0, 0, 192, 12, 148))), 1)
+
+    def test_a_top_with_nothing_under_it_floats(self):
+        [words] = self.floating()
+        self.assertIn('nothing under it for 168 units (the surface under it is at 0)', words)
+        # (and one on two blocks that cover a fifth of it between them, off its middle and no side's length, stands:
+        # before, one alone had to)
+        self.assertEqual(self.floating((0, 0, 0, 64, 64, 168), (64, 0, 0, 64, 64, 168)), [])
+        self.assertEqual(len(self.floating((0, 0, 0, 64, 64, 168))), 1)
 
     def test_a_tree_is_judged_by_its_trunk_not_its_crown(self):
         """A model whose collision is a trunk inside a crown (boxes of its own) overlaps what its trunk meets, and only

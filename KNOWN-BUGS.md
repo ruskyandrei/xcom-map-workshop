@@ -24,19 +24,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Finding.** [F-983](research/findings-register.md). Seen in stage T7's trial workspace, read in a scratch script.
   Kept as an expected failure: `test_workspace_doctor` `test_the_build_queue_lock_its_own_server_holds_is_not_unreadable`.
 
-### KB-204 · A top on separate posts fails the project check
-
-- **What happens.** A placed model standing on post models of its own (a deck's plate on four posts at its
-  corners) fails `mapmaker check project` with a `floats` error on the top: "nothing under it". (Its other half, a
-  deck drawn with its legs bringing no cursor floors, is fixed: F-980.)
-- **Since.** The support check since placed models (December 2026).
-- **Workaround.** Judge the `floats` error on such a top by the pictures and `mapmaker check play` (a route onto the
-  top).
-- **Cause.** [`project_checks.py`](tools/mapmaking/project_checks.py#L569) — `check_support` takes a box as support
-  only where it alone covers a fifth of the footprint.
-- **Finding.** [F-981](research/findings-register.md). Stage T7's trial map: two plates 192 square on four posts 12
-  square each. Kept as an expected failure: `test_placed_models` `test_a_top_on_thin_posts_stands`.
-
 ### KB-207 · A material's Replace in the Import window says nothing of what it changes
 
 - **What happens.** In the Import window, a bundle's material from pictures in conflict with one of the library
