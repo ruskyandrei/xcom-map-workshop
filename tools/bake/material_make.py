@@ -35,7 +35,8 @@ What a slot's pictures become (glTF's metal and roughness model against the game
   EmsValue         the slot's glow strength, 1 unless its record says (the proof's 3 clipped: the plan's 8.4)
 
 A cut-out's alpha (the base colour picture's alpha times its factor's) is mapped so that the file's cutoff falls on the
-masters' folded threshold of 1/3 (`cut`): below the cutoff a to a / c / 3, above it 1/3 + (a - c) / (1 - c) * 2/3. Each
+masters' folded threshold of 1/3 (`cut`): below the cutoff a to a / c / 3, above it 1/3 + (a - c) / (1 - c) * 2/3; a
+cutoff of 0 keeps every texel (a to 1/3 + a * 2/3) and one past 1 none (a to a / 6), as glTF's alphaCutoff does. Each
 mip below the first is box filtered and then scaled so that the share of its texels at or past 1/3 is the first mip's
 (`keep_coverage`), so a fence's bars thin no further at a distance than they are (the plan's 8.2).
 
@@ -116,10 +117,21 @@ def side_of(role, images):
 
 def cut(alpha, cutoff, threshold=material_bases.THRESHOLD):
     """A cut-out's alpha with the file's `cutoff` mapped onto the base's `threshold` (the module's notes): a texel the
-    file keeps (alpha >= cutoff) is at or past the threshold, one it cuts is below it."""
+    file keeps (alpha >= cutoff) is at or past the threshold, one it cuts is below it. A cutoff of 0 keeps every texel
+    and one past 1 none, as glTF's alphaCutoff does (KB-174)."""
     a = np.clip(np.asarray(alpha, np.float64), 0.0, 1.0)
+    if float(cutoff) <= 0.0:
+        return threshold + a * (1.0 - threshold)
+    if float(cutoff) > 1.0:
+        return a * threshold * 0.5
     c = min(max(float(cutoff), 1e-4), 1.0 - 1e-4)
     return np.where(a < c, a / c * threshold, threshold + (a - c) / (1.0 - c) * (1.0 - threshold))
+
+
+def _cut_changed(cutoff):
+    """Whether the cut's texels at `cutoff` are other than before KB-174's fix (0 kept nothing at 0 alpha, past 1 kept
+    a whole alpha): its textures' keys then say so, so a texture the cache holds from then is made again."""
+    return float(cutoff) <= 0.0 or float(cutoff) > 1.0
 
 
 def coverage(alpha, threshold=material_bases.THRESHOLD):
@@ -258,7 +270,7 @@ def slot_textures(model, source, plan=None):
     if painted is not None:
         painted_key = hashlib.sha256(np.ascontiguousarray(painted[1], np.float64).tobytes()
                                      + np.ascontiguousarray(painted[2], np.float64).tobytes()).hexdigest()
-    cut_key = [float(cutoff), alpha_factor] if cutting else None
+    cut_key = [float(cutoff), alpha_factor] + (['gltf'] if _cut_changed(cutoff) else []) if cutting else None
     inputs = dict(Diffuse=(diffuse, dict(pictures=digest(basep, glow), base=[float(v) for v in factor],
                                          glow=f['emissive'] if glows and material_bases.BASES[base]['glow'] else None,
                                          painted=painted_key, alpha=diffuse_alpha, cut=cut_key if diffuse_alpha == 'cut' else None),

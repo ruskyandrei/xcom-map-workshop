@@ -212,5 +212,69 @@ class BacksOnTheLevelBuilt(unittest.TestCase):
         self.assertIn('compile it again', str(refused.exception))
 
 
+# ---------------------------------------------------------------- KB-174: a cut-out cut at zero
+def cutout_model(cutoff=0.0, colours=None, normal=None, scale=None):
+    """A .glb of a thin panel in one MASK material at `cutoff`, its colour a grille's picture (alpha 1 on its bars, 0
+    between); `colours` [rgba] a corner (COLOR_0, linear) given; `normal` a normal picture's colour, at `scale`."""
+    g = sf.Glb()
+    slots = dict(base=g.picture(sf.mask_png(), 'grille'))
+    if normal is not None:
+        slots['normal'] = g.picture(sf.png_bytes(normal), 'normal')
+    extra = dict(alphaMode='MASK', alphaCutoff=cutoff)
+    m = g.material('Fence', extra=extra, **slots)
+    if scale is not None:
+        g.doc['materials'][m]['normalTexture']['scale'] = scale
+    pos, nrm, uv, idx = sf.box_arrays((1.5, 1.5, 0.1))
+    more = {}
+    if colours is not None:
+        more['COLOR_0'] = g.accessor(colours, 'VEC4')
+    g.scene([g.node(g.mesh(pos, idx, nrm, uv, m, more=more), name='Fence')])
+    return g.data()
+
+
+class CutAtZero(unittest.TestCase):
+    def test_the_cut_keeps_every_texel_at_zero_and_none_past_one_as_gltf_does(self):
+        a = np.array([0.0, 1e-3, 0.4, 0.5, 1.0])
+        self.assertTrue((material_make.cut(a, 0.0) >= material_bases.THRESHOLD).all())
+        self.assertTrue((material_make.cut(a, 1.5) < material_bases.THRESHOLD).all())
+        # (a cutoff of 0.5 and of 1 as before)
+        self.assertEqual((material_make.cut(a, 0.5) >= material_bases.THRESHOLD - 1e-12).tolist(),
+                         [False, False, False, True, True])
+        self.assertEqual((material_make.cut(a, 1.0) >= material_bases.THRESHOLD - 1e-12).tolist(),
+                         [False, False, False, False, True])
+
+    def test_a_slot_cut_at_zero_is_planned_checked_and_made_with_full_coverage(self):
+        geo = asset_model.geometry(record(), cutout_model(0.0))
+        row, = geo['materials']
+        self.assertEqual((row['built'], row['cutoff']), ('MASK', 0.0))
+        plan = dict(base=row['base'], route=row['route'], built=row['built'], cutoff=row['cutoff'], backs=False)
+        model_writer._check_plans([plan])
+        model = model_file.read(cutout_model(0.0))
+        for role, t in material_make.slot_textures(model, 0, model_writer.slot_plans(
+                dict(build=dict(slots=[plan])), dict(slots=[dict(name='Fence', source=0)]))[0]).items():
+            if t['alpha'] == 'cut':
+                top = t['make']()
+                self.assertEqual(material_make.coverage(top[:, :, 3]), 1.0, role)
+                mips = material_make.levels(role, top, 'cut')
+                self.assertTrue(all(material_make.coverage(m[:, :, 3]) == 1.0 for m in mips), role)
+
+    def test_a_cutoff_below_zero_is_refused_at_import_with_the_reason(self):
+        with self.assertRaises(model_file.ModelError) as refused:
+            model_file.read(cutout_model(-0.25))
+        e = refused.exception
+        self.assertEqual(e.code, 'material')
+        self.assertIn('alphaCutoff', str(e))
+        self.assertIn('Fence', e.where)
+
+    def test_the_writer_takes_what_the_reader_and_planner_take(self):
+        for cutoff in (0.0, 0.5, 1.0, 1.5):
+            model_writer._check_plans([dict(base='PROP_DifOpc_Nrm', route='recipe', built='MASK', cutoff=cutoff,
+                                            backs=False)])
+        for bad in (-0.1, float('nan'), True):
+            with self.assertRaises(ValueError, msg=bad):
+                model_writer._check_plans([dict(base='PROP_DifOpc_Nrm', route='recipe', built='MASK', cutoff=bad,
+                                                backs=False)])
+
+
 if __name__ == '__main__':
     unittest.main()

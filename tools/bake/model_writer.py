@@ -104,9 +104,11 @@ def _check_plans(plans):
                              % (k, plan['base'], plan['route']))
         if plan['built'] not in ('OPAQUE', 'MASK', 'BLEND') or not isinstance(plan['backs'], bool):
             raise ValueError("a model's slot %d is built OPAQUE, MASK or BLEND, with backs or not" % k)
+        # (glTF's alphaCutoff, as the reader and the planner take it: 0 or more, 0 keeping every texel; KB-174)
         if plan['cutoff'] is not None and not (isinstance(plan['cutoff'], (int, float))
-                                               and not isinstance(plan['cutoff'], bool) and 0 < plan['cutoff'] <= 1):
-            raise ValueError("a model's slot %d is cut at a value past 0 and at most 1" % k)
+                                               and not isinstance(plan['cutoff'], bool)
+                                               and math.isfinite(plan['cutoff']) and plan['cutoff'] >= 0):
+            raise ValueError("a model's slot %d is cut at a value of 0 or more" % k)
 
 
 DRAWS = dict(OPAQUE='opaque', MASK='cutout', BLEND='glass')

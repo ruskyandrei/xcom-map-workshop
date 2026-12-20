@@ -91,7 +91,8 @@ normal, one shine and one glow mask). `mapmaker asset import` and `mapmaker asse
 - **Metal** keeps its colour, with a white highlight and no reflections (`slot-metal`).
 - **Its base**, by default: an opaque slot on `PROP_Objects` (or on `PROP_DifEms_Nrm`, lighter, with `--base
   <slot>=PROP_DifEms_Nrm`); a cut-out (alpha mode MASK) on `PROP_DifOpc_Nrm`, cut by its colour picture's alpha at the
-  colour's size, its cutoff kept (`slot-cutout`); `--base <slot>=PROP_Objects` cuts it by the packed mask instead (at
+  colour's size, its cutoff kept (`slot-cutout`: a cutoff of 0 keeps every texel, one past 1 none, as glTF's does; one
+  below 0 is no glTF and the import refuses it); `--base <slot>=PROP_Objects` cuts it by the packed mask instead (at
   most 512 a side) and keeps its glow and its shine texel by texel. A double-sided slot is drawn from its front only
   (`slot-one-sided`) unless `--backs <slot>=on` gives it backs (`slot-backs`: twice its triangles and light).
 - **Not yet drawn in the game**: a base is offered once a game run has drawn it. A see-through slot (BLEND) is built

@@ -1,8 +1,9 @@
 """The review's cases of reading a model through mapmaker, each test under the known bug it holds fixed: a box of a
 model's own a hundred thousand units a side is saved, asset set and asset show answer at once with its tile forecast
 refused and the limit said, and the project check skips the placement's forecast saying why (KB-163); a cube drawn in
-a material a face gives one hull for its node (KB-169). Every model and file is made by the test; the user's own
-asset library is never read or written."""
+a material a face gives one hull for its node (KB-169); a cut-out cut at zero imports, and one cut below zero is
+refused saying why (KB-174). Every model and file is made by the test; the user's own asset library is never read or
+written."""
 import io
 import json
 import shutil
@@ -46,6 +47,16 @@ def faces_cube():
     return g.data()
 
 
+def cutout_model(cutoff):
+    """A thin panel in one MASK material at `cutoff`, its colour a grille's picture (alpha 1 on its bars, 0 between)."""
+    from shared_fixtures import box_arrays, mask_png
+    g = Glb()
+    m = g.material('Fence', base=g.picture(mask_png(), 'grille'), extra=dict(alphaMode='MASK', alphaCutoff=cutoff))
+    pos, nrm, uv, idx = box_arrays((1.5, 1.5, 0.1))
+    g.scene([g.node(g.mesh(pos, idx, nrm, uv, m), name='Fence')])
+    return g.data()
+
+
 class Assets(fx.Computer):
     def setUp(self):
         super().setUp()
@@ -85,6 +96,17 @@ class Assets(fx.Computer):
         self.assertEqual((answer['data']['collision']['mode'], answer['data']['collision']['pieces']), ('hulls', 1))
         self.assertNotIn('collision-part-flat', [f['code'] for f in answer['findings']])
         self.assertEqual(answer['data']['facts']['parts'], 1)
+
+    def test_a_cut_out_cut_at_zero_imports_and_one_below_zero_is_refused_saying_why(self):
+        code, answer = self.asset('import', self.model('Fence.glb', cutout_model(0.0)))
+        self.assertEqual(code, 0, answer)
+        code, answer = self.asset('show', 'fence')
+        row, = answer['data']['materials']
+        self.assertEqual((row['alpha'], row['built'], row['cutoff']), ('MASK', 'MASK', 0.0))
+        code, answer = self.asset('import', self.model('Bent fence.glb', cutout_model(-0.25)), '--preview')
+        self.assertNotEqual(code, 0, answer)
+        self.assertIn('alphaCutoff', json.dumps(answer))
+        self.assertFalse((self.ws.assets / 'models' / 'bent-fence').exists())
 
 
 class ProjectCheck(unittest.TestCase):

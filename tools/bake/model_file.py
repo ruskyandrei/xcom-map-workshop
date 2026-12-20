@@ -870,6 +870,11 @@ def _materials(f):
         if not (_numbers(base, 4) and _numbers(emissive, 3) and _number(metallic) and _number(roughness)
                 and _number(strength) and strength >= 0 and _number(cutoff)):
             raise ModelError('material', 'its factors are not finite numbers', where=_named('material', k, m))
+        if cutoff < 0:
+            # (glTF's alphaCutoff is 0 or more: at 0 every texel is kept, past 1 none; KB-174)
+            raise ModelError('material', 'its alphaCutoff is %g, and glTF\'s is 0 or more' % cutoff,
+                             where=_named('material', k, m), remedy='Set its alpha clip threshold to 0 to 1 (0 keeps '
+                             'every texel) and export it again.')
         if m.get('alphaMode', 'OPAQUE') not in ('OPAQUE', 'MASK', 'BLEND'):
             raise ModelError('material', 'its alpha mode is none of glTF\'s', where=_named('material', k, m))
         name = m.get('name') if isinstance(m.get('name'), str) else ''

@@ -1,7 +1,8 @@
 """The review's cases of a placed model in the compiler and an offline Build, each test under the known bug it holds
 fixed: a model whose own box is a hundred thousand units a side compiles at once, its tile forecast refused with the
 limit said in a note (KB-163); a model that asks for backs on a slot only another detail level draws compiles and
-builds the level chosen (KB-173). Every model is made by the test."""
+builds the level chosen (KB-173); a cut-out cut at zero compiles and builds with every texel kept (KB-174). Every
+model is made by the test."""
 import shutil
 import sys
 import tempfile
@@ -39,6 +40,15 @@ def levels_model():
         pos, nrm, uv, idx = sf.box_arrays(size)
         nodes.append(g.node(g.mesh(pos, idx, nrm, uv, m), name=name))
     g.scene(nodes)
+    return g.data()
+
+
+def cutout_model(cutoff):
+    """A thin panel in one MASK material at `cutoff`, its colour a grille's picture (alpha 1 on its bars, 0 between)."""
+    g = sf.Glb()
+    m = g.material('Fence', base=g.picture(sf.mask_png(), 'grille'), extra=dict(alphaMode='MASK', alphaCutoff=cutoff))
+    pos, nrm, uv, idx = sf.box_arrays((1.5, 1.5, 0.1))
+    g.scene([g.node(g.mesh(pos, idx, nrm, uv, m), name='Fence')])
     return g.data()
 
 
@@ -84,6 +94,27 @@ class Review(unittest.TestCase):
         self.assertEqual([p['backs'] for p in gen['build']['slots']], [False, True])
         built = sf.built_offline(spec, pins, self.root / 'cache')
         self.assertEqual(len(built['meshes']), 1)
+
+    def test_a_cut_out_cut_at_zero_compiles_and_builds_keeping_every_texel(self):
+        import material_bases
+        import material_make
+        import model_file
+        import model_writer
+        self.store.import_model(cutout_model(0.0), name='Fence', asset_id='fence', file_name='fence.glb')
+        (spec, report), pins = self.compile([placed('Fence_copy1', asset='fence')])
+        self.assertTrue(report['ok'], report['errors'])
+        _, native = compiler.native_split(spec)
+        gen = next(c['generated'] for c in native['copies'] if (c.get('generated') or {}).get('kind') == 'model')
+        self.assertEqual([(p['built'], p['cutoff']) for p in gen['build']['slots']], [('MASK', 0.0)])
+        self.assertIs(model_writer.check(gen), gen)
+        built = sf.built_offline(spec, pins, self.root / 'cache')
+        self.assertEqual(len(built['meshes']), 1)
+        model = model_file.read(bytes(pins.model('fence')['data']))
+        plan = model_writer.slot_plans(gen, pins.model('fence')['record'])[0]
+        cut = [t for t in material_make.slot_textures(model, 0, plan).values() if t['alpha'] == 'cut']
+        self.assertEqual(len(cut), 1)
+        alpha = cut[0]['make']()[:, :, 3]
+        self.assertTrue((alpha >= material_bases.THRESHOLD).all())
 
 
 if __name__ == '__main__':
