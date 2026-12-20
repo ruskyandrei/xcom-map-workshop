@@ -123,7 +123,9 @@ export function createDiagonalWiring({ $, camera, controls, flashHint, gizmo, gr
   const dotAt = (tile, c, z) => at(tile, 0.5 + c[0] * DOT, 0.5 + c[1] * DOT, z);
 
   // ---------------------------------------------------------------- drawing
+  const drawnMarks = new Map();
   function clear() {
+    drawnMarks.clear();
     for (const o of [...layer.children]) {
       layer.remove(o); o.geometry?.dispose();
       if (o.userData.ownMap) o.material?.map?.dispose();
@@ -179,6 +181,7 @@ export function createDiagonalWiring({ $, camera, controls, flashHint, gizmo, gr
       const z = floorOf(m.tile, m.own), key = diagonalOn && picked.has(m.key) ? 'picked' : m.kind === 'map' ? 'map'
         : m.kind === 'deleted' ? 'deleted' : m.skew ? 'skew' : 'project';
       outline(out[key], m.tile, z); arrows(out[key], m.tile, z, m.toward, m.low);
+      if (diagonalOn) drawnMarks.set(m.key, { tile: m.tile, z, centre: at(m.tile, 0.5, 0.5, z) });
       if (over === m.key && key !== 'picked') outline(out.hover, m.tile, z, 0);     // (the mark a click would pick)
       if (moving && picked.has(m.key)) {
         const to = [m.tile[0] + moving[0], m.tile[1] + moving[1], m.tile[2] + moving[2]];
@@ -306,9 +309,27 @@ export function createDiagonalWiring({ $, camera, controls, flashHint, gizmo, gr
     const v = ray.ray.intersectPlane(plane, new THREE.Vector3());
     return v ? inGrid({ tile: tileOf([v.x, v.z, v.y + 4], c), z: v.y, point: [v.x, v.z, v.y] }) : null;
   }
+  // Marks are drawn through scenery. Before the game's collision arrives a roof can look like the floor
+  // to tileAt even while a mark below it is clearly visible. If the surface has no mark, try the nearest
+  // drawn square under the pointer. Placing a new mark still uses the actual surface.
+  function drawnMarkAt(clientX, clientY) {
+    const { origin, direction } = rayAt(clientX, clientY).ray;
+    if (!direction.y) return null;
+    let best = Infinity, hit = null;
+    for (const { tile, z, centre } of drawnMarks.values()) {
+      const d = (centre.y - origin.y) / direction.y;
+      if (d < 0 || d >= best) continue;
+      const x = origin.x + d * direction.x, y = origin.z + d * direction.z;
+      if (Math.abs(x - centre.x) > TILE_SIZE[0] * (0.5 - INSET) || Math.abs(y - centre.z) > TILE_SIZE[1] * (0.5 - INSET)) continue;
+      hit = { tile, z, point: [x, y, centre.y] };
+      best = d;
+    }
+    return hit;
+  }
   // What is under a screen point in the view: the tile, and the picked mark's corner dot within the pick distance.
   function hoverAt(clientX, clientY) {
-    const t = tileAt(clientX, clientY);
+    let t = tileAt(clientX, clientY);
+    if (!adding && (!t || !drawnMarks.has(tileKey(t.tile)))) t = drawnMarkAt(clientX, clientY) ?? t;
     let near = -1;
     const one = !adding ? onePicked() : null;
     if (one && editable()) {

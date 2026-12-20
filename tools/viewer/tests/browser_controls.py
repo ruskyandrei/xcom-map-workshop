@@ -669,12 +669,19 @@ def check_same_controls(browser, url, open_viewer):
     if page.evaluate("viewer.gizmo.mode !== 'translate'"): key('g')
     if page.evaluate("viewer.gizmo.space !== 'world'"): page.evaluate('viewer.gizmo.toggleSpace()')
     building = page.evaluate('id => viewer.volumeRoots.get(id).userData.volume.building', box)
-    boxes = lambda: page.evaluate('b => [...viewer.volumeRoots.values()].filter(r => !r.userData.deleted && r.userData.volume.building === b).length', building)
+
+    def boxes():
+        return page.evaluate("""b => [...viewer.volumeRoots.values()].filter(r => !r.userData.deleted && r.userData.volume.building === b)
+            .map(r => ({id: r.userData.source.id, floor: r.userData.volume.floor, bounds: viewer.volumeBox(r)}))""", building)
+
+    # Compare the editor's own box before and after the drag. volumeBox rounds its coordinates to three decimals.
+    [original] = boxes()
     handle = arrow(page, page.evaluate('(p => [p.x, p.z, p.y])(viewer.gizmo.controls.object.position)'), 'viewer.gizmo.controls.axis')
     shift_drag(page, handle)
-    assert boxes() == 2, boxes()
-    assert page.evaluate('id => viewer.volumeBox(viewer.volumeRoots.get(id))', box)[:3] == spot2 or True
-    key('Control+z'); assert boxes() == 1
+    kept, copy = boxes()
+    assert kept == original and copy['id'] != box and copy['floor'] == original['floor'], (original, kept, copy)
+    assert copy['bounds'][0] > original['bounds'][0], (original, copy)
+    key('Control+z'); assert boxes() == [original], boxes()
     key('r'); assert hint.inner_text() == "A building's box is not turned"
     page.evaluate('viewer.setVolumesShown(false)')
     # A piece: [ and ] a quarter turn about its pivot, one undo step each
@@ -705,21 +712,38 @@ def check_same_controls(browser, url, open_viewer):
     page.close()
     # A diagonal cover mark on the farm: the gizmo's ring turns its corners (R); whole tiles shown on the Snap button;
     # Shift+drag copies; Ctrl+C, Ctrl+V and a click place a copy
-    page = open_viewer(browser, base + '?map=CSmallScout_Farm', errors)
+    # The roof used to take the first click until the game's ground collision came in.
+    collision = []
+    page = open_viewer(browser, base + '?map=CSmallScout_Farm', errors,
+                       before_load=lambda p: p.route('**/collision.json*', lambda route: collision.append(route)))
     if page.evaluate('viewer.data.name').lower() != 'csmallscout_farm':
         page.close(); return dict(marks='skipped: CsmallScout_Farm is not in the install')
     hint = page.locator('#dragHint')
     page.evaluate("viewer.setSnapMode('off'); viewer.setDiagonalShown(true)")
     page.evaluate("""() => { viewer.controls.target.set(1295, -117, -2353); viewer.camera.position.set(1375, 350, -2653); viewer.controls.update(); }""")
     page.wait_for_selector('#floor button[data-value="1"]', state='visible', timeout=60000)
-    page.locator('#floor button[data-value="1"]').click(); page.wait_for_timeout(400)
+    page.locator('#floor button[data-value="1"]').click()
     tile = [39, 12, 0]
+    # clientAt uses the camera matrices from the last frame. Wait until they project the new target at the centre.
+    page.wait_for_function("""tile => {
+        const p = viewer.controls.target.clone().project(viewer.camera);
+        return Math.hypot(p.x, p.y) < 1e-5 && document.getElementById('floor').value === '1'
+            && viewer.diagonalOn() && viewer.diagonalMarks().some(m => m.key === tile.join());
+    }""", arg=tile)
 
     def mark_click(t):
         x, y = page.evaluate('([t, z]) => viewer.clientAt(viewer.diagonalPoint(t, z, null))', [t, -116.95])
-        page.mouse.move(x, y); page.mouse.click(x, y); page.wait_for_timeout(150)
+        page.mouse.move(x, y); page.mouse.click(x, y)
+        picked = page.evaluate('viewer.pickedMarks()')
+        assert picked == [','.join(map(str, t))], (t, picked, hint.inner_text())
+    assert page.evaluate('viewer.collisionRead() === null')
     mark_click(tile)
-    assert page.evaluate('viewer.pickedMarks()') == ['39,12,0'], page.evaluate('viewer.pickedMarks()')
+    assert collision, 'the farm should request its ground collision'
+    for route in collision:
+        route.continue_()
+    page.wait_for_function('viewer.collisionRead() !== null', timeout=60000)
+    assert page.evaluate('viewer.collisionRead()')
+    page.wait_for_function("document.getElementById('snapBadge').textContent === '96'")
     assert page.locator('#snapBadge').inner_text() == '96'
     key('r'); assert lit() == ['editRotate'] and 'dim' not in (page.locator('#editRotate').get_attribute('class') or '')
     key('g')

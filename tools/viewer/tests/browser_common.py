@@ -102,12 +102,14 @@ def look_down(page, xyz, height=3200):
     settled(page, CAMERA)
 
 
-def open_viewer(browser, url, errors, expected=()):
+def open_viewer(browser, url, errors, expected=(), *, before_load=None):
     """A page of its own, with its errors collected (HTTP statuses in `expected` are a test's own doing)."""
     page = browser.new_page(viewport=dict(width=1600, height=1000), device_scale_factor=1)
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.on('console', lambda m: errors.append(m.text) if m.type == 'error' and not any(f'status of {s}' in m.text for s in expected) else None)
     page.on('dialog', lambda d: d.accept())
+    if before_load:
+        before_load(page)
     page.goto(url)
     page.wait_for_function("window.viewer && document.querySelector('#loading').hidden", timeout=120000)
     return page
