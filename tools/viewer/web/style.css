@@ -1388,7 +1388,10 @@ body.tactical .buildrail .buildfly { display: none; }
 .seg button:hover:not(:disabled) { background: #26323b; }
 .seg button.on { background: var(--accent-bg); color: var(--accent-text); }
 .seg button:disabled { opacity: .4; cursor: default; }
-#paintFold { padding-bottom: 2px; }
+/* A long brush option must not set the minimum width of the inspector's entire grid column. */
+#paintFold { min-width: 0; padding-bottom: 2px; }
+#paintChart { max-width: 100%; }
+#paintSmoothHelp { margin: 5px 0; }
 #paintFold[open] { padding-bottom: 10px; }
 #paintMode button, #paintLayers button { flex: 1; }
 #paintLayers button { display: flex; align-items: center; gap: 7px; padding: 4px 6px; }

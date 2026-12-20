@@ -728,7 +728,8 @@
           <label class="row" id="paintChartRow" hidden>Surface <select id="paintChart"></select></label>
           <div id="paintWhy" class="lightnote" hidden></div>
           <div id="paintTools">
-            <div class="seg" id="paintMode"><button type="button" class="on" aria-pressed="true" data-mode="paint">Paint</button><button type="button" aria-pressed="false" data-mode="erase" title="Brush back to the original surface">Erase</button><button type="button" data-mode="smooth" title="Blend the existing paint under the brush">Smooth</button></div>
+            <div class="seg" id="paintMode"><button type="button" class="on" aria-pressed="true" data-mode="paint">Paint</button><button type="button" aria-pressed="false" data-mode="erase" title="Brush back to the original surface">Erase</button><button type="button" data-mode="smooth" title="Soften the boundary between painted materials" aria-describedby="paintSmoothHelp">Smooth</button></div>
+            <div class="lightnote" id="paintSmoothHelp" hidden>Brush across a painted edge. Release and repeat for a softer blend. Uniform areas stay the same.</div>
             <div id="paintBrush" hidden>
               <div class="row">
                 <img id="paintBrushSample" alt="" hidden>

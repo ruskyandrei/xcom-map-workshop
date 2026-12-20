@@ -82,6 +82,8 @@ export function createGroundPaint(options) {
     $('paintShape').value = brush.shape;
     $('paintSeed').value = brush.seed;
     $('paintScatter').checked = brush.scatter;
+    $('paintSmoothHelp').hidden = brush.mode !== 'smooth';
+    $('paintBrushHelp').hidden = brush.mode === 'smooth';
     $('paintScatter').parentElement.hidden = brush.mode === 'smooth';
     field('depth').parentElement.hidden = !['ellipse', 'rectangle'].includes(brush.shape);
     field('turn').parentElement.hidden = brush.shape === 'round';

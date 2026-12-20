@@ -14,6 +14,34 @@ def check_ground_paint(browser, url, open_viewer):
         p.close()
 
 
+def check_brush_widths(p):
+    """Exercise native select sizing without requiring a material scan or any user assets."""
+    widths = p.locator('#inspector').evaluate("""panel => {
+      const select = panel.querySelector('#paintBrushLayer'), name = panel.querySelector('#paintBrushName');
+      const option = new Option('Floor Concrete B Carpet C Tan Diamond BLEND · 192 × 192', 'long');
+      const original = [select.hidden, name.hidden, panel.style.width];
+      select.add(option);
+      select.hidden = false;
+      name.hidden = true;
+      try {
+        return [300, 250].map(width => {
+          panel.style.width = width + 'px';
+          const box = panel.querySelector('#groundBox'), rect = box.getBoundingClientRect();
+          const cut = [...box.querySelectorAll('button, input, select')].filter(e => {
+            const r = e.getBoundingClientRect();
+            return r.width && (r.left < rect.left - 1 || r.right > rect.right + 1);
+          }).map(e => e.id || e.textContent);
+          return { width, cut, over: box.scrollWidth - box.clientWidth, select: select.clientWidth };
+        });
+      } finally {
+        option.remove();
+        [select.hidden, name.hidden, panel.style.width] = original;
+      }
+    }""")
+    for row in widths:
+        assert row['select'] and not row['cut'] and row['over'] <= 1, row
+
+
 def check_page(p, errors):
     p.evaluate("localStorage.removeItem('workshop.groundLook')")
     # Centre the patch on a flat area of the loaded map, clear of the right hand inspector.
@@ -35,6 +63,11 @@ def check_page(p, errors):
     assert generated(p, actor)['version'] == 2
     p.locator('#paintFold > summary').click()
     p.wait_for_selector('#paintTools')
+    p.locator('#paintMode [data-mode=smooth]').click()
+    assert p.locator('#paintSmoothHelp').is_visible()
+    check_brush_widths(p)
+    p.locator('#paintMode [data-mode=paint]').click()
+    assert p.locator('#paintSmoothHelp').is_hidden()
     p.evaluate("viewer.setSnapMode('off')")
     p.locator('#paintSize').fill('143.25')
     p.locator('#paintSize').press('Enter')

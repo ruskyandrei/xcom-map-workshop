@@ -1973,7 +1973,12 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   show a step in the colour or texture, the editor leaves the selection unchanged.</p>
 <p>Choose a round, elliptical, square or rectangular brush. In <b class="ui">Brush settings</b>,
   set its depth and angle, vary the edge or scatter dabs at even intervals. The seed repeats
-  the pattern. <b class="ui">Smooth</b> blends nearby paint on a single surface.</p>
+  the pattern.</p>
+<p><b class="ui">Smooth</b> softens the boundary between materials. Zoom in and drag along a
+  sharp edge with the brush covering both sides. Release and repeat to soften it further.
+  Each stroke averages the existing mix at 12-unit intervals. Size controls the area affected,
+  and Strength controls how much of the average to apply. A uniform area stays the same.
+  Texture detail and ground height stay intact.</p>
 <figure class="zoom">
   <img src="shots/ground-paint.webp" width="1080" height="675" alt="A curved dirt path through grass on a drawn patch, with the round brush, white size handle and Paint controls">
   <figcaption>One stroke with a two-tile brush. The dotted circle shows where the brush begins to fade.</figcaption>
