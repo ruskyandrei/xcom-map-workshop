@@ -81,6 +81,10 @@ Each check ends as **passed**, **failed** or **unclear**, with the evidence in a
 - Staging a project's map into the lab copy: `python -B tools/lab/lab_install.py install <package folder> --game lab`
   (or `--game lab3`; `status` and `uninstall` take `--game` too). It refuses only while the named copy's own game is
   open (told by the exe's folder and bytes, a renamed copy of the exe too), not while the user plays another copy.
+- **An independent map (a New map's build) has no test slot**: stage it by its package's README: its two files into
+  `CookedPCConsole`, its `Maps=` line into `DefaultMaps.ini`'s `[XComGame.XComMapManager]` list and its `LZArray` line
+  into `DefaultLZMutator.ini` (keep each file's CRLF; keep copies of both first and copy them back after, comparing
+  hashes); then `--map <its name>`. The map pack aside is not needed for it (EXP-205, F-883).
 - **A test-slot map on lab3: move the map pack that shares the slot's name aside first.** lab3's
   `CookedPCConsole\LWRMapPacks\Billys_Fix_Pack_V2` has a record with the test slot's display name (Commercial Alley
   Redux), and Long War looks a map's streamed levels up by display name: with the pack in place a map staged by
@@ -173,7 +177,8 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
   by a break: the cursor reads the ground there though soldiers stand on its top; read its floors by a soldier walked
   on or by the save (F-776).
 - `console SetCameraYaw <n>` is not a compass yaw: on URB_Bar 295 looked north (+y) and 115 south (EXP-193); on
-  URB_TruckStop_EWI 340 looked north-west, the asset view's Game camera, and 160 south-east (EXP-197). Take one
+  URB_TruckStop_EWI 340 looked north-west, the asset view's Game camera, and 160 south-east (EXP-197); on the closing
+  test map (a New map) the game's yaw was the editor's camera yaw less 150 (EXP-205). Take one
   shot to learn a map's directions before relying on one. `goto` and `aim` put the play camera's own yaw back: send
   the yaw again after them. `console ShowHUD` does not hide the interface in a `shot` (F-646). A `ViewLocation` camera closer than about 900 to its target
   (`SetOverheadCameraParameters <fov> <distance> <pitch>`) draws the walls near it cut: for a close look keep the
@@ -296,7 +301,8 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
   to be sure), `key RETURN`, `key RETURN` again for the box that asks, then wait 60 for the map. The list can open on
   another game's tab (on lab3, an old Ironman game's): the tabs at its top are the profile's games, `key Q` and
   `key E` move between them, and the run's save is the `QUICKSAVE` dated now; change tabs until the shot shows it
-  (F-485). After the load, `key 0x91` on lab3 (above), then read the units again; a `shot` sent before it is typed
+  (F-485). With the interface hidden (`UIToggleVisibility`) the pause menu and the list are hidden too: send
+  `console UIToggleVisibility` before the load's keys (F-883). After the load, `key 0x91` on lab3 (above), then read the units again; a `shot` sent before it is typed
   as keys and lost, so a load's first seconds can't be pictured. If console lines after it still go in as keys (an
   ability's view opens, the camera stays), the console is off: `key ESCAPE`, `key 0x91` again (F-818); sent while the console works, that `key ESCAPE` opens
   the pause menu, and one more closes it (EXP-200). The run's saves and the profile are put back when
