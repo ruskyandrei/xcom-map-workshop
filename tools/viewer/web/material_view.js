@@ -24,13 +24,14 @@ import { draftMaterial, dropPicture, materialFileAddress, readMaterial, readPict
          uploadPicture } from './asset_api.js';
 import { exportAsset } from './asset_library.js';
 import { BAND, SAMPLES, SAMPLES_BOX, createMaterialStage } from './material_stage.js';
-import { BUILT, MAPPINGS, ROLES, ROLE_TIPS, ROLE_WORDS, SIZE_KEY, changesOf, dirtyOf, drawnKey, editFromReading, editFromRecord,
+import { BUILT, MAPPINGS, ROLES, ROLE_TIPS, ROLE_WORDS, SIZE_KEY, batchRefusal, changesOf, dirtyOf, drawnKey, editFromReading, editFromRecord,
          greenWords, hexTint, isPicture, pictureLine, readingRows, repeatDragged, repeatTyped, repeatWords, requestOf, sizeChoices, tintHex,
          usesLine, usesShort, valueTyped, weightWords, withPicture, withoutPicture, framedView } from './material_view_rules.js';
 import { data, setMaterialOpen, snapMode } from './editor_state.js';
 import { fitZoom, gameCameraPose } from './game_camera.js';
 import { stepWords, stepsOf } from './snap_steps.js';
 import { modalOpen } from './modal.js';
+import { commitTyping, fieldKey, typingIn } from './view_keys.js';
 
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
 const P = (x, y, z) => new THREE.Vector3(x, z, y);
@@ -47,6 +48,15 @@ export function createMaterialView({ $, frame, camera, controls, renderer, viewp
   let doc = null, saving = false, drag = null, hover = null, cameraTurn = -1, lookBefore = null;
   const stage = createMaterialStage({ stage: frame.stage, camera, projector, material, materialCache, materialKey, track });
   const objectUrls = new Map();       // upload token -> an object URL of the file sent (its picture in the panel)
+  // Pictures sent let go on the server, and their object URLs revoked (KB-191: every way out of a batch, a slot's drop,
+  // a document closed or replaced lets go what it sent; `keepalive` as the page itself goes)
+  function letGo(tokens, keepalive = false) {
+    for (const token of tokens ?? []) {
+      void dropPicture(token, keepalive);
+      const url = objectUrls.get(token);
+      if (url) { URL.revokeObjectURL(url); objectUrls.delete(token); }
+    }
+  }
 
   // ---- the page record drawn: the draft's (asked again when what its textures are made from changes) or the saved one's
   function register(page) {
@@ -88,6 +98,9 @@ export function createMaterialView({ $, frame, camera, controls, renderer, viewp
     const list = [...files].filter(isPicture);
     if (!list.length) return false;
     if (modalOpen()) return false;
+    // (more than the server reads together: none sent, the limit said)
+    const many = batchRefusal(list.length);
+    if (many) { banner(many); return false; }
     if (!doc && !await closeModel()) return false;
     flashHint(`Reading ${list.length === 1 ? list[0].name : `${list.length} pictures`}…`);
     const sent = [];
@@ -95,24 +108,31 @@ export function createMaterialView({ $, frame, camera, controls, renderer, viewp
       for (const file of list) {
         const up = await uploadPicture(file).done;
         objectUrls.set(up.upload, URL.createObjectURL(file));
-        sent.push(up);
+        sent.push(up.upload);
       }
     } catch (e) {
-      for (const s of sent) void dropPicture(s.upload);
+      letGo(sent);
       banner(`${list.length === 1 ? list[0].name : 'The pictures'} could not be sent: ${e.message}${e.body?.remedy ? ` ${e.body.remedy}` : ''}`);
       return false;
     }
     let reading;
-    try { reading = await readPictures(sent.map(s => s.upload)); } catch (e) { banner(`The pictures could not be read: ${e.message}`); return false; }
-    if (doc) { doc.uploads.push(...sent.map(s => s.upload)); addRead(reading); return true; }
+    try { reading = await readPictures(sent); } catch (e) {
+      letGo(sent);
+      banner(`The pictures could not be read: ${e.message}${e.body?.remedy ? ` ${e.body.remedy}` : ''}`);
+      return false;
+    }
+    // (a picture no role takes is let go at once: what was read of it stays in the panel's rows)
+    const taken = sent.filter(t => Object.values(reading.roles ?? {}).includes(t));
+    letGo(sent.filter(t => !taken.includes(t)));
+    if (doc) { doc.uploads.push(...taken); addRead(reading); return true; }
     if (!reading.roles?.colour) {
       // (no colour picture: nothing opens; what was read is said, each refusal with its remedy)
       const why = readingRows(reading).map(r => `${r.what}: ${r.words}`).join(' · ');
       banner(`No material made: a material needs a colour picture. ${why}`);
-      for (const s of sent) void dropPicture(s.upload);
+      letGo(taken);
       return false;
     }
-    start({ aid: null, saved: null, base: null, edit: editFromReading(reading), reading, uploads: sent.map(s => s.upload) });
+    start({ aid: null, saved: null, base: null, edit: editFromReading(reading), reading, uploads: taken });
     flashHint(`${doc.edit.name}: a draft, not saved · Save (Ctrl+S) keeps it in your library`);
     return true;
   }
@@ -137,6 +157,8 @@ export function createMaterialView({ $, frame, camera, controls, renderer, viewp
   }
   function start({ aid, saved, base, edit: e, reading, uploads, page = null }) {
     const fresh = !doc;
+    // (the document it replaces lets go what it sent: after a save the server has let go those saved, the rest too)
+    if (doc) letGo(doc.uploads.filter(t => !uploads.includes(t)));
     if (fresh) {
       frame.enter('material');
       lookBefore = $('lighting').value;
@@ -245,14 +267,15 @@ export function createMaterialView({ $, frame, camera, controls, renderer, viewp
       objectUrls.set(up.upload, URL.createObjectURL(file));
       reading = await readPictures([up.upload]);
     } catch (e) {
+      if (up) letGo([up.upload]);
       d.refusals[role] = { what: file.name, words: e.message, remedy: e.body?.remedy ?? null };
       render();
       return;
     }
-    if (doc !== d) { void dropPicture(up.upload); return; }
-    d.uploads.push(up.upload);
+    if (doc !== d) { letGo([up.upload]); return; }
     const row = reading.rows[0];
-    if (row.refused) { d.refusals[role] = { what: row.fileName, words: row.refused.words, remedy: row.refused.remedy }; render(); return; }
+    if (row.refused) { letGo([up.upload]); d.refusals[role] = { what: row.fileName, words: row.refused.words, remedy: row.refused.remedy }; render(); return; }
+    d.uploads.push(up.upload);
     delete d.refusals[role];
     // (the slot says the role: the reading's guess of the green and of a roughness picture kept)
     const picked = { ...row, why: row.role === role ? row.why : `dropped on its ${ROLE_WORDS[role].toLowerCase()} slot`, by: row.role === role ? row.by : 'given' };
@@ -498,16 +521,20 @@ export function createMaterialView({ $, frame, camera, controls, renderer, viewp
     if (d.aid && !asNew && !dirtyOf(d.base, d.edit)) { flashHint('Nothing to save: the material is as saved'); return true; }
     saving = true; render();
     try {
-      let saved;
+      let saved, body;
       if (!d.aid) {
         const r = requestOf(d.edit);
-        saved = await saveNewMaterial({ pictures: r.pictures, fields: r.fields, name, tags: d.edit.tags, licence: d.edit.licence, credits: d.edit.credits });
+        body = { pictures: r.pictures, fields: r.fields, name, tags: d.edit.tags, licence: d.edit.licence, credits: d.edit.credits };
+        saved = await saveNewMaterial(body);
       } else {
         const c = changesOf(d.base, d.edit);
-        saved = await saveMaterial(d.aid, { expectedRevision: over ?? d.saved.revision, changes: c.changes ?? {},
-                                            ...(c.pictures ? { pictures: c.pictures, fields: c.fields } : {}),
-                                            ...(asNew ? { asNew: { name: asNew } } : {}) });
+        body = { expectedRevision: over ?? d.saved.revision, changes: c.changes ?? {}, ...(c.pictures ? { pictures: c.pictures, fields: c.fields } : {}),
+                 ...(asNew ? { asNew: { name: asNew } } : {}) };
+        saved = await saveMaterial(d.aid, body);
       }
+      // (the server let go the pictures the save sent: the document lets go the rest of what it sent as it is replaced)
+      const saveSent = Object.values(body.pictures ?? {}).map(p => p.upload).filter(Boolean);
+      d.uploads = d.uploads.filter(t => !saveSent.includes(t));
       flashHint(asNew ? `Saved as ${asNew} (a new material)` : d.aid ? `Saved ${name} (revision ${saved.revision})` : `Saved ${name} in your library`);
       onSaved(saved.id);
       if (doc === d) {
@@ -557,7 +584,7 @@ export function createMaterialView({ $, frame, camera, controls, renderer, viewp
     if (!doc) return;
     if (drag) endDrag(false);
     // (a draft's pictures not saved let go: the store keeps none of them)
-    for (const token of doc.uploads ?? []) void dropPicture(token);
+    letGo(doc.uploads);
     for (const url of objectUrls.values()) URL.revokeObjectURL(url);
     objectUrls.clear();
     doc = null;
@@ -569,6 +596,9 @@ export function createMaterialView({ $, frame, camera, controls, renderer, viewp
     lookBefore = null;
   }
   window.addEventListener('beforeunload', e => { if (doc && dirtyOf(doc.base, doc.edit)) e.preventDefault(); });
+  // (the page left with a material open: what it sent let go, as Close lets it go; not when it only goes into the
+  // back-forward cache, from which it can come back with the material still open)
+  window.addEventListener('pagehide', e => { if (doc && !e.persisted) letGo(doc.uploads, true); });
 
   // ---- the repeat's dot dragged: the repeat sized under the Snap setting
   function startDrag(e) {
@@ -622,10 +652,12 @@ export function createMaterialView({ $, frame, camera, controls, renderer, viewp
   // ---- the keys while a material is open: its own, the camera's and the Look's; the map's stand aside
   window.addEventListener('keydown', e => {
     if (!doc || modalOpen() || e.defaultPrevented) return;
-    const key = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey, typing = e.target.matches?.('input, textarea, select');
+    const key = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey, typing = typingIn(e);
     const own = () => { e.preventDefault(); e.stopImmediatePropagation(); };
-    if (ctrl && key === 's') { own(); void saveIt(); return; }
-    if (ctrl && (key === 'z' || key === 'y')) { if (typing) return; own(); undo(key === 'z' && !e.shiftKey); return; }
+    // (Ctrl+S saves what is being typed, the field committed first; the field's own Ctrl keys are its: view_keys.js)
+    if (ctrl && key === 's') { own(); commitTyping(e.target); void saveIt(); return; }
+    if (fieldKey(e, key)) return;
+    if (ctrl && (key === 'z' || key === 'y')) { own(); undo(key === 'z' && !e.shiftKey); return; }
     if (ctrl && ['o', 'b', 'c', 'v', 'x', 'd', 'a', 'g'].includes(key)) { own(); flashHint('The material is open: Close it (its menu) to work on the map again'); return; }
     if (typing) return;
     if (key === 'escape') { own(); if (drag) endDrag(false); else frame.stageLight.letGo(); return; }

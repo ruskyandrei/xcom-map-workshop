@@ -10,9 +10,10 @@ behind the server's same-origin check; each names the material in the editor log
                                                   or let go (asset_writes.receive's pile PICTURES; 64 MiB at most, the
                                                   reader's limit: picture_file.BYTES)
     DELETE /assets/pictures/<token>               a picture let go
-    POST   /assets/materials/reading.json {uploads: [token]}   the reading of pictures given together
-                                                  (material_reading.read: each picture's role and why, the refusals with
-                                                  their remedies, what is left out, the normal's green, a name)
+    POST   /assets/materials/reading.json {uploads: [token]}   the reading of pictures given together, READING_MOST at
+                                                  most (more: 400 limit-pictures with the limit): material_reading.read,
+                                                  each picture's role and why, the refusals with their remedies, what is
+                                                  left out, the normal's green, a name
     POST   /assets/materials/draft.json {source?, pictures, fields, name?}   the draft's page record
                                                   (material_page.page_record: its samples' material, the Build's own
                                                   textures in the cache, its facts, uses and weight with each size's cost)
@@ -24,7 +25,9 @@ behind the server's same-origin check; each names the material in the editor log
     DELETE /assets/materials/<id>.json?expectedRevision=<n>   moved to the deleted assets, with who names it
 
 A draft's `pictures` {role: {upload: token} | {kept: true}}: a picture sent, or (with `source` {id, revision}, a saved
-material being edited) the source's own; a role left out has none. Its `fields` {normal: {green, by}, repeat, mapping,
+material being edited) the source's own; a role left out has none. A kept picture with nothing saved to keep is
+refused (400 material-kept), and an upload no longer waiting is a 404 naming its role with what to do, never the saved
+picture kept in its place (KB-168). Its `fields` {normal: {green, by}, repeat, mapping,
 surface, sizes, values, roughness}: the record's, a green `by: 'given'` the user's choice (else its name's guess or the
 default again), `sizes` {colour|normal|mask: [w, h]} where one is chosen (else the picture's own, fitted).
 """
@@ -49,15 +52,27 @@ PILE = asset_writes.PICTURES
 EDITABLE = ('name', 'tags', 'licence', 'credits')        # an edit's `changes`; the pictures and fields go whole
 FIELD_KEYS = ('normal', 'repeat', 'mapping', 'surface', 'sizes', 'values', 'roughness')
 DRAFT_ID = 'draft'
+# the most pictures read together: the page refuses more dropped at once before it sends any (material_view_rules.js
+# PICTURES_AT_ONCE, held equal by test_material_writes), and it is within what the pile keeps (asset_writes.PICTURES_MOST)
+READING_MOST = 12
 
 
 def _log(do, aid, **fields):
     editor_log.write('asset', do=do, assetKind='material', id=aid, **{k: v for k, v in fields.items() if v is not None})
 
 
-def _picture(store, token):
-    """(bytes, the name it was sent as) of a picture waiting; 404 when it is gone."""
-    path, meta = asset_writes._staged(store, token, PILE)
+def _picture(store, token, role=None):
+    """(bytes, the name it was sent as) of a picture waiting; 404 when it is gone, naming `role`'s picture and what to
+    do where a draft names it (KB-168: never the saved picture kept in its place)."""
+    try:
+        path, meta = asset_writes._staged(store, token, PILE)
+    except ProjectError as error:
+        if role is None or error.status != 404:
+            raise
+        raise ProjectError(404, f'Its {role} picture sent is no longer waiting on the editor\'s server: a picture sent '
+                                f'is let go when its material closes, or {asset_writes.UPLOAD_HOURS:g} hours after it '
+                                f'was sent.', code='missing', role=role,
+                           remedy=f'Drop the picture on its {role} slot again, then save.') from None
     try:
         return path.read_bytes(), meta.get('fileName') or 'picture'
     except OSError as error:
@@ -68,8 +83,12 @@ def reading(store, body):
     """The reading of the pictures `body.uploads` (material_reading.read), keyed by their tokens."""
     import material_reading
     uploads = body.get('uploads') if isinstance(body, dict) else None
-    if not isinstance(uploads, list) or not uploads or len(uploads) > 12:
-        raise ProjectError(400, 'Send {uploads: [token, ...]}: the pictures sent, up to 12.')
+    if not isinstance(uploads, list) or not uploads:
+        raise ProjectError(400, f'Send {{uploads: [token, ...]}}: the pictures sent, up to {READING_MOST}.')
+    if len(uploads) > READING_MOST:
+        raise ProjectError(400, f'{len(uploads)} pictures were sent to be read together: the editor reads at most '
+                                f'{READING_MOST} at once.', code='limit-pictures', limit=READING_MOST, found=len(uploads),
+                           remedy='Read one material\'s pictures together (it takes six at most), a few at a time.')
     pictures = []
     for token in uploads:
         data, name = _picture(store, token)
@@ -104,24 +123,29 @@ def assemble(store, body):
             raise ProjectError(400, f'No picture role {str(role)[:40]}: they are {", ".join(material_assets.ROLES)}.',
                                code='material-role')
         if isinstance(p, dict) and p.get('upload'):
-            given[role] = _picture(store, p['upload'])
+            given[role] = _picture(store, p['upload'], role)
         elif isinstance(p, dict) and p.get('kept') is True:
             kept.add(role)
         else:
             raise ProjectError(400, f'Its {role} picture is {{upload: token}} or {{kept: true}}.')
+    source = body.get('source')
+    if kept and not source:
+        # (a new material has no picture of its own to keep: one named kept is a fault, never left out quietly)
+        raise ProjectError(400, f'A new material keeps no picture: its {sorted(kept)[0]} picture is {{kept: true}}. '
+                                f'Send the picture itself ({{upload: token}}).', code='material-kept')
     normal = fields.get('normal') or {}
     green = normal.get('green') if isinstance(normal, dict) and normal.get('by') == 'given' else None
     values = fields.get('values')
     if values is not None and not isinstance(values, dict):
         raise ProjectError(400, 'values is a record of shine, glow and tint.')
-    source = body.get('source')
     if source:
         if not isinstance(source, dict) or not isinstance(source.get('id'), str):
             raise ProjectError(400, 'source is {id, revision}: the saved material the draft edits.')
         rec, files, _ = store.capture('material', source['id'])
         unknown = kept - set(rec['pictures'])
         if unknown:
-            raise ProjectError(400, f'The material keeps no {sorted(unknown)[0]} picture to keep.')
+            raise ProjectError(400, f'The material keeps no {sorted(unknown)[0]} picture to keep: send the picture '
+                                    f'itself ({{upload: token}}).', code='material-kept')
         change = {role: None for role in rec['pictures'] if role not in kept and role not in given}
         change.update(given)
         out, new_files, notes = material_assets.changed(
@@ -296,9 +320,10 @@ def delete(store, aid, query, documents=()):
 
 
 def material_part(parts):
-    """The id of /assets/materials/<id>.json (`parts` after `assets`), or None."""
-    if len(parts) == 2 and parts[0] == 'materials' and parts[1].endswith('.json') and parts[1] not in (
-            'reading.json', 'draft.json'):
+    """The id of /assets/materials/<id>.json (`parts` after `assets`), or None. `reading.json` and `draft.json` are
+    routes of their own for a POST alone, which `answer` takes first: for a PUT or a DELETE they name the material whose
+    id is `reading` or `draft`, as a name Reading or Draft gives (KB-192)."""
+    if len(parts) == 2 and parts[0] == 'materials' and parts[1].endswith('.json') and len(parts[1]) > len('.json'):
         return parts[1][:-5]
     return None
 
@@ -340,5 +365,5 @@ def answer(method, parts, query, store, cache, json_body, raw_body, control=None
     return None
 
 
-__all__ = ['DRAFT_ID', 'EDITABLE', 'answer', 'assemble', 'delete', 'draft', 'duplicate', 'material_part', 'reading',
+__all__ = ['DRAFT_ID', 'EDITABLE', 'READING_MOST', 'answer', 'assemble', 'delete', 'draft', 'duplicate', 'material_part', 'reading',
            'save_edit', 'save_new']

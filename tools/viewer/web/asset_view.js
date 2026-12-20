@@ -60,6 +60,7 @@ import { modalOpen } from './modal.js';
 import { exportAsset } from './asset_library.js';
 import { createAssetBreaking } from './asset_breaking.js';
 import { createAssetBoxes } from './asset_boxes.js';
+import { commitTyping, fieldKey, typingIn } from './view_keys.js';
 
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
 // the game's axes on the page's (x, y up, z): game x, y, z are the page's x, z, y
@@ -886,10 +887,12 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   // ---- the keys while a model is open: its own, the camera's and the Look's; the map's stand aside
   window.addEventListener('keydown', e => {
     if (!state || modalOpen() || e.defaultPrevented) return;
-    const key = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey, typing = e.target.matches?.('input, textarea, select');
+    const key = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey, typing = typingIn(e);
     const own = () => { e.preventDefault(); e.stopImmediatePropagation(); };
-    if (ctrl && key === 's') { own(); void save(); return; }
-    if (ctrl && (key === 'z' || key === 'y')) { if (typing) return; own(); undo(key === 'z' && !e.shiftKey); return; }
+    // (Ctrl+S saves what is being typed, the field committed first; the field's own Ctrl keys are its: view_keys.js)
+    if (ctrl && key === 's') { own(); commitTyping(e.target); void save(); return; }
+    if (fieldKey(e, key)) return;
+    if (ctrl && (key === 'z' || key === 'y')) { own(); undo(key === 'z' && !e.shiftKey); return; }
     // (a picked box of its own takes the controls every thing takes: asset_boxes.js)
     if (!typing && boxes.key(e, key, ctrl)) { own(); return; }
     if (ctrl && ['o', 'b', 'c', 'v', 'x', 'd', 'a', 'g'].includes(key)) { own(); flashHint('The model is open: Close it (its menu) to work on the map again'); return; }

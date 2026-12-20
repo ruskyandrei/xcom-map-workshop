@@ -9,6 +9,19 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-203 · Saved looks named Draft or Applied are listed but cannot be opened, renamed or deleted
+
+- **What happens.** A look saved as Draft or Applied is given the id `draft` or `applied` and is listed on the Assets
+  side, but reading it answers 404, and renaming or deleting it answers "Not allowed".
+- **Since.** The introduction of saved looks on the asset library branch (December 2026).
+- **Workaround.** Use another name when saving a look. For one saved so already, save the look again under another
+  name from a wall dressed in it.
+- **Cause.** [`look_writes.py`](tools/viewer/look_writes.py#L276) — `look_part` reserves `draft.json` and
+  `applied.json` for every method, though their own routes are a POST's alone (the same fault as KB-192's in the
+  material routes).
+- **Finding.** Stage R5 of the review fixes. A scratch server saved a look named Draft as `draft`, listed it, and
+  answered 404 to its GET and 405 to its PUT and DELETE.
+
 ### KB-194 · Build options can omit materials and misprice destroyed placements
 
 - **What happens.** A project with only picture materials on made pieces gets no forecast. A destroyed placement can
@@ -32,31 +45,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Finding.** Branch review at `6fee271a`. Double-clicking the fixture model in a scratch browser produced a
   successful record read followed by an undefined `meshes` error and no asset view.
 
-### KB-192 · Materials named Draft or Reading can be created but cannot be edited or deleted
-
-- **What happens.** A material with ID `draft` or `reading` opens normally. Saving, renaming and deleting it through
-  the editor fail.
-- **Since.** The introduction of the material routes on the asset library branch (December 2026).
-- **Workaround.** Use another name at creation. Duplicate an affected material under a distinct name to continue
-  editing.
-- **Cause.** [`material_writes.py`](tools/viewer/material_writes.py#L298) — `material_part` reserves both names for
-  every write method even though the special routes use POST alone.
-- **Finding.** Branch review at `6fee271a`. An actual draft saved as `draft` returned 404 on PUT. The route parser
-  rejects both IDs for PUT and DELETE.
-
-### KB-191 · A rejected batch of pictures can block subsequent uploads for six hours
-
-- **What happens.** Dropping 24 pictures together can fail and leave all 24 upload slots occupied. A single picture
-  then fails too, with no draft open to cancel.
-- **Since.** The introduction of picture uploads on the asset library branch (December 2026).
-- **Workaround.** Keep batches to 12 or fewer. If all slots are occupied by abandoned uploads, retry after the
-  six-hour expiry.
-- **Cause.** [`material_view.js`](tools/viewer/web/material_view.js#L106) — The reader accepts at most 12 pictures.
-  The failure handler returns without releasing completed uploads, which occupy the server's separate 24-file
-  allowance.
-- **Finding.** Branch review at `6fee271a`. A scratch browser run left 24 staged pictures after the failed read. The
-  next upload returned 409.
-
 ### KB-190 · Reloading the browser can silently discard a model edit
 
 - **What happens.** A changed model above a clean document can be lost on reload or tab close without a prompt.
@@ -66,19 +54,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   view registers another check but the model view only asks when closed inside the editor.
 - **Finding.** Branch review at `6fee271a`. Changed a model name over a clean prefab in a browser. The view reported
   unsaved changes and the unload handler allowed the page to close.
-
-### KB-189 · Ctrl+S can skip a name still being typed
-
-- **What happens.** Type a new name and press Ctrl+S before leaving the field. A draft material can be saved under
-  its proposed name. An existing asset can report no changes. The views also intercept clipboard shortcuts inside
-  text fields.
-- **Since.** The introduction of model and material editing on the asset library branch (December 2026).
-- **Workaround.** Press Enter or leave the field before saving. Use the text field's context menu for clipboard
-  actions.
-- **Cause.** [`material_view.js`](tools/viewer/web/material_view.js#L627) — The capture handler saves before
-  `change` commits the active field. `asset_view.js` handles the same shortcuts in the same order.
-- **Finding.** Branch review at `6fee271a`. A browser saved a draft as Draft after Renamed was entered. A focused
-  edit alone on a saved material produced no save request in a separate check.
 
 ### KB-188 · Placed models can keep old durability and flag defaults after a save
 
@@ -310,19 +285,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   `model_collision.part_hulls` expects one part per node, so each face is too flat to make a hull.
 - **Finding.** Branch review at `6fee271a`. One cube node with one material gave one solid. The same node with six
   material primitives gave six flat-part notices and zero solids.
-
-### KB-168 · Replacing a material picture can silently keep the old file
-
-- **What happens.** Replace or drop a picture on an open material and save. The panel can show the new file name
-  while the saved material retains the original bytes. Adding a new role can fail because there is no saved file to
-  keep.
-- **Since.** The introduction of the material view on the asset library branch (December 2026).
-- **Workaround.** Start a fresh material by dropping the complete set of pictures together, then rebind it.
-- **Cause.** [`material_view_rules.js`](tools/viewer/web/material_view_rules.js#L74) — `withPicture` passes the
-  reading's `key` to `pictureOf` without translating it to `upload`. The save request says to keep the existing
-  picture.
-- **Finding.** Branch review at `6fee271a`. A browser replaced a 128-pixel picture with a 64-pixel picture. The
-  draft showed the new name with `kept` true. After saving, the server still reported width 128.
 
 ### KB-167 · A check overlapping a save can cache the wrong model size
 

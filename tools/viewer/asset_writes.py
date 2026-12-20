@@ -167,8 +167,12 @@ def receive(store, rfile, length, file_name, started=None, most=UPLOAD_BYTES, pi
     most_waiting = PICTURES_MOST if picture else UPLOADS_MOST
     waiting = [p for p in folder.glob('*' + PILES[pile])]
     if len(waiting) >= most_waiting:
-        raise ProjectError(409, f'{len(waiting)} files are waiting to be imported already: import or cancel one first.',
-                           code='busy')
+        # (a material's pictures wait until the material that names them is saved or closed: KB-191)
+        raise ProjectError(409, f'{len(waiting)} pictures sent are waiting already, the most the editor keeps at once.'
+                           if picture else f'{len(waiting)} files are waiting to be imported already: import or cancel '
+                           'one first.', code='busy', limit=most_waiting,
+                           **({'remedy': f'Save or close the material open (its pictures wait until then); a picture '
+                                         f'left {UPLOAD_HOURS:g} hours is let go.'} if picture else {}))
     try:
         free = shutil.disk_usage(folder).free
     except OSError:

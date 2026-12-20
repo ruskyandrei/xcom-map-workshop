@@ -86,8 +86,9 @@ export const listMaterials = (words = '') => call('GET', `/assets/materials.json
 export const readMaterial = aid => call('GET', `/assets/materials/${id(aid)}.json`, undefined, { init: { cache: 'no-store' } });
 /** A picture sent (uploadModel's, its pile): {done, abort}. */
 export const uploadPicture = (file, progress = () => {}) => uploadModel(file, progress, { picture: true });
-/** A picture let go. */
-export const dropPicture = token => call('DELETE', `/assets/pictures/${token}`).catch(() => null);
+/** A picture let go (`keepalive`: sent on as the page itself goes). */
+export const dropPicture = (token, keepalive = false) =>
+  call('DELETE', `/assets/pictures/${token}`, undefined, keepalive ? { init: { keepalive: true } } : {}).catch(() => null);
 /** The reading of pictures sent together: each one's role and why, the refusals, what is left out, the green, a name. */
 export const readPictures = uploads => call('POST', '/assets/materials/reading.json', { uploads });
 /** A draft's page record ({source?, pictures, fields, name}): what the material view draws before it is saved. */

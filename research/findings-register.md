@@ -7427,6 +7427,33 @@ workspace; not seen in the game). KB-155.
   library's revision, as a Build would, and its row offers the update; the zone keeps the revision it names until the
   update is taken (one undo step).
 
+### F-950 · A picture put on a material was saved as the one it replaced, and a draft dropped a kept one quietly
+**Fixed** (20 December 2026, stage R5 of the review fixes; KB-168, offline and in a headless browser).
+- The page's edit took a picture with no `upload` as the saved one kept, and the reading's rows name their upload
+  `key`: every picture put on a slot (on the view, on its own slot, by Replace… or Add…) went to Save as `{kept:
+  true}`. A saved material kept its old file under the new name; a role it had none of failed.
+- The server had a second, quiet half: a draft or a new material given `{kept: true}` (nothing saved to keep) left
+  that picture out with no word, where an edit of a saved one refused it. Both now refuse it (400 `material-kept`),
+  and an upload no longer waiting names its role with what to do.
+- So a picture in an edit says how it is held, sent or kept, where it is made; it is never read from what the row
+  happens to carry. `material_view_rules.js` makes a picture put on a slot from its token alone.
+
+### F-951 · Pictures sent for a material were left waiting on every way out, not only by a failed batch
+**Fixed** (20 December 2026, stage R5 of the review fixes; KB-191, in a headless browser on the unfixed page, then
+the fix).
+- Measured before: 13 pictures dropped together were all sent and left waiting (the reading takes 12), and a reading
+  that failed left its two. Nine more filled the server's 24 places; the next was refused in a model's words (files
+  waiting to be imported).
+- The page also left waiting: the pictures a reading gave no role, for as long as the draft stayed open; a refused
+  picture dropped on a slot; one whose reading failed there; after every save, each picture replaced since the
+  material was opened (the server lets go only those the save sends, and the page started its next document with
+  none); and a draft's when the page was reloaded or closed.
+- Each is now let go where it ends (`material_view.js` `letGo`): a batch's on failure, an unused or refused one at
+  once, a document's as it closes or is replaced, and the open one's as the page goes (sent with `keepalive`; not
+  when the page only goes into the back-forward cache, where it may come back with the material still open). The
+  page refuses more than the server reads together before sending any, with the limit said; one number on both sides,
+  held by `test_material_writes`.
+
 ## The asset view's light (the asset library plan, stage L3b)
 
 ### F-630 · A model's live light in the Game look draws faces turned to the sun dark, changing as the camera turns

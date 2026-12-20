@@ -4,7 +4,7 @@
 // the server's (material_reading.py, tested by test_material_reading.py): no rule here is also on the Python side.
 // Run: node tools/viewer/tests/material_view_test.mjs
 import assert from 'node:assert/strict';
-import { changesOf, dirtyOf, drawnKey, editFromReading, editFromRecord, greenWords, hexTint, isPicture, pictureLine, readingRows,
+import { PICTURES_AT_ONCE, batchRefusal, changesOf, dirtyOf, drawnKey, editFromReading, editFromRecord, greenWords, hexTint, isPicture, pictureLine, readingRows,
          framedView, repeatDragged, repeatTyped, repeatWords, requestOf, sizeChoices, tilesWords, tintHex, usesLine, usesShort,
          valueTyped, weightWords, withPicture, withoutPicture } from '../web/material_view_rules.js';
 
@@ -66,6 +66,20 @@ assert.equal(dirtyOf(base, base), false);
 assert.deepEqual(changesOf(base, { ...base, name: 'Lime' }), { changes: { name: 'Lime' } });
 const moved = changesOf(base, { ...base, repeat: [288, 288] });
 assert.deepEqual([moved.changes, moved.pictures, moved.fields.repeat], [undefined, { colour: { kept: true } }, [288, 288]]);
+// (KB-168) a picture put on a saved one's slot from the reading of it (its row's token is its `key`, as the reading
+// says it and as a drop on the view or on a slot passes it): the picture sent, never the saved one kept; a role the
+// saved one has no picture for taken the same way
+{
+  const row = { key: 'u7', fileName: 'Limewash_64.png', kind: 'png', width: 64, height: 64, role: 'colour', by: 'name', why: 'its name' };
+  const replaced = withPicture(base, 'colour', row);
+  assert.deepEqual([replaced.pictures.colour.upload, replaced.pictures.colour.kept, replaced.pictures.colour.width], ['u7', undefined, 64]);
+  assert.deepEqual(changesOf(base, replaced).pictures, { colour: { upload: 'u7' } });
+  assert.equal(dirtyOf(base, replaced), true);
+  const added = withPicture(base, 'normal', { key: 'u8', fileName: 'Limewash_nrm.png', role: 'normal' }, { normal: { green: 'directx', by: 'name' } });
+  assert.deepEqual(changesOf(base, added).pictures, { colour: { kept: true }, normal: { upload: 'u8' } });
+  // (a picture put is always one sent: a row with no token is a fault, never taken as the saved one kept)
+  assert.throws(() => withPicture(base, 'normal', { fileName: 'n.png' }), /sent/);
+}
 
 // ---- the repeat: the dot dragged, Snap off continuous and never rounded, Snap on by its step from where it was
 assert.deepEqual(repeatDragged([192, 192], [24.5, 3], 0), [216.5, 216.5]);
@@ -103,6 +117,9 @@ const w = weightWords({ disk: 1.5 * 2 ** 20, memory: 1.7 * 2 ** 20, instances: 1
 assert.equal(w.short, '1.5 MB · about 1.7 MB in game');
 assert.equal(w.rows[0].what, 'Colour 1024 × 1024');
 assert.equal(w.rows.at(-1).what, '1 material instance');
+// (KB-191) more pictures dropped together than the server reads at once: refused before any is sent, the limit said
+assert.equal(batchRefusal(PICTURES_AT_ONCE), null);
+assert.match(batchRefusal(PICTURES_AT_ONCE + 12), new RegExp(`^${PICTURES_AT_ONCE + 12} pictures dropped together: the editor reads at most ${PICTURES_AT_ONCE} at once, and none was sent`));
 assert.equal(isPicture({ name: 'a.PNG' }), true);
 assert.equal(isPicture({ name: 'crate.glb' }), false);
 assert.equal(isPicture({ name: 'bundle.zip' }), false);

@@ -28,6 +28,12 @@ const GREYS = ['shine', 'metal', 'glow'];
 export const SIZE_KEY = { colour: 'colour', normal: 'normal', mask: 'mask', shine: 'mask', metal: 'mask', glow: 'mask' };
 export const BUILT = { colour: 'Diffuse', normal: 'Normal', mask: 'Spc_Ems_Mpc_Opc' };
 export const REPEAT_LOW = 1, REPEAT_HIGH = 100000;
+/** The most pictures the server reads together (material_writes.READING_MOST; test_material_writes holds them equal). */
+export const PICTURES_AT_ONCE = 12;
+/** Why `count` pictures dropped together are not sent (more than the server reads at once: KB-191), or null. */
+export const batchRefusal = count => (count > PICTURES_AT_ONCE
+  ? `${count} pictures dropped together: the editor reads at most ${PICTURES_AT_ONCE} at once, and none was sent. Drop one material's pictures together (it takes six at most), a few at a time.`
+  : null);
 export const VALUE_RANGES = { shine: [0, 1], glow: [0, 16] };
 const round = v => Math.round(v * 1000) / 1000;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -36,10 +42,17 @@ const MB = 1 << 20;
 export const mbWords = (bytes, digits = 2) => `${((bytes ?? 0) / MB).toFixed(digits)} MB`;
 
 /** A picture's record in the edit: { upload (a picture sent) or kept (the saved one's own), fileName, kind, width,
- *  height, why (what took it for its role), by (name | content | given), sha256 (a saved one's) }. */
-const pictureOf = (row, extra = {}) => ({ ...(row.upload ? { upload: row.upload } : { kept: true }), fileName: row.fileName ?? row.file ?? '',
-                                          kind: row.kind ?? null, width: row.width ?? null, height: row.height ?? null,
-                                          ...(row.why ? { why: row.why, by: row.by ?? null } : {}), ...(row.sha256 ? { sha256: row.sha256 } : {}), ...extra });
+ *  height, why (what took it for its role), by (name | content | given), sha256 (a saved one's) }. `how` says which:
+ *  {upload} or {kept: true}, never guessed from the row (KB-168: a row of the reading has its token as `key`). */
+const pictureOf = (row, how) => ({ ...how, fileName: row.fileName ?? row.file ?? '',
+                                   kind: row.kind ?? null, width: row.width ?? null, height: row.height ?? null,
+                                   ...(row.why ? { why: row.why, by: row.by ?? null } : {}), ...(row.sha256 ? { sha256: row.sha256 } : {}) });
+/** A picture sent, as the reading's row names its upload (`key`) or a caller does (`upload`). */
+function sent(row) {
+  const upload = row?.upload ?? row?.key;
+  if (!upload) throw new Error(`A picture put on a slot is one sent, and ${row?.fileName || 'this one'} names no upload`);
+  return { upload };
+}
 
 /** The draft's edit from the server's reading (material_reading.py) of pictures sent together: each role's picture,
  *  the normal's green as read, a roughness picture's turn, the name proposed, the rest the record's defaults. */
@@ -47,7 +60,7 @@ export function editFromReading(reading) {
   const pictures = {};
   for (const [role, key] of Object.entries(reading?.roles ?? {})) {
     const row = reading.rows.find(r => r.key === key);
-    if (row) pictures[role] = pictureOf({ ...row, upload: key });
+    if (row) pictures[role] = pictureOf(row, sent(row));
   }
   return { name: reading?.name || 'New material', tags: [], licence: null, credits: null, pictures,
            normal: pictures.normal ? { green: reading.normal?.green ?? 'directx', by: reading.normal?.by ?? 'default' } : null,
@@ -58,7 +71,7 @@ export function editFromRecord(page) {
   const f = page.fields ?? {}, pictures = {};
   for (const [role, file] of Object.entries(f.pictures ?? {})) {
     const p = page.pictures?.[role] ?? {};
-    pictures[role] = pictureOf({ file, kind: p.kind, width: p.width, height: p.height, sha256: p.sha256 });
+    pictures[role] = pictureOf({ file, kind: p.kind, width: p.width, height: p.height, sha256: p.sha256 }, { kept: true });
   }
   return { name: page.name, tags: [...(page.tags ?? [])], licence: page.licence ?? null, credits: page.credits ?? null, pictures,
            normal: f.normal ? { green: f.normal.green, by: f.normal.by } : null, roughness: Boolean(f.roughness),
@@ -66,12 +79,13 @@ export function editFromRecord(page) {
            sizes: structuredClone(f.sizes ?? {}), values: structuredClone(f.values ?? {}) };
 }
 
-/** The edit with `picture` (a row of the reading of one picture sent: { upload, fileName, kind, width, height, why, by,
- *  roughness? }) on `role`: its texture's size chosen before let go (the new picture's own is taken), a normal map's
- *  green as its reading says, a roughness picture's turn; a packed mask takes the greys' place and a grey the mask's. */
+/** The edit with `picture` (a row of the reading of one picture sent: { key (its upload's token) or upload, fileName,
+ *  kind, width, height, why, by, roughness? }) on `role`, the picture sent and saved with its own bytes: its texture's
+ *  size chosen before let go (the new picture's own is taken), a normal map's green as its reading says, a roughness
+ *  picture's turn; a packed mask takes the greys' place and a grey the mask's. */
 export function withPicture(edit, role, picture, reading = null) {
   const next = structuredClone(edit);
-  next.pictures[role] = pictureOf(picture);
+  next.pictures[role] = pictureOf(picture, sent(picture));
   delete next.sizes[SIZE_KEY[role]];
   if (role === 'mask') for (const g of GREYS) delete next.pictures[g];
   if (GREYS.includes(role)) delete next.pictures.mask;
@@ -93,9 +107,9 @@ export function withoutPicture(edit, role) {
 }
 
 /** The request the draft's routes take: { source (a saved one's {id, revision}, or null), pictures {role: {upload} |
- *  {kept: true}}, fields, name }. */
+ *  {kept: true}}, fields, name }. A picture neither sent nor kept is sent as neither, which the server refuses. */
 export function requestOf(edit, source = null) {
-  const pictures = Object.fromEntries(Object.entries(edit.pictures).map(([role, p]) => [role, p.upload ? { upload: p.upload } : { kept: true }]));
+  const pictures = Object.fromEntries(Object.entries(edit.pictures).map(([role, p]) => [role, p.upload ? { upload: p.upload } : p.kept ? { kept: true } : {}]));
   const values = Object.fromEntries(Object.entries(edit.values ?? {}).filter(([, v]) => v != null));
   const fields = { repeat: edit.repeat, mapping: edit.mapping, surface: edit.surface, sizes: edit.sizes, values,
                    roughness: Boolean(edit.roughness), ...(edit.normal ? { normal: edit.normal } : {}) };

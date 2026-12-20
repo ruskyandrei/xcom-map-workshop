@@ -3534,9 +3534,14 @@ check; each an `asset` line of the editor log):
 
 - `POST /assets/pictures?name=` a picture sent (its bytes the body; 64 MiB at most, picture_file.BYTES), answered
   `{upload, bytes, fileName}`, kept as `.workshop/pictures/<token>.pic` (asset_writes' pile `pictures`, 24 waiting at
-  most) until the draft naming it is saved or let go; `DELETE /assets/pictures/<token>` lets one go.
-- `POST /assets/materials/reading.json {uploads}` the reading of pictures given together
-  ([material_reading.py](../tools/viewer/material_reading.py) `read`): `{rows [{key, fileName, bytes, kind, width,
+  most: a 409 `busy` with its `limit` and a remedy) until the draft naming it is saved or let go; `DELETE
+  /assets/pictures/<token>` lets one go. The page lets go every picture it sent that no document keeps: a failed
+  batch's, one no role takes, one refused, a closed or replaced document's, and the open one's as the page goes (not
+  into the back-forward cache) (KB-191).
+- `POST /assets/materials/reading.json {uploads}` the reading of pictures given together, at most 12 of them
+  (`material_writes.READING_MOST`, the page's `PICTURES_AT_ONCE`: the page refuses more dropped at once before sending
+  any, and more sent is a 400 `limit-pictures` with `limit` and `found`), by
+  [material_reading.py](../tools/viewer/material_reading.py) `read`: `{rows [{key, fileName, bytes, kind, width,
   height, alpha, role, by (name | content), why, roughness?, left?, refused? {code, words, remedy}}], roles {role:
   key}, roughness, normal {green, by, why} | null, name, notes}`. A role by the file name's last words first (`_BaseColor`,
   `_NormalDX`, `_NormalGL`, `_ORM`, `_Roughness`...), else by its content (a normal map, a grey, a colour); a refusal
@@ -3545,11 +3550,14 @@ check; each an `asset` line of the editor log):
   (material_page.page_record: section 27g's page record, its material id `asset:draft:material:<digest16>`), so the
   view draws what the Build would write before anything is saved. `pictures` {role: {upload} | {kept: true}} (kept: a
   saved material's own, with `source` {id, revision}); `fields` {normal, repeat, mapping, surface, sizes, values,
-  roughness}.
+  roughness}. A picture replaced or added is always `{upload}`: a `{kept: true}` with no source, or for a role the
+  source has no picture of, is a 400 `material-kept`; an upload no longer waiting is a 404 `missing` naming its `role`,
+  with a remedy (drop it on its slot again), on this route and on both saves (KB-168).
 - `POST /assets/materials.json {name, tags, licence?, credits?, pictures, fields}` saved as a new material (201,
   `{id, revision 1, ...}`); `PUT /assets/materials/<id>.json {expectedRevision, changes, pictures?, fields?, asNew?}`
   an edit saved as its next revision, or as a new material (Save as new); a revision not the one edited is a 409
-  `{code: conflict, revision}`.
+  `{code: conflict, revision}`. `reading.json` and `draft.json` are routes of their own for a POST alone: a PUT or a
+  DELETE of them names the material whose id is `reading` or `draft`, as a name Reading or Draft gives (KB-192).
 - `POST /assets/materials/<id>/duplicate {name?}`, `POST /assets/materials/<id>/favourite {on}`, `DELETE
   /assets/materials/<id>.json?expectedRevision=` (moved to the deleted assets, naming what names it), and asset_writes'
   restore and deleted list, each row with its `kind`.
@@ -3580,7 +3588,10 @@ check; each an `asset` line of the editor log):
   a dot while it is changed, and its menu Save, Save as new, Export (a saved one's bundle) and Close. Closing,
   opening another document or leaving the page while it is changed asks first (the builder's dialog: Save, Don't save,
   Cancel); a draft's question says it is not kept and its pictures are let go. Keys while it is open: Ctrl+S, F frames
-  the samples, C the battle camera's next turn, T the stage's sun; the map's own keys stand aside.
+  the samples, C the battle camera's next turn, T the stage's sun; the map's own keys stand aside. In a text field,
+  Ctrl+S saves what is being typed (the field committed first, a tag being typed added), and Ctrl with Z, Y, X, C, V
+  or A is the field's own; the model view's keys do the same ([view_keys.js](../tools/viewer/web/view_keys.js),
+  KB-189).
 
 **The Assets side** ([asset_library.js](../tools/viewer/web/asset_library.js), [asset_words.js](../tools/viewer/web/asset_words.js)):
 the Materials chip lists the materials, each card its sample in the Game look

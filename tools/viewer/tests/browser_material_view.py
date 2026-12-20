@@ -1,16 +1,21 @@
 """Materials made from pictures in the editor (browser_smoke.py --only material-view; the asset library plan, section 41,
 mock 5B; stage L4b). On the Bar, with pictures the check makes in the page: a GIF dropped alone refused with its
-remedy, nothing opened; a colour picture and an OpenGL normal map dropped on the view opening a draft at once, each
+remedy, nothing opened; more pictures than the server reads together refused before any is sent, the limit said, a
+batch whose reading fails letting go all it sent, a picture no role takes let go at once and a discarded draft's own
+on Close (KB-191); a colour picture and an OpenGL normal map dropped on the view opening a draft at once, each
 picture's reading said, the normal's green guessed from its name and changed (one undo step), a texture's size chosen
 with its cost; the repeat's white dot dragged with Snap off (nothing rounded) and Snap on (the step), undone; a draft
-closed asks first and says it is not kept; saved, then saved again as a new material mapped Along (fitted once up);
-the Assets side's Materials chip and In this map; a made wall's face given the first under the picker's Mine (drawn,
-one undo step, undone, redone) and its band the second (its texture handles on the band: KB-142); a material saved
-again offering its zone "Update to revision 2", never on its own; a made ground on the Bar's floor look drawn in its
-donor's three materials, its top (slot 2) given a material from pictures (KB-148); a model's slot bound to one under
-Choose… (Mine only), drawn, Reset, bound again and saved; `mapmaker shots asset`'s page steps for a material; and where
-a game install is set, the project set up only through the page saved, built quick, and its built map read back: the
-wall's face, the ground's top and the model's slot each hold the material's instance.
+closed asks first and says it is not kept; saved by Ctrl+S under a name typed and not yet left (and Ctrl and C, V, X,
+A the name field's own: KB-189), then saved again as a new material mapped Along (fitted once up); on that one a
+smaller colour picture and a first shine picture dropped on their slots and saved with their own bytes (KB-168), then
+a name typed and saved by Ctrl+S; the Assets side's Materials chip and In this map; a made wall's face given the
+first under the picker's Mine (drawn, one undo step, undone, redone) and its band the second (its texture handles on
+the band: KB-142); a material saved again offering its zone "Update to revision 2", never on its own; a made ground on
+the Bar's floor look drawn in its donor's three materials, its top (slot 2) given a material from pictures (KB-148); a
+model's slot bound to one under Choose… (Mine only), drawn, Reset, bound again and saved; a model's name typed in the
+model view and saved by Ctrl+S (KB-189); `mapmaker shots asset`'s page steps for a material; and where a game install
+is set, the project set up only through the page saved, built quick, and its built map read back: the wall's face,
+the ground's top and the model's slot each hold the material's instance.
 
 The run's server holds the fixture model in its scratch assets folder and is given the settings' game install, read
 only (browser_smoke.py ALL_RUNS: assets=True, install=True); a server without them skips the parts that need them.
@@ -98,6 +103,67 @@ def check_refused(page, stamp):
     assert not page.evaluate('viewer.materialView.isOpen')
     page.evaluate("() => document.querySelector('#projectBanner button.close')?.click()")
     return words
+
+
+# The pictures the page sends (POST /assets/pictures answered 201) and lets go (DELETE /assets/pictures/<token>), heard
+# in the page: window.__pictures {sent, gone}.
+PICTURE_PROBE = r"""() => {
+  if (window.__pictures) return;
+  const seen = window.__pictures = { sent: [], gone: [] };
+  const open = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+    if (method === 'POST' && String(url).startsWith('/assets/pictures'))
+      this.addEventListener('load', () => { if (this.status === 201) seen.sent.push(JSON.parse(this.responseText).upload); });
+    return open.call(this, method, url, ...rest);
+  };
+  const fetched = window.fetch;
+  window.fetch = function (input, init) {
+    const url = String(input?.url ?? input);
+    if ((init?.method ?? 'GET') === 'DELETE' && url.includes('/assets/pictures/')) seen.gone.push(url.split('/').pop());
+    return fetched.apply(this, arguments);
+  };
+}"""
+WAITING = "() => window.__pictures.sent.filter(t => !window.__pictures.gone.includes(t))"
+
+
+def close_banner(page):
+    page.evaluate("() => document.querySelector('#projectBanner button.close')?.click()")
+
+
+def check_batches(page, stamp):
+    """KB-191: more pictures dropped together than the server reads at once are refused before any is sent, the limit
+    said; a batch whose reading fails lets every picture it sent go, so nothing is left waiting on the server."""
+    page.evaluate(PICTURE_PROBE)
+    most = page.evaluate("async () => (await import('/material_view_rules.js')).PICTURES_AT_ONCE")
+    drop(page, [[f'Smoke{stamp}_{k}_BaseColor.png', 'brick', 32, 32] for k in range(most + 1)])
+    page.wait_for_function(f"() => document.getElementById('projectBanner')?.hidden === false && "
+                           f"/at most {most}/.test(document.getElementById('projectBanner').textContent)", timeout=30000)
+    words = banner_text(page)
+    page.wait_for_timeout(500)
+    assert page.evaluate('window.__pictures.sent') == [] and not page.evaluate('viewer.materialView.isOpen'), (words, page.evaluate('window.__pictures'))
+    close_banner(page)
+    # (the reading refused once by the server: what was sent for it let go; a refusal, as the smoke counts an answer of
+    # 500 or more as the server's fault)
+    page.route('**/assets/materials/reading.json', lambda route: route.fulfill(status=422, json={'error': 'The reading failed in the check.'}))
+    try:
+        drop(page, [[f'Smoke{stamp}_failed_BaseColor.png', 'brick', 32, 32], [f'Smoke{stamp}_failed_NormalGL.png', 'normal', 32, 32]])
+        page.wait_for_function("() => /could not be read/.test(document.getElementById('projectBanner')?.textContent ?? '')", timeout=60000)
+    finally:
+        page.unroute('**/assets/materials/reading.json')
+    page.wait_for_function(f"() => window.__pictures.sent.length === 2 && ({WAITING})().length === 0", timeout=10000)
+    assert not page.evaluate('viewer.materialView.isOpen')
+    close_banner(page)
+    # (a draft of a colour picture and one left out: the one left out let go at once, the draft's own when discarded)
+    drop(page, [[f'Smoke{stamp}_kept_BaseColor.png', 'brick', 32, 32], [f'Smoke{stamp}_kept_AO.png', 'normal', 32, 32]])
+    page.wait_for_function(f"() => {INFO}?.reading?.length === 2", timeout=60000)
+    assert [r['mark'] for r in info(page)['reading']] == ['ok', 'none'], info(page)['reading']
+    page.wait_for_function(f"() => ({WAITING})().length === 1", timeout=10000)
+    page.locator('#materialButton').click()
+    page.locator('#materialClose').click()
+    page.wait_for_selector('#leaveDialog:not([hidden])', timeout=10000)
+    page.locator('#leaveDiscard').click()
+    page.wait_for_function(f"() => !viewer.materialView.isOpen && ({WAITING})().length === 0", timeout=30000)
+    return dict(most=most, refused=words, sent=len(page.evaluate('window.__pictures.sent')))
 
 
 def check_draft(page, stamp):
@@ -215,6 +281,88 @@ def check_save_as_along(page, stamp):
     page.locator('#materialSaveAsOk').click()
     page.wait_for_function(f"() => {INFO}?.edit.name === 'Smoke{stamp} dado' && !{INFO}.dirty", timeout=120000)
     return info(page)
+
+
+def check_replace(page, stamp):
+    """KB-168: on the saved material open, a smaller colour picture dropped on its slot and a shine picture on the
+    empty Shine slot (a role it had none of): each the picture sent, never the saved one kept; saved, the server's
+    record has the new colour's sides and the shine."""
+    aid = info(page)['id']
+    before = page.evaluate(f"() => fetch('/assets/materials/{aid}.json', {{ cache: 'no-store' }}).then(r => r.json())")
+    small = before['pictures']['colour']['width'] // 4
+    for role, spec in (('colour', [f'Smoke{stamp}_small.png', 'brick', small, small]), ('shine', [f'Smoke{stamp}_shine.png', 'normal', 64, 64])):
+        drop(page, [spec], f'#assetPanel .matslot[data-role="{role}"]')
+        page.wait_for_function(f"() => {INFO}?.edit.pictures[{role!r}]?.fileName === {spec[0]!r}", timeout=60000)
+        picture = info(page)['edit']['pictures'][role]
+        assert picture.get('upload') and not picture.get('kept'), (role, picture)
+    page.wait_for_function(f"() => {INFO}?.drawnNow", timeout=120000)
+    saved = save(page)
+    after = page.evaluate(f"() => fetch('/assets/materials/{aid}.json', {{ cache: 'no-store' }}).then(r => r.json())")
+    assert saved['revision'] == before['revision'] + 1 and after['pictures']['colour']['width'] == small, (before['pictures'], after['pictures'])
+    assert 'shine' in after['pictures'], after['pictures']
+    return dict(colour=[before['pictures']['colour']['width'], small], roles=sorted(after['pictures']))
+
+
+# The Ctrl keys a text field's keydown had taken from it (prevented) by the view's handler, of `keys`.
+FIELD_KEYS = """([selector, keys]) => { const box = document.querySelector(selector); box.focus();
+  return keys.filter(k => !box.dispatchEvent(new KeyboardEvent('keydown', { key: k, ctrlKey: true, bubbles: true, cancelable: true }))); }"""
+
+
+def typed_and_saved(page, selector, name):
+    """`name` typed into the field `selector` over what it held (the field's own Ctrl+A), Ctrl+S pressed in it."""
+    box = page.locator(selector)
+    box.click()
+    box.press('Control+a')
+    page.keyboard.type(name)
+    page.keyboard.press('Control+s')
+
+
+def check_typed_draft(page, stamp):
+    """KB-189, the material view: a name typed into the draft's name field and Ctrl+S pressed before leaving it saves
+    the draft under that name; Ctrl and C, V, X or A in the field are the field's own, Ctrl+O still the view's."""
+    name = f'Smoke{stamp} first'
+    assert page.evaluate(FIELD_KEYS, ['#assetPanel input.assetname', ['c', 'v', 'x', 'a', 'o']]) == ['o']
+    typed_and_saved(page, '#assetPanel input.assetname', name)
+    page.wait_for_function(f"() => {INFO}?.id && !{INFO}.dirty", timeout=120000)
+    m = info(page)
+    record = page.evaluate(f"() => fetch('/assets/materials/{m['id']}.json', {{ cache: 'no-store' }}).then(r => r.json())")
+    assert m['edit']['name'] == name and record['name'] == name, (m['edit']['name'], record['name'])
+    return m
+
+
+def check_typed_saved(page, stamp):
+    """KB-189, the material view: on a saved material open, a name typed and Ctrl+S pressed in the field saves it as
+    its next revision under that name, never "nothing to save"."""
+    m = info(page)
+    name = f'Smoke{stamp} dado renamed'
+    typed_and_saved(page, '#assetPanel input.assetname', name)
+    page.wait_for_function(f"r => {INFO}?.revision > r && !{INFO}.dirty", arg=m['revision'], timeout=120000)
+    record = page.evaluate(f"() => fetch('/assets/materials/{m['id']}.json', {{ cache: 'no-store' }}).then(r => r.json())")
+    assert record['name'] == name and record['revision'] == m['revision'] + 1, (record['name'], record['revision'], m['revision'])
+    return dict(id=m['id'], revision=record['revision'])
+
+
+def check_model_typed(page, stamp):
+    """KB-189, the model view: a copy of the fixture model opened, a name typed and Ctrl+S pressed in the field saves
+    it under that name (a revision more); Ctrl and C, V, X or A in the field are the field's own."""
+    from browser_models import FIXTURE
+    name = f'Smoke{stamp} typed crate'
+    aid = page.evaluate("""([fixture, name]) => fetch(`/assets/models/${fixture}/duplicate`, { method: 'POST',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) }).then(r => r.json()).then(j => j.id)""", [FIXTURE, name])
+    page.evaluate(f"() => viewer.assetView.open({aid!r})")
+    page.wait_for_function(f"() => viewer.assetView.info()?.id === {aid!r}", timeout=60000)
+    assert page.evaluate(FIELD_KEYS, ['#assetPanel input.assetname', ['c', 'v', 'x', 'a', 'o']]) == ['o']
+    revision = page.evaluate(f"() => fetch('/assets/models/{aid}.json', {{ cache: 'no-store' }}).then(r => r.json()).then(r => r.revision)")
+    typed_and_saved(page, '#assetPanel input.assetname', f'{name} 2')
+    page.wait_for_function(f"r => fetch('/assets/models/{aid}.json', {{ cache: 'no-store' }}).then(x => x.json()).then(x => x.revision > r)",
+                           arg=revision, timeout=60000)
+    page.wait_for_function('() => !viewer.assetView.info().dirty', timeout=60000)
+    record = page.evaluate(f"() => fetch('/assets/models/{aid}.json', {{ cache: 'no-store' }}).then(r => r.json())")
+    assert record['name'] == f'{name} 2', record['name']
+    page.locator('#assetButton').click()
+    page.locator('#assetClose').click()
+    page.wait_for_function('() => !viewer.assetView.isOpen', timeout=60000)
+    return dict(id=aid, name=record['name'], revision=record['revision'])
 
 
 def close_view(page):
@@ -528,14 +676,17 @@ def check_material_view(ctx):
                         whole=True)
         stamp = time.strftime('%H%M%S')
         out['refused'] = check_refused(page, stamp)
+        out['batches'] = check_batches(page, stamp)
         check_draft(page, stamp)
         out['leave'] = check_leave_draft(page)
         out['repeat'] = check_repeat(page)
         check_frame(page)
-        first = save(page)
+        first = check_typed_draft(page, stamp)
         assert first['id'] and first['revision'] == 1 and not first['draft'], first
         dado = check_save_as_along(page, stamp)
         assert dado['id'] != first['id'] and dado['edit']['mapping'] == 'along', dado
+        out['replace'] = check_replace(page, stamp)
+        out['typed'] = check_typed_saved(page, stamp)
         close_view(page)
         state = assets_cards(page, 'materials')
         keys = {c['key'] for c in state['cards']}
@@ -550,6 +701,7 @@ def check_material_view(ctx):
         crate, crate_name = check_slot(page, first, stamp)
         from browser_breaking import place
         place(page, crate_name, (0.5, 0.55))
+        out['model'] = check_model_typed(page, stamp)
         check_shots_steps(page, first)
         out['build'] = check_build(page, first, stamp)
         out.update(first=first['id'], dado=dado['id'], crate=crate)
