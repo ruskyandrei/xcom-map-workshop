@@ -23,6 +23,7 @@ import paths  # noqa: E402
 paths.use('viewer', 'bake')     # export_math; the Build's looks
 from export_math import multiply, transform  # noqa: E402
 import looks  # noqa: E402
+import wall_cap  # noqa: E402
 
 __all__ = ['FRAC_WALL_END_INSET', 'FRAC_SLAB_LOOKS', 'MADE_KINDS', 'GROUND_LOOKS', 'donor_shape', 'wall_heights',
            'wall_look_storeys', 'stacked_heights', 'made_wall_along', 'FRAC_WALL_BOTTOM', 'FRAC_WALL_TOPS', 'FAMILIES',
@@ -142,6 +143,10 @@ def made_wall_along(wall, start=None, end=None):
     x1 = float(wall['x1']) - (inset if end is None else end)
     if wall.get('free') == 1:
         # (a free-form wall stands in its own numbers: its faces and heights)
+        if 'cap' in wall:
+            # The cap extends past the solid ends, including when the wall meets another at a corner.
+            rim = wall_cap.bounds(dict(wall, x0=x0, x1=x1), dict(half=half, top=top))
+            return (*rim[:4], bottom, rim[5])
         return (x0, x1, float(wall['y0']), float(wall['y1']), bottom, top)
     R = donor_shape('wall', wall)
     if not R:

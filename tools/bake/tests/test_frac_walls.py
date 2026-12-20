@@ -346,6 +346,34 @@ class Built(SharedPart, unittest.TestCase):
             comp = q.own(actor, 'FracturedStaticMeshComponent')
             self.assertEqual(q.name(q.own(comp, 'StaticMesh')), frac_wall.RECIPE['donor'])
 
+    def test_placed_brick_chunks_belong_to_the_made_wall_and_its_fragments(self):
+        import audit_world_geometry as audit
+        import wall_debris
+        with self.part() as part:
+            q = part.q
+            index = next(i for i in range(1, len(q.exports) + 1) if q.cls(i) == 'XComDestructionInstData')
+            r = q.native(index)
+            deco, piles, old = wall_debris.tables(q.data[r.pos:r.end], 0)
+            self.assertGreater(len(old), 0)
+            for made in self.made(part):
+                actor = q.by_name[PL + made['copy']]
+                for table, key in ((deco, 'brickChunks'), (piles, 'rubblePiles')):
+                    found = [c for a, c in struct.iter_unpack('<ii', table) if a == actor]
+                    self.assertEqual(len(found), 1, (made['copy'], key))
+                    component, = found
+                    self.assertEqual(q.own(component, 'm_DecoFracParent'), actor)
+                    self.assertEqual(q.own(component, 'm_FracturedStaticMeshComponent'), q.own(actor, 'FracturedStaticMeshComponent'))
+                    bits, placed = audit._bitfield(q, component), audit.instances(q, component)
+                    self.assertEqual(len(placed), made[key])
+                    self.assertEqual(len(bits), len(placed))
+                    limit = made['fragments'] if key == 'brickChunks' else made['columns']
+                    self.assertTrue(all(0 <= v < limit for v in bits))
+                    for point in placed:
+                        x, y, z, _ = lightmap_texels.world_matrix(q, component) @ point['matrix'][12:]
+                        self.assertAlmostEqual(y, -192, delta=10)
+                        self.assertGreater(z, -1)
+                        self.assertLess(z, 410)
+
     def test_the_new_meshes_are_written_whole_under_our_package(self):
         with self.part() as part:
             q = part.q

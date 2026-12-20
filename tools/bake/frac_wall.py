@@ -240,7 +240,8 @@ def _shaped(wall):
 # slots after the wall's own (wall_profile.faced, the wall faces from any look plan); `trims` {A, B}, what each face's
 # trims are apart from what it shows: 'none', a side of its look or {look, side} of another (wall_profile.faced, stage
 # M3b); `fragments`, the size of the pieces a break makes against its look's: one of wall_fragments.PRESETS ('smaller',
-# 'larger'; left out, its look's cells); `insideMapping`, a surface (uv_mapping's) its faces inside take, laid by each
+# 'larger'; left out, its look's cells); `cap`, a coping on the top fragments (wall_cap.py);
+# `insideMapping`, a surface (uv_mapping's) its faces inside take, laid by each
 # one's plane (mapped_inside; a material named on its inside: tools/editor/zone_edits.py); `look` and `plain` as the
 # request says. `storeys` means
 # nothing there. The cells' seeds are a lattice of the look's cell size counted from the frame's origin (the whole
@@ -328,6 +329,9 @@ def check_free(wall):
         raise NumbersError('free', "a wall of the free form's request holds free: 1 (it has %r)"
                            % (sorted(wall) if isinstance(wall, dict) else wall,))
     what = 'a free wall'
+    if 'cap' in wall:
+        import wall_cap
+        wall_cap.check(wall['cap'])
     look = look_of(wall)
     box = dict(x0=wall.get('x0'), x1=wall.get('x1'), y0=wall.get('y0', -float(look['half'])),
                y1=wall.get('y1', float(look['half'])), z0=wall.get('z0', float(look['bottom'])),
@@ -562,8 +566,13 @@ def solid_box(wall):
     lo, hi = extent(R)
     solid = solid_wall(wall, R)
     l0, l1 = solid.get('lean') or (0.0, 0.0)
-    return [min(solid['x0'] + l0 * lo, solid['x0'] + l0 * hi), max(solid['x1'] + l1 * lo, solid['x1'] + l1 * hi),
-            lo, hi, R['bottom'], R['top']]
+    box = [min(solid['x0'] + l0 * lo, solid['x0'] + l0 * hi), max(solid['x1'] + l1 * lo, solid['x1'] + l1 * hi),
+           lo, hi, R['bottom'], R['top']]
+    if wall.get('cap'):
+        import wall_cap
+        cap = wall_cap.bounds(solid, R)
+        box = [(max if k % 2 else min)(v, cap[k]) for k, v in enumerate(box)]
+    return box
 
 
 def face_extent(wall):
@@ -1469,6 +1478,9 @@ def fragment_faces_any(wall, faces, f, poly, R, P):
             a, b = sorted((p[0], q[0]))
             quad = [(a, -wb, z), (b, -wb, z), (b, wa, z), (a, wa, z)]
             slot, tex = P.cap(top)
+            if top and wall.get('cap'):
+                import wall_cap
+                wall_cap.add(faces, wall, R, f, a, b, slot, tex)
             chart = faces.chart(('cap', kind), length, wa + wb)
             faces.add(quad, (0, 0, 1 if top else -1), slot, f, [tex(x, y) for x, y, _ in quad], chart,
                       [(x - x0, y + wb) for x, y, _ in quad])
@@ -1611,6 +1623,13 @@ def solids(wall, R=None):
         else:
             strips.append([a, b, runs])
     boxes = [((a, ylo, z0), (b, yhi, z1)) for a, b, runs in strips for z0, z1 in runs]
+    if wall.get('cap'):
+        import wall_cap
+        _, _, cy0, cy1, cz0, cz1 = wall_cap.bounds(wall, R)
+        for a, b, runs in strips:
+            if runs and abs(runs[-1][1] - zt) < 1e-6:
+                a, b = wall_cap.span(wall, a, b)
+                boxes.append(((a, cy0, cz0), (b, cy1, cz1)))
     l0, l1 = wall.get('lean') or (0.0, 0.0)
     if abs(l0) <= 1e-9 and abs(l1) <= 1e-9:
         return boxes

@@ -975,6 +975,48 @@ class ImportsKeptByDonor(unittest.TestCase):
         self.assertNotIn(dest.import_of(loose, -1, None), (a, b))
 
 
+@unittest.skipUnless(BAR and BAR.exists(), NO_BAR)
+class StagedMasonry(unittest.TestCase):
+    def test_bar_wall_supplies_materials_and_first_destruction_entries(self):
+        import audit_world_geometry as audit
+        import wall_debris
+        base, why = labpaths.install_map('AlienBase01')
+        if not base or not base.exists():
+            self.skipTest(why)
+        p = Package(base)
+        index, = [i for i in range(1, len(p.exports) + 1) if p.cls(i) == 'XComDestructionInstData']
+        self.assertIsNone(p.own(index, 'MaxJoinKey'))
+        raw = p.native(index)
+        self.assertEqual(p.data[raw.pos:raw.end], bytes(12))
+        materials = ('GEN_MaterialParents.Destruction.Building_Fracturable_DecoMesh', 'BrickPile.Materials.BrickPile_C')
+        self.assertFalse(set(materials) & p.by_name.keys())
+        grid = native_copy.level_grid(p)
+        place = [grid['ox'] + 96 * (grid['nx'] // 2 - 2), grid['oy'] + 96 * (grid['ny'] // 2), 16]
+        wall = dict(actor='XComDecoFracLevelActor_17', donor=dict(package='URB_Bar', sha256=transplant.sha256(BAR)),
+                    location=place, rotation=[0, 0, 0], label='Bar masonry',
+                    generated=dict(kind='fracWall', version=1, wall=dict(x0=0., x1=384., openings=[], seed=2)))
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            staged, edit, _ = transplant.stage_edit(base, out, dict(copies=[wall]), schema=game_schema())
+            self.assertTrue(set(materials) <= Package(staged).by_name.keys())
+            manifest = native_copy.build(native_copy.edit_state(staged, out, 'BarWall', edit))
+            q = Package(out / 'BarWall.upk')
+            made, = manifest['nativeCopies']['generatedWalls']
+            actor = q.by_name[PL + made['copy']]
+            self.assertEqual(q.own(index, 'MaxJoinKey'), 1)
+            raw = q.native(index)
+            chunks, piles, single = wall_debris.tables(q.data[raw.pos:raw.end], 0)
+            self.assertEqual(single, b'')
+            for table, cls, path, field in zip((chunks, piles), (wall_debris.DECO, wall_debris.DEBRIS), materials,
+                                               ('brickChunks', 'rubblePiles')):
+                owner, component = struct.unpack('<ii', table)
+                self.assertEqual((owner, q.cls(component), q.own(component, 'ComponentJoinKey')), (actor, cls, 1))
+                self.assertEqual(q.exports[component - 1]['outer'], q.own(index, 'LevelVolume'))
+                self.assertEqual(q.refs(q.own(component, 'Materials')), [q.by_name[path]])
+                self.assertGreater(made[field], 0)
+                self.assertEqual(len(audit.instances(q, component)), made[field])
+
+
 @unittest.skipUnless(BAR and BAR.exists() and POLICE and POLICE.exists(),
                      NO_BAR if not (BAR and BAR.exists()) else NO_POLICE)
 class StagedCopy(unittest.TestCase):

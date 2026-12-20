@@ -49,6 +49,7 @@ import made_split
 import made_materials
 import frac_wall     # (loaded already: ground's import loads it)
 import uv_mapping
+import wall_cap
 import wall_faces
 import wall_fragments
 import wall_posts
@@ -204,6 +205,13 @@ def free_valid(kind, n, num):
         return False
     if 'sides' in n and not (kind == 'fracWall' and sides_valid(n['sides'])):
         return False
+    if 'cap' in n:
+        if kind != 'fracWall':
+            return False
+        try:
+            wall_cap.check(n['cap'])
+        except ValueError:
+            return False
     seed = n.get('seed', 1)
     if not isinstance(seed, int) or isinstance(seed, bool):
         return False
@@ -656,6 +664,55 @@ def opening_box(location, rotation, o, half=12.0):
 
 
 WALL_STACK_GAP = 24.0      # a made wall's bottom this near another's top stands on it (made_walls_stacked)
+COPING_HEIGHT = 24.0       # only a thin, separately drawn wall is a likely cap (EXP-206's was 12 high)
+
+
+def _rim_runs(wall, y, z, support=False):
+    """Solid lengths along the line y on a made wall's rim. Joint posts on the support cannot break."""
+    ends = wall.get('ends') or ('free', 'free')
+    span = wall_posts.solid_span(wall, ends)
+    lo, hi = [x + (e['lean'] * y if isinstance(e, dict) else 0) for x, e in zip(span, ends)]
+    gaps = [(o['x0'], o['x1']) for o in wall.get('openings') or [] if o['z0'] <= z <= o['z1']]
+    if support:
+        gaps.extend((a, b) for a, b in wall.get('posts') or [])
+    for a, b in sorted(gaps):
+        if lo < min(a, hi):
+            yield lo, min(a, hi)
+        lo = max(lo, b)
+    if lo < hi:
+        yield lo, hi
+
+
+def _coping_on(upper, lower):
+    """Whether a separate cap rests along a breakable wall. Compare in the support's own frame so crossing
+    walls and near misses between parallel walls never pass on their world boxes alone."""
+    if lower.get('durability') == 'indestructible':
+        return False
+    cap, wall = (c['generated']['wall'] for c in (upper, lower))
+    if 'cap' in wall:
+        return False  # the top of this wall is already taken by its own coping
+    ma, mb = (transform(c['location'], c['rotation'], [1, 1, 1]) for c in (upper, lower))
+    along, up = (sum(ma[i][k] * mb[i][k] for i in range(3)) for k in (0, 2))
+    if up < 1 - 1e-10 or abs(along) < 1 - 1e-10 or mb[2][2] <= 0:
+        return False
+    sign = 1 if along > 0 else -1
+    x, y, z = (sum((ma[i][3] - mb[i][3]) * mb[i][k] for i in range(3)) for k in range(3))
+    bottom, top, _, half = wall_heights(wall)
+    top = (wall.get('band') or (bottom, top))[1]
+    if abs(z + cap['z0'] - top) > 1e-4:
+        return False
+    a, b = sorted((y + sign * cap['y0'], y + sign * cap['y1']))
+    c, d = wall.get('y0', -half), wall.get('y1', half)
+    left, right = max(a, c), min(b, d)
+    if right - left < min(b - a, d - c) / 2:
+        return False
+    mid = (left + right) / 2
+    for u, v in _rim_runs(cap, sign * (mid - y), cap['z0']):
+        start, end = sorted((x + sign * u, x + sign * v))
+        for lo, hi in _rim_runs(wall, mid, top, support=True):
+            if min(end, hi) - max(start, lo) > TILE / 4:
+                return True
+    return False
 
 # The longest text a made shape's numbers hold (a skin's mesh, material or map path): the longest material path the
 # editor's server reads of a map (tools/viewer/library.py MATERIAL_TEXT), so a skin the page can draw builds, and one
@@ -770,7 +827,7 @@ class MadeEdits:
             w = g.get('wall')
             ok = (isinstance(w, dict) and num(w.get('x0')) and num(w.get('x1')) and w['x1'] - w['x0'] >= FRAC_WALL_MIN_LENGTH
                   and w['x1'] - w['x0'] <= MADE_MAX_TILES * TILE + 1e-6 and 'ends' not in w and 'whole' not in w
-                  and 'posts' not in w
+                  and 'posts' not in w and 'cap' not in w
                   and (('look' not in w and version < 3) or (version >= 2 and look_valid(
                       'fracWall', w.get('look'), version, DONOR_LOOK_SINCE['fracWall'], FRAC_WALL_LOOKS)))
                   and isinstance(w.get('seed', 1), int) and isinstance(w.get('storeys', 2), int)
@@ -1217,18 +1274,36 @@ class MadeEdits:
                                       ends)
 
     def made_walls_stacked(self):
-        """A note for each made wall standing on another (custom geometry plan, M2 item 6; F-127): its bottom within
+        """Warn once per thin coping that can hang after a break (F-906). For other made walls, note a stack
+        (custom geometry plan, M2 item 6; F-127): its bottom within
         WALL_STACK_GAP of the other's top, the two overlapping across and by more than a tile's quarter along. When
         the one under it breaks, it stays standing: the game passes a break from one fracturing piece to another only
         up to the height the blast reached (research/native/frac-neighbours.md), and the game's own walls keep their
         upper part over a hole broken under it (EXP-75 run C)."""
+        # Judge thin caps by their authored height, never by the last slice of a split tall wall.
+        caps = {c['label'] for c, _ in self.wholes for w in [c['generated']['wall']]
+                if w.get('free') and w['z1'] - w['z0'] <= COPING_HEIGHT}
+        warned = set()
         for upper, where in self.walls:
             a = upper.get('box')
-            if not a:
+            name = upper.get('whole') or upper['label']
+            if not a or name in warned:
                 continue
             for lower, _ in self.walls:
                 b = lower.get('box')
-                if lower is upper or not b or abs(a[4] - b[5]) > WALL_STACK_GAP or lower['member'] == upper['member']:
+                if lower is upper or not b or lower['member'] == upper['member']:
+                    continue
+                if name in caps:
+                    if any(a[i] > b[i + 1] + 1e-4 or b[i] > a[i + 1] + 1e-4 for i in (0, 2, 4)):
+                        continue
+                    if _coping_on(upper, lower):
+                        self.c.warn('wall-coping', "%s is a separate cap. If the wall below breaks, the cap can hang "
+                                    "in the air. Use Join cap on aligned walls or use the supporting wall's own trims."
+                                    % name, **where)
+                        warned.add(name)
+                        break
+                    continue
+                if abs(a[4] - b[5]) > WALL_STACK_GAP:
                     continue
                 along = 0 if a[1] - a[0] >= a[3] - a[2] else 1
                 over = [min(a[2 * k + 1], b[2 * k + 1]) - max(a[2 * k], b[2 * k]) for k in range(2)]

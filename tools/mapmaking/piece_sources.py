@@ -111,7 +111,7 @@ def zoned(generated, materials, tag='piece'):
     return out
 
 
-def bodied(generated, trims=None, fragments=None, tag='wall'):
+def bodied(generated, trims=None, fragments=None, tag='wall', cap=None):
     """Shared by map and prefab generators: a made wall's request with each face's trims apart from what it shows and
     the pieces a break makes (stage M3b), by the record's one rule (tools/viewer/made_materials.py set_trims; the
     Build's tools/bake/wall_fragments.py). `trims` {face: value}, a face 'A' or 'B' (A toward +y of a wall drawn
@@ -139,7 +139,20 @@ def bodied(generated, trims=None, fragments=None, tag='wall'):
         except ValueError as error:
             raise ValueError('%s: %s' % (tag, error)) from None
         out = dict(out, wall=dict(out['wall'], fragments=fragments))
+    if cap is not None:
+        import wall_cap
+        wall_cap.check(cap)
+        out = dict(out, wall=dict(out['wall'], cap=dict(cap)))
     return out
+
+
+def capped_box(box, cap):
+    """The authored bounds of a wall including its optional cap."""
+    if not cap:
+        return box
+    x0, x1, y0, y1, z0, z1 = box
+    overhang = cap.get('overhang', 0)
+    return [x0 - cap.get('start', 0), x1 + cap.get('end', 0), y0 - overhang, y1 + overhang, z0, z1 + cap['height']]
 
 
 def copy_records(parts, x, y, z, deg, name, pitch=0, roll=0, durability=None):

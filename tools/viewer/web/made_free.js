@@ -180,6 +180,7 @@ export function freeNumbers(kind, n, ends = null, pose = null, posts = null, zon
   const out = { free: 1, x0: n.x0, x1: n.x1, y0: n.y0, y1: n.y1, z0: n.z0, z1: n.z1, seed: n.seed ?? 1 };
   if (kind === 'fracWall') {
     out.tall = n.tall ?? 'repeat';
+    if (n.cap) out.cap = { ...n.cap };
     out.openings = (n.openings ?? []).map(o => ({ x0: o.x0, x1: o.x1, z0: o.z0, z1: o.z1 }));
     if (ends && (ends[0] !== 'free' || ends[1] !== 'free')) out.ends = ends.map(e => (typeof e === 'string' ? e : { inset: e.inset, lean: e.lean }));
     if (posts?.length) out.posts = posts.map(([a, b]) => [a, b]);
@@ -234,6 +235,10 @@ export function freeBounds(kind, n, ends = null) {
     const reach = e => (typeof e === 'object' && e ? e.inset - Math.abs(e.lean) * half : e === 'line' ? 0 : e === 'through' ? -half : spec.endInset);
     const [e0, e1] = ends ?? ['free', 'free'];
     b = [n.x0 + reach(e0), n.x1 - reach(e1), n.y0 - proud, n.y1 + proud, n.z0, n.z1];
+    if (n.cap) {
+      const y = Math.max(proud, n.cap.overhang ?? 0);
+      b = [b[0] - (n.cap.start ?? 0), b[1] + (n.cap.end ?? 0), n.y0 - y, n.y1 + y, n.z0, n.z1 + n.cap.height];
+    }
   }
   const h = [0, 1, 2].map(k => (b[2 * k + 1] - b[2 * k]) / 2);
   return [(b[0] + b[1]) / 2, (b[2] + b[3]) / 2, (b[4] + b[5]) / 2, ...h, Math.hypot(...h)];

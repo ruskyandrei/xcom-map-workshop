@@ -269,6 +269,15 @@ def free_wall_pieces(wall, look_storeys, heights, ends=False):
                 continue
             whole = [a - x0, x1 - x0, dz, height, x0]
             piece = dict(keep, x0=0.0, x1=b - a, openings=gaps, whole=whole, **level)
+            if 'cap' in wall:
+                if dz != levels[-1][0]:
+                    piece.pop('cap')
+                else:
+                    cap = piece['cap'] = dict(wall['cap'])
+                    if j:
+                        cap.pop('start', None)
+                    if j != len(xs) - 2:
+                        cap.pop('end', None)
             piece_posts(piece, wall, a, b - a)
             if ends:
                 e = [wall_ends[0] if j == 0 else 'line', wall_ends[1] if j == len(xs) - 2 else 'line']

@@ -280,6 +280,15 @@ class Placing(unittest.TestCase):
             d.wall(sources.get('look:wall:Warehouse Brick'), 0, 0, 0, 0, 384, materials={'A': {'material': {'game': 7}}})
         self.assertEqual(len(d.added), count)
 
+    def test_wall_with_an_integrated_cap(self):
+        d = self.doc
+        brick = d.sources.get('look:wall:Warehouse Brick')
+        cap = dict(height=12.5, overhang=5, end=6)
+        actor = d.wall(brick, d.x(4), d.y(4), d.z(0), 0, 384, cap=cap)
+        self.assertEqual(next(a for a in d.added if a['actor'] == actor)['generated']['wall']['cap'], cap)
+        with self.assertRaises(ValueError):
+            d.wall(brick, d.x(7), d.y(4), d.z(0), 0, 384, cap=dict(height=-1))
+
     def test_a_walls_trims_and_fragments(self):
         """trims= and fragments= on a wall (stage M3b): the record's form (made_materials.set_trims), a side of its own
         look written as its letter and another look's as {look, side}, fragments in its numbers; a prefab takes it, the

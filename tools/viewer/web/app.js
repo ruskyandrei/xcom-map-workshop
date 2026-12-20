@@ -1092,6 +1092,7 @@ const { addWallOpening, deleteWallOpening, groundPanel, roomOfSelection, slabPan
   $, boxOf, changeWall, flashHint, gizmo, handleWall, isMadeGround, isMadeSlab, isMadeWall, isPlain, liveKeys,
   liveMembers, lookRow, madeRoot, madeWallRoot, matchFace, openLookPicker, originalOf, plainLook, selectionGroup, setMadeLook,
   setWall, setWallFace, showFace, slabTilesOf, texturePanel, wallLookOf, wallPiecesWords, wallState, zones: zoneRows,
+  removeCap: root => deleteNow(true, [root]),
   // (made further down: called through, since it is not made yet while this runs)
   breakRow: (kind, g, keeps) => breakRow(kind, g, keeps),
   // (a face's picker's Yours: the user's saved looks, each setting the whole wall, saved_look_wiring.js)

@@ -716,8 +716,8 @@ def stage_edit(map_path, out, edit, cooked=None, schema=None, imported=None):
                    flares=sum(1 for a in effect_actors if (key, a) in flare_sources), staged=staged, objectsBrought=0, objectsReused=0, cut=[], sizes=[], bytes=0, brought=[], newNames=0,
                    addedImports=0, shelled=[])
 
-        def stage_roots(roots, remap):
-            r = bring(dest.g, dest, donor, roots, remap)
+        def stage_roots(roots, remap, assets=False):
+            r = bring(dest.g, dest, donor, roots, remap, assets=assets)
             row['objectsBrought'] += len(r['brought'])
             row['objectsReused'] += r['reused']
             row['bytes'] += r['bytes']
@@ -742,6 +742,10 @@ def stage_edit(map_path, out, edit, cooked=None, schema=None, imported=None):
                 roots += volumes
             placed = stage_roots(roots, shared)
             staged.update({a: placed[a] for a in members})
+        import wall_debris
+        extra = wall_debris.material_roots(donor, group, dest)
+        if extra:
+            stage_roots(extra, shared, assets=True)
         # an effect or a sound (the lanes' copies): its actor alone, as a piece is; what it names of its home map's
         # other actors is cut (the library offers none that rides on another), its system or waves reused where this
         # map has them by path already (transplant's rule for any asset; `sizes` lists those of another size)

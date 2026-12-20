@@ -247,6 +247,42 @@ In a project, the change list's `material` operation sets one zone (`null` gives
   it names, a line where the Build does otherwise and Choose... for the picker's Materials side. A zone an agent names
   shows there; nothing more needs doing for the user to see or change it.
 
+## A cap that breaks with its wall
+
+A thin cap made as a separate wall can hang in the air after a blast removes its support. Check for
+`wall-coping` with `mapmaker compile <key>` or `mapmaker prefab check <prefab>`. The warning leaves both
+walls as drawn. Choose a look with a crown or use a cap on the supporting wall.
+
+For a generator, both the map and prefab `wall` methods take `cap`. The example adds 12 units above the body's
+72, extends 5 beyond **each** face and extends 6 past the far end. Height must be positive. The optional
+`overhang`, `start` and `end` default to zero. Each number is at most 24 game units.
+
+<!-- api -->
+```python
+d = ctx.doc
+w = d.wall(look, x, y, z, 90, 328, height=72, thick=28, cap={'height': 12, 'overhang': 5, 'end': 6})
+```
+
+For two existing made walls, pick both and use **Join cap** in the Wall section. Undo restores both. In a
+workspace preview the same change by actor name, in either order.
+
+- `mapmaker join-cap <key> <lower> <upper> --dry-run`
+- `mapmaker join-cap --prefab "<prefab>" <lower> <upper> --dry-run`
+
+Review the dimensions, the actor to remove and any trim change. Omit `--dry-run` to save in the workspace,
+then compile or check the prefab again. Update the generator too if it recreates these pieces. Joining
+removes the upper actor and uses the supporting wall's trim zone. If the cap names a single material on both
+faces and its trim, that material replaces the supporting wall's trim too.
+
+Use level, parallel, ungrouped and unlinked walls in contact. The cap must cover the full length and overhang equally on
+both faces. A gap through the joint, a damaged wall, a cap with a separate break setting, or different cap
+materials needs a deliberate edit before the join.
+
+On a breakable masonry wall with the game's brick decoration, `mapmaker build <key>` adds chunks along
+the break and rubble at the foot. In a quick or baked build, `manifest.json` lists the available
+`brickChunks` and `rubblePiles` by actor under `wallDebris`. The game shows piles as the wall breaks.
+Joining a cap ties it to the top fragments. The game can still leave a whole upper fragment in the air.
+
 ## A face's trims and a wall's fragments
 
 A made wall's face keeps its surface and can take its trims (the skirting, cornice and crown strips that stand proud

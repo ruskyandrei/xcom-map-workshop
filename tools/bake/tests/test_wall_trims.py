@@ -42,6 +42,21 @@ def face_polys(built, X):
 
 
 class TrimsNone(unittest.TestCase):
+    def test_a_joined_cap_goes_on_its_supporting_fragments_and_collision(self):
+        w = wall(trims=dict(A='none', B='none'), ends=['line', 'line'], openings=[], z1=72)
+        base = frac_wall.build(w)
+        with_cap = dict(w, cap=dict(height=12.5, overhang=5, end=6))
+        built = frac_wall.build(with_cap)
+        sound(self, built)
+        self.assertEqual(len(built['fragments']), len(base['fragments']))
+        self.assertEqual(frac_wall.solid_box(with_cap), [-13.5, 419.25, -13, 13, -16, 84.5])
+        self.assertIn(((-13.5, -13, 72), (419.25, 13, 84.5)), built['solids'])
+        for before, after in zip(base['fragments'], built['fragments']):
+            self.assertEqual(after['box'][5], 84.5 if before['box'][5] == 72 else before['box'][5])
+        for value in ({}, {'height': True}, {'height': -1}, {'height': 1, 'end': 25}, {'height': 10, 'length': 1}):
+            with self.assertRaises(NumbersError):
+                frac_wall.build(dict(w, cap=value))
+
     def test_a_face_with_no_trims_is_one_flat_surface(self):
         plain, flat = frac_wall.shaped(wall()), frac_wall.shaped(wall(trims=dict(A='none')))
         self.assertEqual(flat['profile']['A'], [[8.0, -16.0], [8.0, 390.0]])
@@ -159,7 +174,8 @@ class TrimsOfALook(unittest.TestCase):
 
 class Pieces(unittest.TestCase):
     def test_a_tall_stretched_wall_and_a_split_one_keep_the_trims(self):
-        w = wall(z1=700.0, tall='stretch', x1=2200.0, openings=[], ends=None, trims=dict(A='none', B=dict(look=look(BAR), side='B')))
+        w = wall(z1=700.0, tall='stretch', x1=2200.0, openings=[], ends=None, trims=dict(A='none', B=dict(look=look(BAR), side='B')),
+                 cap=dict(height=11.25, start=3, end=5, overhang=2.25))
         def look_storeys(numbers):
             own = frac_wall.storeys_of(frac_wall.look_of(numbers))
             return max(own), max(own) > 1 and 1 in own
@@ -169,8 +185,14 @@ class Pieces(unittest.TestCase):
             return float(R['bottom']), float(R['top'])
         pieces = list(made_split.wall_pieces(w, look_storeys, heights))
         self.assertGreater(len(pieces), 1)
-        for _, _, piece in pieces:
+        for dx, dz, piece in pieces:
             self.assertEqual(piece.get('trims'), w['trims'])
+            high = dz == max(p[1] for p in pieces)
+            self.assertEqual('cap' in piece, high)
+            if high:
+                self.assertEqual(piece['cap'].get('start', 0), 3 if dx == 0 else 0)
+                self.assertEqual(piece['cap'].get('end', 0), 5 if dx == max(p[0] for p in pieces) else 0)
+                self.assertEqual(piece['cap']['height'], 11.25)
             R = frac_wall.shaped(piece)
             self.assertEqual([y for y, _ in R['profile']['A']], [8.0, 8.0])
             sound(self, frac_wall.build(piece))

@@ -260,6 +260,18 @@ Only a save is refused at an older number (it comes from a page older than the s
 read it at any number the server reads, `POST /prefabs/size` and `POST /prefabs/recover-sources` included, and the file
 keeps its number until it is saved again; before 24 November 2026 those two refused it as a stale page's save, so a
 prefab saved by an earlier editor couldn't be placed until it was saved again in the builder.
+
+**Joined wall caps (20 December 2026).** A free wall may carry `wall.cap` with required `height` and optional
+`overhang` (per face), `start` and `end` (length past each end). Each measure is in game units up to 24.
+Height is positive and the others default to zero. The cap extends above `z1`, uses the top trim slot,
+adds collision, and shares the top fragments of its wall. A split wall carries it on its highest pieces
+only. Join cap turns a compatible pair into this single piece. The upper actor is removed. One material
+on all of the cap replaces the wall's trim. A separate cap remains independent unless explicitly joined.
+
+On an eligible made masonry wall, the Build writes decoration on the level volume. The manifest's
+`wallDebris` lists the built actors and their counts of `brickChunks` and `rubblePiles`.
+These count available instances. The game determines which appear at a break.
+
 Since 21 November 2026 a made piece's `generated` may be in the free form: `fracWall` version 5, `fracSlab` version 4,
 `ground` version 5, whose numbers carry `free: 1` and say everything in fields: the extents at any size in the piece's
 own frame (`x0`..`x1`, `y0`..`y1`, `z0`..`z1`: a wall's ends, faces and bottom and top; a slab's footprint and plate; a

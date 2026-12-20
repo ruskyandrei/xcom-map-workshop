@@ -57,8 +57,9 @@ A piece lit from nothing (a foreign or a fresh copy) that is a fracturing mesh w
 section, lightmap_texels.inside_triangles: the faces a break shows, buried in the piece till then) has them lit as the
 game's bake lights a fracturing piece's (F-830): their texels take the direct light of its lightmap's lights as
 though the piece itself were not there (shadows.Passing: the piece's own triangles let the shadow rays through, every
-other piece's stop them), and no bounce, of which the game's bake gives them next to none; its shadow map of the
-dominant light the same (shadowmaps.fresh_shadow_map). Before, they were left out as buried texels are, and drew black
+other piece's stop them). The dominant shadow map follows the same rule (shadowmaps.fresh_shadow_map).
+Only generated walls also borrow a little nearby indirect light for a break (wall_break_light, KB-158).
+Before, they were left out as buried texels are, and drew black
 at a break (KB-146). The rule holds for every texel of them, buried or not (F-884): one the buried test misses (where
 a floor plate or ground passes through the wall's foot, its rays meet that surface's front) was traced through its
 own wall to black; it keeps its place among the piece's texels (its bounce gather as before) and takes the rule's
@@ -1101,6 +1102,47 @@ def shadows_meet(lights, edit, box):
     return False
 
 
+def wall_break_light(work, parts):
+    """Diffuse a little exterior light into dark cuts in a made wall, capped at 0.12 linear.
+
+    A buried face has no open hemisphere of its own. Average up to eight nearby samples on this wall,
+    excluding other cuts, and spread their colour equally over the three basis directions. Only make up
+    the shortfall below this level. No light is invented on an unlit wall or added to sunlit faces.
+    """
+    inner, opened = work.get('inner'), work.get('open_inside')
+    gathered = parts.get('first_gathered')
+    if ((inner is None and opened is None) or gathered is None or
+            not work['mesh']['mesh'].startswith('XComMapEdGeo.FracWall_')):
+        return parts
+    from scipy.spatial import cKDTree
+    points = work['geo']['world']
+    idx = work['gidx']
+    outer = ~np.isin(idx, opened) if opened is not None else np.ones(len(idx), bool)
+    if not outer.any():
+        return parts
+    tree = cKDTree(points[idx[outer]])
+    light = np.maximum(gathered[outer], 0).sum(axis=1)
+    # A cross-section deep in a thick wall can have only dark samples nearby. Include a weak
+    # diffuse return from the lit part of the wall. Never use the other cuts as a source.
+    direct = np.maximum(parts['first_direct'][idx[outer]], 0).sum(axis=1)
+    reflected = 0.06 * direct.mean(axis=0)
+
+    def filled(world, direct):
+        _, near = tree.query(world, k=list(range(1, min(8, len(light)) + 1)))
+        colour = 0.35 * light[near].mean(axis=1) + reflected
+        peak = np.maximum(colour.max(axis=1, keepdims=True), 1e-12)
+        floor = np.minimum(peak, 0.12)
+        missing = np.maximum(0, floor - direct.sum(axis=1).max(axis=1, keepdims=True))
+        return direct + ((colour / peak) * missing / 3)[:, None, :]
+
+    lit = dict(parts)
+    if inner is not None:
+        lit['inner_direct'] = filled(inner['world'], parts['inner_direct'])
+    if opened is not None:
+        lit['open_direct'] = filled(points[opened], parts['open_direct'])
+    return lit
+
+
 def assemble_component(p, work, parts, scene=None, after=None, exact=False):
     """The texture images and the report of one component from its prepared work and its light (compute_component's
     result, the bands joined). See relight_component."""
@@ -1127,6 +1169,8 @@ def assemble_component(p, work, parts, scene=None, after=None, exact=False):
         return coef, gather_stats(sc, gidx, sigma, indirect, coef)
 
     coef, stats = total('first', main, geo if fresh else geo_b)
+    if fresh:
+        parts = wall_break_light(work, parts)
     open_inside = work.get('open_inside')
     if open_inside is not None:
         # the inside faces' texels the buried test missed take the rule's light in place of their own trace through
@@ -1143,8 +1187,7 @@ def assemble_component(p, work, parts, scene=None, after=None, exact=False):
             reached_light = reached_light + smooth_to(main, geo, gidx, parts['first_gathered'], reached)
     inner = work.get('inner')
     if inner is not None:
-        # the inside faces' buried texels after the others, with the direct light alone (compute_component): the
-        # bounce is spread to the others only, and the game's bake gives them next to none (F-830)
+        # The buried faces follow the others. They receive direct light and, on made walls, the break fill.
         geo = dict(geo, **{k: np.concatenate([geo[k], inner[k]]) for k in TEXEL_KEYS})
         coef = np.concatenate([coef, parts['inner_direct']])
     if reached is not None:

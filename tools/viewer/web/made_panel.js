@@ -17,7 +17,8 @@
 import * as THREE from 'three';
 import { TILE } from './constants.js';
 import { onHub } from './edit_hub.js';
-import { cachePrefix, data, roots, selected, setWallFocus, volumeRoots, wallFocus } from './editor_state.js';
+import { cachePrefix, data, groupIndex, roots, selected, setWallFocus, volumeRoots, wallFocus } from './editor_state.js';
+import { joinWallCap } from './wall_cap_join.js';
 import { anotherRock, GROUND, groundLookOf, groundWords as groundShapeWords, resetRock, slopeOf, slopeWords, toolGround,
          turnedGround } from './ground.js';
 import { slabTileWords } from './floors.js';
@@ -37,7 +38,7 @@ import { slabBreaks } from './piece_records.js';
 
 export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, gizmo, handleWall, isMadeGround,
                                   isMadeSlab, isMadeWall, isPlain, liveKeys, liveMembers, lookRow, madeRoot,
-                                  madeWallRoot, matchFace, openLookPicker, originalOf, plainLook, selectionGroup,
+                                  madeWallRoot, matchFace, openLookPicker, originalOf, plainLook, removeCap, selectionGroup,
                                   setMadeLook, setWall, setWallFace, showFace, slabTilesOf, texturePanel, wallLookOf,
                                   wallPiecesWords, wallState, zones, savedSide = () => null }) {
   // ---- the piece panel's Wall section
@@ -100,6 +101,15 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
     // Join ends: with two made walls picked
     const two = pickedWalls();
     $('wallJoin').hidden = two.length !== 2;
+    const button = $('wallJoinCap');
+    button.hidden = two.length !== 2 || gizmo.picks().ids.length !== 2;
+    if (!button.hidden) {
+      const plan = capPlan(two);
+      button.disabled = Boolean(plan.refused);
+      button.title = plan.refused ?? (plan.trimChanged
+        ? "Replace the upper wall with a cap. Its material will also replace the supporting wall’s trim."
+        : "Replace the upper wall with a cap in the supporting wall’s trim material. It breaks with the wall.");
+    }
     breakRow('wall', g, o.keepsPieces);
     $('wallNote').textContent = `Made with ${look ? `${look.package}'s` : 'its donor\'s'} materials. `
       + 'Doorways, windows and holes are walked, seen and shot through by the lines between tiles\' centres. '
@@ -429,6 +439,27 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
   }));
   // The made walls picked now (their roots), for Join ends.
   const pickedWalls = () => gizmo.picks().ids.map(id => madeWallRoot(id)).filter(Boolean);
+  function capPlan(pair) {
+    if (pair.length !== 2 || gizmo.picks().ids.length !== 2 || gizmo.selection().length !== 2
+        || pair.some(({userData: {source: s}}) => groupIndex.has('added|' + s.actor) || s.prefab || s.partner
+          || gizmo.linkedCount(s.id)))
+      return {refused: 'Pick two ungrouped, unlinked walls.'};
+    return joinWallCap(pair.map(root => {
+      const {durability, flags, hidesWithFloor} = root.userData;
+      return {...wallState(root), durability, flags, hidesWithFloor, tinted: root.userData.source.added.tinted};
+    }));
+  }
+  $('wallJoinCap').onclick = e => {
+    e.currentTarget.blur();
+    const pair = pickedWalls(), plan = capPlan(pair);
+    if (plan.refused) { flashHint(plan.refused); return; }
+    const root = pair[plan.support], before = wallState(root);
+    removeCap(pair[1 - plan.support]);
+    setWall(root, {...before, generated: plan.generated}, before);
+    gizmo.joinLast(2);
+    flashHint((plan.trimChanged ? 'Joined the cap and applied its material to the wall trim' : 'Joined the cap to the wall')
+      + ' · Ctrl+Z restores both walls');
+  };
   $('wallJoin').onclick = e => {
     e.currentTarget.blur();
     const [ra, rb] = pickedWalls();

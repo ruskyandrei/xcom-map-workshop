@@ -7844,6 +7844,8 @@ inside its corner, at 40 and 18 degree lenses).
   through. The skirtings were hidden by a wall in front.
 
 ### F-859 · A made wall breaks with no loose chunks or rubble piles; the game makes none at run time
+**Fixed in the Build** (20 December 2026, EXP-213). The history below explains why each eligible wall needs
+new decoration components, with its actual fragments for loose bricks and its columns for piles.
 **Seen** (19 December 2026, [EXP-203](experiments/EXP-203-wall-trims-fragments-and-inside-by-day.md): the store's
 north wall and S-mirror, S-mirror-twin, S-door and S-window broken by `ExplodeIt 192 1 35`). Answers F-851. KB-154.
 - After the breaks, `getall XComFracDecoComponent m_DecoFracParent` lists the 30 built chunk components (instanced
@@ -9068,7 +9070,8 @@ made from pictures, built baked) in one hidden run on lab3 with a quicksave and 
   tried.
 
 ### F-881 · A made wall's break on the closing test map: black cut faces on the low wall, the plaster's upper part left hanging
-**Open** (20 December 2026, [EXP-205](experiments/EXP-205-the-closing-test-map-in-the-game.md); seen again after
+**Cut light addressed in F-1004. Unsupported upper fragments remain possible.** (20 December 2026,
+[EXP-205](experiments/EXP-205-the-closing-test-map-in-the-game.md), seen again after
 stage D2 in [EXP-206](experiments/EXP-206-the-closing-maps-breaks-and-the-arch-after-d2.md): F-902 to F-906); KB-158.
 F-781, F-831, F-837.
 - `ExplodeIt 96 0 35` at the low wall (72 high, sandstone with a plaster coping, under the acacia's crown): it broke
@@ -9259,8 +9262,53 @@ control trial: the closing map's hour, its height fog on). F-887, F-837, KB-158.
   (17, 14, 14), W1's broken top (14, 13, 13). No face toward +y was left on either, so the read's W2-against-W1 test
   (the coping's shade) was not seen. A blast nearer a wall's end, leaving a piece either side, would settle it.
 
+### F-999 · Brick decoration inherits the level volume's scale
+**Measured** (20 December 2026, [EXP-211](experiments/EXP-211-masonry-and-cut-faces.md)).
+The game registered all six chunk components and all six pile components. A blast left chunks in the air
+east of two walls. In the resized New map, subtracting the volume's position left the nonuniform scale
+in force. The inverse of the full volume transform puts a wall's instances in its own plane (F-1001).
+
+### F-1000 · Some shaded cut faces need more than the nearest bounce samples
+**Measured** (20 December 2026, EXP-211). With fog off and a fifth of nearby bounce on shaded cuts,
+two low walls read median RGB (13, 11, 11) and (22, 20, 17). A sun-facing cut read (39, 36, 29).
+The tall wall's shaded cut was still nearly black at (6, 5, 7).
+
+### F-1001 · Joined caps break with their supporting fragments
+**Verified** (20 December 2026, [EXP-212](experiments/EXP-212-wall-caps-debris-and-shaded-cuts.md)).
+A blast through each of two capped low walls left the cap ending at the new edge. The same gaps and cap
+lengths remained after reloading a quicksave. The ground retained its baked shadow. A separate cap remains
+an independent actor and can still hang over the gap.
+
+### F-1002 · A corrected chunk can appear while the piles stay hidden
+**Measured** (20 December 2026, EXP-212). The corrected level transform removed the detached objects from
+EXP-211. A chunk appeared on the exposed face of the tall wall. The chunk components gained visibility bits
+but no pile did. The Bar's own piles index the wall's columns. On a wall with three levels of columns their
+indices advance by three along the base and their centres match those columns, not the numbered fragments.
+On the same low-wall samples as EXP-211 the capped wall read (28, 25, 21) and the sun-facing cut
+stayed at (39, 36, 29). A shaded area clear of the chunk on the tall wall still read (6, 5, 7).
+
+### F-1003 · Rubble follows the destroyed columns and edge pieces follow the fragments
+**Verified** (20 December 2026, [EXP-213](experiments/EXP-213-wall-rubble-and-light.md)).
+Using the column index including the underground columns, the first hit set bit 23 on pile keys
+7 and 9 for W1, 5 and 7 for W3, 7 and 10 for W5. A second hit on W5 added 4. The two controls
+stayed clear. Lit and unlit pictures show loose bricks and chips on the ground in the gaps.
+Larger chunks could pierce the top and the intact ends. Using the mesh's extent after rotation to
+limit their size and position kept all 12,796 transformed vertices inside the five walls' outer
+bounds, excluding the caps. This leaves room for loose bricks at the new edges of a break.
+
+### F-1004 · A little reflected light shows the low walls' broken surfaces without fog
+**Measured** (20 December 2026, [EXP-213](experiments/EXP-213-wall-rubble-and-light.md)).
+A baked made wall now borrows light from its own exterior for otherwise dark cuts. Nearby indirect
+samples contribute 35 percent and the wall's mean direct light contributes six percent. The result
+only fills a shortfall up to 0.12 linear. At the same cameras as EXP-212, W1's median RGB went
+from (28, 25, 21) to (28, 26, 21). A patch clear of loose brick on W3 went from
+(37, 33, 22) to (38, 34, 23), also measured in the repeat with shorter chunks.
+The low cuts show texture. A narrow sample on the tall wall's shaded cut went from (6, 5, 7)
+to (9, 7, 9) and still looks very dark. A large brick covers much of that face.
+The game can still leave an upper wall fragment without support (F-903).
+
 ### F-906 · A coping laid as its own made wall stays in the air when the wall under it breaks
-**Open** (20 December 2026, [EXP-206](experiments/EXP-206-the-closing-maps-breaks-and-the-arch-after-d2.md), the
+**Addressed by Join cap** (20 December 2026, [EXP-206](experiments/EXP-206-the-closing-maps-breaks-and-the-arch-after-d2.md), the
 control trial's W1); KB-161. F-881, KB-154.
 - The low wall under it broke away over three tiles; the coping's north segment stayed whole at its height over the
   hole with nothing under it (seen from the +x side, from the south and from above), its broken end toward +y dim

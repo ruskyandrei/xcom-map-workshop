@@ -2305,7 +2305,7 @@ class Builds(unittest.TestCase):
     def test_the_manifest_names_every_module_of_the_compile(self):
         """The manifest's tools record names build.py first, then every module of tools/editor it imports, found from
         their imports: the compiler and the modules split off it (its tables, the edit families, the native edit, the
-        piece lookup) and game_files, each with its SHA-256; not the prefab test's stage, which no Build imports."""
+        piece lookup), game_files and the blank-stage check used by Bake preview, each with its SHA-256."""
         m = self.make().run()
         editor = Path(build.__file__).resolve().parent
         named = [k for k in m['tools'] if k.startswith('tools/editor/')]
@@ -2314,7 +2314,9 @@ class Builds(unittest.TestCase):
                                                  'game_files.py')}
         wanted |= {'tools/editor/%s' % p.name for p in editor.glob('*_edits.py')}
         self.assertLessEqual(wanted, set(named))
-        self.assertNotIn('tools/editor/prefab_stage.py', named)
+        self.assertIn('tools/editor/prefab_stage.py', named)  # borrowed skies must be on the blank stage
+        self.assertIn('tools/bake/wall_debris.py', m['tools'])
+        self.assertIn('tools/bake/wall_cap.py', m['tools'])
         for k in named:
             self.assertEqual(m['tools'][k], build.sha256(editor.parents[1] / k))
 

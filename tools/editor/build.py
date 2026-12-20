@@ -2186,6 +2186,16 @@ class Build:
         return bool(self.buildings) or any(v is None for e in self.building_edits if not e.get('deleted')
                                            for f in e['floors'] for v in f['volumes'])
 
+    def wall_debris_record(self):
+        """Native generated walls that acquired brick decorations, in both quick and baked builds."""
+        path = self.lit / ('%s.fixture.json' % self.variant)
+        if not path.is_file():
+            return {}
+        fixture = json.loads(path.read_text(encoding='utf-8'))
+        rows = [dict(actor=w['copy'], brickChunks=w['brickChunks'], rubblePiles=w.get('rubblePiles', 0))
+                for w in (fixture.get('nativeCopies') or {}).get('generatedWalls', []) if w.get('brickChunks')]
+        return {'wallDebris': rows} if rows else {}
+
     def building_record(self):
         """What the writer's record says of the buildings made from nothing and of the map's own edited in place (the
         fixture manifest's nativeCopies `buildings` and `buildingEdits`): each one's volumes and how many pieces each
@@ -3090,6 +3100,7 @@ class Build:
                  foreignEffects=sum(d.get('effects', 0) for d in self.donors),
                  lights=self.lights,
                  lightingUnchanged=self.unchanged,
+                 **self.wall_debris_record(),
                  # a baked Build's own light (one that relit the map): which built actor each project piece became,
                  # the components it relit and the project as built, by which the editor lights the pieces that are as
                  # built from this Build's lightmaps (tools/viewer/build_light.py; game-likeness plan, B4)

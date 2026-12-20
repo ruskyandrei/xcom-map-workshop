@@ -2,8 +2,8 @@
 to F-833, F-884, F-886).
 
 The game's bake lights a fracturing piece's inside faces (its interior section: the faces a break shows) with direct
-light as though the piece itself were not there, and next to no bounce (F-830); the relight does the same for the
-pieces it lights from nothing (relight.py's notes, shadows.Passing). A floor under a roof is lit by the lights inside
+light as though the piece itself were not there, and next to no bounce (F-830). The relight follows this rule
+with a small fill on the dark cuts of made walls (F-1004). A floor under a roof is lit by the lights inside
 the room, as the game's buildings are (F-832).
 
 Synthetic: shadows.Passing on a few triangles. With URB_Bar (the configured install, skipped without it): one baked
@@ -46,6 +46,30 @@ def quad(x0, x1, y0, y1, z):
     """Two triangles of the square x0..x1, y0..y1 at height z."""
     a, b, c, d = (x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)
     return [[a, b, c], [a, c, d]]
+
+
+class WallBreakLight(unittest.TestCase):
+    def test_only_dark_cuts_on_made_walls_get_local_exterior_bounce(self):
+        import relight
+        pts = np.zeros((2, 3))
+        work = dict(mesh=dict(mesh='XComMapEdGeo.FracWall_384_trial'), geo=dict(world=pts),
+                    gidx=np.arange(2), open_inside=np.array([1]), inner=dict(world=pts))
+        parts = dict(inner_direct=np.zeros((2, 3, 3)), open_direct=np.zeros((1, 3, 3)), first_direct=np.zeros((2, 3, 3)),
+                     first_gathered=np.array([[[0.2, 0.1, 0.0]] * 3, [[0, 0, 1]] * 3]))
+        parts['inner_direct'][1] = 1
+        lit = relight.wall_break_light(work, parts)
+        for key in ('inner_direct', 'open_direct'):
+            np.testing.assert_allclose(lit[key][0].sum(0), [0.12, 0.06, 0])
+            self.assertFalse(parts[key][0].any())
+        parts['first_gathered'][0] *= 0.1
+        np.testing.assert_allclose(relight.wall_break_light(work, parts)['inner_direct'][0].sum(0), [0.021, 0.0105, 0])
+        np.testing.assert_array_equal(lit['inner_direct'][1], parts['inner_direct'][1])
+        for mesh in ('XComMapEdGeo.FracSlab_384_a', 'Kit.Meshes.Wall'):
+            self.assertIs(relight.wall_break_light(dict(work, mesh=dict(mesh=mesh)), parts), parts)
+        parts['first_gathered'].fill(0)
+        self.assertFalse(relight.wall_break_light(work, parts)['open_direct'].any())
+        parts['first_direct'][0] = [0.5, 0.5, 0.5]
+        np.testing.assert_allclose(relight.wall_break_light(work, parts)['open_direct'][0].sum(0), [0.09]*3)
 
 
 class PassingView(unittest.TestCase):
@@ -356,7 +380,19 @@ class BakedPieces(unittest.TestCase):
                 dmc = np.clip(out['dmcLinear'] / np.asarray(new['scale']), 0, 1) ** (1 / codec.GAMMA)
                 colour, directional = codec.decode(out['nac'], dmc, new['scale'])
                 want = (colour * directional.sum(-1, keepdims=True)).sum(-1)
-                np.testing.assert_allclose(written[missed], want, rtol=1e-6, atol=1e-9)
+                # Bright faces retain their direct light. The new fill can only lift dark faces.
+                bright = rule.sum(axis=1).max(axis=1) >= 0.12
+                np.testing.assert_allclose(written[missed][bright], want[bright], rtol=1e-6, atol=1e-9)
+                self.assertTrue(np.all(written[missed] + 1e-6 >= want))
+                if label == 'Open':
+                    # The missed strip can all be directly lit. Compare the whole break with the old direct-only
+                    # rule, including the buried faces, without changing the exterior bake.
+                    with mock.patch.object(relight, 'wall_break_light', lambda work, parts: parts):
+                        previous = relight.relight_component(p, path, scene, after=scene, fresh=True)
+                    c, d = codec.decode(previous['images']['nac'], previous['images']['dmc'], previous['scale'])
+                    before = (c * d.sum(-1, keepdims=True)).sum(-1)[geo['py'] - y0, geo['px'] - x0]
+                    np.testing.assert_allclose(written[~inside], before[~inside], rtol=1e-6, atol=1e-9)
+                    self.assertGreater(np.count_nonzero((written > before + 1e-5) & inside), 0, work['mesh'])
                 self.assertEqual(new['report']['texels']['insideFaces'], int(inside.sum()))
                 # the moon's shadow map: every inside-face sub-sample sees it through the wall, those the buried test
                 # misses among them

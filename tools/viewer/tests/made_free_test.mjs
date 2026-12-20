@@ -26,6 +26,17 @@ assert.deepEqual([patch.ground.z0, patch.ground.z1, patch.ground.plain], [-5, 3,
 
 // ---- a face dragged: only its number changes (D1), to fractions of a unit
 const w = free.wall;
+{
+  const cap = { height: 12.5, overhang: 5, start: 1, end: 6 };
+  const n = { ...w, cap };
+  assert.deepEqual(freeNumbers('fracWall', n).cap, cap);
+  const plain = freeBounds('fracWall', w), topped = freeBounds('fracWall', n);
+  assert.equal(topped[0] - plain[0], 2.5);
+  assert.equal(topped[2] + topped[5], w.z1 + cap.height);
+  assert.equal(topped[3] - plain[3], 3.5);
+  assert.ok(topped[4] >= (w.y1 - w.y0) / 2 + cap.overhang);
+  assert.notEqual(freeMesh('fracWall', w).key, freeMesh('fracWall', n).key);
+}
 let r = resizedFace('fracWall', w, 'x1', -240.5);
 assert.equal(r.numbers.x1, 143.5);
 assert.deepEqual(r.numbers.openings, [{ x0: 96, x1: 143.5, z0: -16, z1: 160 }]);      // clipped to the new end

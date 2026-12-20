@@ -1647,6 +1647,7 @@ def add_walls(g, p, items, grid, bake=True, assets=None, cache=None, report=None
     import native_copy
     walker = native_copy.Walker(p, g)
     built, records = [], []
+    decorations = None
     dominant = None
     opened = {}         # (the maps of faces' looks, read once: wall_faces.face_inputs)
     templates = {}
@@ -1905,11 +1906,18 @@ def add_walls(g, p, items, grid, bake=True, assets=None, cache=None, report=None
         template_col = bytes(b[s0:e0])
         pieces = [column_element(g, walker, template_col, c) for c in cols]
         g.relocate(actor, native_copy.rebuilt(b, field, pieces))
+        debris = {}
+        if is_wall and not holds and not item.get('whole'):
+            if decorations is None:
+                import wall_debris
+                decorations = wall_debris.Decorations(g, p, walker)
+            body = frac_wall.solid_wall(item['resolved']['wall'])
+            debris = decorations.wall(item['original'], actor, comp_new, out, matrix, gone, cols, body)
         lo, hi = (0.0, 0.0) if slab else frac_wall.extent(frac_wall.shaped(item['resolved']['wall']))
         holes = [] if slab else [world_box([o['x0'], o['x1'], lo, hi, o['z0'], o['z1']], matrix)
                                  for o in item['generated']['wall'].get('openings') or []]
         records.append(dict(kind=item['generated']['kind'], copy=actor, original=item['original'], openings=holes,
-                            group=item.get('wallGroup') or 0,
+                            group=item.get('wallGroup') or 0, **debris,
                             label=item.get('label'), mesh=made[name], meshName=name,
                             bodySetup=made[name] + 1, fragments=out['counts']['fragments'],
                             vertices=out['counts']['vertices'], triangles=out['counts']['triangles'],
@@ -1924,5 +1932,7 @@ def add_walls(g, p, items, grid, bake=True, assets=None, cache=None, report=None
                             light=(None if light is None else dict(kind='rect', rect=light['rect']) if light['kind'] == 'rect'
                                    else dict(kind='even', piece=light['piece'], light=round(light['light'], 4))),
                             shadowMap=shadow_record(p, shadow, sm)))
+    if decorations is not None:
+        decorations.finish()
     bt.progress('Fitting shape components', len(built), len(built))
     return records

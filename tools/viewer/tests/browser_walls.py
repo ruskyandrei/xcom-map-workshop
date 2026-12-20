@@ -1111,6 +1111,41 @@ FREE_WALL = dict(kind='fracWall', version=5, wall=dict(free=1, x0=0, x1=480, y0=
 FREE_SLAB = dict(kind='fracSlab', version=4, slab=dict(free=1, x0=0, x1=288, y0=0, y1=192, z0=190, z1=194, holes=[], seed=1, look='floor'))
 
 
+def check_join_cap(page, pair=None):
+    """A lower made wall and its coping, joined as one undo step. Keep the lower wall's pose and top."""
+    if pair is None:
+        lower = dict(FREE_WALL, wall=dict(FREE_WALL['wall'], x1=328, y0=-28, y1=28, z1=72, openings=[]))
+        upper = dict(lower, wall=dict(lower['wall'], z0=72, z1=84, x1=334, y0=-33, y1=33))
+        pair = [lower, upper]
+    (wall, cap), _ = made_pieces(page, pair)
+    page.evaluate("([a, b]) => { viewer.select(b); viewer.select(a, true); }", [wall, cap])
+    button = page.locator('#wallJoinCap')
+    button.wait_for(state='visible')
+    assert button.is_enabled(), button.get_attribute('title')
+    depth = page.evaluate('viewer.gizmo.undoDepth()')
+    before = [state(page, wall), state(page, cap)]
+    page.keyboard.press('Control+g')
+    assert page.evaluate('viewer.gizmo.undoDepth()') == depth + 1
+    assert button.is_hidden() or button.is_disabled()
+    assert [state(page, wall), state(page, cap)] == before
+    page.evaluate('viewer.gizmo.undo()')
+    page.evaluate("([a, b]) => { viewer.select(a); viewer.select(b, true); }", [wall, cap])
+    assert button.is_enabled(), button.get_attribute('title')
+    button.click()
+    assert page.evaluate('viewer.gizmo.undoDepth()') == depth + 1
+    assert not page.evaluate('id => viewer.roots.has(id)', cap)
+    mesh_ready(page, wall)
+    after = state(page, wall)
+    assert after['generated']['wall']['cap'] == dict(height=12, overhang=5, start=0, end=6), after
+    assert after['location'] == before[0]['location']
+    assert after['generated']['wall']['z1'] == before[0]['generated']['wall']['z1']
+    page.evaluate('viewer.gizmo.undo()')
+    assert [state(page, wall), state(page, cap)] == before
+    page.evaluate('viewer.gizmo.redo()')
+    assert state(page, wall) == after and not page.evaluate('id => viewer.roots.has(id)', cap)
+    mesh_ready(page, wall)
+
+
 def check_free_handles(browser, url, open_viewer):
     """The made pieces' handles and commands of the chosen design (the custom geometry improvements plan, 10.6, design
     A): a wall's thickness and bottom handles, white on stems, under tile snap a tile thicker and a level lower, its
@@ -1188,6 +1223,7 @@ def check_free_handles(browser, url, open_viewer):
     now = [state(page, wall)['generated']['wall'], state(page, second)['generated']['wall']]
     assert now != was and 'mitred corner' in page.locator('#dragHint').inner_text(), (was, now)
     page.evaluate("viewer.setSnapMode('off')")
+    check_join_cap(page)
     page.close()
     assert not errors, errors
     return dict(handles=5)

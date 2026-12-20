@@ -224,12 +224,14 @@ class Prefab:
         return actor
 
     def wall(self, look, x, y, z, deg, length, height=256, openings=(), blasts=None, tag='wall', thick=8, x0=0, bottom=-16,
-             tall='repeat', sides=None, across=None, flags=None, durability=None, materials=None, trims=None, fragments=None):
+             tall='repeat', sides=None, across=None, flags=None, durability=None, materials=None, trims=None, fragments=None, cap=None):
         """A wall made from numbers in a wall look (sources.look('wall', ...)), drawn from (x, y, z) toward `deg` for
         `length`, `thick` to each side of that line (or `across`: [y0, y1] about it), from `bottom` to `height` about
         z. `openings`: [{x0, x1, z0, z1}] (or (x0, x1, z0, z1)) along it. `sides`: what each face shows; face A is the
         one toward +y of a wall drawn toward +x.
         The wall keeps stripes aligned across its fragments and corner posts, including scaled brick textures.
+        `cap` adds a coping that breaks with the wall. Give height and optional overhang on each face,
+        start and end extensions in game units, for example {'height': 12, 'overhang': 5, 'end': 6}.
         `durability` is 'default', 'indestructible' or 1 to 2147483647 HP per fragment. `materials`: game materials
         on its zones by path, {'A': path, 'B.band': path, 'A.trim': path, 'trim': path, 'inside': path}
         (piece_sources.zoned). `trims`: each face's trims apart from what it shows ({'A': 'none'}, a side of its own look
@@ -244,8 +246,10 @@ class Prefab:
                       'y0': y0, 'y1': y1, 'z0': bottom, 'z1': height, 'tall': tall, 'look': {'mesh': look['mesh'], 'measure': 1}}}
         if saved: g = look_commands.given(g, saved, tag, self.notes)
         if sides: g['wall']['sides'] = dict(sides)
-        g = bodied(zoned(g, materials, tag), trims, fragments, tag)
-        return self._made(look, g, x, y, z, deg, tag, flags=flags, blasts=blasts, box=[x0, length, y0, y1, bottom, height],
+        from piece_sources import capped_box
+        g = bodied(zoned(g, materials, tag), trims, fragments, tag, cap)
+        box = capped_box([x0, length, y0, y1, bottom, height], cap)
+        return self._made(look, g, x, y, z, deg, tag, flags=flags, blasts=blasts, box=box,
                           durability=durability)
 
     def slab(self, look, x, y, z, sx, sy, holes=(), blasts=None, tag='slab', z0=-2, z1=2, further=None, mapping=None, deg=0,
