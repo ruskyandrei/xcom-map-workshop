@@ -246,6 +246,18 @@ class BuildSlabs(unittest.TestCase):
             self.assertEqual(len(made_cursors.build_slabs(object(), records[:2], copies)), 1)
         grid.assert_not_called()
 
+    def test_a_placed_model_that_is_a_floor_is_a_deck(self):
+        # (KB-172) a raised colliding model whose Floor is on brings cursor floors over its box, as a made shape that is
+        # a deck does; one whose Floor is off, or that collides with nothing, brings none
+        def model(label, floor, collides=True, flags=None):
+            return dict(label=label, location=[0.0, 0.0, 260.0], rotation=[0, 0, 0], flags=flags,
+                        generated=dict(kind='model', build=dict(collides=collides, roles=dict(floor=floor))))
+        copies = [model('Platform', True), model('Plain', False), model('Ghost', True, collides=False),
+                  model('Flagged', False, flags=dict(floor=True))]
+        records = [dict(kind='model', label=c['label'], box=[0.0, 128.0, 0.0, 128.0, 260.0, 276.0]) for c in copies]
+        self.assertEqual(made_cursors.build_slabs(None, records, copies),
+                         [dict(box=[0.0, 0.0, 260.0, 128.0, 128.0, 276.0], label=label) for label in ('Platform', 'Flagged')])
+
 
 class Rectangles(unittest.TestCase):
     def test_a_ring_of_cells_is_four_rectangles(self):

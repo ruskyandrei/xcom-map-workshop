@@ -11720,6 +11720,32 @@ and 98 deleted, read offline with [built-map-size.py](evidence/built-map-size.py
 - **Left.** The game's own blocks stay as they are (ours of them would be about 5% larger). zlib (in the
   executable) was not tried.
 
+### F-940 · A placed model is listed with its building's floor by its own box and collision, never its donor's
+**Fixed** (20 December 2026, offline, stage R4 of the asset library review; KB-170). F-87, F-148, KB-201, KB-202.
+- **What was seen** (the review): on URB_Bar a model in a building the project leaves as it is was on no floor's
+  list, where a made shape of the same box was; a model that collides with nothing compiled the same with Hides with
+  its building's floor ticked and not.
+- **More than the entry said.** Five causes, each on URB_Bar read back with `buildings.survey`:
+  1. `list_made_walls`, which lists made pieces in the map's buildings left as they are, left models out.
+  2. In a building made from nothing or edited in place, a model's candidate had its donor's box and collision: the
+     asphalt plate XComLevelActor_131 reaches 480 units past a 64-unit model's every side, so a model outside a new
+     shed was listed in it, and one whose collision is `none` was listed by the donor's collision.
+  3. `buildings.edit` carried the donor's saved listing to the model where the rule gives the same answer for both:
+     the bar's deck XComLevelActor_4 (362 to 397) is saved on floor 2 where the rule gives floor 1, and a model on it
+     standing on floor 1 alone (220 to 284) was listed on floor 2.
+  4. A model asked to hide (`list_forced`) was judged by its donor's mesh at its pose: one standing 280 units outside
+     XComBuildingVolume_8 hid with it.
+  5. The compiler left the request off a model's copies (its model path returned first) and warned of every model in
+     a building floor that it "has no floor component" and won't hide, whatever its collision.
+- **Fix.** The Build lists a model as a made shape of the structure role: in `list_made_walls`, by its record's box
+  and collision; its candidates and forced pieces take `native_copy.models`' fields (its box, collision, `made`, and
+  `cls` where its copy was retyped), and `buildings.edit` carries no saved listing to a `made` candidate. The compiler
+  carries `hidesWithFloor` to each of a model's copies and warns only of one that collides with nothing and is not
+  asked (`building-floor`). Projects without models build byte for byte as before (two builds of URB_Bar with made
+  shapes, building edits and listed copies, at the base and the fix).
+- **Left.** Made shapes keep causes 3 and 4 (KB-201); the page's preview in an edited building follows the hint's
+  saved listing (KB-202). The game's cutaway of a model was not looked at.
+
 ## Made shapes (made shells plan)
 
 The audits behind the made shells plan's stage S0, read offline over the install's base maps with the scripts and

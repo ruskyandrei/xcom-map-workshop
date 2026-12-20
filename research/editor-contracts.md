@@ -2325,8 +2325,14 @@ A model of the user's assets (section 24) stands in a map or a prefab as a made 
   tint set on it), `model-missing` (the build's capture lacks its asset: missing, newer, unreadable or damaged, with
   the store's words), `model-donor`, `model-lightmap` (one triangle's chart past the limit at its light density). Its
   notes: `generated-model`, `model-revision` (the record names another revision than the one taken), `made-model-cut`,
-  `model-quick-light` (KB-41). Its copy stands in its own geometry's box at its scale, is listed in a building floor by
-  that box, takes none of its donor's lights or loot, and its flags are its roles (below) with its own over them.
+  `model-quick-light` (KB-41). Its copy stands in its own geometry's box at its scale, takes none of its donor's lights
+  or loot, and its flags are its roles (below) with its own over them. It is listed in a building floor as a made shape
+  of the structure role is (KB-170): by that box and its asset's collision, never its donor's box, collision or saved
+  listing, in the map's buildings left as they are (`list_made_walls`), made and edited; with `hidesWithFloor: true`
+  (section 15, carried to each of its copies) though it collides with nothing. One that neither collides nor is asked,
+  standing in a building floor of the map, is warned of (`building-floor`): it stays drawn when that floor hides.
+  One that collides with its Floor on is a deck (`made_cursors.is_deck`): the compiler's cursor floors and the
+  Build's (`build_slabs`, the manifest's `nativeCopies.madeCursors`) break under it over its box (KB-172).
 - **The report** gains `models` (a row a placement: `placement` (its id, else its actor), `actor`, `asset`, `named`
   and `revision` (the record's and the one taken), `digest`, `scale`, `key` (its variant's), `cuts` (the copies' names),
   `donor`, `hint` (whether the record's `from` was taken), `slots`, `sections`, `mirrored`, `collision`) and `assets`
@@ -2351,7 +2357,8 @@ A model of the user's assets (section 24) stands in a map or a prefab as a made 
 ### 26.1a The map maker's placed models
 
 A map maker's generator places a model with `d.model(asset, x, y, z, deg=0, scale=None, tag=None, flags=None)` and
-`p.model(...)` ([map_doc.py](../tools/mapmaking/map_doc.py), [prefab_doc.py](../tools/mapmaking/prefab_doc.py)), a
+`p.model(...)` ([map_doc.py](../tools/mapmaking/map_doc.py), [prefab_doc.py](../tools/mapmaking/prefab_doc.py);
+`hides=True` the record's `hidesWithFloor`), a
 change list with `model` and `model-set`: the record above, at the asset's current revision, checked by
 `asset_refs.model_problem` and against the workspace's assets ([model_assets.py](../tools/mapmaking/model_assets.py)),
 its `from` and component the donor rule's choice on the map the generator runs on (a hint). Its checks read the

@@ -407,8 +407,9 @@ def build_slabs(p, records, copies):
     by_label = {c.get('label'): c for c in copies or []}
     out, corner = [], None
     for r in records:
-        if r['kind'] == 'shell' and is_deck(by_label.get(r['label'])):
-            # (a made shape that is a floor, a deck: its box, made_shells plan 6.5)
+        if r['kind'] in ('shell', 'model') and is_deck(by_label.get(r['label'])):
+            # (a made shape that is a floor, a deck: its box, made_shells plan 6.5; a placed model that collides with
+            # its Floor on is one too, by the box the Build made it in: KB-172)
             b = r['box']
             out.append(dict(box=[b[0], b[2], b[4], b[1], b[3], b[5]], label=r['label']))
             continue

@@ -2533,13 +2533,15 @@ def list_made_walls(g, p, walls, replaced=None):
     (custom geometry plan, M3 item 7): each is listed in every floor the game editor's rule gives for its own box
     (buildings.rule: the floors whose volumes it touches, with their CutdownFloor), as a piece placed there in the
     game's editor would be; a two-storey wall lands in both floors' lists. A copy's original's listing (edit_floor_caches)
-    is no guide here: the donor is another shape, often of another map. Buildings the Build edits in place (`replaced`)
+    is no guide here: the donor is another shape, often of another map. A placed model is listed so too, by its own box
+    and its asset's collision (KB-170). Buildings the Build edits in place (`replaced`)
     and buildings made from nothing list them by the same rule themselves. Returns the manifest's section: [dict(wall,
     building, floors: [[floor, CutdownFloor]])]."""
     import buildings as building_tools
     # (ground shapes too, M6: their donor is a ground plane, in no building; and made shapes of the structure role,
-    # made shells plan 6.5: a made shape of the ground role is no building's, on no floor's list, 6.8)
-    walls = [w for w in walls if w.get('kind') in ('fracWall', 'fracSlab', 'ground')
+    # made shells plan 6.5: a made shape of the ground role is no building's, on no floor's list, 6.8; and placed
+    # models, as a made shape of the structure role: KB-170)
+    walls = [w for w in walls if w.get('kind') in ('fracWall', 'fracSlab', 'ground', 'model')
              or (w.get('kind') == 'shell' and w.get('role', 'structure') == 'structure')]
     if not walls:
         return []
@@ -2553,10 +2555,10 @@ def list_made_walls(g, p, walls, replaced=None):
         boxes = [[list(x['min']) + list(x['max']) for x in f['volumes']] for f in floors]
         lists = None
         for w in walls:
-            # (a made shape collides as its collision mode says, whatever its donor: frac_walls' record's `collides`; the
-            # older kinds are tested by their donor, as they were)
+            # (a made shape collides as its collision mode says, whatever its donor, and a placed model as its asset's:
+            # frac_walls' record's `collides`; the older kinds are tested by their donor, as they were)
             listed = building_tools.rule(p, w['original'], w['box'], boxes,
-                                         collides=w['collides'] if w.get('kind') == 'shell' else None)
+                                         collides=w['collides'] if w.get('kind') in ('shell', 'model') else None)
             if not listed:
                 continue
             if lists is None:
@@ -2614,6 +2616,16 @@ def list_forced(g, p, pieces, replaced=None):
         parts = [with_array(g, b, f['element'], f['field'], 'm_aCachedActors', new) for f, new in zip(floors, lists)]
         g.relocate(i, rebuilt(b, field, parts))
     return out
+
+
+def models(records):
+    """{copy: the fields a placed model's building floor candidate takes} (frac_walls.add_walls' `records`): its own
+    world box and collision (its asset's), whatever its donor's; `made`, that no listing of its donor's map is carried
+    to it (buildings.edit); and `cls`, its class where the Build made it another than its donor's (a StaticMeshActor's
+    copy is an XComLevelActor, which a floor lists). KB-170."""
+    return {r['copy']: dict(box=list(r['box']), collides=bool(r['collides']), made=True,
+                            **({'cls': r['retyped']} if r.get('retyped') else {}))
+            for r in records if r.get('kind') == 'model'}
 
 
 def building_lists(p, i):
@@ -4140,11 +4152,14 @@ def edit_buildings(st):
     # test, in the buildings made and edited (`forced` on a candidate) and in the map's others (list_forced)
     listed_names = {e['name'] for e in st.floor_listings}
     gone = {h['export'] for h in hidden}
+    # (a placed model stands in its own box and collides as its asset says, whatever its donor, and its donor's map
+    # saved no listing of it: models() gives its candidate's own fields; KB-170)
+    own = models(generated_records)
     forced_pieces = [dict(actor=i, source=i, name=p.name(i).split('.')[-1], forced=True)
                      for i in (p.by_name.get(PL + n) for n in sorted(listed_names)) if i and i not in gone]
     forced_pieces += [dict(actor=copy, source=original, location=after[0], rotation=after[1], label=m['label'],
-                           name='copy of ' + p.name(original).split('.')[-1], forced=True,
-                           **({'sizeBy': after[2]} if after[2] is not None else {}))
+                           name=m['label'] if copy in own else 'copy of ' + p.name(original).split('.')[-1], forced=True,
+                           **({'sizeBy': after[2]} if after[2] is not None else {}), **own.get(copy, {}))
                       for m, (original, copy, _, after, _) in zip(made, poses) if m.get('hidesWithFloor')]
     st.forced_listings = list_forced(g, p, forced_pieces, replaced)
     for d in st.forced_listings:
@@ -4166,10 +4181,11 @@ def edit_buildings(st):
         land = {r['copy'] for r in generated_records if r['kind'] == 'shell' and r.get('role') == 'ground'}
         shaped = {r['copy']: r['collides'] for r in generated_records if r['kind'] == 'shell'}
         candidates += [dict(actor=copy, source=original, location=after[0], rotation=after[1], label=m['label'],
-                            name='copy of ' + p.name(original).split('.')[-1],
+                            name=m['label'] if copy in own else 'copy of ' + p.name(original).split('.')[-1],
                             **({'sizeBy': after[2]} if after[2] is not None else {}),
                             **({'box': made_boxes[copy]} if copy in made_boxes else {}),
                             **({'collides': shaped[copy]} if copy in shaped else {}),
+                            **own.get(copy, {}),
                             **({'forced': True} if m.get('hidesWithFloor') else {}))
                        for m, (original, copy, _, after, _) in zip(made, poses) if copy not in land]
         if buildings:

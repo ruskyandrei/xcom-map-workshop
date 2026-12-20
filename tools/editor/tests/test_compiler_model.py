@@ -32,7 +32,9 @@ def placed(name, asset='crate', revision=1, scale=None, hint='XComLevelActor_2',
     return rec
 
 
-class Models(unittest.TestCase):
+class Compiles:
+    """A scratch asset store holding the crate, and a compile of added records with its capture."""
+
     def setUp(self):
         self.root = Path(tempfile.mkdtemp(prefix='model-compile-'))
         self.store = AssetStore(self.root / 'assets')
@@ -50,6 +52,8 @@ class Models(unittest.TestCase):
         copy = next(o for o in spec['objects'] if o['type'] == 'copy')
         return [(label, gen) for label, gen in zip(copy['labels'], copy.get('generated') or []) if gen and gen.get('kind') == 'model']
 
+
+class Models(Compiles, unittest.TestCase):
     def test_a_model_is_placed_on_the_lightest_plain_piece_whatever_its_hint(self):
         for hint in ('XComLevelActor_2', 'XComDestructibleActor_4', 'XComLevelActor_5'):
             spec, report = self.compile([placed('Crate_copy1', hint=hint)])
@@ -222,6 +226,113 @@ class Models(unittest.TestCase):
         self.assertEqual(keys['A_copy1'], keys['B_copy2'])
         self.assertNotEqual(keys['A_copy1'], keys['C_copy3'])
         self.assertEqual(report['assets'][0]['placements'], ['m-A_copy1', 'm-B_copy2', 'm-C_copy3'])
+
+
+class Decks(Compiles, unittest.TestCase):
+    """KB-172: a raised model that collides, its Floor on, is a deck: the compiler's cursor floors break 2 under its
+    underside over its box, as the Build's build_slabs gives them (tools/bake/tests/test_model_floors.py ModelDecks reads
+    them in the written map). A platform of 128 by 128, 16 high, at 260 to 276, on a map whose cursor floors are the
+    Build's (export 20 with no cursor volumes: one storey a level of the grid)."""
+
+    def setUp(self):
+        super().setUp()
+        self.store.import_model(sf.box_model(size=(2.0, 0.25, 2.0)), name='Platform', asset_id='platform',
+                                file_name='platform.glb')
+
+    def compiled(self, **extra):
+        import piece_flags
+        s = fx.scene()
+        # (an export with pieces' flags, 27 on, and the cursor's floors, 20 on, of which the scene saves none)
+        s['exporterVersion'] = 62
+        s['tileGrid'] = dict(origin=[0.0, 0.0, 0.0], dimensions=[20, 20, 8], size=[96, 96, 192])
+        for o in s['objects']:
+            family = piece_flags.family_of(o['actorClass'])
+            if family and o['layer'] == 'base':
+                values = piece_flags.CLASS_DEFAULTS[o['actorClass']]
+                raw = {k: [values[k], 'class'] for k in piece_flags.FAMILY_PROPS[family] if k in values}
+                o['pieceFlags'] = dict(family=family, raw=raw, roles=piece_flags.states(o['actorClass'], values),
+                                       collides=True, bodySetup=True)
+        doc = fx.document(added=[placed('Platform_copy1', asset='platform', location=[300.0, 600.0, 260.0], **extra)])
+        pins = asset_pins.capture(self.store, doc, self.root / 'pins')
+        c = compiler.Compiler(doc, s, assets=pins)
+        _, report = c.run()
+        self.assertEqual(fx.left_out(report), [])
+        return c
+
+    def test_its_cursor_floors_break_under_it(self):
+        c = self.compiled(flags=dict(floor=True))
+        self.assertEqual([[round(v, 3) for v in s['box']] for s in c.made_edits.made_slab_boxes()],
+                         [[300.0, 600.0, 260.0, 428.0, 728.0, 276.0]])
+        over = sorted((f, b[2], b[5]) for f, b in c.floor_edits.cursor_storeys() if b[:2] == [300.0, 600.0])
+        self.assertIn(258.0, [z for _, z, _ in over])
+        # (its Floor off: no deck)
+        self.assertEqual(self.compiled().made_edits.made_slab_boxes(), [])
+
+
+class InTheCutaway(Compiles, unittest.TestCase):
+    """KB-170: a model hides with its building's floor as a made shape does. The Build lists it by its own box where
+    it collides (tools/bake/tests/test_model_floors.py), and where it is asked to (`hidesWithFloor`) though it collides
+    with nothing: the request reaches each of its copies, through the native edit, and the floor notes say what the
+    Build does. The scene's one building floor: x -200 to 200, y 0 to 400, z 0 to 200; the crate stands at x 96 to 224,
+    y 192 to 448 (128 by 256 by 64)."""
+
+    def setUp(self):
+        super().setUp()
+        self.store.import_model(sf.box_model(size=(2.0, 1.0, 4.0)), name='Ghost', asset_id='ghost', file_name='ghost.glb')
+        record = self.store.load('model', 'ghost')
+        self.store.save('model', 'ghost', dict(record, collision=dict(mode='none')), expected=record['revision'])
+
+    def scene(self):
+        s = fx.scene()
+        s['buildings'] = [dict(name=PL + 'XComBuildingVolume_7', floors=[
+            dict(index=0, boxes=[dict(min=[-200, 0, 0], max=[200, 400, 200])], members=[])])]
+        return s
+
+    def at(self, name, asset='crate', where=(96.0, 192.0, 0.0), **extra):
+        return placed(name, asset=asset, revision=2 if asset == 'ghost' else 1, location=list(where), **extra)
+
+    def listed(self, spec):
+        copy = next(o for o in spec['objects'] if o['type'] == 'copy')
+        return dict(zip(copy['labels'], copy.get('hidesWithFloor') or [False] * len(copy['labels'])))
+
+    def floor_codes(self, report):
+        return sorted(w['code'] for w in report['warnings'] + report['notes']
+                      if w['code'] == 'building-floor' or w['code'].startswith('floor-listing'))
+
+    def test_the_request_reaches_its_copy_and_the_native_edit(self):
+        for value, want in ((True, True), (None, False), (False, False)):
+            extra = {} if value is None else dict(hidesWithFloor=value)
+            spec, report = self.compile([self.at('Ghost_copy1', 'ghost', **extra)], scene=self.scene())
+            self.assertEqual(fx.left_out(report), [])
+            self.assertEqual(self.listed(spec), dict(Ghost_copy1=want), value)
+            _, native = compiler.native_split(spec)
+            self.assertEqual([bool(c.get('hidesWithFloor')) for c in native['copies']], [want], value)
+
+    def test_every_mesh_of_a_cut_model_carries_it(self):
+        spec, report = self.compile([self.at('Big_copy1', 'ghost', scale=[15, 15, 15], hidesWithFloor=True)],
+                                    scene=self.scene())
+        self.assertIn('made-model-cut', fx.noted(report))
+        got = self.listed(spec)
+        self.assertGreater(len(got), 1)
+        self.assertEqual(set(got.values()), {True})
+
+    def test_the_floor_notes_say_what_the_build_does(self):
+        # (one that collides is listed by its own box: no warning that it won't hide)
+        spec, report = self.compile([self.at('Crate_copy1')], scene=self.scene())
+        self.assertEqual(self.floor_codes(report), [])
+        # (one that collides with nothing stays drawn when its floor hides, unless it is asked to hide with it)
+        spec, report = self.compile([self.at('Ghost_copy1', 'ghost')], scene=self.scene())
+        self.assertEqual(self.floor_codes(report), ['building-floor'])
+        words = next(w['message'] for w in report['warnings'] if w['code'] == 'building-floor')
+        self.assertIn('collides with nothing', words)
+        self.assertIn("Hides with its building's floor", words)
+        spec, report = self.compile([self.at('Ghost_copy1', 'ghost', hidesWithFloor=True)], scene=self.scene())
+        self.assertEqual(self.floor_codes(report), [])
+        # (asked to hide where it stands in no floor: nothing lists it, said once for its every mesh)
+        spec, report = self.compile([self.at('Ghost_copy1', 'ghost', where=(960.0, 960.0, 0.0), hidesWithFloor=True),
+                                     self.at('Big_copy2', 'ghost', where=(-3000.0, -3000.0, 0.0), scale=[15, 15, 15],
+                                             hidesWithFloor=True)], scene=self.scene())
+        self.assertEqual(self.floor_codes(report), ['floor-listing-none', 'floor-listing-none'])
 
 
 if __name__ == '__main__':

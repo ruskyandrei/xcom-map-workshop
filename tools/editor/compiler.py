@@ -1830,8 +1830,12 @@ class Compiler:
             if not self.flag_edits.flags_valid(rec, where) or not self.made_edits.generated_valid(rec, where):
                 continue
             if (rec.get('generated') or {}).get('kind') == 'model':
-                # a placed model of the user's assets, on a donor the map lends it (model_edits; the asset library plan)
+                # a placed model of the user's assets, on a donor the map lends it (model_edits; the asset library plan),
+                # in the building floors' cutaway as a made shape is (model_floors; KB-170)
+                listed = self.floor_edits.hides_with_floor(rec, short(out), where)
+                first = len(self.copies)
                 self.model_edits.model_add(rec, where)
+                self.model_floors(self.copies[first:], short(out), listed, where)
                 continue
             if not self.state_edits.state_valid(rec, where, short(out)):
                 continue
@@ -1919,6 +1923,27 @@ class Compiler:
             items = self.state_edits.copied_assembly(assembly, items, self.item_move, same_moves)
             if items:
                 self.assembly_added(assembly, items)
+
+    def model_floors(self, made, name, listed, where):
+        """A placed model's copies (`made`, one a mesh; `name` the placement's) in the building floors' cutaway (KB-170):
+        the Build lists each in every floor it touches by its own box, as a made shape of the structure role, where it
+        collides by its asset's collision or is asked to hide with its floor though it does not (`listed`, its record's
+        hidesWithFloor: every copy carries it, mark_listed_copies, and the floor notes check it once, by the box of all
+        its meshes). One that does neither, standing in a building floor of the map, stays drawn when that floor hides:
+        a warning."""
+        if not made:
+            return
+        box = [f(c['box'][k] for c in made) for k, f in zip(range(6), (min, max) * 3)]
+        collides = bool(made[0]['generated']['build']['collides'])
+        if listed:
+            self.floor_edits.listed_copy(made[0]['label'], name, box, dict(collides=collides), where)
+            self.floor_edits.listed_labels.update(c['label'] for c in made[1:])
+            return
+        there = self.floor_edits.floor_at(box) if not collides and self.floor_boxes is not None else None
+        if there is not None:
+            self.warn('building-floor', "%s collides with nothing, so no building floor lists it: it stands in floor %d "
+                      "of %s but won't hide or cut down with it. Hides with its building's floor lists it there "
+                      "(hidesWithFloor)" % (name, there[1] + 1, short(there[0])), **where)
 
     def add(self, rec, where, parts, pose, extra=None):
         """A copy of a template at its pose. A made wall or floor past the sizes the game is known to take is cut
@@ -2021,9 +2046,9 @@ class Compiler:
                         self.light_edits.copy_area_light(light, rec['from']['actor'], out, move, donor)
         elif model:
             # (a model is listed in the building it stands in by its own box, never its donor's, and takes none of its
-            # donor's lights: its donor lends it a class and a component's settings only)
-            if not piece or piece == 1:
-                self.floor_edits.floor_note(whole or short(out), dict(src, floors=None), new, where, [], family=None)
+            # donor's lights: its donor lends it a class and a component's settings only; its floors' note is
+            # model_floors', once its every mesh is made)
+            pass
         elif not piece or piece == 1:
             # (a made piece's pieces: once, for the whole)
             if not (made and made['kind'] == 'ground') and not (made and made['kind'] == 'shell'

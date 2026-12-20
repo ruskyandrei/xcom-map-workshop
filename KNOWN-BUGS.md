@@ -22,6 +22,35 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Finding.** Stage R5 of the review fixes. A scratch server saved a look named Draft as `draft`, listed it, and
   answered 404 to its GET and 405 to its PUT and DELETE.
 
+### KB-202 · The cutaway preview can list a placed model on its hint's floor in an edited building
+
+- **What happens.** In one of the map's buildings that the project changes, the editor can draw a made shape or a
+  placed model as hiding with the floor its map lists the record's `from` piece on, where the Build lists the model by
+  its own box (KB-170's fix). On URB_Bar the deck XComLevelActor_4 is saved on floor 2 where the rule gives floor 1: by
+  the page's code, a model on floor 1 whose `from` names it previews on floor 2 while the bar is changed.
+- **Since.** The introduction of placed models on the asset library branch (December 2026).
+- **Workaround.** Read the built lists with `mapmaker check build <key> --only floors`, or check the floor in a build.
+- **Cause.** [`floor_listings.js`](tools/viewer/web/floor_listings.js#L62) — `projectListings` carries the saved
+  listing of `originalOf(o)`, the record's `from` hint, for a made piece in a changed map building, as the Build did
+  for models before KB-170 and still does for made shapes (KB-201).
+- **Finding.** [F-940](research/findings-register.md). Read from the page's code against the Build's `buildings.edit`.
+
+### KB-201 · A made shape can be listed with its building's floor by its donor
+
+- **What happens.** A made shape in one of the map's buildings that the project changes can be listed on the floor its
+  donor's map lists the donor on, not the one its own box stands in. A made shape whose collision mode is `none` and
+  that is set to hide with its floor is listed by its donor's box: it can hide with a building it stands outside.
+- **Since.** The introduction of made shapes (December 2026); placed models were fixed by KB-170's fix.
+- **Workaround.** Check `mapmaker check build <key> --only floors` and move the shape's floor boxes, or give the shape
+  collision.
+- **Cause.** [`native_copy.py`](tools/bake/native_copy.py#L4127) — `edit_buildings` gives a shape's candidate its own
+  box and collision but not `made`, so `buildings.edit` carries its donor's saved listing, and its `forced_pieces`
+  give `list_forced` no box, so its donor's mesh at the shape's pose is used. Fixing it changes the bytes of projects
+  with made shapes.
+- **Finding.** [F-940](research/findings-register.md). On URB_Bar, a plate on XComLevelActor_4 at z 220 to 236 in the
+  edited bar was listed on floor 2, not floor 1. A plate with no collision at x 1100 to 1164 was listed in
+  XComBuildingVolume_8, whose floor starts at x 1444.
+
 ### KB-194 · Build options can omit materials and misprice destroyed placements
 
 - **What happens.** A project with only picture materials on made pieces gets no forecast. A destroyed placement can
@@ -240,41 +269,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   slot with the triangles retained for the chosen level.
 - **Finding.** Branch review at `6fee271a`. Two levels used different slots. Selecting level 0 with backs enabled on
   level 1 alone made `Models.mesh` reject the geometry.
-
-### KB-172 · Raised model platforms lose their cursor floors in the Build
-
-- **What happens.** A raised, colliding model marked Floor can be counted as a cursor floor by the compiler but
-  omitted by the package writer. Selecting that height may be difficult.
-- **Since.** The introduction of models used as floors on the asset library branch (December 2026).
-- **Workaround.** Use a made floor under the platform where a separate cursor level matters.
-- **Cause.** [`made_cursors.py`](tools/bake/made_cursors.py#L410) — `build_slabs` checks `is_deck` only for shells
-  and skips models before the model rule can run.
-- **Finding.** Branch review at `6fee271a`. A floor-enabled platform at heights 260 to 276 gave one compiler floor
-  and zero writer floors. The in-game cursor was not tested.
-
-### KB-171 · A model can fail to build when only its wreck needs a cutout material
-
-- **What happens.** An opaque model with a cutout wreck can fail on a map missing the cutout's master material, even
-  when the wreck builds on its own.
-- **Since.** The introduction of breakable models on the asset library branch (December 2026).
-- **Workaround.** Use an opaque wreck or a map that already holds the required master.
-- **Cause.** [`wall_faces.py`](tools/bake/wall_faces.py#L91) — `skin_donors` stages material bases from the intact
-  model's slots alone. The writer also needs the slots under `build.breaks.wreck`.
-- **Finding.** Branch review at `6fee271a`. On `LSupplyShip_RockyGorge`, staging left `PROP_DifOpc_Nrm` absent for a
-  wreck-only slot. Including the slot on the intact model brought the master in.
-
-### KB-170 · A model can remain visible when its building floor hides
-
-- **What happens.** In an unchanged building a model can be omitted from the cutaway. In a new or edited building it
-  can be judged by its donor's bounds and collision. An explicit `hidesWithFloor` on a model also has no effect.
-- **Since.** The introduction of model placement on the asset library branch (December 2026).
-- **Workaround.** Check affected floors in the game. Avoid relying on the tick to hide a model.
-- **Cause.** [`native_copy.py`](tools/bake/native_copy.py#L4130) — Models skip the donor listing but
-  `list_made_walls` filters them out. The new-building tables at lines 4163–4167 omit models too. `compiler.py`
-  returns from the model path before registering the explicit flag at line 1843.
-- **Finding.** Branch review at `6fee271a`. On the Bar, the floor rule listed an 80-unit box on floor 0. The writer
-  listed the equivalent shell but omitted the model. A separate non-colliding model compiled identically with the
-  tick on and off.
 
 ### KB-169 · Splitting a mesh into materials can remove its collision hull
 
