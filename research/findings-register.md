@@ -645,6 +645,15 @@ The same module's prefab import already checks a proposal reference.
 
 ## Rendering
 
+### F-1005 · Four corners miss a winding band across a made ground patch
+
+**Measured** (20 December 2026, [EXP-214](experiments/EXP-214-ground-paint-control.md), offline).
+On an 8 × 8 tile patch all four top corners sampled the same red byte. With the top cut to edges
+of at most 48 units, 545 distinct top points sampled 32 red values. The native mesh and preview
+GLB retained all of them and the sides stayed unchanged. The [assembler](../tools/bake/made_mesh.py)
+wrote 3,088 vertices including the sides. Budget by written vertices because neighbouring triangles
+can repeat a point. The test checked the mesh writers only.
+
 ### F-992 · A stripe shifts across the fragments of a made brick wall
 
 **Fixed** (20 December 2026, formerly KB-108 for brick stripes on main). Checked the generated mesh,
