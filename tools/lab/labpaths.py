@@ -103,7 +103,7 @@ def lab_copy(name=None):
                 else f'{common} has no {active.name} now')
         if not labs:
             raise ValueError(f'No lab copy to use: {runs}, and {common} has no lab copy (a game folder with '
-                             f'{settings.LAB_MARKER}): see .claude/skills/game-test/SETUP.md section 4.4.')
+                             f'{settings.LAB_MARKER}): see tools/skills/game-test/SETUP.md section 4.4.')
         raise ValueError(f'No lab copy to use: {runs}. Lab copies here: {_listed(labs)}. Name one with '
                          + ' or '.join(f'--game {k}' for k in dict.fromkeys(labs.values())) + '.')
     kind = str(name).lower()

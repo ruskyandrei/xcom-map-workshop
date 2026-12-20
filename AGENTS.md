@@ -49,10 +49,14 @@
   If the game cannot represent an edit, explain the specific limitation and preserve the authored value.
   A thing the game keeps per tile (a spawn point, a diagonal cover mark) moves by whole tiles, and the Snap button
   shows that step while it is picked.
-- **No folder of one computer in anything checked in.** Code takes folders from the settings
+- **Never commit absolute paths from a local machine.** Code takes folders from the settings
   (`Documents\XCOM Map Workshop\settings.json`: `python tools/viewer/viewer.py settings`), from arguments, or relative
   to the repository; docs and usage lines write placeholders such as `<LWR install>`, `<cache>`, `<udk>` or `<lab>`.
   Experiment notes, the findings register and the change ledger write placeholders too.
+- **Keep conversations private.** Never quote the user directly in tracked files or commit messages.
+  Summarize the decision or finding in your own words. Check pasted logs and screenshots for both quotes
+  and local paths before staging. Keep Codex and Claude folders local, including attachments and worktrees.
+  Shared developer guides live in [tools/skills](tools/skills).
 - **This repository is public.** Nothing that identifies a person or a computer goes into it: no name, account,
   folder, hardware or anyone's Discord name. What cannot be public lives in `private/`, which Git ignores: our diff
   of the unlicensed XComGame stubs, copies of other projects' source files, the Discord feedback list, the plans,

@@ -17,7 +17,7 @@ point light in each storey of the two made rooms) played in one hidden run on th
   top round a hole is still not seen (F-842). All of it survives a save and a reload (F-843).
 - Updated: F-781, F-783, F-830 to F-835 (their open lines), the register's "Open now", and the made pieces' zones table
   of [asset-library-support.md](../../research/evidence/asset-library-support.md).
-- [game-test skill](../../.claude/skills/game-test/SKILL.md): a look-at on a building's wall cuts that building away,
+- [game-test skill](../../tools/skills/game-test/SKILL.md): a look-at on a building's wall cuts that building away,
   and the post-load `key ESCAPE` opens the pause menu when the console already works (F-844).
 
 Checked: the run's report, its shots and its log, read in the lab folder; the brightness of the inside faces and the

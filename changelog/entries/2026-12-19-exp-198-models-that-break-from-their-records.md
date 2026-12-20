@@ -16,7 +16,7 @@ burning first) played in three hidden runs on the LWR v3 lab copy with saving:
 - Blasts: the car and the large one are what they say; the small one is seen and heard but reaches nothing beyond a
   model of this size (F-726). Burning first works in play; after a load the broken model burns again (F-727, KB-136).
 - Updated: F-625 (the cut model's second mesh, still not read before the break), the register's "Open now".
-- [game-test skill](../../.claude/skills/game-test/SKILL.md): the early frame is the only one, framing a case from aim's
+- [game-test skill](../../tools/skills/game-test/SKILL.md): the early frame is the only one, framing a case from aim's
   corner camera, asking the game which break actions ran, keeping the last pod away from cars (F-728).
 
 Checked: the runs' reports, shots and logs, read in the lab folder (nothing from the runs committed);

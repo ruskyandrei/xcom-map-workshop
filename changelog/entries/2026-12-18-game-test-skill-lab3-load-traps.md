@@ -2,7 +2,7 @@
 
 [EXP-190](../../research/experiments/EXP-190-placed-models-in-the-game.md) met three traps in one hidden run with a
 save and load ([F-485](../../research/findings-register.md#rendering)); the
-[game-test skill](../../.claude/skills/game-test/SKILL.md) now says each where it belongs:
+[game-test skill](../../tools/skills/game-test/SKILL.md) now says each where it belongs:
 
 - Starting: Long War turns the console off again when a save is loaded, so `key 0x91` goes after every load's wait
   too, before any console or `shot` step.

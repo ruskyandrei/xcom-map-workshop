@@ -15,7 +15,7 @@ in the [register](../../research/findings-register.md).
 - [KNOWN-BUGS.md](../../KNOWN-BUGS.md): KB-158 reworded by what the run saw (the fog's weak lift, the coping-as-trims
   workaround not shown); KB-161 added: a coping laid as its own made wall stays in the air when the wall under it
   breaks (F-906). The register's "Open now" entry of F-881 and the statuses of F-878, F-881 and F-884 to F-887 updated.
-- [game-test skill](../../.claude/skills/game-test/SKILL.md): `RemoveLookAt` alone leaves the camera on the place
+- [game-test skill](../../tools/skills/game-test/SKILL.md): `RemoveLookAt` alone leaves the camera on the place
   pictured; `key TAB` round to the soldier before the next `aim` (F-907).
 
 Checked: the runs' report, shots and logs, read in the lab folder (nothing from the runs committed); both ini files of

@@ -19,7 +19,7 @@ the [register](../../research/findings-register.md).
   F-851): [KNOWN-BUGS.md](../../KNOWN-BUGS.md) KB-154 added.
 - Everything as before after a quicksave and load (F-860).
 - Updated: F-803, F-811, F-839, F-843, F-851 and the register's "Open now".
-- [game-test skill](../../.claude/skills/game-test/SKILL.md): slowed time slows a look-at's glide and only `aim`'s own
+- [game-test skill](../../tools/skills/game-test/SKILL.md): slowed time slows a look-at's glide and only `aim`'s own
   frame is still; reading a wall's fragments by `obj dump` and its chunks by `getall XComFracDecoComponent`; a made
   wall beside a look-at on its line can be left undrawn; the steep camera at yaw 115 (F-818, F-859, F-861, F-862).
 

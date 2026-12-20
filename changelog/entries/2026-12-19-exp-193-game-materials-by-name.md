@@ -15,7 +15,7 @@ one hidden run on the LWR v3 lab copy with saving:
   (F-599); with its entry written as the twin or left empty the named look stayed round the hole, the two not told apart
   (F-600). Everything survived a save and a reload (F-605).
 - Updated: F-590, F-592 to F-596 (their open lines), the register's "Open now".
-- [game-test skill](../../.claude/skills/game-test/SKILL.md): two traps of the hidden runs' camera (`SetCameraYaw` is
+- [game-test skill](../../tools/skills/game-test/SKILL.md): two traps of the hidden runs' camera (`SetCameraYaw` is
   not a compass yaw; a close `ViewLocation` camera cuts walls) and the fog's return after a load.
 
 Checked: the run's report, its shots and its log, read in the lab folder (nothing from the run committed);

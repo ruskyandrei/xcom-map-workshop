@@ -18,7 +18,7 @@ twin) played in one hidden run on the LWR v3 lab copy with saving:
   from its shaded side shows a grey veil and little else (F-817, answering F-742's question).
 - Updated: F-742, F-800, F-801, F-803, F-804, F-806 (their open lines), the register's "Open now", and the materials
   from pictures table of [asset-library-support.md](../../research/evidence/asset-library-support.md).
-- [game-test skill](../../.claude/skills/game-test/SKILL.md): a console still off after a load is turned on by
+- [game-test skill](../../tools/skills/game-test/SKILL.md): a console still off after a load is turned on by
   `key ESCAPE` and `key 0x91` again (F-818).
 
 Checked: the run's report, its shots and its log, read in the lab folder; the colours and the normal map's light

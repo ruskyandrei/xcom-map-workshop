@@ -17,7 +17,7 @@ numbers read from the pictures. Recorded in
   them is one the Build gives the model's cover.
 - [Findings](../../research/findings-register.md) F-640 to F-646 new; F-630 and F-631 updated with what the run
   showed, and the register's open list. [Known bugs](../../KNOWN-BUGS.md) KB-125 new; KB-123 unchanged. The
-  [game-test skill](../../.claude/skills/game-test/SKILL.md) gains URB_TruckStop's camera yaws and two traps (`goto` and
+  [game-test skill](../../tools/skills/game-test/SKILL.md) gains URB_TruckStop's camera yaws and two traps (`goto` and
   `aim` reset the yaw; `ShowHUD` hides nothing).
 
 How a user or an agent finds it: the experiment note and F-640 to F-646 in the findings register (F-641 holds the

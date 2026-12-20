@@ -1,4 +1,4 @@
-"""Basic smoke tests of a made release (the release skill, .claude/skills/release): run after make_release.py, before
+"""Basic smoke tests of a made release (the release skill, tools/skills/release): run after make_release.py, before
 anything is published. Nothing is installed in the game and nothing outside dist/ is written.
 
   python tools/release/smoke_release.py [--version <v>] [--dist dist/release] [--port 8795] [--map URB_Bar]

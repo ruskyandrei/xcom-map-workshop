@@ -16,7 +16,7 @@ F-896 to F-899 in the [register](../../research/findings-register.md).
   wreck when it breaks (F-898, F-892's consequence).
 - Updated: F-776, F-892, F-893 and the register's "Open now". [KNOWN-BUGS.md](../../KNOWN-BUGS.md) unchanged: KB-140
   and KB-135 stay out.
-- [game-test skill](../../.claude/skills/game-test/SKILL.md): a soldier with a move left stays active after a `goto`,
+- [game-test skill](../../tools/skills/game-test/SKILL.md): a soldier with a move left stays active after a `goto`,
   so a teleport meant for the next one moves him (F-899).
 
 Checked: the run's report, shots, logs and the save's tile listing, read in the lab folder (nothing from the run

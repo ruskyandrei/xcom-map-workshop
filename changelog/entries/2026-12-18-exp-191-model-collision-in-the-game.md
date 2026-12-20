@@ -10,7 +10,7 @@ mirrored and 1.5 times larger) was played in one hidden run on the LWR v3 lab co
   `assetWeight` (F-490). The mirror can't be seen on a left-right symmetric model (F-491, open).
 - [The findings register](../../research/findings-register.md): F-486 to F-492 added; F-480, F-483, F-530 to F-533
   say what the run settled.
-- [The game-test skill](../../.claude/skills/game-test/SKILL.md): three traps of hidden runs (F-492): `aim --floor`
+- [The game-test skill](../../tools/skills/game-test/SKILL.md): three traps of hidden runs (F-492): `aim --floor`
   stays for later aims, a teleport can do nothing without a log line, and a camera change among `aim`'s steps moves
   the drawn path.
 

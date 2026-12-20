@@ -11,6 +11,7 @@ The files checked are the ones Git has or would add (tracked, and untracked ones
   in private/repo-denylist.txt when that file is there (one word per line; it is ignored by Git, so the names in it
   stay private).
 - The pictures' metadata (PNG text chunks, WebP EXIF and XMP, JPEG application segments) is held to the same rules.
+- No local Codex or Claude folders, even if added by force.
 - Nothing from private/, no plan (they are kept in private/plans), no copy of another repository's files under research/evidence/upstream (the manifest names
   where they are), no stub diff, no picture of an experiment or check.
 - Every relative Markdown link leads to a file that is there, or to a folder that holds a file Git has (a link into
@@ -170,6 +171,7 @@ class Public(unittest.TestCase):
     def test_nothing_private_is_committed(self):
         bad = [f for f in self.files
                if f.startswith(('private/', 'research/plans/'))
+               or re.search(r'(?:^|/)(?:\.(?:codex|claude)(?:-[^/]*)?|codex|claude)/', f, re.I)
                or (f.startswith('research/evidence/upstream/') and f != 'research/evidence/upstream/source-manifest.json')
                or f.endswith('XComGame-stubs.diff')
                or f.lower().endswith('discord-feedback.md')

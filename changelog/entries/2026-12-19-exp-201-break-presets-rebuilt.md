@@ -16,7 +16,7 @@ F-739 and F-762 to F-766 in the [register](../../research/findings-register.md).
 - The map's own taxi, burnt and blown beside a burnt-first model, relit after the load with it, its loop and blasts
   replayed alike: KB-136 is the game's behaviour ([KNOWN-BUGS.md](../../KNOWN-BUGS.md) updated, F-737).
 - Updated: F-714, F-716, F-717, F-724, F-726, F-727, F-729 to F-735 and the register's "Open now".
-- [game-test skill](../../.claude/skills/game-test/SKILL.md): `slomo` does not slow Long War's game, `set WorldInfo
+- [game-test skill](../../tools/skills/game-test/SKILL.md): `slomo` does not slow Long War's game, `set WorldInfo
   TimeDilation` does; sounds run in real time; the camera stays behind after a teleport until the soldier is
   reselected (F-764, F-765).
 

@@ -20,7 +20,7 @@ the [register](../../research/findings-register.md), three known bugs in [KNOWN-
   broken, a soldier hurt for the full 6, burns first then explodes at the turn's change, two in a group both go off
   (F-627). A load replays the blasts' damage before the battle is set up; nobody was hurt (F-628).
 - Updated: F-610 to F-618 (their open lines), F-491 (settled), F-580, the register's "Open now".
-- [game-test skill](../../.claude/skills/game-test/SKILL.md): the traps of these runs (F-629): the step's latency for
+- [game-test skill](../../tools/skills/game-test/SKILL.md): the traps of these runs (F-629): the step's latency for
   short effects and a shot in the blast's own line, tiles `aim` refuses, Long War halving `ExplodeIt`'s unit damage,
   `--` before negative numbers, Tab's round after a dash or a grenade, the top-down view's handedness, a quicksave's
   tiles read during the session, shots lost before `key 0x91` after a load, `PYTHONIOENCODING`, pods among the cases.

@@ -15,7 +15,7 @@ load: [EXP-205](../../research/experiments/EXP-205-the-closing-test-map-in-the-g
 - Failed: the low wall's break draws its two cut faces pure black, and the plaster wall's upper part hangs over its
   hole (F-881): [KNOWN-BUGS.md](../../KNOWN-BUGS.md) KB-158 added.
 - Unclear: the plaster's and the sand's normal maps' direction; a thin dark line on a corner of the arch's leg (F-878).
-- [game-test skill](../../.claude/skills/game-test/SKILL.md): staging an independent map by its README's lines, the
+- [game-test skill](../../tools/skills/game-test/SKILL.md): staging an independent map by its README's lines, the
   yaw on this map, and the hidden interface hiding the load list (F-883). The register's "Open now" gains F-881.
 
 Checked: the run's report, shots, logs and the save's tile listing, read in the lab folder (nothing from the run

@@ -529,7 +529,7 @@ The skill splits the work between two agents, so that the one who asked can go o
 A brief, in outline:
 
 ```
-Use the game-test skill (.claude/skills/game-test/SKILL.md). Map: <how it gets into the lab copy>.
+Use the game-test skill (tools/skills/game-test/SKILL.md). Map: <how it gets into the lab copy>.
 Out folder: <lab>\hidden-runs\<name>. Start one session with --squad and --serve 1800 and keep it open.
 Checks:
 1. <what to do> at <x>,<y> (storey <n>). Passed if <...>; failed if <...>.

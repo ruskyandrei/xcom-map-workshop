@@ -16,7 +16,7 @@ to F-778 in the [register](../../research/findings-register.md).
   cover; beside it the swapped wreck draws near black (expected). On it the cursor finds no floor and one slab tile
   took no move: [KNOWN-BUGS.md](../../KNOWN-BUGS.md) KB-140 (F-776).
 - Updated: F-729, F-767, F-768 and the register's "Open now".
-- [game-test skill](../../.claude/skills/game-test/SKILL.md): the cursor's height is no floor test over a swapped wreck;
+- [game-test skill](../../tools/skills/game-test/SKILL.md): the cursor's height is no floor test over a swapped wreck;
   a `shot` in the blast's own console line is written before the camera moves (F-776, F-777).
 
 Checked: the run's report, shots and logs, read in the lab folder (nothing from the run committed);

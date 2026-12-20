@@ -1,4 +1,4 @@
-"""Helpers for updating the user guide (the update-guide skill, .claude/skills/update-guide/SKILL.md):
+"""Helpers for updating the user guide (the update-guide skill, tools/skills/update-guide/SKILL.md):
 
   compare <folder>                    each picture take_shots.py made in <folder> against the guide's own in shots/:
                                       NEW, SIZE (another size) or how far it differs (a mean over a small copy, 0-255)

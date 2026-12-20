@@ -17,7 +17,7 @@ schema 12 prefab, each case beside a twin) played in one hidden run on the LWR v
   were not the same (F-786, unclear).
 - Updated: F-601, F-602, F-603, F-650 to F-654 (their open lines), the register's "Open now", and the "Materials on
   made pieces" table of [asset-library-support.md](../../research/evidence/asset-library-support.md).
-- [game-test skill](../../.claude/skills/game-test/SKILL.md): a camera change inside `aim` loses the cursor, roofs
+- [game-test skill](../../tools/skills/game-test/SKILL.md): a camera change inside `aim` loses the cursor, roofs
   are drawn only for a cursor on the top storey, and `aim --floor 1` as a probe of an open floor tile (F-789).
 
 Checked: the run's report, its shots and its log, read in the lab folder (nothing from the run committed);

@@ -14,7 +14,7 @@ walls, floors and ground. Recorded in
 - Failed: a model on its own second unwrap shows dark smudges at its edges in the baked light (KB-139).
 - No base is switched on by this entry (`material_bases.OFFERED` unchanged); KB-108 is unchanged.
 - [Findings](../../research/findings-register.md) F-740 to F-749 new; F-692 and F-697 to F-701 updated with what the
-  run showed. [Known bugs](../../KNOWN-BUGS.md) KB-139. The [game-test skill](../../.claude/skills/game-test/SKILL.md)
+  run showed. [Known bugs](../../KNOWN-BUGS.md) KB-139. The [game-test skill](../../tools/skills/game-test/SKILL.md)
   gains two traps of `aim` (a look-at left up; a near target's close camera).
 
 How a user or an agent finds it: the experiment note and F-740 to F-749 in the findings register; KB-139 in the known
