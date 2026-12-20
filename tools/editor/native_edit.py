@@ -57,7 +57,8 @@ def native_split(spec):
     batch plan C2), `lights` the light edits (plan 9.5: deletes,
     changes, adds and the area lights the piece edits take along), and `effects`, `sounds` and `flares` the effects',
     sounds' and lens flares' lanes (each `moves`, `deletes`, `copies` and `values`; the effects and sounds plan, Part D),
-    and `backgroundSound` the map's background sound ({op, cue, volume?, donor?}: tools/bake/native_sounds.py), and
+    and `backgroundSound` the map's background sound ({op, cue, volume?, donor?, starter?}: tools/bake/native_sounds.py,
+    a New map's missing op supplied by transplant.py from its starter's pinned template), and
     `breakAssets` the effects and sounds breaking models play ([{path, donor: {package}}]: tools/editor/model_breaking.py;
     the Build brings those the map lacks, tools/bake/transplant.py stage_edit), and
     `diagonalCover` the diagonal cover the project marks ({marks [{at, toward}], removed [at]}: tools/bake/native_copy.py

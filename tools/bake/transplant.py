@@ -395,8 +395,13 @@ def bring(g, dest, donor, roots, shared=None, assets=False):
     brought by another call is cut. `shared` ({}) carries the donor's baked textures from one call to the next, so
     pieces brought one by one share them as they do at home. Returns dict(staged {donor actor path: staged actor path}, mapping {donor export: new
     export}, brought, reused, cut, sizes, bytes, newNames, addedImports)."""
-    p = donor.p
     plan = closure(donor, roots, dest, shared, assets=assets)
+    return _bring_plan(g, dest, donor, roots, shared, plan)
+
+
+def _bring_plan(g, dest, donor, roots, shared, plan):
+    """Write exactly the planned exports, remapping every name, reference and net index."""
+    p = donor.p
     names_before, imports_before, start = len(g.names), len(g.imports), g.next_offset()
     new = {d: len(g.entries) + 1 + k for k, d in enumerate(plan.bring)}
     cut = {ref for _, ref in plan.cut} | {ref for _, ref in plan.shelled}
@@ -574,6 +579,43 @@ def _bring_phys(dest, wanted, cooked, schema, imported):
     return out
 
 
+def _starter_sound(dest, starter, cue, cooked, schema):
+    """Copy only the starter donor's load event and its sound action. The selected cue is already here.
+
+    The blank stage's level owns an empty Main_Sequence. Fill that list only in this build,
+    keeping the generated base and every other project using it silent.
+    """
+    import background_sound
+    import native_copy
+    import native_lights
+    import props as legacy_props
+    p, g = dest.p, dest.g
+    seq = p.by_name.get(LEVEL + '.Main_Sequence')
+    if not seq or p.cls(seq) != 'Sequence' or p.children.get(seq) or p.refs(p.own(seq, 'SequenceObjects')):
+        raise ValueError('A New map needs an empty main sequence to add a background sound.')
+    path = donor_file(cooked, starter['package'])
+    if sha256(path) != starter['sha256']:
+        raise DonorError('donor-changed', 'The New map sound template no longer matches its starter recipe.')
+    donor = Donor(path, schema)
+    old_seq, event, action, old_cue = background_sound.starter_pair(donor.p)
+    if donor.p.own(action, 'VolumeMultiplier', 1) != 1:
+        raise ValueError('Unexpected volume on the starter sound action.')
+    # A closed pair, with only its parent sequence and the chosen cue supplied by this map.
+    # The normal writer refuses every unplanned reference instead of cutting it.
+    plan = Plan()
+    plan.bring = [event, action]
+    plan.staged = set(plan.bring)
+    plan.reuse = {old_seq: seq, old_cue: cue}
+    report = _bring_plan(g, dest, donor, plan.bring, None, plan)
+    entry = p.exports[seq - 1]
+    start = legacy_props.props_start(p.data, entry, p.names) - entry['off']
+    members = struct.pack('<iii', 2, report['mapping'][event], report['mapping'][action])
+    data = native_lights.set_property(native_copy.Walker(p, g), g, g.export_data(seq), start, 'SequenceObjects',
+                                      'ArrayProperty', None, members)
+    g.relocate(seq, bytes(data))
+    return report['staged'][donor.p.name(action)], report
+
+
 def stage_edit(map_path, out, edit, cooked=None, schema=None, imported=None):
     """The foreign copies of the native edit `edit` ({copies: [...]}, or the list itself) staged in a copy of the map.
     Returns (map to give native_copy.py, the edit for it, report). With no foreign copy nothing is written: the map
@@ -736,6 +778,14 @@ def stage_edit(map_path, out, edit, cooked=None, schema=None, imported=None):
         else:
             report['backgroundSound'] = dict(cue=sound['cue'], map=path.stem, file=str(path), objectsBrought=0,
                                              already=True)
+        if sound.get('starter'):
+            op, added = _starter_sound(dest, sound['starter'], dest.assets[donor.key(cue)], cooked, schema)
+            sound = dict(sound, op=op)
+            row = report['backgroundSound']
+            row['starter'] = sound['starter']
+            row['objectsBrought'] += len(added['brought'])
+            row['bytes'] = row.get('bytes', 0) + added['bytes']
+            row.setdefault('brought', []).extend(added['brought'])
     if breaking:
         report['breakAssets'] = _bring_break_assets(dest, breaking, cooked, schema, imported)
     if phys:
@@ -774,6 +824,8 @@ def stage_edit(map_path, out, edit, cooked=None, schema=None, imported=None):
                     donor=dict(c['donor'], actor=c['actor']))
     new_copies = [rewritten(c) for c in copies]
     new_edit = dict(edit, copies=new_copies) if isinstance(edit, dict) else new_copies
+    if sound and sound.get('starter'):
+        new_edit['backgroundSound'] = sound
 
     def lane_copy(c):
         if not c.get('donor'):

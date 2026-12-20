@@ -483,7 +483,8 @@ class EffectEdits:
         """The project's `backgroundSound` (schema 5): {"cue": a cue's path, or null for none, "volume": a multiplier
         (optional)}. The cue is the map's own or one of the game's beds the editor offers (background_sounds.json),
         brought from the map that plays it. Left out (the map keeps its own sound) where the shape is wrong, the
-        export is older than 39, the map starts no background sound, or the cue is neither; a value equal to the map's
+        export is older than 39, an existing game map starts no background sound, or the cue is neither. New maps
+        may add a bed from the catalogue with their starter's sound action. A value equal to the map's
         own changes nothing (a note). Sets self.background to the spec's object, or None."""
         self.background = None
         rec = self.c.doc.get('backgroundSound')
@@ -504,13 +505,15 @@ class EffectEdits:
                              'the map plays (open the map in the editor to export it again): %s'
                              % (self.c.map, BACKGROUND_EXPORT, keep), **where)
             return
-        own = self.c.scene.get('backgroundSound')
+        import background_sound
+        own = background_sound.editable(self.c.scene, self.c.doc)
         if not own:
             self.c.leave_out('background-sound-none', '%s starts no background sound when it loads, so there is none to '
                              'change: %s' % (self.c.map, keep), **where)
             return
-        import background_sound
         cue, donor = rec['cue'], None
+        if own.get('starter') and cue is None:
+            return  # Silent by default. A volume alone never adds a script.
         if cue is not None and cue != own['cue']:
             row = next((r for r in background_sound.catalogue() if r['cue'] == cue), None)
             if row is None:
@@ -524,6 +527,7 @@ class EffectEdits:
                         % (background_sound.words(cue), '' if volume is None else ' at its own volume'), **where)
             return
         self.background = dict(op=own['op'], cue=cue, **({'volume': tidy(volume, 4)} if volume is not None else {}),
+                               **({'starter': own['starter']} if own.get('starter') else {}),
                                **({'donor': donor} if donor else {}))
         if cue is None:
             self.c.note('background-sound-off', '%s plays no background sound: its script\'s sound is left with none'

@@ -113,6 +113,46 @@ class NewMap(unittest.TestCase):
         self.assertEqual(got, code, '%s\n%s\n%s' % (args, str(result)[:1700], err[-1200:]))
         return result.get('data', {})
 
+    def test_new_map_adds_only_the_selected_sound_and_can_return_to_silence(self):
+        import background_sound
+        from package import Package
+        game, _ = settings.game_install(settings.load_settings())
+        if not (settings.game_cooked(game) / 'CLrgScout_DeepWoods.upk').is_file():
+            self.skipTest('requires the Forest sound donor')
+        workspace_server.start(self.ws, ports=[8794])
+        self.command('blank', 'Forest Run', '--key', 'woods', '--size', '26', '34', '8')
+        folder = map_runs.map_of(self.ws, 'woods')
+        original = folder.base()['source']
+        self.assertIsNone(self.command('settings', 'show', 'woods')['sound']['cue'])
+        picked = self.command('settings', 'sound', 'woods', 'Forest', '--volume', '60')
+        cue = 'SoundAmbience-NorthAmerica.ForestAmbienceCue'
+        self.assertEqual(picked['record'], dict(cue=cue, volume=0.6))
+        self.assertEqual(folder.base()['backgroundSound'], picked['record'])
+        self.assertEqual(self.command('settings', 'show', 'woods')['sound']['cue'], cue)
+
+        def package():
+            self.command('compile', 'woods')
+            name = self.command('build', 'woods', '--quick')['variant']
+            return Package(self.ws.builds / name / settings.COOKED / (name + '.upk'))
+
+        built = package()
+        seq, event, action, sound = background_sound.starter_pair(built)
+        self.assertEqual(built.refs(built.own(seq, 'SequenceObjects')), [event, action])
+        original_sound = built.by_name[cue]
+        self.assertNotEqual(sound, original_sound)
+        self.assertEqual(built.exports[sound - 1]['outer'], action)
+        self.assertEqual(built.own(original_sound, 'VolumeMultiplier'), 1.75)
+        self.assertAlmostEqual(built.own(sound, 'VolumeMultiplier'), 1.75 * 0.6, places=5)
+        self.assertEqual(built.own(sound, 'FirstNode'), built.own(original_sound, 'FirstNode'))
+        self.assertEqual(background_sound.waves(built, sound), ['SoundAmbience-NorthAmerica.ForestAmbience'])
+        self.assertEqual(background_sound.background_sound(built)['volume'], 0.6)
+        self.command('settings', 'sound', 'woods', '--none')
+        self.assertNotIn('backgroundSound', folder.base())
+        self.assertEqual(folder.base()['source'], original)
+        silent = package()
+        self.assertIsNone(background_sound.background_sound(silent))
+        self.assertFalse(silent.refs(silent.own(seq, 'SequenceObjects')))
+
     def test_new_map_ground_keeps_startup_routes(self):
         workspace_server.start(self.ws, ports=[8794])
         self.command('blank', 'Field', '--key', 'field', '--size', '26', '34', '8')

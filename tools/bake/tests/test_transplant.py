@@ -1391,6 +1391,43 @@ class StagedBackgroundSound(unittest.TestCase):
         self.assertEqual((self.report['donors'], self.report['foreignPieces']), ([], 0))
         self.assertEqual(self.new_edit['backgroundSound'], self.lane)           # the cue keeps its path
 
+    def test_a_starter_cannot_replace_an_existing_level_script(self):
+        lane = dict(self.lane, op=None, starter=dict(package='URB_Bar', sha256=transplant.sha256(BAR)))
+        with self.assertRaisesRegex(ValueError, 'empty main sequence'):
+            transplant.stage_edit(BAR, self.out, dict(copies=[], backgroundSound=lane), schema=game_schema())
+
+    def test_a_starter_rejects_a_changed_template(self):
+        blank, why = labpaths.install_map('CB2_MP_Blank')
+        if not blank or not blank.exists():
+            self.skipTest(why)
+        lane = dict(self.lane, op=None, starter=dict(package='URB_Bar', sha256='0' * 64))
+        with self.assertRaisesRegex(transplant.DonorError, 'starter recipe'):
+            transplant.stage_edit(blank, self.out, dict(copies=[], backgroundSound=lane), schema=game_schema())
+
+    def test_starter_volume_leaves_the_original_cue_for_other_uses(self):
+        import background_sound
+        import native_sounds
+        blank, why = labpaths.install_map('CB2_MP_Blank')
+        if not blank or not blank.exists():
+            self.skipTest(why)
+        lane = dict(self.lane, op=None, starter=dict(package='URB_Bar', sha256=transplant.sha256(BAR)))
+        staged, edit, _ = transplant.stage_edit(blank, self.out, dict(copies=[], backgroundSound=lane), schema=game_schema())
+        p = Package(staged)
+        original = p.by_name[FOREST]
+        for volume in (1, 0, 0.2):
+            with self.subTest(volume=volume):
+                g = package_grow.Grower(str(staged))
+                rec = native_sounds.background(g, p, dict(edit['backgroundSound'], volume=volume))
+                target = self.out / 'volume.upk'
+                g.write(str(target))
+                q = Package(target)
+                native_sounds.verify_background(q, rec)
+                _, _, action, cue = background_sound.starter_pair(q)
+                self.assertEqual(original == cue, volume == 1)
+                self.assertEqual(q.own(original, 'VolumeMultiplier'), p.own(original, 'VolumeMultiplier'))
+                self.assertAlmostEqual(q.own(cue, 'VolumeMultiplier'), p.own(original, 'VolumeMultiplier') * volume, places=5)
+                self.assertEqual(q.own(cue, 'FirstNode'), p.own(original, 'FirstNode'))
+
     def test_the_level_loaded_sound_plays_it(self):
         q = self.q
         cue = q.own(q.by_name[self.own['op']], 'PlaySound')

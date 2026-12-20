@@ -1,12 +1,22 @@
 // The Map settings window's background sound rules (background_sound_rules.js): the choices, what plays now, the
 // project's record (null for the map's own at its own volume) and the preview's volume.
 import assert from 'node:assert/strict';
-import { bedLabel, ownVolume, previewVolume, soundChoices, soundNow, soundRecord, volumeWords } from '../web/background_sound_rules.js';
+import { bedLabel, ownVolume, previewVolume, soundBase, soundChoices, soundNow, soundRecord, volumeWords } from '../web/background_sound_rules.js';
 
 const BAR = 'SoundAmbience-NorthAmerica.LightWindTrafficPaperCue', FOREST = 'SoundAmbience-NorthAmerica.ForestAmbienceCue';
 const beds = [{ cue: FOREST, label: 'Forest' }, { cue: BAR, label: 'Light wind, traffic and paper' },
               { cue: 'SoundHarbor.HarborCue', label: 'Harbour' }];
 const own = { cue: BAR, volume: null };
+const scene = { name: 'Field', backgroundSound: null }, doc = { source: { map: scene.name }, blankBase: {} };
+assert.equal(soundBase(scene, {}), null);
+assert.equal(soundBase({ name: 'Field' }, doc), null);
+assert.equal(soundBase({ ...scene, name: 'Other' }, doc), null);
+assert.equal(soundBase({ ...scene, backgroundSound: own }, doc), own);
+const silent = soundBase(scene, doc);
+assert.deepEqual(soundNow(null, silent), { cue: null, volume: 1 });
+assert.deepEqual(soundChoices(beds, silent), [...beds.map(b => ({ value: b.cue, label: b.label })), { value: '', label: 'None' }]);
+assert.deepEqual(soundRecord(FOREST, 0.6, silent), { cue: FOREST, volume: 0.6 });
+assert.equal(soundRecord(null, 1, silent), null);
 
 assert.equal(ownVolume(own), 1);
 assert.equal(ownVolume({ cue: BAR, volume: 0.5 }), 0.5);

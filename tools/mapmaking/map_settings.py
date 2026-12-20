@@ -488,6 +488,8 @@ def sound_record(cue, volume, own):
 def choices(own):
     """The window's choices: the map's own bed first, the game's others in the list's order (soundChoices)."""
     rows = beds()
+    if own['cue'] is None:
+        return [dict(b, own=False) for b in rows]
     label = next((b['label'] for b in rows if b['cue'] == own['cue']), None) or re.sub(r'_?Cue$', '', own['cue'].rsplit('.', 1)[-1])
     return [dict(cue=own['cue'], label='%s (this map\'s)' % label, own=True)] + [dict(b, own=False) for b in rows if b['cue'] != own['cue']]
 
@@ -515,13 +517,14 @@ def sound_volume(percent):
     return round(round(v / step) * step, 4)
 
 
-def own_sound(scene):
+def own_sound(scene, document=None):
     """The base map's own background sound ({cue, volume}), or Stop where the page offers none to change."""
     if (scene.exporter or 0) < SOUND_EXPORT or 'backgroundSound' not in scene.s:
         raise Stop(UNAVAILABLE, 'this export of %s says nothing of its background sound (export %s): prepare it again'
                    % (scene.map, scene.exporter), code='old-export', next='mapmaker prepare %s' % scene.map)
-    own = scene.s.get('backgroundSound')
-    if not own or not own.get('cue'):
+    import background_sound
+    own = background_sound.editable(scene.s, document or {})
+    if not own or not (own.get('cue') or own.get('starter')):
         raise Stop(FAILED, '%s starts no background sound when it loads, so there is none to change (the page offers none)'
                    % scene.map, code='no-sound')
     return own
@@ -537,7 +540,7 @@ def set_sound(ws, client, key, words=None, none=False, percent=None, again=None)
     before = Saved(ws, folder, owner)
     current = before.document
     scene = game_scene.scene_of(ws, current)
-    own = own_sound(scene)
+    own = own_sound(scene, current)
     _, volume = sound_now(current.get('backgroundSound'), own)
     if none:
         cue, label, volume = None, 'None', own_volume(own)
@@ -613,9 +616,10 @@ def settings_of(document, scene):
         for name, value in sorted(members.items()):
             changed.append(dict(member='%s.%s' % (section, name), value=value, own=(world.get(section) or {}).get(name)))
     out['atmosphere'] = dict(members=changed, hour=hour_members(document))
-    own = scene.s.get('backgroundSound')
+    import background_sound
+    own = background_sound.editable(scene.s, document)
     record = document.get('backgroundSound')
-    if own and own.get('cue'):
+    if own and (own.get('cue') or own.get('starter')):
         cue, volume = sound_now(record, own)
         out['sound'] = dict(set=record is not None, cue=cue, volume=volume, label=label_of(cue),
                             own=dict(cue=own['cue'], volume=own_volume(own), label=label_of(own['cue'])))
@@ -670,7 +674,7 @@ def settings_lines(s):
     if snd.get('own'):
         lines.append('Background sound: %s%s%s' % (snd['label'], '' if snd['cue'] is None else ' at %d%%' % round(snd['volume'] * 100),
                                                    '' if snd['set'] else ' (the map\'s own)'))
-        if snd['set']:
+        if snd['set'] and snd['own']['cue'] is not None:
             lines.append('  the map\'s own: %s at %d%%' % (snd['own']['label'], round(snd['own']['volume'] * 100)))
     else:
         lines.append('Background sound: the map starts none%s' % (' (the project names %s)' % snd['record'] if snd['record'] else ''))
@@ -822,7 +826,9 @@ def add_commands(commands):
     p = commands.leaf('sound', run_sound, 'Choose the map\'s background sound from the editor\'s list, as the Map settings window does',
                       group='settings', description='Set the map\'s background sound bed, the sound its script starts as the level '
                       'loads, to one of the game\'s beds the editor offers (mapmaker settings sounds), the map\'s own, or none, '
-                      'and save it with the revision the project was read at. The record is the one the Map settings window '
+                      'and save it with the revision the project was read at. New maps start silent. Choose a bed to '
+                      'add it or --none to restore silence. Other maps require an existing background sound. '
+                      'The record is the one the Map settings window '
                       'writes for that choice and volume; the save is read back and kept in a run. On a map mapmaker new '
                       'made it is written into the map\'s base.json too, so every later generate keeps it; a project of the '
                       'user\'s (fetched or published) takes it in its working copy alone. An answer that says partial saved '

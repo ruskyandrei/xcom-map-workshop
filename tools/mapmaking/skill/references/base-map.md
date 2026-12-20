@@ -29,8 +29,9 @@ log. Keep installation and game tests under the user's control.
    plates and give them a decorative skin with its Floor flag off. Check any replaced floor for gaps, collision
    and accessible starts. Use `mapmaker compile pier`,
    `mapmaker build pier --quick` and `mapmaker check build pier`.
-4. Mind what a New map lacks: it starts no background sound and takes none (KNOWN-BUGS.md KB-156: choose a game
-   map where the bed matters), and its starter's alien pod and points are not the level's to move (`move_base` on
+4. A New map starts silent. To add [background sound](missions.md#background-sound), try
+   `mapmaker settings sound pier Forest --volume 60`. Use `mapmaker settings sound pier --none` to remove it.
+   The starter's alien pod and points are not the level's to move (`move_base` on
    them is left out of the build: `spawn-unlisted`, `spawn-view-only`). For Long War, keep some of the grid 29 tiles
    or more from the landing's middle, where its pods may stand (the preview warns of a grid too small; the compile's
    `stage-small` of a resized one).

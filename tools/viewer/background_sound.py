@@ -97,6 +97,41 @@ def background_sound(p):
     return None
 
 
+def starter_pair(p):
+    """A stand-alone, directly connected load event and background sound in the level's main sequence.
+
+    Never copy a donor's other script, a sound attached to a location or a link to a missing action.
+    Return (sequence, event, action, cue) as export indices.
+    """
+    sound = background_sound(p)
+    sequence = p.by_name.get(LEVEL + '.Main_Sequence')
+    if not sound or not sequence or p.cls(sequence) != 'Sequence':
+        raise ValueError('Expected a level-loaded sound in the main sequence.')
+    event, action = (p.by_name[sound[k]] for k in ('event', 'op'))
+    members = p.refs(p.own(sequence, 'SequenceObjects'))
+    if (any(members.count(i) != 1 or p.exports[i - 1]['outer'] != sequence or p.own(i, 'ParentSequence') != sequence
+            for i in (event, action)) or _links(p, event) != [(action, 0)] or _links(p, action)):
+        raise ValueError('The starter sound must run directly on load without other actions.')
+    return sequence, event, action, p.own(action, 'PlaySound')
+
+
+def editable(scene, document):
+    """A map's existing sound, or a silent starting point for a verified New map.
+
+    Only an explicit cue on a New map asks the Build to add a level-loaded sound action.
+    The template is the same Bar package pinned by its starter recipe.
+    """
+    own = scene.get('backgroundSound')
+    if own is not None or 'backgroundSound' not in scene or not document.get('blankBase'):
+        return own
+    import blank_source
+    import new_map
+    recipe, source = document['blankBase'], document.get('source')
+    if not source or new_map.problem(recipe, source) or source['map'] != scene.get('name'):
+        return None
+    return dict(cue=None, op=None, starter=dict(package=blank_source.DONOR, sha256=recipe['inputs'][blank_source.DONOR]))
+
+
 def catalogue():
     """[dict(cue, map, label, maps)] of background_sounds.json, in its order (the commonest first)."""
     return json.loads(CATALOGUE.read_text(encoding='utf-8'))['sounds']

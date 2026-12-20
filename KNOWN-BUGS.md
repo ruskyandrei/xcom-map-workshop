@@ -44,18 +44,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   [F-902](research/findings-register.md), [F-904](research/findings-register.md),
   [F-905](research/findings-register.md).
 
-### KB-156 · A New map can have no background sound
-
-- **What happens.** `mapmaker settings sound <key> <words>` on a New map answers that the map starts no background
-  sound when it loads, so there is none to change, and the Map settings window offers none: the built map plays no
-  bed, only placed sounds and the effects' own.
-- **Since.** New map (0.11.0).
-- **Workaround.** Where the bed matters, start from a game map whose level starts one (`mapmaker new <map>`), or place
-  sounds of your own.
-- **Cause.** Build replaces the cue of an untargeted `SeqAct_PlaySound` reached from `SeqEvent_LevelLoaded`.
-  The blank level has no such action. Placing an ambient sound does not create one.
-- **Finding.** [F-160](research/findings-register.md) describes the background sound check.
-
 ### KB-154 · A made brick wall breaks clean, without the loose brick chunks and piles of the map's own brick walls
 
 - **What happens.** When a made wall breaks in the game, its broken edge is bare and nothing lies at its foot, where a

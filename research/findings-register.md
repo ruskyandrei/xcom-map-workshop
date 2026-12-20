@@ -4505,6 +4505,18 @@ and so does a pack made from the project:
   refused until it is built again.
 - **Left to see in the game**: a play beside a pack of the same map loads the play's map and lands as the build does.
 
+### F-997 · A New map can play an explicitly chosen background sound
+**Verified** (20 December 2026, [EXP-210](experiments/EXP-210-new-map-background-sound.md), F-160, KB-156).
+The starter's empty main sequence can take the isolated load event and sound action from its pinned donor.
+The Forest loop appeared near and far from the landing and after a reload. Without a choice the script
+stays empty. The check does not extend to silent game maps with their own sequences.
+
+### F-998 · The tactical sound manager takes the cue and clears the load action
+**Verified** (20 December 2026, EXP-210). The first run preserved 1.5 on the action but the playing audio
+component read 1. The second used a private cue sharing the original nodes. With volume at 20% the active
+cue held 0.35 and the shared cue stayed at 1.75, including after a quicksave loaded. The wave listing
+reported 0.60 on both runs. These were checks of the playing cue and its gain, not perceived loudness.
+
 ### F-160: A map's background sound is one level-loaded sound with no target; another map's bed can be brought
 **Verified: the editor sets it** (22 November 2026: offline, and in the game in
 [EXP-94](experiments/EXP-94-background-sound-and-clear.md): the forest bed brought into a cleared Bar plays across the

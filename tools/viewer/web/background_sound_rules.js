@@ -9,6 +9,12 @@ export const VOLUME_SLIDER = { min: 0, max: 2, step: 0.05 };
 // A volume within this of another is the same (a slider's step is 0.05)
 const SAME_VOLUME = 0.005;
 
+/** A New map starts silent. Existing maps without a level-loaded sound have no control to edit. */
+export function soundBase(scene, doc) {
+  if (scene?.backgroundSound === null && scene.name && doc?.blankBase && scene.name === doc.source?.map) return { cue: null };
+  return scene?.backgroundSound ?? null;
+}
+
 /** The map's own volume: its sound's, else 1 (the game's default for a sound it doesn't save one for). */
 export const ownVolume = own => (Number.isFinite(own?.volume) ? own.volume : 1);
 
@@ -21,7 +27,7 @@ export function bedLabel(beds, cue) {
 /** The choices: [{ value, label }], the map's own first (marked), the game's other beds in the list's order, then
  *  None (value ''). A value is a cue's path. */
 export function soundChoices(beds, own) {
-  const out = [{ value: own.cue, label: `${bedLabel(beds, own.cue)} (this map's)` }];
+  const out = own.cue === null ? [] : [{ value: own.cue, label: `${bedLabel(beds, own.cue)} (this map's)` }];
   for (const b of beds) if (b.cue !== own.cue) out.push({ value: b.cue, label: b.label });
   out.push({ value: '', label: 'None' });
   return out;

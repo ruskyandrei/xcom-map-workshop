@@ -15,9 +15,9 @@
 // from the map's pack. Each change is one undo step. The section is not shown where the game set is plain Enemy
 // Within and the project tells nothing (23 November 2026: a section for Long War Rebalance alone, with
 // room for what it reads later).
-import { bedLabel, ownVolume, previewVolume, soundChoices, soundNow, soundRecord, VOLUME_SLIDER, volumeWords } from './background_sound_rules.js';
+import { bedLabel, ownVolume, previewVolume, soundBase, soundChoices, soundNow, soundRecord, VOLUME_SLIDER, volumeWords } from './background_sound_rules.js';
 import { ask } from './api.js';
-import { builderMode, data, landingLines, projectBackgroundSound, projectMapInfo, setProjectBackgroundSound,
+import { builderMode, data, landingLines, project, projectBackgroundSound, projectMapInfo, setProjectBackgroundSound,
          setProjectMapInfo } from './editor_state.js';
 import { MAP_INFO, MAP_INFO_SINCE, mapInfoRecord, validMapInfo } from './missions.js';
 import { createAtmosphereSettings } from './atmosphere_settings.js';
@@ -46,7 +46,7 @@ export function createMapSettings({ $, camera, gizmo, projectsAvailable, showPop
     bedsWhy = beds ? null : 'the editor\'s server did not list them';
     return beds;
   }
-  const own = () => data?.backgroundSound ?? null;
+  const own = () => soundBase(data, project?.doc);
   const say = (message, warn = false) => { els.status.textContent = message; els.status.hidden = !message; els.status.classList.toggle('warn', warn); };
 
   // The window's controls as the project has the sound now
@@ -60,7 +60,9 @@ export function createMapSettings({ $, camera, gizmo, projectsAvailable, showPop
       return;
     }
     const now = soundNow(projectBackgroundSound, mine);
-    els.note.textContent = `The sound bed the map plays everywhere from the start. This map's: ${bedLabel(beds ?? [], mine.cue)}.`;
+    els.note.textContent = mine.cue === null
+      ? 'New maps start silent. Choose a background sound to play everywhere when the map loads.'
+      : `The sound bed the map plays everywhere from the start. This map's: ${bedLabel(beds ?? [], mine.cue)}.`;
     if (!projectsAvailable()) els.note.textContent += ' It is changed on a map opened from the map browser, not a preview.';
     // (while the list is asked for, the controls wait; only a refusal is said)
     if (!beds) { if (bedsWhy) say(`The game's other sounds can't be listed: ${bedsWhy}.`, true); return; }

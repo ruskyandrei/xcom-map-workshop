@@ -91,6 +91,20 @@ class NewMap(unittest.TestCase):
         self.generator.assert_not_called()
         self.exporter.assert_not_called()
 
+    def test_only_a_bound_starter_can_add_sound_to_a_silent_map(self):
+        import background_sound
+        recipe = self.ask(**self.options, preview=True)['blankBase']
+        name = new_map.source_name(recipe)
+        document = dict(blankBase=recipe, source=dict(map=name, package=name + '.upk', sha256='a' * 64))
+        scene = dict(name=name, backgroundSound=None)
+        self.assertIsNone(background_sound.editable(scene, {}))
+        self.assertIsNone(background_sound.editable(dict(name=name), document))
+        self.assertIsNone(background_sound.editable(dict(scene, name='CB2_MP_Blank'), document))
+        self.assertIsNone(background_sound.editable(scene, dict(document, blankBase=dict(recipe, version=99))))
+        base = background_sound.editable(scene, document)
+        self.assertIsNone(base['cue'])
+        self.assertEqual(base['starter'], dict(package='URB_Bar', sha256=recipe['inputs']['URB_Bar']))
+
     def test_plain_ew_template_streams_the_dropship_intro_without_a_long_war_suffix(self):
         for name in ('DefaultLZMutator.ini', 'DefaultLWRebalance.ini'):
             (settings.game_config(self.game) / name).unlink()
