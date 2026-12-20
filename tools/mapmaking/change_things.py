@@ -555,8 +555,16 @@ class ThingChanges:
     def op_paint(self, c):
         """Resolve the same target and preconditions as other made edits before appending a local stroke."""
         import paint_ops
-        target = c['target']
+        target = c.get('target') or ', '.join(c['targets'])
         try:
+            if 'targets' in c:
+                entries = [self.target(t, c.get('was')) for t in c['targets']]
+                if any(e.part != 'added' for e in entries) or 'assign' in c:
+                    raise PatchError('Across a selection use added ground pieces only.', 'bad-paint')
+                updates = paint_ops.apply_group([e.record for e in entries], c['stroke'], self.changes.snap_name)
+                for entry, update in zip(entries, updates):
+                    self.paint_update(entry.target, update)
+                return
             if target == 'starter:ground':
                 import starter_paint_ops
                 if c.get('was'):
@@ -575,6 +583,9 @@ class ThingChanges:
             raise
         except ValueError as error:
             raise PatchError('%s: %s' % (target, error), 'bad-paint') from None
+        self.paint_update(target, update)
+
+    def paint_update(self, target, update):
         self.paint.append(dict(target=target, **update))
         if update.get('skipped'):
             self.warn('%s skipped %d missing or inactive block(s). See data.paint for their locations and reasons.'

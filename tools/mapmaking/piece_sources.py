@@ -574,14 +574,15 @@ def run_looks(args):
     result = Result('looks', args.kind)
     with workspace_server.session(ws) as client:
         looks = client.get('/looks/%s.json' % LOOK_KINDS[args.kind])['looks']
+    if args.kind == 'ground':
+        import paint_ops
 
     def words(e):
         material = ground_material(e) if args.kind == 'ground' else ''
-        return '%s %s %s' % (e.get('name') or '', e.get('setting') or '', material or '')
+        tags = 'paint earth grass leaves' if material and paint_ops.support(material, e.get('mesh') or '')['supported'] else ''
+        return '%s %s %s %s' % (e.get('name') or '', e.get('setting') or '', material or '', tags)
 
     found = [e for e in looks if game_scene.matches(' '.join(args.words), words(e))]
-    if args.kind == 'ground':
-        import paint_ops
     lines, rows = [], []
     for e in sorted(found, key=lambda e: (e.get('setting') or '', e.get('name') or ''))[:args.limit]:
         row = {k: e.get(k) for k in ('name', 'setting', 'mesh', 'map', 'lwrOnly')}
@@ -594,7 +595,7 @@ def run_looks(args):
             material = ground_material(e)
             can = paint_ops.support(material, e.get('mesh') or '')
             row.update(material=material, surfacePaint=can)
-            lines[-1] += '  %s%s' % (material or '', '  Paint top (earth, grass)' if can['supported'] else '')
+            lines[-1] += '  %s%s' % (material or '', '  Paint top (earth, grass, leaves)' if can['supported'] else '')
     if len(found) > args.limit: lines.append('... and %d more (add a word, or --limit)' % (len(found) - args.limit))
     result.data['looks'] = rows
     result.summary = '\n'.join(lines) if lines else 'No look matches.'
@@ -677,7 +678,7 @@ def run_materials(args):
     # Keep each index entry, including its own paint colour, intact.
     paint = {e['path']: paint_ops.support(e['path']) for e in found['entries']}
     result.data['surfacePaint'] = paint
-    lines = [material_line(e) + ('  Paint on the original patch look (earth, grass)' if paint[e['path']]['supported'] else '')
+    lines = [material_line(e) + ('  Paint on the original ground look (earth, grass, leaves)' if paint[e['path']]['supported'] else '')
              for e in found['entries']]
     if found['total'] > len(found['entries']):
         lines.append('... and %d more (add a word, or --limit)' % (found['total'] - len(found['entries'])))
@@ -707,7 +708,7 @@ def add_commands(commands):
     p = commands.leaf('looks', run_looks, 'List the looks a made wall, floor or ground can take, or the game\'s materials',
                       description='List the catalogue of looks for pieces made from numbers: each one\'s name (what a generator '
                       'asks for), its setting and its size. Ground results include the material path and native paint '
-                      'support. Search for GroundForest.Materials.GroundForest_Dirt to find the paintable patch. '
+                      'support. Use mapmaker looks ground paint to find paintable looks. '
                       'With material, search every material of the game\'s maps by '
                       'its path, root, tags or tiling, from an index the server makes once (--scan): its tiling and '
                       'repeat, and whether the game draws it on a plain or a fracturing piece; --on wall, floor or ground '

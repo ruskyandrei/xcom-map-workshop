@@ -16,6 +16,7 @@ import frac_walls  # noqa: E402
 import gen_mesh  # noqa: E402
 import ground  # noqa: E402
 import looks  # noqa: E402
+import paint_brush  # noqa: E402
 import paint_field  # noqa: E402
 import paint_mesh  # noqa: E402
 import surface_paint as paint  # noqa: E402
@@ -84,7 +85,7 @@ class SurfaceReader(unittest.TestCase):
                 paint.validate(record, bad)
         stale = dict(RESOLVED['look'], recipe=dict(RESOLVED['look']['recipe'], slot=1))
         stale_uv = dict(RESOLVED['look'], recipe=dict(RESOLVED['look']['recipe'], uv={}))
-        for change in [dict(shape='block'), dict(shape='ramp'), dict(free=True), dict(plain=True), dict(look='earth'),
+        for change in [dict(shape='rock'), dict(shape='ramp', z1=2000), dict(free=True), dict(plain=True), dict(look='earth'),
                        dict(look=dict(LOOK, measure=True)), dict(look=dict(LOOK, mesh='Pkg.Other')),
                        dict(look=stale), dict(look=stale_uv),
                        dict(look=dict(LOOK, material='EarthElevation.Materials.GroundForest_Dirt')),
@@ -111,10 +112,10 @@ class SurfaceReader(unittest.TestCase):
     def test_malformed_strokes_are_rejected_at_the_source_and_lowered_boundary(self):
         for bad in [dict(fill(), paths=[]), dict(brush(op='erase'), layer='grass'), brush(strength=float('nan')),
                     brush(hardness=True), brush(hardness=-0.1), brush(size=[0, 2]), brush(turn=float('inf')),
-                    brush(turn=10 ** 309), brush(seed=-1), brush(seed=2 ** 32), brush(seed=0.5), brush(shape='rectangle'),
+                    brush(turn=10 ** 309), brush(seed=-1), brush(seed=2 ** 32), brush(seed=0.5), brush(shape='triangle'),
                     brush(paths=[]), brush(paths=[[]]), brush(paths=[[[False, 2]]]), brush(paths=[[[1, 2, 3]]]),
                     brush(paths=[[[float('nan'), 0]]]), brush(clip=dict(bounds=[0, 1, 0, 10])),
-                    brush(layer='leaves'), brush(extra=True), dict(op='reset'), None]:
+                    brush(layer='water'), brush(extra=True), dict(op='reset'), None]:
             data = paint.record([brush(), bad])
             with self.subTest(stroke=bad):
                 with self.assertRaisesRegex(ValueError, 'stroke 2'):
@@ -149,6 +150,45 @@ class SurfaceReader(unittest.TestCase):
 
 
 class SurfaceEvaluation(unittest.TestCase):
+    def test_rectangle_distance_and_frame_variation(self):
+        square = brush(shape='rectangle', size=[100, 100], hardness=1)
+        self.assertEqual(paint.red(paint.record([square]), 430, 430), 0)
+        self.assertEqual(paint.red(paint.record([dict(square, turn=45)]), 430, 430), 255)
+        between = brush(shape='rectangle', hardness=1, size=[100, 100], paths=[[[0, 0], [768, 768]]])
+        self.assertEqual(paint.red(paint.record([between]), 204, 302), 0)
+        self.assertEqual(paint.red(paint.record([between]), 204, 306), 255)
+        xy = np.array([(90, 48), (10, 32), (-3, 5.75)])
+        stroke = brush(variation=dict(size=82.5, amount=1))
+        original = paint_brush.scale(stroke, xy)
+        mirrored = paint_brush.scale(dict(stroke, frame=[13, 0, -1, 1]), xy * [-1, 1] + [13, 0])
+        np.testing.assert_array_equal(original, mirrored)
+        self.assertFalse(np.array_equal(original, paint_brush.scale(dict(stroke, seed=14), xy)))
+
+    def test_scatter_is_independent_of_event_frequency_and_limited_before_expansion(self):
+        op = brush(paths=[[[0, 10], [160, 10]]], scatter=dict(spacing=40, jitter=.5, offset=10))
+        pts = paint_brush.dabs(op)
+        self.assertEqual(len(pts), 4)
+        other = dict(op, paths=[[[x, 10] for x in range(161)]])
+        np.testing.assert_array_equal(pts, paint_brush.dabs(other))
+        op['scatter']['jitter'] = 0
+        self.assertEqual(paint_brush.dabs(op).tolist(), [[x, 10] for x in (30, 70, 110, 150)])
+        op['scatter']['spacing'] = .01
+        op['paths'][0][1][0] = 100000
+        with self.assertRaisesRegex(ValueError, 'scattered dabs'):
+            paint.validate(paint.record([op]), GENERATED)
+
+    def test_smooth_uses_frozen_stencil_and_renormalizes_at_boundaries(self):
+        smooth = dict(brush(op='erase'), op='smooth', spacing=12)
+        ops = [brush(size=[1, 1]), smooth]
+        self.assertEqual(paint.sample(paint.record(ops), 384, 384)['weights']['earth'], .25)
+        self.assertEqual(paint.sample(paint.record(ops), 390, 384)['weights']['earth'], .1875)
+        ops.append(smooth)
+        values = paint_field.weights(ops, [[384, 384], [390, 384]])
+        self.assertAlmostEqual(values[0, 1], (6 / 16)**2)
+        np.testing.assert_allclose(values.sum(axis=1), 1)
+        ops = [brush(size=[1, 1], paths=[[[0, 0]]]), dict(smooth, paths=[[[0, 0]]])]
+        self.assertAlmostEqual(paint.sample(paint.record(ops), 0, 0)['weights']['earth'], 4 / 9)
+
     def test_grouped_samples_match_independent_point_queries(self):
         rng = np.random.default_rng(164)
         xy = rng.uniform(0, 768, (300, 2))
@@ -206,6 +246,38 @@ class SurfaceEvaluation(unittest.TestCase):
 
 
 class PaintedPatch(unittest.TestCase):
+    def test_block_and_ramp_unfold_the_top_and_protect_every_side_and_collision_record(self):
+        for shape, initial, side_triangles in [('block', 20, 8), ('ramp', 14, 4)]:
+            g = dict(RESOLVED, shape=shape, z0=0, z1=576)
+            bounds = paint.check_target(dict(GENERATED, ground=g))
+            self.assertEqual(bounds, [0, 0, 960 if shape == 'ramp' else 768, 768])
+            data = paint.record([brush(layer='leaves', paths=[[[bounds[2]/2, 384]]], clip=dict(bounds=bounds))])
+            old = native(ground.build(g))
+            new = native(ground.build(dict(g, surfacePaint=data)))
+            self.assertEqual(new['kdop'], old['kdop'])
+            lod = new['lods'][0]
+            for k in ('positions', 'vertices', 'colours'):
+                self.assertEqual(lod[k][4:initial], old['lods'][0][k][4:])
+            self.assertEqual(lod['indices'][1][-side_triangles * 3:], old['lods'][0]['indices'][1][6:])
+            mid = lod['positions'].index((384, 384, 288 if shape == 'ramp' else 576))
+            self.assertEqual(lod['colours'][mid], bytes.fromhex('00ffff00'))
+            for x, y, z in lod['positions'][initial:]:
+                self.assertAlmostEqual(z, .75*x if shape == 'ramp' else 576)
+
+    def test_elevation_variant_requires_matching_palette_and_preserves_its_baseline(self):
+        look = looks.resolve('ground', dict(LOOK, material=paint.ELEVATION))
+        g = dict(RESOLVED, look=look)
+        with self.assertRaisesRegex(ValueError, 'palette'):
+            ground.build(dict(g, surfacePaint=paint.record([fill()])))
+        data = paint.record([brush()], paint.ELEVATION)
+        lod = native(ground.build(dict(g, surfacePaint=data)))['lods'][0]
+        mid = lod['positions'].index((384, 384, 4))
+        self.assertEqual(lod['colours'][mid], bytes.fromhex('07210000'))
+        self.assertEqual(lod['colours'][0], bytes.fromhex('0721ed00'))
+        self.assertEqual(paint.sample(data, 384, 384)['green'], 33)
+        data = paint.record([brush(layer='leaves')], paint.ELEVATION)
+        self.assertEqual(paint.sample(data, 384, 384)['green'], 255)
+        self.assertEqual(paint.red(data, 384, 384), 237)
     def test_dense_pointer_input_and_sparse_rows_on_larger_patches(self):
         u = np.linspace(0, 1, 512)
         for width, height in [(3751.13, 3498.04), (63 * 96, 63 * 96), (128 * 96, 128 * 96)]:

@@ -1094,7 +1094,7 @@ const { cancelSizeDrag, endSizeDrag, hoverSizeHandle, moveSizeDrag, resetSize, s
         typedSize, updateSizeHandles } = createSizeTool({ $, alongLine, camera, editChanged, flashHint, gizmo, models, projector, renderer, restingHint, world });
 // The piece panel's sections of a made piece (made_panel.js): the Wall, Floor, Ground and Room sections, with the
 // openings and holes, and what their buttons do.
-const paint = createGroundPaint({ $, assetUrl, camera, controls, flashHint, gizmo, handleWall, paintVisible, preparePaint,
+const paint = createGroundPaint({ $, applyWall, assetUrl, camera, controls, flashHint, gizmo, handleWall, paintVisible, preparePaint,
                                   drawLook, editState, gltfLoader, libraryTemplate, projectChanged, wakeView, touchShadows, refreshBaked,
                                   projector, rayAt, renderer, setWall, wallState, world });
 const { addWallOpening, deleteWallOpening, groundPanel, roomOfSelection, slabPanel,

@@ -280,16 +280,19 @@ class Prefab:
                           box=[0, sx, 0, sy, z0, z1])
 
     def paint(self, actor, stroke, *, snap='off', dry_run=False):
-        """Paint a free GroundForest dirt patch top in local game units. Pass the actor returned by ground,
-        using ctx.sources.look('ground', 'GroundForest.Materials.GroundForest_Dirt') without a zone override.
+        """Paint patch, block or ramp tops with either original GroundForest_Dirt look.
+        Pass a ground actor, or [first, second, ...] for joined tops with a common world size mapping.
+        Use local XY of first or, on slopes under 60 degrees, X from x0 by distance uphill and local Y.
         Example stroke {'op':'paint', 'layer':'earth', 'paths':[[[48,96],[600,384]]], 'size':[192,192]}.
         Each path holds [x,y] points. One point is a dab. Defaults are ellipse, full diameters [192,192],
-        turn 0 degrees, strength 1 and hardness 0.5. Layers are earth and grass. For erase omit layer.
+        turn 0 degrees, strength 1 and hardness 0.5. Or use shape 'rectangle'. Layers are earth, grass and leaves.
+        Optional variation={'amount':0.4,'size':48}, scatter={'spacing':96,'jitter':0.2}, seed=7 inside stroke.
+        Omit layer for erase or smooth. Smooth one top at a time without scatter (spacing defaults to 12).
         Fill takes just op and layer. Reset is {'op':'reset'}. Snap off keeps fractions. Fine and tile step
         both diameters, turns and offsets from the first hit. Returns the resolved stroke, affected bounds
         and estimated mesh cost. dry_run=True changes nothing."""
         import paint_ops
-        return paint_ops.apply(paint_ops.resolve(self.pieces, actor), stroke, snap, dry_run)
+        return paint_ops.draw(self.pieces, actor, stroke, snap, dry_run)
 
     def shell(self, donor, shell, x, y, z, deg=0, tag='shell', flags=None, hides=False, check=True):
         """A made shape: its numbers `shell` (tools/shapes/make.py's shell(...)) cloned from `donor`, a plain piece of

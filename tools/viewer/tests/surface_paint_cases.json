@@ -43,7 +43,7 @@
     [["components"], ["First", "Second"]],
     [["components"], []],
     [["generated", "version"], 3],
-    [["generated", "ground", "shape"], "ramp"],
+    [["generated", "ground", "shape"], "rock"],
     [["generated", "ground", "plain"], true],
     [["generated", "ground", "look", "material"], "EarthElevation.Materials.GroundForest_Dirt"],
     [["generated", "ground", "look", "measure"], 2],

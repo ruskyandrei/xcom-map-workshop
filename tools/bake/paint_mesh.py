@@ -1,4 +1,4 @@
-"""Sample surface paint on a flat patch's drawn top.
+"""Sample surface paint on the drawn top of a patch, block or supported ramp.
 
 Start with the unpainted mesh. Keep its corners, sides, lightmap charts and collision tree.
 Insert rows and columns over the swept rectangles. Each cell has four triangles meeting at
@@ -85,6 +85,12 @@ def layout(paint, generated):
     """Validate inputs and bound the work before building either mesh or sampling grid."""
     surface_paint.validate(paint, generated)
     bounds = surface_paint.check_target(generated)
+    shape = generated['ground']
+    ramp = shape['shape'] == 'ramp'
+    side_vertices, side_triangles = (10, 4) if ramp else (16, 8)
+    limit = MAX_VERTICES - side_vertices
+    leaves = len(paint['surfaces'][0]['palette']['layers']) == 3
+    bgra = surface_paint.ORIGINAL[shape['look']['material']]
     x, y = _Axis(bounds[0], bounds[2]), _Axis(bounds[1], bounds[3])
     strokes = []
     centres = False
@@ -95,6 +101,8 @@ def layout(paint, generated):
         step = None
         if 'paths' in stroke:
             step = min(STANDARD_EDGE, min(stroke['size']) / 4)
+            if (stroke.get('variation') or {}).get('amount'):
+                step = min(step, stroke['variation']['size'] / 2)
             centres = True
         strokes.append(stroke)
         a, b, c, d = stroke['clip']['bounds']
@@ -107,22 +115,22 @@ def layout(paint, generated):
     # A large top with one common clip can leave strips away from the path coarse.
     # Smaller tops retain the original regular indexing and inexpensive forecast.
     large = max(bounds[2] - bounds[0], bounds[3] - bounds[1]) > 4096 and samples > 8192
-    sparse = centres and len(xs) == len(ys) == 1 and (large or samples + 16 > MAX_VERTICES)
-    if not sparse and samples + 16 > MAX_VERTICES:  # sixteen unchanged side vertices
+    sparse = centres and len(xs) == len(ys) == 1 and (large or samples > limit)
+    if not sparse and samples > limit:
         _too_many()
     _precision(xs, centres)
     _precision(ys, centres)
-    counts = dict(vertices=samples + 16, triangles=cells * (4 if centres else 2) + 8)
+    counts = dict(vertices=samples + side_vertices, triangles=cells * (4 if centres else 2) + side_triangles)
     sweeps = [paint_field.Sweep(s) for s in strokes]
     if sparse:
-        xy, indices, _ = paint_rows.sparse(xs[0], ys[0], sweeps, MAX_VERTICES - 16, _too_many)
+        xy, indices, _ = paint_rows.sparse(xs[0], ys[0], sweeps, limit, _too_many)
         paint_field.preflight(sweeps, xy)
         values = None
-        if len(xy) + 16 > MAX_VERTICES:
-            values = paint_field.red(strokes, xy, sweeps=sweeps)
-            xy, indices, values = paint_rows.compact(xy, indices, values, MAX_VERTICES - 16, _too_many)
-        counts = dict(vertices=len(xy) + 16, triangles=len(indices) // 3 + 8)
-        return xs, ys, strokes, centres, sweeps, (xy, indices, values), counts
+        if len(xy) > limit:
+            values = paint_field.channels(strokes, xy, (bgra[2], bgra[1]), leaves, sweeps=sweeps)
+            xy, indices, values = paint_rows.compact(xy, indices, values, limit, _too_many)
+        counts = dict(vertices=len(xy) + side_vertices, triangles=len(indices) // 3 + side_triangles)
+        return xs, ys, strokes, centres, sweeps, (xy, indices, values), shape, leaves, counts
     grids = [(np.concatenate(xs), np.concatenate(ys))]
     if centres:
         grids.append((_midpoints(xs), _midpoints(ys)))
@@ -131,7 +139,7 @@ def layout(paint, generated):
         for gx, gy in grids:
             work += int(sweep.spans(0, gx)[1] @ sweep.spans(1, gy)[1]) * sweep.group
         paint_field.check_work(work)
-    return xs, ys, strokes, centres, sweeps, None, counts
+    return xs, ys, strokes, centres, sweeps, None, shape, leaves, counts
 
 
 def forecast(paint, generated):
@@ -179,11 +187,14 @@ def _top(xs, ys, centres):
 
 def arrays(out, prepared):
     """Sample, interpolate and pack native streams once for preview and Build. The four original
-    top corners and sixteen sides keep their old indices so the trace tree stays identical."""
-    xs, ys, strokes, centres, sweeps, sparse, counts = prepared
+    top corners and all sides keep their old indices so the trace tree stays identical."""
+    xs, ys, strokes, centres, sweeps, sparse, shape, leaves, counts = prepared
     lod = out['mesh']['lods'][0]
-    if (len(lod['positions']) != 20 or len(lod['sections']) != 1 or lod['indices'][1][:6] != [0, 2, 1, 0, 3, 2]
-            or lod['colours'][0] != bytes.fromhex('0000ff00')):
+    ramp = shape['shape'] == 'ramp'
+    offset = 14 if ramp else 20
+    original = surface_paint.ORIGINAL[shape['look']['material']]
+    if (len(lod['positions']) != offset or len(lod['sections']) != 1 or lod['indices'][1][:6] != [0, 2, 1, 0, 3, 2]
+            or lod['colours'][0] != original):
         raise ValueError('The ground mesh no longer matches the tested paint recipe.')
     clips = values = None
     if sparse is not None:
@@ -196,30 +207,35 @@ def arrays(out, prepared):
     dest = np.empty(len(xy), dtype=np.uint16)
     dest[corners] = [0, 1, 3, 2]
     n = counts['vertices']
-    dest[~corners] = np.arange(20, n, dtype=np.uint16)
+    dest[~corners] = np.arange(offset, n, dtype=np.uint16)
     indices = np.concatenate((dest[top], np.asarray(lod['indices'][1][6:], dtype=np.uint16)))
     assert len(indices) == counts['triangles'] * 3
     positions = np.empty((n, 3), dtype=np.float32)
     positions[:, 2] = lod['positions'][0][2]
-    positions[:20] = lod['positions']
-    positions[dest, :2] = xy
-    colours = np.zeros((n, 4), dtype=np.uint8)
-    colours[4:20] = np.frombuffer(b''.join(lod['colours'][4:20]), dtype=np.uint8).reshape(-1, 4)
-    colours[dest, 2] = values if values is not None else paint_field.red(strokes, xy, clips, sweeps)
+    positions[:offset] = lod['positions']
+    positions[offset:, :2] = xy[~corners]
+    colours = np.empty((n, 4), dtype=np.uint8)
+    colours[:] = tuple(original)
+    if values is None:
+        values = paint_field.channels(strokes, xy, (original[2], original[1]), leaves, clips, sweeps)
+    colours[dest, 2], colours[dest, 1] = values.T
     tangent, normal, texcoords = zip(*lod['vertices'])
 
     def packed(values):
         stream = np.empty((n, 4), dtype=np.uint8)
-        stream[:20] = np.frombuffer(b''.join(values), dtype=np.uint8).reshape(-1, 4)
-        stream[20:] = stream[0]
+        stream[:offset] = np.frombuffer(b''.join(values), dtype=np.uint8).reshape(-1, 4)
+        stream[offset:] = stream[0]
         return stream
 
     # Both texture coordinates and the lightmap chart are affine over the patch.
     uv = np.empty((n, 2, 2))
-    uv[:20] = texcoords
+    uv[:offset] = texcoords
     u = ((x[~corners] - x0) / (x1 - x0))[:, None, None]
     v = ((y[~corners] - y0) / (y1 - y0))[:, None, None]
-    uv[20:] = uv[0] + u * (uv[1] - uv[0]) + v * (uv[3] - uv[0])
+    uv[offset:] = uv[0] + u * (uv[1] - uv[0]) + v * (uv[3] - uv[0])
+    if ramp:
+        positions[offset:, 0] = x0 + u.ravel() * (shape['x1'] - x0)
+        positions[offset:, 2] = shape['z0'] + u.ravel() * (shape['z1'] - shape['z0'])
     return dict(positions=positions, tangents=packed(tangent), normals=packed(normal), uv=uv, colours=colours,
                 indices=indices)
 
@@ -234,7 +250,7 @@ def refine(out, prepared):
     colours = [bytes(c) for c in streams['colours']]
     tangent, normal = lod['vertices'][0][:2]
     vertices = lod['vertices'] + [(tangent, normal, [tuple(uv0), tuple(uv1)])
-                                 for uv0, uv1 in streams['uv'][20:].tolist()]
+                                 for uv0, uv1 in streams['uv'][len(lod['vertices']):].tolist()]
     lod.update(positions=positions, colours=colours, vertices=vertices, positionHead=[12, n], vertexHead=n,
                colourHead=[4, n], colourArray=(4, n), vertexCount=n, indices=(2, streams['indices'].tolist()))
     lod['sections'][0].update(maxVertex=n - 1, triangles=counts['triangles'])

@@ -724,15 +724,27 @@
           <summary class="posehead"><span class="headname">Paint</span><span id="paintSummary" class="foldval">Top</span></summary>
           <div id="paintWhy" class="lightnote" hidden></div>
           <div id="paintTools">
-            <div class="seg" id="paintMode"><button type="button" class="on" aria-pressed="true" data-mode="paint">Paint</button><button type="button" aria-pressed="false" data-mode="erase" title="Brush back to the original grass">Erase</button></div>
+            <div class="seg" id="paintMode"><button type="button" class="on" aria-pressed="true" data-mode="paint">Paint</button><button type="button" aria-pressed="false" data-mode="erase" title="Brush back to the original surface">Erase</button><button type="button" data-mode="smooth" title="Blend the existing paint under the brush">Smooth</button></div>
             <div class="row" id="paintLayers">
               <button type="button" data-layer="earth" aria-pressed="true"><img alt="" hidden>Dirt</button>
               <button type="button" data-layer="grass" aria-pressed="false"><img alt="" hidden>Grass</button>
+              <button type="button" data-layer="leaves" aria-pressed="false"><img alt="" hidden>Leaves</button>
             </div>
-            <div class="lightnote paintline"><span>Round brush</span><span id="paintTiles"></span></div>
+            <div class="lightnote paintline"><select id="paintShape" aria-label="Brush shape"><option value="round">Round</option><option value="ellipse">Ellipse</option><option value="square">Square</option><option value="rectangle">Rectangle</option></select><span id="paintTiles"></span></div>
             <div class="paintfield"><label for="paintSize">Size</label><input id="paintSizeBar" aria-label="Brush diameter" type="range" min="1" max="768" step="any"><input id="paintSize" type="number" min="0.01" max="1000000" step="any" title="Diameter in game units. Drag the white dot in the view to size the brush."></div>
             <div class="paintfield"><label for="paintStrength">Strength</label><input id="paintStrengthBar" aria-label="Strength in percent" type="range" step="any"><input id="paintStrength" type="number" min="0" max="100" step="any" title="Percent applied on each stroke"></div>
             <div class="paintfield"><label for="paintHardness">Hardness</label><input id="paintHardnessBar" aria-label="Hardness in percent" type="range" step="any"><input id="paintHardness" type="number" min="0" max="100" step="any" title="Percent of the radius at full strength"></div>
+            <details id="paintMore" class="fold">
+              <summary class="posehead"><span class="headname">Brush settings</span><span id="paintExtra" class="foldval"></span></summary>
+              <div class="paintfield"><label for="paintDepth">Depth</label><input id="paintDepthBar" aria-label="Depth" type="range" step="any" min="1" max="768"><input id="paintDepth" type="number" step="any" min="0.01" max="1000000"></div>
+              <div class="paintfield"><label for="paintTurn">Angle °</label><input id="paintTurnBar" aria-label="Angle °" type="range" step="any" min="-180" max="180"><input id="paintTurn" type="number" step="any" min="-180" max="180"></div>
+              <div class="paintfield"><label for="paintEdge">Variation %</label><input id="paintEdgeBar" aria-label="Variation %" type="range" step="any" min="0" max="100"><input id="paintEdge" type="number" step="any" min="0" max="100"></div>
+              <div class="paintfield"><label for="paintGrain">Grain</label><input id="paintGrainBar" aria-label="Grain" type="range" step="any" min="1" max="384"><input id="paintGrain" type="number" step="any" min="0.01" max="1000000"></div>
+              <label class="row"><input type="checkbox" id="paintScatter"> Scatter dabs</label>
+              <div class="paintfield"><label for="paintSpacing">Spacing</label><input id="paintSpacingBar" aria-label="Spacing" type="range" step="any" min="1" max="480"><input id="paintSpacing" type="number" step="any" min="0.01" max="1000000"></div>
+              <div class="paintfield"><label for="paintJitter">Jitter %</label><input id="paintJitterBar" aria-label="Jitter %" type="range" step="any" min="0" max="100"><input id="paintJitter" type="number" step="any" min="0" max="100"></div>
+              <div class="row"><label for="paintSeed">Seed</label><input id="paintSeed" type="number" min="0" max="4294967295" step="1"></div>
+            </details>
             <div class="lightnote paintline"><span id="paintCount"></span><span id="paintCost"></span></div>
             <div class="actions"><button type="button" class="labelled" id="paintDone">Done</button><span class="spacer"></span>
               <button type="button" id="paintFill" title="Fill the top with the chosen layer">Fill</button>

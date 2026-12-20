@@ -7,24 +7,35 @@ const number = v => Number.isFinite(v) && Math.abs(v) <= 1e6;
 const vector = (v, length) => Array.isArray(v) && v.length === length && v.every(number);
 const none = v => v === undefined || (object(v) && Object.keys(v).length === 0);
 const BRUSH = ['op', 'shape', 'size', 'turn', 'strength', 'hardness', 'seed', 'paths', 'clip'];
+export const ELEVATION = 'EarthElevation.Materials.GroundForest_Dirt';
 const MATERIAL = 'GroundForest.Materials.GroundForest_Dirt';
 const PALETTE = {
   mode: 'native', material: { game: MATERIAL }, recipe: { id: 'vp-terrain-sharp-dirt', version: 1 },
   layers: [{ id: 'earth', slot: 'Botom_Diffuse' }, { id: 'grass', slot: 'Mid_Diffuse' }],
 };
-export const PAINT_CHANGE = 'This patch needs its Ground Forest Dirt look. Reset its paint before changing the material.';
+export const PAINT_CHANGE = 'Reset paint before changing this material.';
+export function nativePalette(material, leaves = false) {
+  const p = structuredClone(PALETTE);
+  if (material === ELEVATION) {
+    p.material.game = ELEVATION;
+    p.recipe.id = 'vp-terrain-sharp-earth-elevation';
+  }
+  if (leaves) p.layers.push({ id: 'leaves', slot: 'Top_Diffuse' });
+  return p;
+}
 
 // Transient only. A saved record needs at least one operation. Reset removes the whole field.
-export function emptyPaint() {
-  return { version: 1, surfaces: [{ zone: 'top', origin: [0, 0], detail: 'standard', palette: structuredClone(PALETTE), strokes: [] }] };
+export function emptyPaint(palette = PALETTE) {
+  return { version: 1, surfaces: [{ zone: 'top', origin: [0, 0], detail: 'standard', palette: structuredClone(palette), strokes: [] }] };
 }
 
 export function paintTarget(g) {
   const n = g?.ground, look = n?.look, recipe = look?.recipe;
-  return g?.kind === 'ground' && g.version === 5 && n?.free === 1 && n.shape === 'patch'
+  return g?.kind === 'ground' && g.version === 5 && n?.free === 1 && ['patch', 'block', 'ramp'].includes(n.shape)
+    && (n.shape !== 'ramp' || (n.x1 - n.x0) / Math.hypot(n.x1 - n.x0, n.z1 - n.z0) > 0.5)
     && !n.plain && none(n.materials) && none(g.materials)
-    && look?.mesh === 'grassPlanes.grassPlaneFlat' && look.material === MATERIAL && look.measure === 1
-    && (recipe === undefined || (recipe?.material === MATERIAL && recipe.colours?.outside === '0000ff00'
+    && look?.mesh === 'grassPlanes.grassPlaneFlat' && [MATERIAL, ELEVATION].includes(look.material) && look.measure === 1
+    && (recipe === undefined || (recipe?.material === look.material && recipe.colours?.outside === (look.material === ELEVATION ? '0721ed00' : '0000ff00')
       && recipe.slot === 0 && recipe.sections === 1))
     && ['x', 'y', 'z'].every(k => number(n[k + '0']) && number(n[k + '1']) && n[k + '1'] - n[k + '0'] >= 0.01);
 }
@@ -37,8 +48,10 @@ function matches(actual, expected) {
   return fields(actual, keys) && keys.every(k => matches(actual[k], expected[k]));
 }
 
-function operation(s, total, starter = false) {
-  if (!['paint', 'erase', 'fill'].includes(s?.op)) return false;
+const length = v => number(v) && v >= 0.01;
+const fraction = v => number(v) && v >= 0 && v <= 1;
+function operation(s, total, starter, layers) {
+  if (!['paint', 'erase', 'smooth', 'fill'].includes(s?.op)) return false;
   if (!fields(s.clip, ['bounds'])) {
     const holes = s.clip?.excluded;
     if (!starter || !fields(s.clip, ['bounds', 'excluded']) || !Array.isArray(holes) || !holes.length
@@ -46,10 +59,30 @@ function operation(s, total, starter = false) {
   }
   const box = s.clip.bounds;
   if (!vector(box, 4) || box[0] >= box[2] || box[1] >= box[3]) return false;
-  if (s.op !== 'erase' && !['earth', 'grass'].includes(s.layer)) return false;
+  if (['paint', 'fill'].includes(s.op) && !layers.some(l => l.id === s.layer)) return false;
   if (s.op === 'fill') return fields(s, ['op', 'layer', 'clip']);
-  if (!fields(s, s.op === 'erase' ? BRUSH : [...BRUSH, 'layer'])
-      || s.shape !== 'ellipse' || !vector(s.size, 2) || Math.min(...s.size) < 0.01 || !number(s.turn)
+  const keys = [...BRUSH];
+  if (s.op === 'paint') keys.push('layer');
+  if (s.op === 'smooth') {
+    if (!length(s.spacing)) return false;
+    keys.push('spacing');
+  } else if ('scatter' in s) {
+    const v = s.scatter;
+    if (!fields(v, ['spacing', 'offset', 'jitter']) || !fraction(v.jitter) || !length(v.spacing)
+        || !number(v.offset) || v.offset < 0) return false;
+    keys.push('scatter');
+  }
+  if ('variation' in s) {
+    const v = s.variation;
+    if (!fields(v, ['amount', 'size']) || !length(v.size) || !fraction(v.amount)) return false;
+    keys.push('variation');
+  }
+  if ('frame' in s) {
+    if (!vector(s.frame, 4) || !s.frame.slice(2).every(v => Math.abs(v) === 1)) return false;
+    keys.push('frame');
+  }
+  if (!fields(s, keys)
+      || !['ellipse', 'rectangle'].includes(s.shape) || !vector(s.size, 2) || Math.min(...s.size) < 0.01 || !number(s.turn)
       || ![s.strength, s.hardness].every(v => number(v) && v >= 0 && v <= 1)
       || !Number.isInteger(s.seed) || s.seed < 0 || s.seed >= 2 ** 32
       || !Array.isArray(s.paths) || !s.paths.length) return false;
@@ -63,17 +96,17 @@ function validPiece(piece, total) {
   const p = piece?.surfacePaint;
   if (p === undefined) return true;
   if (!paintTarget(g) || ['kind', 'template', 'light', 'effect', 'sound', 'cover', 'ladder'].some(k => piece[k] !== undefined)
-      || !validField(p, total)) return false;
+      || !validField(p, total, false, g.ground.look.material)) return false;
   return true;
 }
 
-function validField(p, total, starter = false) {
+function validField(p, total, starter = false, material = MATERIAL) {
   if (!fields(p, ['version', 'surfaces']) || p.version !== 1 || !Array.isArray(p.surfaces) || p.surfaces.length !== 1) return false;
   const s = p.surfaces[0];
   return fields(s, ['zone', 'origin', 'palette', 'detail', 'strokes']) && s.zone === 'top'
-    && vector(s.origin, 2) && s.origin.every(v => v === 0) && s.detail === 'standard' && matches(s.palette, PALETTE)
+    && vector(s.origin, 2) && s.origin.every(v => v === 0) && s.detail === 'standard' && matches(s.palette, nativePalette(material, !starter && s.palette?.layers?.length === 3))
     && Array.isArray(s.strokes) && s.strokes.length > 0 && (total.strokes += s.strokes.length) <= 20_000
-    && s.strokes.every(op => operation(op, total, starter)) && (total.bytes += JSON.stringify(p).length) <= 8 * 1024 * 1024;
+    && s.strokes.every(op => operation(op, total, starter, s.palette.layers)) && (total.bytes += JSON.stringify(p).length) <= 8 * 1024 * 1024;
 }
 
 export const starterAssignment = source => ({
@@ -124,6 +157,11 @@ export function transformedPaint(paint, { shift = [0, 0], axis = null } = {}) {
     s.clip.bounds = b;
     if (s.op === 'fill') continue;
     if (axis === 0 || axis === 1) s.turn = -s.turn || 0;
+    if (s.frame || s.variation || s.scatter || s.op === 'smooth') {
+      const [x, y, u, v] = s.frame ?? [0, 0, 1, 1];
+      s.frame = [at(x, 0), at(y, 1), axis === 0 ? -u : u, axis === 1 ? -v : v];
+      if (matches(s.frame, [0, 0, 1, 1])) delete s.frame;
+    }
     for (const path of s.paths) for (const p of path) {
       p[0] = at(p[0], 0);
       p[1] = at(p[1], 1);

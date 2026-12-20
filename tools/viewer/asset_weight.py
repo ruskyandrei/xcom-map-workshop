@@ -431,9 +431,11 @@ def _paint_counts(document):
         raise ProjectError(422, f'Cannot forecast surface paint. {error}') from None
     vertices = sum(c['vertices'] for c in counts)
     triangles = sum(c['triangles'] for c in counts)
-    # Each unmodified free patch has 20 vertices and 10 triangles. A stock CFloor_864 has 24 and 12.
+    # A wedge loses six side vertices and four triangles against the box. Stock CFloor_864 has 24 and 12.
+    ramps = sum(r['generated']['ground']['shape'] == 'ramp' for r in painted)
     totals = dict(placements=len(painted), vertices=vertices, triangles=triangles,
-                  extraVertices=vertices - 20 * len(painted), extraTriangles=triangles - 10 * len(painted))
+                  extraVertices=vertices - 20 * len(painted) + 6 * ramps,
+                  extraTriangles=triangles - 10 * len(painted) + 4 * ramps)
     if starter:
         totals['starter'] = starter
         totals['placements'] += starter['blocks']

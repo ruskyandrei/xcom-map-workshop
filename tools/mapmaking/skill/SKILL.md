@@ -88,8 +88,8 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
    --on wall` lists those the Build puts there ([materials by name](references/pieces.md#game-materials-by-name)).
    For a dirt track across the original ground of an LWR New map, inspect
    [starter ground](references/ground.md#paint-the-original-new-map-ground) with
-   `mapmaker paint inspect <key> starter:ground --json`. To [paint a single patch](references/ground.md#paint-a-ground-patch),
-   use `mapmaker looks ground GroundForest.Materials.GroundForest_Dirt` and `mapmaker api paint` or a change list.
+   `mapmaker paint inspect <key> starter:ground --json`. To [paint patches, blocks or slopes](references/ground.md#paint-a-ground-patch),
+   use `mapmaker looks ground paint` and `mapmaker api paint` or a change list.
    A wall's face can take its trims apart from what it shows (none, or another look's), and its body smaller or
    larger pieces ([trims and fragments](references/pieces.md#a-faces-trims-and-a-walls-fragments)).
    A material made from the user's own pictures goes on the same zones and on a model's slot:

@@ -271,9 +271,10 @@ class CommandLine(unittest.TestCase):
         import inspect
         import re
         read = set(re.findall(r"doc\.get\('(\w+)'\)", inspect.getsource(native_copy.edit_state))) - {'copies'}
-        self.assertEqual(read, set(self.LANES))
-        doc = dict(copies=[], **{lane: [{'lane': lane}] for lane in self.LANES})
+        self.assertEqual(read, set(self.LANES) | {'starterGround'})
+        doc = dict(copies=[], starterGround=dict(actors=['A', 'B']), **{lane: [{'lane': lane}] for lane in self.LANES})
         for st in (native_copy.edit_state('src.upk', 'out', 'Variant', doc), self.run_main(doc)):
+            self.assertEqual(st.starter_actors, ('A', 'B'))
             for lane, name in self.LANES.items():
                 self.assertEqual(getattr(st, name), [{'lane': lane}], lane)
         st = native_copy.edit_state('src.upk', 'out', 'Variant', dict(copies=[]), bake=True, cache='Variant_Lighting',

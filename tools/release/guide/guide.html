@@ -1945,13 +1945,19 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   Drag over as many planes as you like. They share one brush and a world-aligned texture.
   Moved or deleted planes are skipped. <b class="ui">Reset paint</b> leaves the grass in place.
   <b class="ui">Restore original</b> returns the whole ground to its starting material.</p>
-<p>Draw a <b class="ui">Patch</b> from the <a href="#made">Build menu</a> or select one you drew earlier.
+<p>Draw a <b class="ui">Patch</b>, block or gentle ramp from the <a href="#made">Build menu</a> or select one you drew earlier.
   In its <b class="ui">Look</b> row, click <b class="ui">Choose…</b> and search for <i>paint</i>.
   Pick the <b>Ground Forest Dirt</b> card marked <b class="ui">Paint</b>. Two looks share the name.
   Leave <b class="ui">Top and sides</b> at <i>as the look</i>.</p>
 <p>Open <b class="ui">Paint</b> below <a href="#texture">Texture mapping</a>, choose <b class="ui">Dirt</b>
-  and drag across the top. Click once for a dab. The path stays on this patch, including in the
+  and drag across the top. Click once for a dab. This also works in the
   <a href="#prefab-builder">prefab builder</a>. It changes the finish and leaves movement and cover alone.</p>
+<p>Select adjacent tops to paint one path across them. Match the look, orientation and texture size
+  along full shared edges. A ramp needs a slope under 60° and a size mapping. If a join would
+  show a step in the colour or texture, the editor leaves the selection unchanged.</p>
+<p>Choose a round, elliptical, square or rectangular brush. In <b class="ui">Brush settings</b>,
+  set its depth and angle, vary the edge or scatter dabs at even intervals. The seed repeats
+  the pattern. <b class="ui">Smooth</b> blends nearby paint on a single surface.</p>
 <figure class="zoom">
   <img src="shots/ground-paint.webp" width="1080" height="675" alt="A curved dirt path through grass on a drawn patch, with the round brush, white size handle and Paint controls">
   <figcaption>One stroke with a two-tile brush. The dotted circle shows where the brush begins to fade.</figcaption>
@@ -1959,7 +1965,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <ol class="legend">
   <li data-n="1"><b>Look</b> gives the patch its dirt and grass. Reset paint before changing the look.</li>
   <li data-n="2"><b>Paint</b> adds the chosen layer. <b>Erase</b> brings back the original surface, even after a fill.</li>
-  <li data-n="3"><b>Dirt</b> and <b>Grass</b> switch the brush back to painting.</li>
+  <li data-n="3"><b>Dirt</b> and <b>Grass</b> switch the brush back to painting. Drawn ground also offers <b>Leaves</b>.</li>
   <li data-n="4"><b>Size</b> is the diameter in game units. Drag the white dot in the view or enter a number.
     One tile is 96. <a href="#snap">Snap</a> steps the size and movement from the first point.
     Turn it off for a smooth curve.</li>

@@ -19,6 +19,9 @@ LOOK = dict(mesh='grassPlanes.grassPlaneFlat', material=MATERIAL)
 GROUND = dict(op='ground', ref='plot', look=MATERIAL, at=[0, 3300, -32], size=[768, 768])
 DAB = dict(op='paint', layer='earth', strength=0.5, paths=[[[192.25, 96.5]]])
 PAINT = dict(op='paint', target='ref:plot', stroke=DAB)
+MAPPING = dict(surfaces=dict(top=dict(mode='size', u=192, v=192, world=True)))
+SWEEP = dict(op='paint', layer='leaves', paths=[[[280, 230], [490, 154]]], size=[144, 192], shape='rectangle',
+             seed=178, variation=dict(size=48, amount=.5), turn=15)
 
 
 def pieces():
@@ -36,6 +39,51 @@ def tile_patch():
 
 
 class Generators(unittest.TestCase):
+    def test_aligned_foot_and_ramp_unfold_colour_and_detach(self):
+        p = prefab()
+        look = dict(LOOK, donor='field')
+        actors = [p.ground(look, 0, 0, 0, 384, 384, shape='block', mapping=MAPPING),
+                  p.ground(look, 384, 0, 0, 384, 384, z0=3, z1=291, shape='ramp', mapping=MAPPING)]
+        preview = p.paint(actors, SWEEP, dry_run=True)
+        self.assertTrue(preview['changed'])
+        self.assertFalse(any('surfacePaint' in o for o in p.pieces))
+        result = p.paint(actors, SWEEP)
+        self.assertEqual(result['targets'][1]['stroke']['paths'][0][0], [-104, 230])
+        self.assertEqual(result['targets'][1]['stroke']['frame'], [-384, 0, 1, 1])
+        a, b = p.document()['pieces']
+        self.assertEqual(paint_ops.inspect(b)['bounds'], [0, 0, 480, 384])
+        self.assertEqual(paint_ops.inspect(a, [384, 192])['sample']['green'], 255)
+        self.assertEqual(paint_ops.inspect(b, [0, 192])['sample']['green'], 255)
+        p.paint(actors[0], dict(op='reset'))
+        self.assertEqual(p.pieces[1], b)
+        self.assertEqual(p.paint(actors[1], dict(op='reset'))['cost']['vertices'], 14)
+
+    def test_disconnected_incompatible_and_duplicate_selection_is_atomic(self):
+        p = prefab()
+        actors = [p.ground(dict(LOOK, donor='field'), x, 0, 0, 384, 384) for x in [0, 384, 768]]
+        before = copy.deepcopy(p.pieces)
+        for chosen, stroke in [(actors[:2], SWEEP), (actors[::2], SWEEP), ([actors[0]] * 2, SWEEP),
+                               (actors[:2], dict(op='smooth', paths=SWEEP['paths']))]:
+            with self.subTest(chosen=chosen), self.assertRaises(ValueError):
+                p.paint(chosen, stroke)
+            self.assertEqual(p.pieces, before)
+
+    def test_scatter_snap_smooth_and_original_of_other_look(self):
+        p = prefab()
+        look = dict(LOOK, donor='field', material='EarthElevation.Materials.GroundForest_Dirt')
+        a = p.ground(look, 0, 0, 0, 384, 384)
+        self.assertEqual(paint_ops.inspect(p.pieces[0], [0, 0])['sample']['red'], 237)
+        stroke = dict(SWEEP, scatter=dict(spacing=75.4, jitter=.35), variation=dict(size=49.2, amount=.8))
+        drawn = p.paint(a, stroke, snap='fine')['stroke']
+        self.assertEqual(drawn['scatter'], dict(spacing=72, jitter=.35, offset=0))
+        self.assertEqual(drawn['variation'], dict(size=48, amount=.8))
+        self.assertNotIn('offset', stroke['scatter'])
+        self.assertEqual(p.paint(a, dict(op='smooth', paths=SWEEP['paths']))['stroke']['spacing'], 12)
+        p.paint(a, dict(op='erase', paths=[[[192, 192]]]))
+        got = paint_ops.inspect(p.pieces[0], [192, 192])
+        self.assertEqual(got['protected'], ['blue', 'alpha'])
+        self.assertEqual((got['sample']['red'], got['sample']['green']), (237, 33))
+
     def test_identical_map_and_prefab_with_snap_and_local_erase(self):
         scene = SimpleNamespace(origin=[0, 0, 0], dimensions=[27, 27, 8])
         d = map_doc.Doc(dict(id=str(uuid.uuid4())), scene, pieces())
@@ -89,8 +137,8 @@ class Generators(unittest.TestCase):
         for stroke in [dict(op='reset'), dict(op='erase', paths=DAB['paths']), dict(DAB, strength=0)]:
             self.assertFalse(p.paint(actor, stroke)['upgrade'])
         self.assertEqual(piece, before)
-        for bad in [dict(shape='block', height=64), dict(look=dict(LOOK, measure=2)),
-                    dict(look=dict(LOOK, measure=1, material='EarthElevation.Materials.GroundForest_Dirt')),
+        for bad in [dict(shape='block', height=-1), dict(look=dict(LOOK, measure=2)),
+                    dict(look=dict(LOOK, measure=1, material='Other.Materials.GroundForest_Dirt')),
                     dict(x1=54.25), dict(x0=96), dict(y1=767.9998), dict(free=1), dict(z0=9, z1=25)]:
             piece['generated'] = tile_patch()
             piece['generated']['ground'].update(bad)
@@ -132,8 +180,9 @@ class Map(Workspace):
 
     def test_dry_run_apply_retry_and_reset_via_inspect(self):
         looks = self.mm('looks', 'ground', 'ground', 'forest', 'dirt')['looks']
-        allowed, = [row for row in looks if row['surfacePaint']['supported']]
-        self.assertEqual((len(looks), allowed['material']), (2, MATERIAL))
+        self.assertEqual(looks, self.mm('looks', 'ground', 'paint')['looks'])
+        self.assertEqual({row['material'] for row in looks if row['surfacePaint']['supported']},
+                         {MATERIAL, 'EarthElevation.Materials.GroundForest_Dirt'})
         api = self.mm('api', 'paint')['methods']
         self.assertEqual({m['owner'] for m in api if m['name'] == 'paint'}, {'ctx.doc', 'p'})
         path = self.path('first', [GROUND, PAINT])
@@ -163,6 +212,20 @@ class Map(Workspace):
         self.assertEqual(self.mm('patch', 'apply', 'depot', path, status=1)['code'], 'bad-paint')
         self.assertEqual(ef.copy_now(self.ws, self.pid)[1], before)
         self.assertFalse(project_edits.Ledger(self.folder, 'bad').path.exists())
+
+    def test_patch_multiple_targets_reports_local_history_for_each(self):
+        changes = [dict(GROUND, size=[384, 384]), dict(GROUND, size=[384, 384], ref='east', at=[384, 3300, -32])]
+        refs = ['ref:plot', 'ref:east']
+        changes += [dict(op='made', target=t, set=dict(mapping=MAPPING)) for t in refs]
+        changes += [dict(op='paint', targets=refs, stroke=SWEEP)]
+        path = self.path('shared', changes)
+        plan = self.mm('patch', 'apply', 'depot', path, '--dry-run')
+        self.assertEqual(len(plan['paint']), 2)
+        saved = self.mm('patch', 'apply', 'depot', path)
+        self.assertEqual(saved['paint'][1]['stroke']['paths'][0][-1], [106, 154])
+        self.assertEqual(saved['paint'][0]['target'], saved['refs']['plot'])
+        at = self.mm('paint', 'inspect', 'depot', saved['refs']['east'], '--at', '0', '192')
+        self.assertEqual(at['sample']['green'], 255)
 
     def test_saved_tile_drawn_patch_uses_the_catalogue_extents_on_first_paint_only(self):
         made = self.mm('patch', 'apply', 'depot', self.path('ground', [GROUND]))
@@ -222,7 +285,7 @@ class SavedPrefab(Workspace):
         self.stand = pf.Stand(self, self.ws)
         p = prefab()
         for x in (0, 384):
-            p.ground(dict(LOOK, donor='field'), x, 0, 0, 384, 768)
+            p.ground(dict(LOOK, donor='field'), x, 0, 0, 384, 768, mapping=MAPPING)
         self.doc = self.stand.add_prefab(p.document())
         self.id = self.doc['id']
         self.routes = self.stand.editor.routes
@@ -231,6 +294,21 @@ class SavedPrefab(Workspace):
         self.routes[('POST', '/prefabs/import')] = lambda req: self.stand.prefabs.import_file(
             req['document'], req['clash'], req['expectedRevision'], req['require'])
         self.target = 'piece:' + self.doc['pieces'][0]['actor']
+
+    def test_saved_prefab_paint_join(self):
+        metadata = self.mm('paint', 'inspect', self.id, '--prefab')
+        row = metadata['copy']
+        changes = dict(format='mapmaker-changes', version=1, project=row['project'], operation='route',
+                       copy=dict(sha256=row['sha256'], revision=row['revision']),
+                       changes=[dict(op='paint', targets=metadata['targets'], stroke=SWEEP)])
+        cmd = ('paint', 'apply', self.id, ef.write_list(self.home, changes), '--prefab')
+        preview = self.mm(*cmd, '--dry-run')
+        self.assertEqual(self.stand.prefabs.load(self.id), self.doc)
+        self.assertEqual(len(preview['paint']), 2)
+        self.assertTrue(self.mm(*cmd)['saved'])
+        for target, x in zip(metadata['targets'], ['384', '0']):
+            data = self.mm('paint', 'inspect', self.id, target, '--prefab', '--at', x, '192')
+            self.assertEqual(data['sample']['green'], 255)
 
     def test_interrupted_acknowledgement_recovers_without_applying_half_strength_twice(self):
         metadata = self.mm('paint', 'inspect', self.id, '--prefab')

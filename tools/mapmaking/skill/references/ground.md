@@ -108,11 +108,12 @@ Only maps have this field. In a prefab, paint the patches themselves.
 
 ## Paint a ground patch
 
-Use the patch look `GroundForest.Materials.GroundForest_Dirt` on `grassPlanes.grassPlaneFlat`.
-Two looks share the display name Ground Forest Dirt. Resolve by full path with
-`mapmaker looks ground GroundForest.Materials.GroundForest_Dirt`. The tested LWR blend has
-`earth` and `grass` on top. Leave its zone material alone. Floors, other looks and picture
-materials do not accept these strokes. A stroke leaves floor and cover settings alone.
+`mapmaker looks ground paint --json` finds two looks named Ground Forest Dirt on
+`grassPlanes.grassPlaneFlat`. Use `GroundForest.Materials.GroundForest_Dirt` or
+`EarthElevation.Materials.GroundForest_Dirt` by full path. Their textures and original
+control bytes differ. Leave the top material alone. Paint `earth`, `grass` and `leaves`
+on patches, blocks and ramps under 60 degrees. Leaves enables the green control. Blue and
+alpha stay unchanged. A stroke leaves floor and cover settings alone.
 
 On a patch drawn with tile Snap, inspection may show ground version 2. Its first effective
 stroke saves the same footprint and plate heights in free-form version 5. Check `upgrade` in
@@ -131,16 +132,44 @@ estimate = d.paint(plot, road, snap='off', dry_run=True)
 result = d.paint(plot, road, snap='off')
 ```
 
-- Paths use local patch X,Y in game units. One point is a dab. A stroke never gains strength
+- Paths use local X,Y in game units. On a ramp X starts at x0 and runs by distance uphill,
+  Y stays local. One point is a dab. A stroke never gains strength
   where it crosses itself. Two separate 0.5 strength strokes give 0.75. The ellipse size is
-  the two full diameters. Turn is in degrees. Strength and hardness run from 0 to 1.
+  the two full diameters. Use `"shape":"rectangle"` for full side lengths. Turn is in
+  degrees. Strength and hardness run from 0 to 1. These brushes work on starter ground too.
+- For an irregular edge use `"variation":{"amount":0.4,"size":48}`. For separate dabs use
+  `"scatter":{"spacing":96,"jitter":0.2,"offset":0}`. The offset is the distance already
+  travelled at the start of a path. Set a reproducible unsigned 32-bit `seed` (default 0).
 - Snap `off` keeps fractions. With `fine` or `tile` the first point stays fixed, offsets from it
-  and both diameters take the across step, and turn takes the angular step. Check the resolved
+  and both sizes, variation size and scatter distances take the across step. Turn takes the angular step. Check the resolved
   stroke and the affected bounds in the result. Bounds are conservative. The saved clip defaults
   to the current patch bounds. To limit it further, supply `clip` with `bounds` [x0,y0,x1,y1].
 - Fill with `{"op":"fill","layer":"grass"}`. Erase restores the original through a fill.
-  Use the same paths with `"op":"erase"` and leave out layer. Use `{"op":"reset"}` to remove
+  Use the same paths with `"op":"erase"` and leave out layer. Use `"op":"smooth"` without a
+  layer or scatter to soften earlier strokes on one surface. Sample spacing defaults to 12.
+  Use `{"op":"reset"}` to remove
   every stroke while keeping the look and mapping.
+
+### One road across several tops
+
+Pass a list of actors to either generator or replace `target` with
+`"targets":["ref:west","ref:east"]` in a paint change. Use the first top's local frame.
+Choose a rectangle of upright pieces with full shared edges and matching orientation,
+look and texture mapping. A size mapping aligned to the world helps both ends match.
+Check the dry run for gaps, a mismatched join or a shift at the crest of a ramp. The
+whole stroke is checked before any piece changes. Each piece keeps its own clipped copy.
+Smooth each top separately. On starter ground, Smooth crosses the original plane seams.
+
+```api
+mapping = dict(surfaces=dict(top=dict(mode='size', u=192, v=192, world=True)))
+west = d.ground(look, 'patch', x, y, z, 384, 384, mapping=mapping)
+east = d.ground(look, 'ramp', x + 384, y, z, 384, 384, z0=3, z1=291, mapping=mapping)
+road = dict(op='paint', layer='earth', shape='rectangle', size=[144, 192],
+            paths=[[[96, 192], [768, 192]]], seed=7, variation=dict(size=48, amount=0.3))
+result = d.paint([west, east], road)
+```
+
+### Saved ground
 
 For a **saved map**, inspect the existing patch with
 `mapmaker paint inspect <key> added:<id> --at 384 384 --json`. Use the values in `data.copy`

@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { addPoint, brushProblem, brushSize, newStroke, withStroke } from '../web/ground_brush.js';
 import { freeMesh, freeShape } from '../web/made_free.js';
 import { postedMeshes } from '../web/made_shells.js';
-import { validPaintRecords } from '../web/surface_paint.js';
+import { brushTop, scatterSegment } from '../web/ground_brush.js';
+import { validPaintRecords, transformedPaint } from '../web/surface_paint.js';
 import { weightDocument, weighs } from '../web/weight_request.js';
 import { paintLook } from '../web/looks.js';
 
@@ -35,9 +36,26 @@ assert.equal(surfacePaint.surfaces[0].strokes.length, 1);
 const undone = withStroke(filled, { ...newStroke(ground, { ...brush, mode: 'erase' }), paths: [[start]] });
 assert.ok(validPaintRecords([{ ...plain, surfacePaint: undone }]));
 assert.ok(paintLook(ground.look));
-assert.ok(!paintLook({ ...ground.look, material: 'EarthElevation.Materials.GroundForest_Dirt' }));
+assert.ok(paintLook({ ...ground.look, material: 'EarthElevation.Materials.GroundForest_Dirt' }));
 assert.match(brushProblem(generated, null), /export/);
-assert.match(brushProblem({ ...generated, ground: { ...ground, shape: 'ramp' } }, null), /flat/);
+const incline = { ...ground, shape: 'ramp', x0: 0, x1: 400, z0: 0, z1: 300 };
+assert.equal(brushTop(incline).x1, 500);
+const turned = newStroke(brushTop(incline), { ...brush, layer: 'leaves', depth: 64.5, shape: 'rectangle',
+  seed: 3, turn: 17.5, edge: 20, grain: 24, scatter: true, jitter: 30, spacing: 32 });
+turned.paths = [[[0, 100], [192, 100]]];
+const leaves = withStroke(null, turned);
+assert.ok(validPaintRecords([{ ...plain, generated: { ...generated, ground: incline }, surfacePaint: leaves }]));
+const flip = p => transformedPaint(p, { axis: 0 });
+assert.deepEqual(flip(flip(leaves)), leaves);
+const sparse = [], frequent = [], dabs = {};
+scatterSegment(turned, {}, [0, 100], [192, 100], true, 0, p => sparse.push(p));
+for (let i = 0; i < 192; i += 3)
+  scatterSegment(turned, dabs, [i, 100], [i + 3, 100], i === 0, 0, p => frequent.push(p));
+assert.equal(sparse.length, 7);
+assert.deepEqual(frequent, sparse);
+const again = withStroke(leaves, { ...turned, scatter: { ...turned.scatter, spacing: 0 } });
+assert.ok(!validPaintRecords([{ ...plain, surfacePaint: again }]));
+assert.match(brushProblem({ ...generated, ground: { ...ground, shape: 'ramp' } }, null), /export/);
 assert.ok(weighs(weightDocument([{ ...plain, surfacePaint }])));
 assert.deepEqual(weightDocument([{ ...plain, surfacePaint }], null, 'pieces').pieces[0], { ...plain, surfacePaint });
 const meshes = { template: { name: 'Ground', sections: [{ slot: 0, count: 2 }] } };

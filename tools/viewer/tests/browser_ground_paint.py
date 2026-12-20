@@ -28,12 +28,12 @@ def check_page(p, errors):
     plain, = made_ids(p, 'ground', before)
     choose(p, plain, 'ground')
     p.locator(".lookpicker input[type=search]").first.fill('GroundForest paint')
-    p.wait_for_function("()=>document.querySelectorAll('.lookpicker .lookcard').length === 1")
-    donor, = cards(p)
+    p.wait_for_function("()=>document.querySelectorAll('.lookpicker .lookcard').length >= 1")
+    donor = next(c for c in cards(p) if 'GroundForest.Materials.GroundForest_Dirt' in c['key'])
     assert 'GroundForest.Materials.GroundForest_Dirt' in donor['key'], donor
     actor = remade(p, plain, lambda: card(p, donor['key']).click(), kind='ground')
     assert generated(p, actor)['version'] == 2
-    p.locator('#paintFold summary').click()
+    p.locator('#paintFold > summary').click()
     p.wait_for_selector('#paintTools')
     p.evaluate("viewer.setSnapMode('off')")
     p.locator('#paintSize').fill('143.25')

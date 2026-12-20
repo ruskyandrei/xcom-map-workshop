@@ -1820,7 +1820,7 @@ class Shots:
         page.evaluate('id => viewer.select(id)', patch)
         x0, x1, y0, y1, _, top = page.evaluate('id => viewer.pieceBox(id)', patch)
         self.camera([(x0 + x1) / 2 - 80, (y0 + y1) / 2, top], [0, -190, 910], 46)
-        page.locator('#paintFold summary').click()
+        page.locator('#paintFold > summary').click()
         page.wait_for_selector('#paintSize', state='visible', timeout=10000)
         self.settle(1000)
 

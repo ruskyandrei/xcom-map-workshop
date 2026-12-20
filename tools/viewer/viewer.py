@@ -1028,13 +1028,18 @@ class Handler(SimpleHTTPRequestHandler):
         # pieces and accept a single bounded ground request in the body for painted ones.
         painted = split.path == '/generated/ground.glb' and method == 'POST'
         starter = split.path in ('/generated/starter-layout.json', '/generated/starter-ground.glb')
-        if split.path == '/generated/shell.glb' or painted or starter:
+        joined = split.path == '/generated/paint-selection.json'
+        if split.path == '/generated/shell.glb' or painted or starter or joined:
             if method != 'POST':
                 self.send_json(405, dict(error='Not allowed: a made shape is asked for by POST, its numbers the body.'))
                 return True
             self.body_read = False
             try:
                 body = self.body_json()
+                if joined:
+                    import paint_selection
+                    self.send_json(200, paint_selection.preview(body))
+                    return True
                 if starter:
                     import starter_preview
                     if not self.same_origin() or self.imports is None or self.builds is None:

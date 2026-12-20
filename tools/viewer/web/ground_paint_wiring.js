@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import { assetOpen, builder, builderMode, data, lookPicking, project, roots, selected, setTileKey, snapMode, starterSurface, tacticalOn } from './editor_state.js';
 import { surfaceSteps } from './made_mapping.js';
 import { paintFits } from './surface_paint.js';
-import { addPoint, brushProblem, brushSize, newStroke, paintRequest, withStroke } from './ground_brush.js';
+import { stepsOf, stepped } from './snap_steps.js';
+import { paintSelection, slopeFrame } from './paint_tops.js';
+import { addPoint, brushTop, brushProblem, brushSize, newStroke, paintRequest, withStroke } from './ground_brush.js';
 import { groundBrushView } from './ground_brush_view.js';
 import { starterGround } from './starter_ground.js';
 import { paintQueue } from './paint_queue.js';
@@ -12,13 +14,17 @@ export function createGroundPaint(options) {
   const { $, assetUrl, camera, controls, flashHint, gizmo, handleWall, paintVisible,
                                     preparePaint, projector, rayAt, renderer, setWall, wallState, world } = options;
   const el = renderer.domElement, fold = $('paintFold'), view = groundBrushView(world, camera, projector);
-  const brush = { mode: 'paint', layer: 'earth', size: 192, strength: 100, hardness: 50 };
+  const brush = { mode: 'paint', layer: 'earth', size: 192, strength: 100, hardness: 50,
+                  shape: 'round', depth: 96, turn: 0, edge: 0, grain: 48, seed: 1, scatter: false, spacing: 120, jitter: 35 };
+  const settings = ['size', 'strength', 'hardness', 'depth', 'turn', 'edge', 'grain', 'spacing', 'jitter'];
   let owner = null, problem = '', held = false, draft = null, anchor = null, centre = null;
   const starter = starterGround(options, () => {
     if (starter.eligible(owner) && owner === roots.get(selected)) panel(owner);
   });
+  const joining = paintSelection(options, () => { if (owner && owner === roots.get(selected)) panel(owner); });
   const shape = root => starter.eligible(root) ? starter.generated() : paintRequest(root.userData.source.added.generated);
-  const frame = root => starter.eligible(root) ? starter.proxy : root;
+  const top = root => brushTop(shape(root).ground);
+  const frame = root => starter.eligible(root) ? starter.proxy : slopeFrame(root);
   const home = fold.parentElement, sibling = fold.nextElementSibling;
   function select(root) {
     const plane = starter.eligible(root);
@@ -35,16 +41,26 @@ export function createGroundPaint(options) {
   const pending = () => queue.size() > 0;
   const busy = () => Boolean(draft || pending());
   const active = root => Boolean(root && owner === root && fold.open && !problem && !tacticalOn && !assetOpen && !lookPicking);
-  const current = () => active(owner) && (starter.eligible(owner) || handleWall() === owner) ? owner : null;
+  const current = () => active(owner) && (starter.eligible(owner) || joining.group(owner) || handleWall() === owner) ? owner : null;
   const strokes = root => (starter.eligible(root) ? starterSurface : root?.userData.source.added)?.surfacePaint?.surfaces[0].strokes ?? [];
   const field = key => $('paint' + key[0].toUpperCase() + key.slice(1));
 
   function syncFields() {
-    for (const key of ['size', 'strength', 'hardness']) {
+    for (const key of settings) {
       const input = field(key);
       input.value = brush[key];
       $(input.id + 'Bar').value = brush[key];
     }
+    $('paintShape').value = brush.shape;
+    $('paintSeed').value = brush.seed;
+    $('paintScatter').checked = brush.scatter;
+    $('paintScatter').parentElement.hidden = brush.mode === 'smooth';
+    field('depth').parentElement.hidden = !['ellipse', 'rectangle'].includes(brush.shape);
+    field('turn').parentElement.hidden = brush.shape === 'round';
+    field('grain').parentElement.hidden = !brush.edge;
+    field('spacing').parentElement.hidden = field('jitter').parentElement.hidden = !brush.scatter || brush.mode === 'smooth';
+    $('paintSeed').parentElement.hidden = !brush.edge && (!brush.scatter || brush.mode === 'smooth');
+    $('paintExtra').textContent = [brush.edge && 'Varied edge', brush.scatter && brush.mode !== 'smooth' && 'Scatter'].filter(Boolean).join(' · ');
     const tiles = brush.size / 96;
     $('paintTiles').textContent = `${+tiles.toPrecision(4)} ${tiles === 1 ? 'tile' : 'tiles'}`;
     for (const b of fold.querySelectorAll('[data-mode], [data-layer]')) {
@@ -52,12 +68,12 @@ export function createGroundPaint(options) {
       b.classList.toggle('on', chosen);
       b.setAttribute('aria-pressed', String(chosen));
     }
-    $('paintFill').disabled = busy() || brush.mode === 'erase';
-    $('paintReset').disabled = busy() || !strokes(owner).length;
+    $('paintFill').disabled = busy() || brush.mode !== 'paint';
+    $('paintReset').disabled = busy() || !(joining.group(owner)?.owners ?? [owner]).some(r => strokes(r).length);
     $('paintDone').disabled = pending();
   }
   function panel(root) {
-    const { source: o, parts } = root.userData, g = shape(root).ground;
+    const { source: o } = root.userData, g = top(root);
     const plane = starter.eligible(root) ? starter.panel(root) : null;
     if (owner !== root) {
       cancel();
@@ -68,16 +84,21 @@ export function createGroundPaint(options) {
     if (!anchor || anchor[0] < g.x0 || anchor[0] > g.x1 || anchor[1] < g.y0 || anchor[1] > g.y1)
       anchor = plane?.block?.location.slice(0, 2) ?? [(g.x0 + g.x1) / 2, (g.y0 + g.y1) / 2];
     const material = plane?.material ?? data.materials[o.materials[0]];
-    problem = plane ? plane.why : brushProblem(shape(root), material);
+    problem = plane ? plane.why : brushProblem(shape(root), material) || joining.layout(root);
+    const many = !plane && joining.group(root);
+    fold.querySelector('[data-layer=leaves]').hidden = Boolean(plane);
+    fold.querySelector('[data-mode=smooth]').disabled = Boolean(many);
+    if (plane && brush.layer === 'leaves') brush.layer = 'earth';
+    if (many && brush.mode === 'smooth') brush.mode = 'paint';
     $('paintTools').hidden = Boolean(problem);
     $('paintWhy').textContent = problem;
     $('paintWhy').hidden = !problem;
     const count = strokes(root).length;
-    $('paintSummary').textContent = problem ? 'Unavailable' : count ? `Top · ${count}` : 'Top';
+    $('paintSummary').textContent = problem ? 'Unavailable' : many ? many.owners.length + ' tops' : count ? `Top · ${count}` : 'Top';
     if (problem) return;
     const slots = Object.values(material.program.textures);
     for (const b of $('paintLayers').children) {
-      const param = b.dataset.layer === 'earth' ? 'Botom_Diffuse' : 'Mid_Diffuse';
+      const param = b.dataset.layer === 'earth' ? 'Botom_Diffuse' : b.dataset.layer === 'leaves' ? 'Top_Diffuse' : 'Mid_Diffuse';
       const texture = data.textures[slots.find(t => t.parameter === param)?.texture];
       const img = b.querySelector('img');
       img.hidden = !texture?.url;
@@ -87,9 +108,11 @@ export function createGroundPaint(options) {
       if (img.getAttribute('src') !== url) img.src = url;
     }
     $('paintCount').textContent = count === 1 ? '1 stroke' : `${count} strokes`;
-    const triangles = (parts ?? []).reduce((n, p) => n + (p.geometry.index ?? p.geometry.attributes.position).count / 3, 0);
+    const triangles = (many?.owners ?? [root]).reduce((n, item) => n + (item.userData.parts ?? [])
+      .reduce((s, p) => s + (p.geometry.index ?? p.geometry.attributes.position).count / 3, 0)
+      - (item.userData.source.added?.generated?.ground?.shape === 'ramp' ? 6 : 10), 0);
     $('paintCost').textContent = draft?.stroke ? 'Brush preview' : pending() ? `Checking… ${queue.size()}`
-      : plane ? `${plane.cost} triangles` : count ? `+${Math.max(0, triangles - 10)} triangles` : '';
+      : plane ? `${plane.cost} triangles` : count ? `+${Math.max(0, triangles)} triangles` : '';
     syncFields();
   }
 
@@ -107,6 +130,16 @@ export function createGroundPaint(options) {
     const root = current();
     if (!root) { if (held) stop(); return; }
     if (!held) { gizmo.hold(true, 'paint'); held = true; setTileKey(null); }
+    const selection = joining.group(root);
+    if (selection && centre) {
+      for (const [i, r] of selection.owners.entries()) {
+        const [x, y] = selection.offsets[i], point = [centre[0] - x, centre[1] - y], n = top(r);
+        if (point[0] >= n.x0 && point[0] <= n.x1 && point[1] >= n.y0 && point[1] <= n.y1) {
+          view.draw(frame(r), point, i ? point : anchor, brush, Boolean(i || draft?.stroke));
+          return;
+        }
+      }
+    }
     view.draw(frame(root), centre, anchor, brush, Boolean(draft?.stroke));
   }
   function stop() {
@@ -128,7 +161,7 @@ export function createGroundPaint(options) {
   $('paintDone').onclick = () => { fold.open = false; stop(); };
   $('paintFill').onclick = () => {
     const root = current();
-    if (root) queue.push({ root, stroke: newStroke(shape(root).ground, brush, true) });
+    if (root) queue.push({ root, stroke: newStroke(top(root), brush, true) });
   };
   $('paintReset').onclick = () => { if (current()) queue.push({ root: owner, stroke: null }); };
   fold.querySelectorAll('[data-mode], [data-layer]').forEach(b => {
@@ -139,11 +172,26 @@ export function createGroundPaint(options) {
       b.blur();
     };
   });
-  for (const key of ['size', 'strength', 'hardness']) {
+  $('paintShape').onchange = e => {
+    brush.shape = e.target.value;
+    if (brush.shape !== 'round') $('paintMore').open = true;
+    syncFields();
+  };
+  $('paintScatter').onchange = e => { brush.scatter = e.target.checked; syncFields(); };
+  $('paintSeed').onchange = e => {
+    const seed = e.target.valueAsNumber;
+    if (Number.isInteger(seed) && seed >= 0 && seed < 2 ** 32) brush.seed = seed;
+    syncFields();
+  };
+  for (const key of settings) {
     const input = field(key), bar = $(input.id + 'Bar');
     const change = source => {
       const n = source.valueAsNumber;
-      if (Number.isFinite(n)) brush[key] = key === 'size' ? brushSize(n, brush.size, snapMode) : Math.max(0, Math.min(n, 100));
+      if (Number.isFinite(n)) {
+        if (key === 'turn') brush.turn += stepped(n - brush.turn, stepsOf(snapMode).turn);
+        else if (['size', 'depth', 'grain', 'spacing'].includes(key)) brush[key] = brushSize(n, brush[key], snapMode);
+        else brush[key] = Math.max(0, Math.min(n, 100));
+      }
       syncFields();
     };
     input.onchange = () => change(input);
@@ -156,8 +204,10 @@ export function createGroundPaint(options) {
   async function commit({ root, stroke }, valid) {
     if (root !== current()) return;
     if (starter.eligible(root)) return starter.commit(stroke, () => valid() && root === current());
+    if (joining.group(root)) return joining.commit(stroke, valid, (records, replace) =>
+      paintFits(roots, records, { starter: starterSurface, replace, kept: builderMode ? builder.kept : project?.carried?.added }));
     const before = wallState(root), previous = before.surfacePaint;
-    const next = stroke ? withStroke(previous, stroke) : null;
+    const next = stroke ? withStroke(previous, stroke, shape(root).ground.look.material) : null;
     if (previous === next) return;
     const after = { ...before, generated: paintRequest(before.generated), surfacePaint: next };
     if (!paintFits(roots, [after], { starter: starterSurface, replace: [root], kept: builderMode ? builder.kept : project?.carried?.added })) {
@@ -175,7 +225,16 @@ export function createGroundPaint(options) {
   }
 
   function point(root, x, y) {
-    const g = shape(root).ground;
+    const selection = joining.group(root);
+    if (!selection) return hitTop(root, x, y);
+    for (const [i, item] of selection.owners.entries()) {
+      const hit = hitTop(item, x, y);
+      if (hit) return hit.map((v, k) => v + selection.offsets[i][k]);
+    }
+    return null;
+  }
+  function hitTop(root, x, y) {
+    const g = top(root);
     const ray = rayAt(x, y), local = ray.ray.clone().applyMatrix4(frame(root).matrixWorld.clone().invert());
     if (local.direction.y >= 0 || local.origin.y < g.z1) return null;
     const p = local.at((g.z1 - local.origin.y) / local.direction.y, new THREE.Vector3());
@@ -188,19 +247,22 @@ export function createGroundPaint(options) {
     const previous = draft.path?.at(-1), q = addPoint(draft, hit);
     if (!q) return;
     centre = q;
-    view.segment(previous ?? q, q);
+    view.segment(previous ?? q, q, !previous, draft.stroke.paths.length - 1);
   }
   function start(e) {
     if (draft) return true;
     const root = current();
     if (!root || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return false;
-    const g = shape(root).ground, size = view.near(frame(root), e);
+    const g = top(root), size = view.near(frame(root), e);
     const hit = point(root, e.clientX, e.clientY);
     if (!size && !hit) return true;
     const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -g.z1).applyMatrix4(frame(root).matrixWorld);
     const local = ev => {
       const p = rayAt(ev.clientX, ev.clientY).ray.intersectPlane(plane, new THREE.Vector3());
-      return p && frame(root).worldToLocal(p).x;
+      if (!p) return null;
+      frame(root).worldToLocal(p);
+      const a = brush.turn * Math.PI / 180;
+      return p.x * Math.cos(a) + p.z * Math.sin(a);
     };
     draft = { root, pointer: e.pointerId, x: e.clientX, y: e.clientY, controls: controls.enabled, snap: snapMode,
               steps: surfaceSteps('ground', 'top', snapMode), local, start: local(e), size: brush.size };
@@ -209,7 +271,9 @@ export function createGroundPaint(options) {
     if (size) centre = anchor;
     else {
       draft.stroke = newStroke(g, brush);
-      view.begin(frame(root), g, draft.stroke);
+      const selection = joining.group(root);
+      view.begin(frame(root), g, draft.stroke, selection?.owners.map((r, i) =>
+        ({ frame: frame(r), top: top(r), offset: selection.offsets[i] })));
       dab(hit);
       $('paintCost').textContent = 'Brush preview';
     }
@@ -256,7 +320,7 @@ export function createGroundPaint(options) {
     const { stroke, root } = draft;
     detach();
     if (stroke) {
-      anchor = centre ?? anchor;
+      if (!joining.group(root)) anchor = centre ?? anchor;
       queue.push({ root, stroke });
     }
     return true;

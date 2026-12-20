@@ -29,7 +29,7 @@ def inspect(doc, scene, point=None):
     top = (paint or surface_paint.record([]))['surfaces'][0]
     row = dict(zone='top', frame='world XY in game units', topZ=starter_surface.generated(doc)['ground']['z1'],
                bounds=bounds, origin=top['origin'], detail=top['detail'], palette=top['palette'],
-               protected=['blue', 'green', 'alpha'], assigned=surface is not None, sourceSha256=doc['source']['sha256'],
+               protected=paint_ops.protected(top), assigned=surface is not None, sourceSha256=doc['source']['sha256'],
                donor=starter_surface.HOLDER, blocks=len(layout['blocks']), cost=paint_ops.storage(paint),
                skipped=[dict(block=b['block'], bounds=b['bounds'], reason=b['reason']) for b in layout['skipped']],
                assignment=starter_surface.record(doc)['materials'], forecast=layout['forecast'])
@@ -39,9 +39,9 @@ def inspect(doc, scene, point=None):
         sample = paint_ops.sample(paint, bounds, point)
         if not any(b['clip'][0] <= point[0] <= b['clip'][2] and b['clip'][1] <= point[1] <= b['clip'][3]
                    for b in layout['blocks']):
-            sample.update(red=None, weights=None, skipped=True)
+            sample.update(red=None, green=None, weights=None, skipped=True)
         elif not surface:
-            sample.update(red=None, weights=None)
+            sample.update(red=None, green=None, weights=None)
         row['sample'] = sample
     return row
 

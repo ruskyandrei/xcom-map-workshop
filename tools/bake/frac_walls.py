@@ -398,25 +398,31 @@ def check_ground_paint(p, comp, mesh, item):
         raise ValueError('Surface paint needs the original %s with no slot replacements.' % surface_paint.MESH)
     materials = p.effective(comp, 'Materials')
     slots = p.refs(materials) if materials else []
-    if not slots or slots[0] <= 0 or p.name(slots[0]) != surface_paint.MATERIAL:
-        raise ValueError('Surface paint needs %s in component slot 0.' % surface_paint.MATERIAL)
-    check_ground_material(p, slots[0])
+    look = item.get('generated', {}).get('ground', {}).get('look') or {}
+    material = look.get('material', surface_paint.MATERIAL)
+    if not slots or slots[0] <= 0 or p.name(slots[0]) != material:
+        raise ValueError('Surface paint needs %s in component slot 0.' % material)
+    check_ground_material(p, slots[0], material)
 
 
-def check_ground_material(p, mat):
+def check_ground_material(p, mat, material=None):
     """The layered material that will actually be drawn after staging on either receiver."""
     import material_facts
     import material_programs
     import shader_cache
     import surface_paint
-    if (not mat or mat <= 0 or p.name(mat) != surface_paint.MATERIAL
+    material = material or surface_paint.MATERIAL
+    if (not mat or mat <= 0 or material not in surface_paint.MATERIALS or p.name(mat) != material
             or p.cls(mat) != 'MaterialInstanceConstant'):
-        raise ValueError('Surface paint needs the original %s instance.' % surface_paint.MATERIAL)
+        raise ValueError('Surface paint needs the original %s instance.' % material)
     how, base, switches, owner = material_programs.shader_key(p, mat)
     if (how != 'root' or switches or shader_cache.guid_text(base) != surface_paint.BASE_ID
             or p.name(owner) != surface_paint.ROOT or p.own(mat, 'Parent') != owner):
         raise ValueError('Surface paint needs the tested %s shader without switches.' % surface_paint.ROOT)
-    if material_facts.parameters(p, mat)['textures'] != surface_paint.TEXTURES:
+    textures = surface_paint.TEXTURES
+    if material == surface_paint.ELEVATION:
+        textures = dict(textures, Botom_Diffuse='EarthElevation.Textures.EarthElevation_DIF')
+    if material_facts.parameters(p, mat)['textures'] != textures:
         raise ValueError('Surface paint needs the original GroundForest textures in the destination.')
     physical = p.own(mat, 'PhysMaterial')
     if not physical or p.name(physical) != 'PhysicalMaterials.PM_Grass':

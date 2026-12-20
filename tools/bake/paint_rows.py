@@ -14,7 +14,7 @@ def _ranges(sweep, xs, ys, remaining):
     if sweep.fill:
         return
     a, b = sweep.a.reshape(-1, 2), sweep.b.reshape(-1, 2)
-    r = max(sweep.rx, sweep.ry)
+    r = sweep.radius
     x0, x1 = np.minimum(a[:, 0], b[:, 0]) - r, np.maximum(a[:, 0], b[:, 0]) + r
     y0, y1 = np.minimum(a[:, 1], b[:, 1]), np.maximum(a[:, 1], b[:, 1])
     lo = np.maximum(0, np.searchsorted(ys, y0 - r) - 1)
@@ -125,8 +125,8 @@ def compact(xy, indices, red, limit, too_many):
     d, c = tri[order[starts + 1], 1:].T
     m = centres[count == 4]
     values = red.astype(np.int16)
-    ac = values[a] + values[c] == 2 * values[m]
-    bd = (~ac) & (values[b] + values[d] == 2 * values[m])
+    ac = (values[a] + values[c] == 2 * values[m]).all(axis=1)
+    bd = (~ac) & (values[b] + values[d] == 2 * values[m]).all(axis=1)
     keep = np.ones(len(xy), dtype=bool)
     keep[m[ac | bd]] = False
     if keep.sum() > limit:

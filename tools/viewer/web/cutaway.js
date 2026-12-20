@@ -186,7 +186,7 @@ export function createCutaway({ $, cleanupGhostly, cleanupHidden, allBuildings, 
     if (!$('grid').checked || !data) return [];
     if (placing) return placing.ghost.visible ? [placing.ghost.children[1]] : [];
     const picked = gizmo.selection().filter(root => root.visible && !root.userData.light && !root.userData.volume && !root.userData.effect);
-    if (picked.length === 1 && painting?.(picked[0])) return [];
+    if (picked.some(root => painting?.(root))) return [];
     return picked.length ? picked : exaltPickedRoots();
   }
   // Regroup replaces the selection array, even for deferred wheel picks. Edits and floor changes

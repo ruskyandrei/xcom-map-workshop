@@ -11,6 +11,8 @@ import threading
 
 import numpy as np
 
+import paint_brush
+
 GROUP = 12
 MAX_WORK = 64_000_000         # complete segment tests in overlapping groups, per surface
 MAX_SCAN = 64_000_000         # samples visited along the narrower axis of the query
@@ -49,11 +51,17 @@ class Sweep:
         if self.fill:
             self.box = np.asarray([self.clip], dtype=np.float64)
             return
+        self.stroke = stroke
+        self.rectangle = stroke['shape'] == 'rectangle'
+        self.variation = stroke.get('variation')
         self.rx, self.ry = (n / 2 for n in stroke['size'])
         radians = math.radians(stroke['turn'] % 360)
         self.c, self.s = math.cos(radians), math.sin(radians)
-        a, b = _segments(stroke['paths'])
-        self.group = min(GROUP, len(a))
+        if 'scatter' in stroke:
+            a = b = paint_brush.dabs(stroke)
+        else:
+            a, b = _segments(stroke['paths'])
+        self.group = min(GROUP, max(1, len(a)))
         # The last group's padding repeats its own last segment. Taking the minimum distance
         # gives it exactly the same influence as one copy.
         if len(a) % self.group:
@@ -61,7 +69,7 @@ class Sweep:
             a = np.concatenate((a, np.repeat(a[-1:], pad, axis=0)))
             b = np.concatenate((b, np.repeat(b[-1:], pad, axis=0)))
         self.a, self.b = (v.reshape(-1, self.group, 2) for v in (a, b))
-        radius = max(self.rx, self.ry)
+        radius = self.radius = paint_brush.radius(stroke)
         low = np.minimum(self.a.min(axis=1), self.b.min(axis=1)) - radius
         high = np.maximum(self.a.max(axis=1), self.b.max(axis=1)) + radius
         self.box = np.column_stack((np.maximum(low, self.clip[:2]), np.minimum(high, self.clip[2:])))
@@ -74,7 +82,11 @@ class Sweep:
         if not self.fill:
             h.update(self.a)
             h.update(self.b)
-            h.update(np.asarray((self.rx, self.ry, self.s, self.c, self.strength, self.hardness), dtype=np.float64))
+            h.update(np.asarray((self.rx, self.ry, self.s, self.c, self.strength, self.hardness, self.rectangle),
+                                dtype=np.float64))
+            if self.variation:
+                h.update(np.asarray((self.stroke['seed'], self.variation['amount'], self.variation['size'],
+                                     *self.stroke.get('frame', paint_brush.FRAME)), dtype=np.float64))
         return h.digest()
 
     def spans(self, axis, values):
@@ -93,6 +105,14 @@ class Sweep:
         du, dv = local(self.b[ids])
         du -= u
         dv -= v
+        if self.rectangle:
+            # In the rotated L1 frame the minimum lies at the zero of the coordinate
+            # with larger absolute slope (or at an endpoint).
+            sign = np.where(du * dv >= 0, 1.0, -1.0)
+            den = du + sign * dv
+            t = np.divide(-(u + sign * v), den, out=np.zeros_like(u), where=den != 0)
+            np.clip(t, 0, 1, out=t)
+            return np.maximum(np.abs(u + t * du), np.abs(v + t * dv)).min(axis=1) ** 2
         length = du * du + dv * dv
         t = -(du * u + dv * v)
         np.divide(t, length, out=t, where=length != 0)
@@ -118,6 +138,8 @@ class _Samples:
 
     def groups(self, sweep):
         """Choose the axis with fewer candidates and enumerate bounded batches of group ranges."""
+        if not len(sweep.box):
+            return
         spans = [sweep.spans(k, self.sorted[k]) for k in range(2)]
         axis = int(spans[1][1].sum() < spans[0][1].sum())
         lo, sizes = spans[axis]
@@ -166,16 +188,20 @@ class _Samples:
             dx, dy = (sweep.a[ids, 0] - self.xy[index]).T
             u = (sweep.c * dx + sweep.s * dy) / sweep.rx
             v = (sweep.c * dy - sweep.s * dx) / sweep.ry
-            best[index[u * u + v * v <= h * h]] = 0
-            keep = best[index] > h * h
+            inner = h * (1 - .5 * (sweep.variation or {}).get('amount', 0))
+            best[index[u * u + v * v <= inner * inner]] = 0
+            keep = best[index] > inner * inner
             ids, index = ids[keep], index[keep]
             for i in range(0, len(index), batch):
                 selected = index[i:i + batch]
                 distance = sweep.distances(ids[i:i + batch], self.xy[selected])
                 np.minimum.at(best, selected, distance)
+        distance = np.sqrt(best)
+        if sweep.variation:
+            distance /= paint_brush.scale(sweep.stroke, self.xy)
         if h == 1:
-            return (best <= 1) * sweep.strength
-        t = np.clip((np.sqrt(best) - h) / (1 - h), 0, 1)
+            return (distance <= 1) * sweep.strength
+        t = np.clip((distance - h) / (1 - h), 0, 1)
         return sweep.strength * (1 - t * t * (3 - 2 * t))
 
 
@@ -200,30 +226,94 @@ def _remember(key, value):
             _used -= _cache.popitem(last=False)[1].nbytes
 
 
-def red(strokes, xy, clips=None, sweeps=None):
-    """Native ground red for ordered strokes on an N×2 array. On a duplicated clip seam,
-    clips holds a point just inside each copy's region to decide which strokes reach it."""
-    xy = np.ascontiguousarray(xy, dtype=np.float64)
-    strokes = tuple(strokes)
-    points = _Samples(xy, clips)
+def _signature(xy, clips):
     signature = hashlib.sha256(xy)
     if clips is not None:
         signature.update(np.ascontiguousarray(clips))
-    original, grass = np.ones(len(xy)), np.zeros(len(xy))
-    for stroke, sweep in zip(strokes, sweeps if sweeps is not None else map(Sweep, strokes)):
-        key = (signature.digest(), sweep.key(), len(xy))
-        with _lock:
-            a = _cache.get(key)
-            if a is not None:
-                _cache.move_to_end(key)
-        if a is None:
-            a = points.coverage(sweep)
-            _remember(key, a)
-        rest = 1 - a
-        original *= rest
-        grass *= rest
-        if stroke['op'] == 'erase':
-            original += a
-        elif stroke['layer'] == 'grass':
-            grass += a
-    return np.floor(original * 255 + grass * 255 + .5).astype(np.uint8)
+    return signature.digest()
+
+
+def _cached(points, signature, sweep):
+    key = (signature, sweep.key(), len(points.xy))
+    with _lock:
+        a = _cache.get(key)
+        if a is not None:
+            _cache.move_to_end(key)
+    if a is None:
+        a = points.coverage(sweep)
+        _remember(key, a)
+    return a
+
+
+def coverage(stroke, x, y):
+    """Coverage of one resolved stroke at a single query point."""
+    return float(_Samples(np.array([[x, y]], dtype=np.float64), None).coverage(Sweep(stroke))[0])
+
+
+def _prepare(strokes, sweeps, xy, clips):
+    import paint_smooth
+    plans = {}
+    budget = paint_smooth.MAX_SITES
+    for i in range(len(strokes) - 1, -1, -1):
+        if strokes[i]['op'] != 'smooth':
+            continue
+        amount = _cached(_Samples(xy, clips), _signature(xy, clips), sweeps[i])
+        if not amount.any():
+            continue
+        plan = plans[i] = paint_smooth.Pass(strokes[i], xy, amount, budget)
+        budget -= len(plan.xy)
+        xy = np.concatenate((xy, plan.xy))
+        if clips is not None:
+            clips = np.concatenate((clips, plan.xy))
+    return plans, xy, clips
+
+
+def weights(strokes, xy, clips=None, sweeps=None):
+    """Native layer weights as columns Original, Earth, Grass, Leaves. At duplicated clip
+    seams clips specifies which region each copy of a boundary vertex belongs to."""
+    xy = np.ascontiguousarray(xy, dtype=np.float64).reshape(-1, 2)
+    strokes = tuple(strokes)
+    sweeps = sweeps if sweeps is not None else list(map(Sweep, strokes))
+    plans, xy, clips = _prepare(strokes, sweeps, xy, clips)
+    points = None
+    values = np.zeros((len(xy), 4), dtype=np.float64)
+    values[:, 0] = 1
+    for i, (stroke, sweep) in enumerate(zip(strokes, sweeps)):
+        if stroke['op'] == 'smooth':
+            if i in plans:
+                values = plans[i].apply(values)
+                xy = xy[:len(values)]
+                if clips is not None:
+                    clips = clips[:len(values)]
+                points = None
+            continue
+        if points is None:
+            points = _Samples(xy, clips)
+            signature = _signature(xy, clips)
+        amount = _cached(points, signature, sweep)
+        values *= (1 - amount[:, None])
+        channel = {'earth': 1, 'grass': 2, 'leaves': 3}.get(stroke.get('layer'), 0)
+        values[:, channel] += amount
+    return values
+
+
+def channels(strokes, xy, original=(255, 0), leaves=None, clips=None, sweeps=None):
+    """Sample red and green, preserving unbound green on a two-layer palette."""
+    w = weights(strokes, xy, clips, sweeps)
+    red = (w[:, 0] + w[:, 3]) * original[0] + w[:, 2] * 255
+    green = np.full(len(red), original[1], dtype=np.float64)
+    if leaves or (leaves is None and any(s.get('layer') == 'leaves' for s in strokes)):
+        green = w[:, 0] * original[1] + w[:, 3] * 255
+    return np.floor(np.column_stack((red, green)) + .5).astype(np.uint8)
+
+
+def red(strokes, xy, clips=None, sweeps=None):
+    """Red-only sampling for the original GroundForest palette."""
+    return channels(strokes, xy, clips=clips, sweeps=sweeps)[:, 0]
+
+
+def wear(strokes, xy, original, target):
+    """One editable layer over the effective per-vertex colours of a damaged surface."""
+    mapped = [dict(s, layer='earth') if 'layer' in s else s for s in strokes]
+    w = weights(mapped, xy)
+    return np.floor(w[:, 0] * original + w[:, 1] * target + .5).astype(np.uint8)

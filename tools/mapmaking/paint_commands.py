@@ -74,7 +74,7 @@ def run_inspect(args, result):
     if row.get('assigned') is False:
         result.note('assignment', 'This is the stock ground. Assign the dirt and grass base before painting.')
     else:
-        result.note('layers', 'Paint earth or grass on this surface.')
+        result.note('layers', 'Paint earth, grass or leaves on this surface.')
     if row.get('generatedVersion') != row.get('editVersion'):
         result.note('paint-upgrade', 'Painting this tile-drawn patch will keep its dimensions in free-form ground version 5.')
     if row.get('skipped'):
@@ -83,8 +83,8 @@ def run_inspect(args, result):
         result.warn('skipped-sample', 'The sample is on an inactive starter block.')
     elif 'sample' in row and row.get('assigned') is not False:
         sample = row['sample']
-        result.note('sample', 'At %s the red control is %d. Brush weights %s. The shader also uses texture alpha.'
-                    % (sample['at'], sample['red'], sample['weights']))
+        result.note('sample', 'At %s red is %s and green is %s. Brush weights %s. The shader also uses texture alpha.'
+                    % (sample['at'], sample['red'], sample['green'], sample['weights']))
     result.note('copy', 'Project %s, revision %s, SHA-256 %s.' % (current['project'], current['revision'], current['sha256']))
     result.next = ('mapmaker paint apply "%s" <changes.json> --prefab --dry-run' if args.prefab else
                    'mapmaker patch apply %s <changes.json> --dry-run') % args.key
@@ -96,20 +96,26 @@ def _candidate(doc, changes, result):
     candidate = copy.deepcopy(doc)
     edits = []
     for i, c in enumerate(changes.changes):
-        if c['op'] != 'paint' or not c['target'].startswith('piece:') or 'assign' in c:
+        targets = [c['target']] if 'target' in c else c.get('targets', [])
+        if c['op'] != 'paint' or not all(t.startswith('piece:') for t in targets) or 'assign' in c:
             raise Stop(USAGE, 'changes[%d] must be a paint operation on piece:<actor>.' % i, code='usage')
         try:
-            piece = _prefab_piece(candidate, c['target'])
-            if any(piece.get(k) != v for k, v in c.get('was', {}).items()):
-                raise Stop(CONFLICT, '%s changed since inspection.' % c['target'], code='target-changed')
-            update = paint_ops.apply(piece, c['stroke'], changes.snap_name)
+            pieces = [_prefab_piece(candidate, t) for t in targets]
+            for piece, target in zip(pieces, targets):
+                if any(piece.get(k) != v for k, v in c.get('was', {}).items()):
+                    raise Stop(CONFLICT, '%s changed since inspection.' % target, code='target-changed')
+            if 'targets' in c:
+                updates = paint_ops.apply_group(pieces, c['stroke'], changes.snap_name)
+            else:
+                updates = [paint_ops.apply(pieces[0], c['stroke'], changes.snap_name)]
         except ValueError as error:
-            raise Stop(FAILED, 'changes[%d] %s. %s' % (i, c['target'], error), code='bad-paint') from None
-        edits.append(dict(update, target=c['target'], dryRun=result.data['dryRun']))
-        if update['upgrade']:
-            result.note('paint-upgrade', '%s keeps its dimensions in free-form ground version 5.' % c['target'])
-        result.note('paint', '%s top %s. Affected bounds %s, %s stroke(s).' % (
-            c['target'], update['op'], update['bounds'], update['cost']['strokes']))
+            raise Stop(FAILED, 'changes[%d] %s. %s' % (i, ', '.join(targets), error), code='bad-paint') from None
+        for target, update in zip(targets, updates):
+            edits.append(dict(update, target=target, dryRun=result.data['dryRun']))
+            if update['upgrade']:
+                result.note('paint-upgrade', '%s keeps its dimensions in free-form ground version 5.' % target)
+            result.note('paint', '%s top %s. Affected bounds %s, %s stroke(s).' % (
+                target, update['op'], update['bounds'], update['cost']['strokes']))
     if candidate != doc:
         candidate['schemaVersion'] = prefabs.SCHEMA_VERSION
     try:
@@ -189,18 +195,20 @@ def run_apply(args, result):
 
 def add_commands(commands):
     commands.group('paint', 'Inspect native ground strokes and edit workspace prefabs')
-    p = commands.leaf('inspect', run_inspect, 'Inspect a ground patch or New map starter ground and sample a point',
+    p = commands.leaf('inspect', run_inspect, 'Inspect a ground piece or New map starter ground and sample a point',
                       group='paint', description='Show the bounds, layers, protected channels, cost and saved controls. '
                       'Use mapmaker patch apply to edit a workspace map. Use paint apply --prefab for a workspace prefab.')
     p.add_argument('key', help='workspace map key, or exact workspace prefab name or id with --prefab')
     p.add_argument('target', nargs='?', help='starter:ground or added:<id> on a map, piece:<actor> in a prefab. Omit to list prefab targets.')
-    p.add_argument('--at', type=float, nargs=2, metavar=('X', 'Y'), help='world XY for starter ground, patch-local XY otherwise')
+    p.add_argument('--at', type=float, nargs=2, metavar=('X', 'Y'),
+                   help='world XY for starter ground, otherwise local XY with X by distance uphill on ramps')
     p.add_argument('--prefab', action='store_true', help='read the saved workspace prefab')
     p = commands.leaf('apply', run_apply, 'Apply a paint list to a saved workspace prefab', group='paint',
                       description='Use a mapmaker-changes v1 list as in mapmaker patch apply --help. Only paint operations '
                       'are allowed. Use the project, SHA-256 and revision from paint inspect --prefab, with piece:<actor> '
                       'targets. A new operation name starts a new edit. Reuse it only to retry the identical request.\n'
-                      'Use a change {"op":"paint","target":"piece:<actor>","stroke":{...}}. Example stroke '
+                      'Use a change {"op":"paint","target":"piece:<actor>","stroke":{...}}. For joined pieces '
+                      'replace target with targets [piece:<first>, piece:<second>] in the first local frame. Example stroke '
                       + change_lists.STROKE_HELP)
     p.add_argument('key', help='exact workspace prefab name or id')
     p.add_argument('changes', help='JSON change list')

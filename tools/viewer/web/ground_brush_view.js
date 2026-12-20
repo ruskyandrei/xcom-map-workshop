@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { scaleMarker } from './lights_view.js';
 import { HANDLE_PICK } from './handles.js';
-import { paintRequest } from './ground_brush.js';
+import { paintRequest, scatterSegment } from './ground_brush.js';
 
 export function groundBrushView(world, camera, projector) {
   const group = new THREE.Group();
@@ -17,16 +17,17 @@ export function groundBrushView(world, camera, projector) {
     return o;
   };
   const material = color => new THREE.LineBasicMaterial({ color, transparent: true, depthTest: false, depthWrite: false });
-  const circle = dashed => {
+  const circle = (dashed, square = false) => {
     const v = [];
     for (let i = 0; i < 96; i += dashed ? 3 : 1) for (const n of [i, i + 1]) {
       const a = n * Math.PI / 48;
-      v.push(Math.cos(a), 0, Math.sin(a));
+      const x = Math.cos(a), y = Math.sin(a), d = square ? Math.max(Math.abs(x), Math.abs(y)) : 1;
+      v.push(x / d, 0, y / d);
     }
     return marker(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(v, 3)),
                   material(dashed ? 0xffffff : 0x82d5ce));
   };
-  const rim = circle(false), core = circle(true);
+  const round = [circle(false), circle(true)], box = [circle(false, true), circle(true, true)];
   const dot = marker(new THREE.SphereGeometry(0.5, 16, 12),
     new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, depthWrite: false, transparent: true }), true);
   const stem = marker(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(1, 0, 0)]),
@@ -43,7 +44,25 @@ export function groundBrushView(world, camera, projector) {
   preview.visible = false;
   preview.renderOrder = 7;
 
-  function begin(root, g, stroke) {
+  let operation, scatter, angle, rx, ry;
+  const pieces = [];
+  function clear() {
+    preview.visible = false;
+    for (const p of pieces) { world.remove(p); p.geometry.dispose(); }
+    pieces.length = 0;
+  }
+  function begin(root, g, stroke, joined = null) {
+    clear();
+    if (joined) {
+      const boxes = joined.map(({ top: t, offset: [x, y] }) => [x + t.x0, y + t.y0, x + t.x1, y + t.y1]);
+      g = { ...g, x0: Math.min(...boxes.map(b => b[0])), y0: Math.min(...boxes.map(b => b[1])),
+        x1: Math.max(...boxes.map(b => b[2])), y1: Math.max(...boxes.map(b => b[3])) };
+    }
+    operation = stroke;
+    scatter = {};
+    angle = stroke.turn * Math.PI / 180;
+    rx = stroke.size[0] / 2;
+    ry = stroke.size[1] / 2;
     const width = g.x1 - g.x0, depth = g.y1 - g.y0;
     context.resetTransform();
     context.clearRect(0, 0, canvas.width, canvas.height);
@@ -51,19 +70,59 @@ export function groundBrushView(world, camera, projector) {
     context.translate(-g.x0, -g.y0);
     context.strokeStyle = '#fff';
     context.lineCap = 'round';
-    context.lineWidth = stroke.size[0];
-    preview.material.color.setHex(stroke.layer === 'earth' ? 0x684d35 : 0x62814b);
+    context.fillStyle = '#fff';
+    context.lineWidth = 2;
+    preview.material.color.setHex(stroke.layer === 'earth' ? 0x684d35 : stroke.layer === 'leaves' ? 0xb3954a : 0x62814b);
     preview.material.opacity = stroke.strength * 0.7;
     preview.scale.set(width, depth, 1);
     preview.position.set((g.x0 + g.x1) / 2, g.z1, (g.y0 + g.y1) / 2);
-    preview.visible = true;
+    preview.visible = !joined;
+    for (const { frame, top: t, offset: [x, y] } of joined ?? []) {
+      const geometry = new THREE.PlaneGeometry(t.x1 - t.x0, t.y1 - t.y0);
+      const uv = geometry.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i,
+        (x + t.x0 + uv.getX(i) * (t.x1 - t.x0) - g.x0) / width,
+        1 - (y + t.y0 + (1 - uv.getY(i)) * (t.y1 - t.y0) - g.y0) / depth);
+      const p = new THREE.Mesh(geometry, preview.material);
+      p.position.set((t.x0 + t.x1) / 2, t.z1, (t.y0 + t.y1) / 2);
+      p.rotation.x = -Math.PI / 2;
+      p.updateMatrix();
+      p.matrix.premultiply(frame.matrixWorld);
+      p.matrixAutoUpdate = false;
+      p.renderOrder = preview.renderOrder;
+      p.raycast = () => {};
+      world.add(p);
+      pieces.push(p);
+    }
     group.matrix.copy(root.matrixWorld);
   }
-  function segment(a, b) {
+  function sweep(a, b) {
+    context.save();
+    context.translate(...a);
+    context.rotate(angle);
+    context.scale(rx, ry);
+    const dx = b[0] - a[0], dy = b[1] - a[1], c = Math.cos(angle), s = Math.sin(angle);
+    const u = (dx * c + dy * s) / rx, v = (dy * c - dx * s) / ry;
     context.beginPath();
-    context.moveTo(...a);
-    context.lineTo(...b);
-    context.stroke();
+    if (operation.shape === 'rectangle') {
+      // The convex hull of two translated, axis-aligned footprints.
+      const x = Math.sign(u) || 1, y = Math.sign(v) || 1;
+      context.moveTo(-x, -y);
+      for (const p of [[x,-y], [u+x,v-y], [u+x,v+y], [u-x,v+y], [-x,y]]) context.lineTo(...p);
+      context.fill();
+    } else if (!u && !v) {
+      context.arc(0, 0, 1, 0, Math.PI * 2);
+      context.fill();
+    } else {
+      context.moveTo(0, 0);
+      context.lineTo(u, v);
+      context.stroke();
+    }
+    context.restore();
+  }
+  function segment(a, b, first = false, index = 0) {
+    if (operation.scatter) scatterSegment(operation, scatter, a, b, first, index, p => sweep(p, p));
+    else sweep(a, b);
     mask.needsUpdate = true;
   }
   function draw(root, centre, anchor, brush, holding) {
@@ -74,14 +133,21 @@ export function groundBrushView(world, camera, projector) {
     group.matrixWorldNeedsUpdate = true;
     const z = paintRequest(root.userData.source.added.generated).ground.z1, radius = brush.size / 2;
     const [x, y] = centre ?? anchor;
+    const rect = ['rectangle', 'square'].includes(brush.shape);
+    const depth = ['rectangle', 'ellipse'].includes(brush.shape) ? brush.depth / 2 : radius;
+    for (const line of rect ? round : box) line.visible = false;
+    const [rim, core] = rect ? box : round;
+    rim.visible = true;
     rim.position.set(x, z, y);
-    rim.scale.setScalar(radius);
+    rim.rotation.y = core.rotation.y = -brush.turn * Math.PI / 180;
+    rim.scale.set(radius, 1, depth);
     core.position.copy(rim.position);
-    core.scale.setScalar(radius * brush.hardness / 100);
+    core.scale.copy(rim.scale).multiplyScalar(brush.hardness / 100);
     core.visible = brush.hardness > 0 && brush.hardness < 100;
     stem.position.set(anchor[0], z, anchor[1]);
     stem.scale.x = radius;
-    dot.position.set(anchor[0] + radius, z, anchor[1]);
+    stem.rotation.y = rim.rotation.y;
+    dot.position.set(anchor[0] + radius * Math.cos(rim.rotation.y), z, anchor[1] - radius * Math.sin(rim.rotation.y));
     dot.visible = stem.visible = !holding;
     // Keep the grip on its own radius when the hover outline follows the pointer.
     stem.material.opacity = centre && centre !== anchor ? 0.35 : 0.65;
@@ -93,5 +159,5 @@ export function groundBrushView(world, camera, projector) {
     const p = projector()(dot.position.clone().applyMatrix4(root.matrixWorld));
     return p && Math.hypot(p[0] - e.clientX, p[1] - e.clientY) <= HANDLE_PICK;
   }
-  return { draw, near, begin, segment, clear() { preview.visible = false; } };
+  return { draw, near, begin, segment, clear };
 }

@@ -312,7 +312,8 @@ export function createMadeLooksWiring({ $, applyWall, assetUrl, boundsOf, camera
       return { source: template, matrix: movedMatrix(template, state.location, state.rotation),
                state: { ...was, generated: { ...madeRequest(gen.kind, l, numbers, Boolean(look.plain)), ...broken } } };
     });
-    if (entries.some(e => e.state.surfacePaint && !paintTarget(e.state.generated))) {
+    if (entries.some(e => e.state.surfacePaint && (!paintTarget(e.state.generated)
+        || e.state.generated.ground.look.material !== e.state.surfacePaint.surfaces[0].palette.material.game))) {
       flashHint(PAINT_CHANGE);
       return;
     }
