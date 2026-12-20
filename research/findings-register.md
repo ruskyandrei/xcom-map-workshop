@@ -8920,6 +8920,18 @@ F-831, F-837.
   F-485 says; `key Q` reached the run's quicksave.
 - `console set XGUnit m_iMovesActionsPerformed 0` gives no move back to a soldier out of Tab's round.
 
+## The asset library review's fixes: the model views (stage R6)
+
+### F-960 · A model's slots are told apart by their source: every lookup of one by its name was wrong for two named alike
+**Fixed** (20 December 2026, KB-176). A glTF's materials may share a name (two "Metal", sources 0 and 1); the record
+keeps one slot each, its `source` the file's material, which no two slots share (asset_store's validator). Besides the
+save's merge (`asset_writes._slot_glows`, by name: the last kept) and the page's edit (`asset_view_rules.js`, every
+slot of the name), the page record's glow, binding and own material were keyed by name too (`asset_page.model`: both
+slots showing the last's glow, the binding found by the first), and the card picture's key dropped one of two bound
+materials (`bound_of`). Each is now by the slot's place, and a change names its slot by `source`; a name alone is
+taken only where no other slot has it. The Build was never wrong: it reads the record's slots in order
+(`model_slots.rows`). A later change that looks a slot up should take its place or its source, never its name.
+
 ## Fire
 
 ### F-13: How map cars catch fire and explode
