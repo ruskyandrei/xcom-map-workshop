@@ -325,6 +325,23 @@ class Checks(unittest.TestCase):
         self.assertEqual(len(floats), 1)
         self.assertIn('high', floats[0]['message'])
 
+    @unittest.expectedFailure
+    def test_a_top_on_thin_posts_stands(self):
+        # (KB-204, F-981: kept failing until it is fixed; take the mark off with the fix) a deck's top as a model of its
+        # own, 192 square at 168 to 184, on four post models 12 square under its corners: no one post holds a fifth of
+        # its footprint, so the support check calls it floating, an error
+        import command_results
+        import project_checks
+        d = self.doc
+        d.model('market-stall', 0, 0, 168, scale=[1.5, 0.75, 16 / 96], tag='top')
+        for x in (0, 180):
+            for y in (0, 180):
+                d.model('market-stall', x, y, 0, scale=[12 / 128, 12 / 256, 168 / 96], tag='post')
+        result = command_results.Result('check project', 'yard')
+        floors = [(48 + 96 * i, 48 + 96 * j, 0) for i in range(12) for j in range(12)]
+        project_checks.check_support(result, self.pieces(), [0, 0, 0], floors)
+        self.assertEqual([f['message'] for f in result.findings if f['code'] == 'floats'], [])
+
     def test_a_tree_is_judged_by_its_trunk_not_its_crown(self):
         """A model whose collision is a trunk inside a crown (boxes of its own) overlaps what its trunk meets, and only
         a judging of what its crown reaches: a palm's crown over a wall is meant (the closing map's palm)."""

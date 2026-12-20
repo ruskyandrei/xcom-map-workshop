@@ -272,6 +272,17 @@ class FloorLists(unittest.TestCase):
         self.assertIn('hidesWithFloor', rug['message'])
         self.assertEqual((got['flatNotListed'], got['notListed']), (1, 1))
 
+    @unittest.expectedFailure
+    def test_a_flat_model_not_listed_is_told_its_own_argument(self):
+        # (F-982: kept failing until it is fixed; take the mark off with the fix) a placed model that collides with
+        # nothing is asked to hide by d.model(..., hides=True), which takes no extra=
+        record = {'actor': 'TheWorld.PersistentLevel.Sign_copy1', 'generated': {'kind': 'model'}}
+        result, _ = self.check([[], []], {'Sign': fx.piece([300, 364, 300, 316, 258, 354], 'the sign', collides=False,
+                                                           record=record)})
+        words = next(f['message'] for f in result.findings if f['code'] == 'flat-not-listed')
+        self.assertIn('hides=True', words)
+        self.assertNotIn('extra=', words)
+
     def test_a_piece_on_a_low_floor_standing_into_the_next(self):
         result, _ = self.check([[('Tank', 0, False)], []], {'Tank': fx.piece([300, 400, 300, 400, 100, 600], 'the tank')})
         self.assertEqual(codes(result, 'judge'), ['spans-up'])

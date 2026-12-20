@@ -145,6 +145,22 @@ class Doctor(fx.Computer):
         self.assertNotIn('files', codes(result))
         self.assertEqual([p.name for p in (ws.maps / 'yard').iterdir() if p.suffix == '.tmp'], [])
 
+    @unittest.skipUnless(os.name == 'nt', 'the build queue\'s byte lock is Windows\'s (elsewhere flock, which a read passes)')
+    @unittest.expectedFailure
+    def test_the_build_queue_lock_its_own_server_holds_is_not_unreadable(self):
+        # (KB-205, F-983: kept failing until it is fixed; take the mark off with the fix) a running test server holds
+        # <builds>/.work/build-queue.lock with a byte lock: the file opens, and reading its first byte fails with errno
+        # 13 and no winerror, so the doctor names it unreadable and points at the sandbox
+        import publication
+        ws = self.workspace()
+        lock = publication.FileLock(Path(ws.builds) / '.work' / 'build-queue.lock')
+        self.assertTrue(lock.acquire())
+        try:
+            found = workspace_doctor.file_access(ws)
+        finally:
+            lock.release()
+        self.assertEqual(found['unreadable'], [])
+
     def test_a_look_cut_short_says_so(self):
         ws = self.workspace()
         found = workspace_doctor.file_access(ws, limit=3)

@@ -258,6 +258,22 @@ class BuildSlabs(unittest.TestCase):
         self.assertEqual(made_cursors.build_slabs(None, records, copies),
                          [dict(box=[0.0, 0.0, 260.0, 128.0, 128.0, 276.0], label=label) for label in ('Platform', 'Flagged')])
 
+    @unittest.expectedFailure
+    def test_a_deck_model_drawn_with_its_legs_brings_floors_under_its_top(self):
+        # (KB-204, F-980: kept failing until it is fixed; take the mark off with the fix) a colliding model whose Floor
+        # is on, its top a plate 168 to 184 and its legs drawn in the same model down to the ground: the Build breaks
+        # the floors 2 under its whole box (-2), which over storeys breaking at 192 changes nothing, so the cursor's
+        # first storey stops on its top and the ground under it can't be picked. A plate 168 to 184 on posts of their
+        # own brings a floor starting at 166.
+        copies = [dict(label='Deck', location=[0.0, 0.0, 0.0], rotation=[0, 0, 0], flags=dict(floor=True),
+                       generated=dict(kind='model', build=dict(collides=True, roles=dict(floor=False))))]
+        records = [dict(kind='model', label='Deck', box=[0.0, 192.0, 0.0, 192.0, 0.0, 184.0])]
+        storeys = [dict(key='C%d' % n, floor=n, box=[-960.0, -960.0, lo, 960.0, 960.0, hi])
+                   for n, (lo, hi) in enumerate([(0.0, 192.0), (192.0, 384.0), (384.0, 576.0)], 1)]
+        s = made_cursors.split(storeys, made_cursors.build_slabs(None, records, copies))
+        starts = sorted({v['box'][2] for v in s['volumes'] if v['over']})
+        self.assertTrue(any(made_cursors.HALF < z < 184.0 for z in starts), starts)
+
 
 class Rectangles(unittest.TestCase):
     def test_a_ring_of_cells_is_four_rectangles(self):
