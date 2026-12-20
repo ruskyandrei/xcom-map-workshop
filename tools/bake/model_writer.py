@@ -5,10 +5,12 @@
 with its Materials, Meshes and Textures groups, their objects' net indices counted with the package's own).
 
     check(generated)                    a model's request as the compiler hands it (asset_refs.model_problem's fields
-                                        and the compiler's `build`, its `slots`, `breaks` and `offset` optional), or
-                                        ValueError. `offset` ({move, turn, size}, model_wrecks.offset_of's): a placement
-                                        built broken (stage B3, D30), the wreck asset it names drawn moved, turned and
-                                        sized as its whole model's record places it, a variant of its own
+                                        and the compiler's `build`, its `slots`, `breaks`, `offset` and `tops`
+                                        optional), or ValueError. `offset` ({move, turn, size}, model_wrecks.offset_of's):
+                                        a placement built broken (stage B3, D30), the wreck asset it names drawn moved,
+                                        turned and sized as its whole model's record places it, a variant of its own.
+                                        `tops` ([[x0, y0, z0, x1, y1, z1]], made_cursors.deck_slabs'): a deck's tops,
+                                        in world units, the slabs its cursor floors break under (its first mesh's)
     slot_plans(generated, record)       what each slot of the model is built as: the compiler's `build.slots` (each
                                         dict(base, route, built, cutoff, backs): material_bases.plan's), or for a
                                         request without them every slot opaque on the control's copy, as before L1d
@@ -41,7 +43,7 @@ import material_make
 GROUP = 'Materials'
 NAME_ID = 24
 BUILD_FIELDS = ('digest', 'cut', 'placement', 'roles', 'collides', 'box')
-OPTIONAL_FIELDS = ('breaks', 'slots', 'offset')
+OPTIONAL_FIELDS = ('breaks', 'slots', 'offset', 'tops')
 PLAN_FIELDS = ('base', 'route', 'built', 'cutoff', 'backs')
 HEX = set('0123456789abcdef')
 
@@ -66,6 +68,11 @@ def check(generated):
         _check_offset(b['offset'])
         if 'breaks' in b:
             raise ValueError("a model built broken is its wreck alone: it breaks no further")
+    if 'tops' in b and not (isinstance(b['tops'], list) and all(
+            isinstance(t, list) and len(t) == 6 and all(isinstance(v, (int, float)) and not isinstance(v, bool)
+                                                         and math.isfinite(v) for v in t)
+            and t[0] < t[3] and t[1] < t[4] and t[2] <= t[5] for t in b['tops'])):
+        raise ValueError("a deck model's tops are boxes [x0, y0, z0, x1, y1, z1] (the compiler's)")
     if not isinstance(b['digest'], str) or len(b['digest']) != 64 or set(b['digest']) - HEX:
         raise ValueError("a model's build names its asset's content digest")
     cut = b['cut']

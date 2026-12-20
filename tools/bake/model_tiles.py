@@ -26,6 +26,10 @@ traces: research/native/cover-build.md) run on the model's solids at its place a
     region(solids, location, rotation, origin, floor, margin)
         (the solids' corners placed, the region's corner, its dims): the tiles a forecast looks at, worked out from
         the solids' corners alone
+    tops(solids, location, rotation, origin, roles)
+        the tops of a placed model that is a deck (its Floor on: made_cursors.is_deck), each a tile the forecast makes
+        a floor on the model, with the underside of the solid under that top along the tile's middle line: what the
+        cursor's floors over a deck break under (made_cursors.deck_slabs; F-980)
 
 A forecast is bounded before it makes a tile (KB-163): its region, the solids' box with `margin` tiles round it and
 every level from the ground to two over its top, holds at most TILES tiles (about a second and a half of work and a
@@ -62,6 +66,10 @@ WAYS = {'N': '+Y', 'S': '-Y', 'E': '-X', 'W': '+X'}       # cover-build.md secti
 GAP_STEP = 'location outside the tile'
 MARGIN = 2
 TILES = 1 << 17             # the most tiles one forecast looks at (the module's notes: 131,072, 1.3 s for 114,075)
+# a gap in a model's solid under one of its tops narrower than this holds nobody standing (F-71's standing room, the
+# compiler's HEADROOM): the top's underside is then the bottom of the solid under the gap too
+ROOM = 150.0
+NEAR = 1.0                  # a top's height this near a solid's top along the tile's middle line is on that solid
 
 
 class ForecastLimit(made_model.ModelBuildError):
@@ -185,6 +193,87 @@ def _answer(view, order, covers, stops, piece, ground, corner, dims):
                             floors=len(floors), gaps=len(gaps)))
 
 
+def tops(solids, location=(0.0, 0.0, 0.0), rotation=(0.0, 0.0, 0.0), origin=(0.0, 0.0), roles=None):
+    """The tops a soldier stands on of a placed model that is a deck (the module's notes; F-980): [dict(tile [i, j] on
+    the grid through `origin`, at [x, y, z] (the tile's middle and the top's height there), under (the underside of
+    the model's solid under that top along the tile's middle line, a gap in it narrower than ROOM taken as solid),
+    foot [x0, y0, x1, y1] (the tile's square cut to the box round the collision))], by tile, the lowest top of a tile
+    first. The tops are the forecast's floors on the model (over flat ground at its foot, its Floor on whatever
+    `roles` say), so a top with no standing room, or too steep, is none: a solid block's top, and each step of a
+    stepped one, is its own; a deck on legs drawn in the same model has its plate's top, its underside the plate's.
+    ForecastLimit past TILES, as forecast."""
+    world, _, _ = region(solids, location, rotation, origin, 0.0, 0)
+    if not world:
+        return []
+    corners = np.concatenate(world)
+    lo, hi = corners.min(0), corners.max(0)
+    f = forecast(solids, location, rotation, origin, float(lo[2]), dict(roles or {}, floor=True), margin=0)
+    planes = {}
+    out = []
+    for row in f['tiles']:
+        if not (row['floor'] and row.get('onModel')):
+            continue
+        x, y, z = row['at']
+        i, j = int(math.floor((x - origin[0]) / TILE)), int(math.floor((y - origin[1]) / TILE))
+        spans = []
+        for k, c in enumerate(world):
+            if c[:, 0].min() <= x <= c[:, 0].max() and c[:, 1].min() <= y <= c[:, 1].max():
+                if k not in planes:
+                    planes[k] = _planes(c)
+                span = _vertical(planes[k], x, y)
+                if span is not None:
+                    spans.append(span)
+        x0, y0 = origin[0] + TILE * i, origin[1] + TILE * j
+        out.append(dict(tile=[i, j], at=[x, y, z], under=round(_underside(spans, z), 3),
+                        foot=[round(float(v), 3) for v in (max(x0, lo[0]), max(y0, lo[1]), min(x0 + TILE, hi[0]),
+                                                           min(y0 + TILE, hi[1]))]))
+    return sorted(out, key=lambda t: (t['tile'], t['at'][2]))
+
+
+def _planes(corners):
+    """The faces of the convex solid round `corners` (k, 3): (normals pointing out, offsets), n . p + d <= 0 inside;
+    None for corners that make no solid (a flat one stands nobody up)."""
+    from scipy.spatial import ConvexHull, QhullError
+    try:
+        eq = ConvexHull(np.asarray(corners, np.float64)).equations
+    except (QhullError, ValueError):
+        return None
+    return eq[:, :3], eq[:, 3]
+
+
+def _vertical(planes, x, y):
+    """(z0, z1) of the vertical line through (x, y) inside the solid of `planes` (_planes'), or None."""
+    if planes is None:
+        return None
+    normals, offsets = planes
+    z0, z1 = -math.inf, math.inf
+    for n, d in zip(normals, offsets):
+        c = -(n[0] * x + n[1] * y + d)
+        if abs(n[2]) < 1e-9:
+            if c < -1e-6:
+                return None
+        elif n[2] > 0:
+            z1 = min(z1, c / n[2])
+        else:
+            z0 = max(z0, c / n[2])
+    return (float(z0), float(z1)) if z0 <= z1 + 1e-6 else None
+
+
+def _underside(spans, z):
+    """The underside of the solid a top at height `z` stands on, along one line: the bottom of the spans that hold
+    the top, joined down across gaps narrower than ROOM; `z` where no span reaches the top (a face met at its edge)."""
+    under = min((a for a, b in spans if a <= z + NEAR and b >= z - NEAR), default=None)
+    if under is None:
+        return float(z)
+    grown = True
+    while grown:
+        grown = False
+        for a, b in spans:
+            if a < under and b >= under - ROOM:
+                under, grown = a, True
+    return float(under)
+
+
 def of_asset(record, geo, mode=None, cell=None):
     """The forecast of one placement of the asset (the module's notes), or None where its collision has no solid."""
     import piece_flags
@@ -235,5 +324,5 @@ def words(f):
         % (c['gaps'], '' if c['gaps'] == 1 else 's') if c['gaps'] else ''))
 
 
-__all__ = ['ForecastLimit', 'GAP_STEP', 'TILES', 'WAYS', 'forecast', 'model_flags', 'of_asset', 'of_wreck', 'region',
-           'words', 'wreck_roles', 'wreck_solids']
+__all__ = ['ForecastLimit', 'GAP_STEP', 'ROOM', 'TILES', 'WAYS', 'forecast', 'model_flags', 'of_asset', 'of_wreck',
+           'region', 'tops', 'words', 'wreck_roles', 'wreck_solids']

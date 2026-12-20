@@ -24,27 +24,18 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Finding.** [F-983](research/findings-register.md). Seen in stage T7's trial workspace, read in a scratch script.
   Kept as an expected failure: `test_workspace_doctor` `test_the_build_queue_lock_its_own_server_holds_is_not_unreadable`.
 
-### KB-204 · A deck model drawn with its legs brings no cursor floors, and a top on separate posts fails the project check
+### KB-204 · A top on separate posts fails the project check
 
-- **What happens.** A placed model that collides with its Floor on is a deck, but the Build gives it cursor floors
-  only when its whole box is raised. One drawn with its legs (or as a solid block, or steps) down to the ground keeps
-  the map's cursor floors: where its top is just under one of their breaks (a top at 184 under the break at 192) the
-  cursor stops on its top on the lower storey too, and the ground under it can't be picked. Built the way that works,
-  a top model on post models of its own, `mapmaker check project` fails with a `floats` error on the top.
-- **Since.** KB-172's fix on the asset library branch (December 2026); the support check since placed models.
-- **Workaround.** Make the deck's top a model of its own with its Floor on, standing on post models, and judge the
-  `floats` error on it by the pictures and `mapmaker check play` (a route onto the top).
-- **Cause.** [`made_cursors.py`](tools/bake/made_cursors.py#L410) — `build_slabs` takes a deck model's whole box, and
-  its break 2 under the box's bottom lies within half a storey of the ground, so it changes nothing; the compiler
-  counts the same box (its `ladder-climb` warning for a ladder to such a top).
-  [`project_checks.py`](tools/mapmaking/project_checks.py#L569) — `check_support` takes a box as support only where
-  it alone covers a fifth of the footprint. The skill's models page says any such model gives the cursor a floor on
-  its top.
-- **Finding.** [F-980, F-981](research/findings-register.md). Stage T7's trial map, read back from its package: a
-  legged deck 168 to 184 kept the map's floors (0, 192, 384); a top 168 to 184 on four posts brought 0 to 166 and 166
-  to 384, one at 272 to 288 brought 0 to 270. Kept as expected failures: `test_made_cursors`
-  `test_a_deck_model_drawn_with_its_legs_brings_floors_under_its_top`, `test_placed_models`
-  `test_a_top_on_thin_posts_stands`.
+- **What happens.** A placed model standing on post models of its own (a deck's plate on four posts at its
+  corners) fails `mapmaker check project` with a `floats` error on the top: "nothing under it". (Its other half, a
+  deck drawn with its legs bringing no cursor floors, is fixed: F-980.)
+- **Since.** The support check since placed models (December 2026).
+- **Workaround.** Judge the `floats` error on such a top by the pictures and `mapmaker check play` (a route onto the
+  top).
+- **Cause.** [`project_checks.py`](tools/mapmaking/project_checks.py#L569) — `check_support` takes a box as support
+  only where it alone covers a fifth of the footprint.
+- **Finding.** [F-981](research/findings-register.md). Stage T7's trial map: two plates 192 square on four posts 12
+  square each. Kept as an expected failure: `test_placed_models` `test_a_top_on_thin_posts_stands`.
 
 ### KB-207 · A material's Replace in the Import window says nothing of what it changes
 

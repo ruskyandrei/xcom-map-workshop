@@ -2,6 +2,7 @@
 held to the shared cases, its donor chosen in the map being built, its box its own geometry's at its scale, its copies
 cut by the real limits, its flags a structure's with its asset's over them, and a model whose asset is missing left out
 with its reason and kept."""
+import copy
 import json
 import shutil
 import sys
@@ -228,45 +229,111 @@ class Models(Compiles, unittest.TestCase):
         self.assertEqual(report['assets'][0]['placements'], ['m-A_copy1', 'm-B_copy2', 'm-C_copy3'])
 
 
-class Decks(Compiles, unittest.TestCase):
+def flagged(s):
+    """The scene as an export with pieces' flags (27 on) and the cursor's floors (20 on), of which it saves none."""
+    import piece_flags
+    s['exporterVersion'] = 62
+    for o in s['objects']:
+        family = piece_flags.family_of(o['actorClass'])
+        if family and o['layer'] == 'base':
+            values = piece_flags.CLASS_DEFAULTS[o['actorClass']]
+            raw = {k: [values[k], 'class'] for k in piece_flags.FAMILY_PROPS[family] if k in values}
+            o['pieceFlags'] = dict(family=family, raw=raw, roles=piece_flags.states(o['actorClass'], values),
+                                   collides=True, bodySetup=True)
+    return s
+
+
+class DeckCompiles(Compiles):
+    """A compile of one placed model, Platform_copy1, on a flagged scene (by default the small one on a grid from 0,
+    its storeys a level of 192), and what was added beside it; its report kept."""
+
+    def compiled(self, asset='platform', location=(300.0, 600.0, 260.0), scene=None, added=(), **extra):
+        s = flagged(scene or fx.scene())
+        if scene is None:
+            s['tileGrid'] = dict(origin=[0.0, 0.0, 0.0], dimensions=[20, 20, 8], size=[96, 96, 192])
+        doc = fx.document(added=[placed('Platform_copy1', asset=asset, location=list(location), **extra)] + list(added))
+        pins = asset_pins.capture(self.store, doc, self.root / 'pins')
+        c = compiler.Compiler(doc, s, assets=pins)
+        self.spec, self.report = c.run()
+        self.assertEqual(fx.left_out(self.report), [])
+        return c
+
+    def said(self, kind, code):
+        return [d['message'] for d in self.report[kind] if d['code'] == code]
+
+
+class Decks(DeckCompiles, unittest.TestCase):
     """KB-172: a raised model that collides, its Floor on, is a deck: the compiler's cursor floors break 2 under its
-    underside over its box, as the Build's build_slabs gives them (tools/bake/tests/test_model_floors.py ModelDecks reads
-    them in the written map). A platform of 128 by 128, 16 high, at 260 to 276, on a map whose cursor floors are the
-    Build's (export 20 with no cursor volumes: one storey a level of the grid)."""
+    underside over its top's tiles, as the Build's build_slabs gives them (tools/bake/tests/test_model_floors.py
+    ModelDecks reads them in the written map). A platform of 128 by 128, 16 high, at 260 to 276, on a map whose cursor
+    floors are the Build's (export 20 with no cursor volumes: one storey a level of the grid)."""
 
     def setUp(self):
         super().setUp()
         self.store.import_model(sf.box_model(size=(2.0, 0.25, 2.0)), name='Platform', asset_id='platform',
                                 file_name='platform.glb')
 
-    def compiled(self, **extra):
-        import piece_flags
-        s = fx.scene()
-        # (an export with pieces' flags, 27 on, and the cursor's floors, 20 on, of which the scene saves none)
-        s['exporterVersion'] = 62
-        s['tileGrid'] = dict(origin=[0.0, 0.0, 0.0], dimensions=[20, 20, 8], size=[96, 96, 192])
-        for o in s['objects']:
-            family = piece_flags.family_of(o['actorClass'])
-            if family and o['layer'] == 'base':
-                values = piece_flags.CLASS_DEFAULTS[o['actorClass']]
-                raw = {k: [values[k], 'class'] for k in piece_flags.FAMILY_PROPS[family] if k in values}
-                o['pieceFlags'] = dict(family=family, raw=raw, roles=piece_flags.states(o['actorClass'], values),
-                                       collides=True, bodySetup=True)
-        doc = fx.document(added=[placed('Platform_copy1', asset='platform', location=[300.0, 600.0, 260.0], **extra)])
-        pins = asset_pins.capture(self.store, doc, self.root / 'pins')
-        c = compiler.Compiler(doc, s, assets=pins)
-        _, report = c.run()
-        self.assertEqual(fx.left_out(report), [])
-        return c
-
     def test_its_cursor_floors_break_under_it(self):
+        # (over the tiles whose middles it covers, the grid's corner a unit under its origin: x 287 to 383 and y 575 to
+        # 767, cut to its box)
         c = self.compiled(flags=dict(floor=True))
         self.assertEqual([[round(v, 3) for v in s['box']] for s in c.made_edits.made_slab_boxes()],
-                         [[300.0, 600.0, 260.0, 428.0, 728.0, 276.0]])
+                         [[300.0, 600.0, 260.0, 383.0, 728.0, 276.0]])
         over = sorted((f, b[2], b[5]) for f, b in c.floor_edits.cursor_storeys() if b[:2] == [300.0, 600.0])
         self.assertIn(258.0, [z for _, z, _ in over])
+        [words] = self.said('notes', 'model-deck')
+        self.assertIn("its top at 276 over the 2 tiles it is a floor on, the cursor's floors there breaking at 258", words)
         # (its Floor off: no deck)
         self.assertEqual(self.compiled().made_edits.made_slab_boxes(), [])
+        self.assertEqual(self.said('notes', 'model-deck'), [])
+
+
+class LeggedDecks(DeckCompiles, unittest.TestCase):
+    """KB-204, F-980: a deck drawn with its legs brings the cursor floors of its plate, and a ladder to its top climbs:
+    the compiler's cursor floors and its ladder check read the deck's tops (its request's build.tops), which the Build's
+    cursor floors break under too (made_cursors.build_slabs). Before the fix both went by its whole box: no break, as
+    its underside was the ground, and no floor at its top, as a model taller than a flat piece gave none."""
+
+    def setUp(self):
+        super().setUp()
+        # (a plate 192 square, 164 to 180 over its foot, on four legs 12 square at its corners: sf.legged_deck_model)
+        self.store.import_model(sf.legged_deck_model(), name='Deck', asset_id='deck', file_name='deck.glb')
+        record = self.store.load('model', 'deck')
+        self.store.save('model', 'deck', dict(record, collision=dict(mode='hulls')), expected=record['revision'])
+
+    def test_its_cursor_floors_break_under_its_plate(self):
+        # (its middle on the corner of tiles 2 and 3 by 5 and 6: its plate over those four tiles)
+        c = self.compiled('deck', (287.0, 575.0, 0.0), revision=2, flags=dict(floor=True))
+        self.assertEqual([[round(v, 3) for v in s['box']] for s in c.made_edits.made_slab_boxes()],
+                         [[191.0, 479.0, 164.0, 383.0, 671.0, 180.0]])
+        over = sorted((b[2], b[5], f) for f, b in c.floor_edits.cursor_storeys() if b[:2] == [191.0, 479.0])
+        self.assertEqual(over[:2], [(0.0, 162.0, 1), (162.0, 384.0, 2)])
+        # (the request the Build reads carries them, and its check takes it)
+        [deck] = [x for x in c.copies if x['label'] == 'Platform_copy1']
+        self.assertEqual(deck['generated']['build']['tops'], [[191.0, 479.0, 164.0, 383.0, 671.0, 180.0]])
+        import model_writer
+        model_writer.check(deck['generated'])
+
+    def test_a_ladder_to_its_top_climbs(self):
+        # (on Bar's grid past x tile 40, where no roof is: an invisible ladder 192 high from the ground at tile 42, 20
+        # has its top tile 43, 20, 3, over the plate's top at 196; the deck's middle on the corner of tiles 43 and 44
+        # by 20 and 21, its foot on the ground at 16)
+        s = fx.assembly_scene()
+        ox, oy = s['tileGrid']['origin'][:2]
+        ladder = {'id': '00000000-0000-4000-8000-000000000009', 'actor': PL + 'InvisibleLadder_copy9',
+                  'template': dict(kind='ladder', version=1), 'ladder': dict(type='ladder', height=192.0),
+                  'location': [1300.0, 0.0, 16.0], 'rotation': [0, 0, 0]}
+        for floor, climbs in ((True, True), (False, False)):
+            with self.subTest(floor=floor):
+                self.compiled('deck', (ox + 96 * 44, oy + 96 * 21, 16.0), scene=copy.deepcopy(s), added=[ladder],
+                              revision=2, flags=dict(floor=floor))
+                warned = fx.warned(self.report)
+                self.assertEqual('ladder-climb' not in warned, climbs, warned)
+                self.assertEqual('ladder-new-floor' in warned, climbs, warned)
+                if climbs:
+                    self.assertIn('Platform_copy1', self.said('warnings', 'ladder-new-floor')[0])
+                    [l] = [l for o in self.spec['objects'] if o.get('type') == 'ladders' for l in o['ladders']]
+                    self.assertEqual(l['ends'], dict(foot=[42, 20, 0], top=[43, 20, 3]))
 
 
 class InTheCutaway(Compiles, unittest.TestCase):

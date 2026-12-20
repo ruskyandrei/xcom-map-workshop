@@ -143,7 +143,8 @@ class FloorEdits:
     def added_floors(self):
         """The floor the copies made so far are expected to give (prefab plan, stage B2): ({tile: the copy's label},
         {tile: (the copy's label, what hangs over it, or None for one of the map's own pieces)}). A copy counts when
-        it is flat (no more than FLOOR_THICK high): each tile whose centre it covers, at the level of its top, is floor
+        it is flat (no more than FLOOR_THICK high), and a placed model that is a deck by each of its tops however tall
+        it is (its request's `build.tops`): each tile whose centre it covers, at the level of its top, is floor
         if nothing else the project adds hangs less than HEADROOM over it there, and the map's static flags (export
         51's fullTiles) say no piece of the map's fills that tile or the one over it (F-71: the game gives no floor to
         a tile without standing room); the second answer holds the tiles that fail that. A tile where a deleted or
@@ -169,6 +170,11 @@ class FloorEdits:
         flat += [dict(box=[b[0], b[1], b[2], b[3], b[4], b[5]], label=name) for name, b in self.c.flag_edits.floor_on.values()]
         # an invisible floor is made to carry floor (EXP-32): a plate with its top at its place
         flat += [c for c in self.c.covers if c.get('kind') == 'floor']
+        # a placed model that is a deck: each top a soldier stands on, over the tiles it is a floor on (its request's
+        # tops, model_edits.deck_tops: the Build's cursor floors break under the same), however tall its box (F-980)
+        flat += [dict(box=[b[0], b[3], b[1], b[4], b[5], b[5]], label=c['label']) for c in self.c.copies
+                 if (c.get('generated') or {}).get('kind') == 'model' and c.get('floorAfter') != 'off'
+                 for b in c['generated'].get('build', {}).get('tops') or []]
         full = self.map_full_tiles(origin, span or dims)
         tiles, blocked = {}, {}
         for c in flat:

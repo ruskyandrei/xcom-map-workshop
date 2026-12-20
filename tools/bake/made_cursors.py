@@ -27,7 +27,9 @@ or under the first.
 A slab's footprint is its box; a slab turned off the quarter turns about the vertical stands in steps instead (steps:
 a box round its part of each tile it reaches), so its floors' break stays over it rather than over the corners of the
 box round it (EXP-90 check 5). Which tiles a made slab is floor on is the game's rule, one line down through each
-tile's centre (tiles; F-147): the cursor's floors over a tile it covers in part give it no floor there.
+tile's centre (tiles; F-147): the cursor's floors over a tile it covers in part give it no floor there. A placed model
+that is a deck (is_deck) brings a slab for each of its tops instead of its box (deck_slabs; F-980): its plate from
+its underside to its top over the tiles it is a floor on, whatever stands under it in the model.
 
 split() is the rule, on plain numbers: the compiler runs it on its cursor_storeys and the page's twin is
 web/floors.js madeStoreys (outline, tiles and steps: slabOutline, slabFloorTiles and slabSteps, with the cases both read,
@@ -399,23 +401,56 @@ def storeys(volumes, slabs, grid=None, areas=None):
     return kept + [(v['floor'], v['box']) for v in s['volumes']]
 
 
+def deck_slabs(tops):
+    """A placed model's slabs as split() takes them, where it is a deck (is_deck; KB-172, F-980): each top a soldier
+    stands on (model_tiles.tops: a tile the forecast makes a floor on the model) from the underside of the model's
+    solid under it to its top, over the tile's square cut to the model's collision; tops side by side of one underside
+    and height one box. So the cursor's floors over a deck break 2 under its plate, whether its legs are models of
+    their own or drawn in it, and a solid block's or step's top, its underside the ground, changes nothing (split's
+    rule: never within half a storey of the bottom), as the game's maps read a raised solid platform's top on the
+    ground's floor round it. [[x0, y0, z0, x1, y1, z1]], each number to a thousandth, by underside and top, then
+    place; the compiler keeps them in the model's request (`build.tops`), which build_slabs reads."""
+    if not tops:
+        return []
+    xs = sorted({_half_up(v) for t in tops for v in (t['foot'][0], t['foot'][2])})
+    ys = sorted({_half_up(v) for t in tops for v in (t['foot'][1], t['foot'][3])})
+    cells = {}
+    for t in tops:
+        key = (_half_up(t['under']), _half_up(t['at'][2]))
+        f = [_half_up(v) for v in t['foot']]
+        for i in range(len(xs) - 1):
+            for j in range(len(ys) - 1):
+                if f[0] <= (xs[i] + xs[i + 1]) / 2 <= f[2] and f[1] <= (ys[j] + ys[j + 1]) / 2 <= f[3]:
+                    cells.setdefault((i, j), set()).add(key)
+    out = []
+    for key in sorted({k for s in cells.values() for k in s}):
+        for _, r in rectangles(xs, ys, lambda i, j: 1 if key in cells.get((i, j), ()) else None):
+            out.append([r[0], r[1], key[0], r[2], r[3], key[1]])
+    return out
+
+
 def build_slabs(p, records, copies):
     """The made floors and roofs as split() takes them in the Build, as the compiler's made_edits.made_slab_boxes gives
     them: each one's box as the Build made it (`records`, frac_walls.add_walls'), [x0, y0, z0, x1, y1, z1]; one turned
     off the quarter turns its steps on the map's tile grid (native_copy.level_grid's tile corner), from its copy's pose
-    and numbers in the native edit (`copies`, by label)."""
+    and numbers in the native edit (`copies`, by label); a placed model that is a deck its tops as the compiler worked
+    them out (deck_slabs, in its request's `build.tops`: its first mesh's)."""
     by_label = {c.get('label'): c for c in copies or []}
     out, corner = [], None
     for r in records:
-        if r['kind'] in ('shell', 'model') and is_deck(by_label.get(r['label'])):
-            # (a made shape that is a floor, a deck: its box, made_shells plan 6.5; a placed model that collides with
-            # its Floor on is one too, by the box the Build made it in: KB-172)
+        copy = by_label.get(r['label'])
+        if r['kind'] == 'model' and is_deck(copy):
+            # (a placed model that collides with its Floor on: its tops, KB-172 and F-980)
+            out += [dict(box=list(b), label=r['label']) for b in copy['generated']['build'].get('tops') or []]
+            continue
+        if r['kind'] == 'shell' and is_deck(copy):
+            # (a made shape that is a floor, a deck: its box, made_shells plan 6.5)
             b = r['box']
             out.append(dict(box=[b[0], b[2], b[4], b[1], b[3], b[5]], label=r['label']))
             continue
         if r['kind'] != 'fracSlab':
             continue
-        b, c = r['box'], by_label.get(r['label'])
+        b, c = r['box'], copy
         if c is not None and c.get('rotation') is not None and turned(c['rotation']):
             if corner is None:
                 import native_copy

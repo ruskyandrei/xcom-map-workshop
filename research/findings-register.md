@@ -13,9 +13,10 @@ Statuses:
 ## Open now
 
 - F-980 to F-983 (20 December, offline, stage T7's trial builds for the last game run). A deck model drawn with its
-  legs brings no cursor floors (F-980, KB-204), and the support check calls a top on thin posts floating (F-981,
-  KB-204); `check build` advises a flat model an argument `d.model` does not take (F-982); `mapmaker doctor` fails on
-  the build queue's lock its own server holds (F-983, KB-205). The trial itself waits for its game run.
+  legs brought no cursor floors (F-980: fixed offline in stage R8, its floors break under its tops); the support
+  check calls a top on thin posts floating (F-981, KB-204); `check build` advises a flat model an argument `d.model`
+  does not take (F-982); `mapmaker doctor` fails on the build queue's lock its own server holds (F-983, KB-205). The
+  trial itself waits for its game run.
 - F-881 (20 December, [EXP-205](experiments/EXP-205-the-closing-test-map-in-the-game.md), the asset library's
   closing test map by day). It loads from its README's lines with its sky and ground (F-873), matches the editor's
   pictures at the kit's two angles (F-874), the arch is walked through and under with cover from both legs (F-875),
@@ -9297,7 +9298,31 @@ of strength 3. Read offline from its package; not played yet. The closing test m
 two packages are byte for byte the ones EXP-206 played (none of its models draws a node in several materials).
 
 ### F-980 · A deck model drawn with its legs brings no cursor floors: the Build breaks them under its whole box
-**Open** (20 December 2026, offline, stage T7's trial map; KB-204). KB-172, F-128.
+**Fixed** (20 December 2026, offline, not played; stage R8). Was open (stage T7's trial map; KB-204). KB-172, F-128.
+- **The rule now.** A deck model's cursor floors break under each of its tops, not under its box: a top is a tile the
+  tile forecast makes a floor on the model (`model_tiles.tops`, from its whole collision at its pose on the map's
+  tile grid), and its slab runs from the underside of the solid under it along the tile's middle line (a gap narrower
+  than 150, where nobody stands, taken as solid) to its top, over the tile cut to the collision's box
+  (`made_cursors.deck_slabs`); split's rule does the rest (2 under the underside, never within half a storey of the
+  floor's bottom). So a plate on legs drawn in the model breaks 2 under its plate, as a plate on posts of its own; a
+  solid block, or each solid step of a stepped platform, has its underside at its foot and keeps the map's floors.
+  That is the game's: of the 57 maps of the cache with cursor volumes and floor tiles (42 of them with volumes fitted
+  to their parts), 320 of the 436 raised solid pieces (6 or more floor tiles 96 to 360 over the ground round them,
+  nothing standing under) have no cursor break between the ground round them and their top on any tile, the top read
+  on the ground's floor; 36,485 of the 43,966 floor tiles with a floor under them and standing room between have one
+  (read from the exports' `cursorVolumes` and `floorTiles`). The compiler works the tops out once
+  (`model_edits.deck_tops`) and keeps them in the model's first copy's request, `build.tops`: the Build's
+  `build_slabs`, the compiler's cursor floors and its ladder and floor checks (`floor_edits.added_floors`, which counts
+  each top as a flat piece's) read them there, so the two cannot part. A note, `model-deck`, says each deck's tops and
+  breaks.
+- **Checked.** `test_made_cursors` `DeckTops` (a deck drawn with its legs, a solid under its plate too close to stand
+  under, a solid block, a stepped platform, a turned deck and one with nothing to stand on), `test_compiler_model`
+  `LeggedDecks` (its cursor floors break at 162 under its plate, and an invisible ladder to its top on Bar's grid
+  climbs: before, `ladder-climb`), and `test_model_floors` `ModelDecks` built on the install's URB_Bar: a legged deck
+  164 to 180 brings 0 to 162 and 162 to 402, read back from the written map's listed cursor volumes. The recorded
+  test failed on its assertion without the fix; so did `LeggedDecks`. A deck's cursor floors now stand over the tiles
+  it is a floor on, not its whole box: the 128-square platform of KB-172's test brings them over its part of the two
+  tiles whose middles it covers.
 - **What was seen.** On the trial map (the map's cursor floors breaking at 192 and 384), a model of a plate 168 to 184
   with four legs drawn in the same model to the ground, colliding and its Floor on, kept the map's floors over it
   (0 to 192, 192 to 384, 384 to 576, read back from the package's listed cursor volumes). Beside it a plate model 168

@@ -351,6 +351,16 @@ def box_model(size=(2.0, 1.0, 4.0), pictures=True, **transform):
     return g.data()
 
 
+def legged_deck_model():
+    """A .glb of a deck drawn with its legs in one model (F-980, stage T7's trial's P3): a plate 3 metres square (192
+    units) from 2.5625 to 2.8125 metres up (164 to 180 units) on four legs 0.1875 metres square (12 units) at its
+    corners down to its foot, its pivot at its foot's middle; each part a node of its own (parts_model's boxes from
+    their corners), so the collision mode hulls makes each a box."""
+    legs = [('Leg%d' % k, (0.1875, 2.5625, 0.1875), (x, 0.0, z))
+            for k, (x, z) in enumerate(((-1.5, -1.5), (-1.5, 1.3125), (1.3125, -1.5), (1.3125, 1.3125)))]
+    return parts_model([('Plate', (3.0, 0.25, 3.0), (-1.5, 2.5625, -1.5))] + legs)
+
+
 def mask_png(side=64, soft=False, bars=4):
     """An RGBA PNG of a grille: `bars` bars each way, their alpha 1 and the holes' 0 (a hard edge), or `soft` a
     gradient across each bar's edge."""

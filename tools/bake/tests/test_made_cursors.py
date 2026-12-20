@@ -247,32 +247,104 @@ class BuildSlabs(unittest.TestCase):
         grid.assert_not_called()
 
     def test_a_placed_model_that_is_a_floor_is_a_deck(self):
-        # (KB-172) a raised colliding model whose Floor is on brings cursor floors over its box, as a made shape that is
-        # a deck does; one whose Floor is off, or that collides with nothing, brings none
+        # (KB-172) a raised colliding model whose Floor is on brings cursor floors over its tops (the compiler's, in its
+        # request's build.tops), as a made shape that is a deck does over its box; one whose Floor is off, or that
+        # collides with nothing, brings none
+        tops = [[0.0, 0.0, 260.0, 128.0, 128.0, 276.0]]
+
         def model(label, floor, collides=True, flags=None):
             return dict(label=label, location=[0.0, 0.0, 260.0], rotation=[0, 0, 0], flags=flags,
-                        generated=dict(kind='model', build=dict(collides=collides, roles=dict(floor=floor))))
+                        generated=dict(kind='model', build=dict(collides=collides, roles=dict(floor=floor), tops=tops)))
         copies = [model('Platform', True), model('Plain', False), model('Ghost', True, collides=False),
                   model('Flagged', False, flags=dict(floor=True))]
         records = [dict(kind='model', label=c['label'], box=[0.0, 128.0, 0.0, 128.0, 260.0, 276.0]) for c in copies]
         self.assertEqual(made_cursors.build_slabs(None, records, copies),
-                         [dict(box=[0.0, 0.0, 260.0, 128.0, 128.0, 276.0], label=label) for label in ('Platform', 'Flagged')])
+                         [dict(box=tops[0], label=label) for label in ('Platform', 'Flagged')])
+        # (a deck's other meshes, and one with nothing to stand on, carry none: it brings none, not its box)
+        del copies[0]['generated']['build']['tops']
+        self.assertEqual([s['label'] for s in made_cursors.build_slabs(None, records, copies)], ['Flagged'])
 
-    @unittest.expectedFailure
+
+# storeys breaking at 192 and 384, as a New map's are
+STOREYS = [dict(key='C%d' % n, floor=n, box=[-960.0, -960.0, lo, 960.0, 960.0, hi])
+           for n, (lo, hi) in enumerate([(0.0, 192.0), (192.0, 384.0), (384.0, 576.0)], 1)]
+
+
+def solid(lo, hi):
+    return ([float(v) for v in lo], [float(v) for v in hi])
+
+
+class DeckTops(unittest.TestCase):
+    """KB-204, F-980: a deck model's cursor floors break under each of its tops a soldier stands on, as the tile
+    forecast finds them (model_tiles.tops, made_cursors.deck_slabs), not under its whole box: a deck drawn with its legs
+    as a plate on posts of their own does; a solid block or step, its underside the ground, keeps the map's floors, as
+    the game's maps keep theirs over a raised solid platform. The tiles' grid from (0, 0), the decks 2 by 2 tiles."""
+
+    LEGS = [solid((x, y, 0), (x + 12, y + 12, 168)) for x in (0, 180) for y in (0, 180)]
+    PLATE = solid((0, 0, 168), (192, 192, 184))
+
+    def floors(self, solids, location=(0.0, 0.0, 0.0), rotation=(0.0, 0.0, 0.0)):
+        import model_tiles
+        tops = model_tiles.tops(solids, location, rotation, (0.0, 0.0), dict(walking=True, cover=False, sight=True))
+        slabs = made_cursors.deck_slabs(tops)
+        return tops, slabs, made_cursors.split(STOREYS, [dict(box=b, label='Deck') for b in slabs])
+
+    def column(self, s, x, y):
+        """(bottom, top, floor) of the cursor's floors over (x, y): the made ones where there are, else the map's."""
+        over = [v for v in s['volumes'] if v['over'] and v['box'][0] <= x <= v['box'][3] and v['box'][1] <= y <= v['box'][4]]
+        return sorted((v['box'][2], v['box'][5], v['floor']) for v in over) or [
+            (v['box'][2], v['box'][5], v['floor']) for v in STOREYS]
+
     def test_a_deck_model_drawn_with_its_legs_brings_floors_under_its_top(self):
-        # (KB-204, F-980: kept failing until it is fixed; take the mark off with the fix) a colliding model whose Floor
-        # is on, its top a plate 168 to 184 and its legs drawn in the same model down to the ground: the Build breaks
-        # the floors 2 under its whole box (-2), which over storeys breaking at 192 changes nothing, so the cursor's
-        # first storey stops on its top and the ground under it can't be picked. A plate 168 to 184 on posts of their
-        # own brings a floor starting at 166.
-        copies = [dict(label='Deck', location=[0.0, 0.0, 0.0], rotation=[0, 0, 0], flags=dict(floor=True),
-                       generated=dict(kind='model', build=dict(collides=True, roles=dict(floor=False))))]
-        records = [dict(kind='model', label='Deck', box=[0.0, 192.0, 0.0, 192.0, 0.0, 184.0])]
-        storeys = [dict(key='C%d' % n, floor=n, box=[-960.0, -960.0, lo, 960.0, 960.0, hi])
-                   for n, (lo, hi) in enumerate([(0.0, 192.0), (192.0, 384.0), (384.0, 576.0)], 1)]
-        s = made_cursors.split(storeys, made_cursors.build_slabs(None, records, copies))
-        starts = sorted({v['box'][2] for v in s['volumes'] if v['over']})
-        self.assertTrue(any(made_cursors.HALF < z < 184.0 for z in starts), starts)
+        # (the trial's P3: a plate 168 to 184 on four legs 12 square drawn in one model, Floor on) its four tiles' tops at
+        # 184, the plate's underside under each: the floors break at 166, as a plate on posts of their own brings them.
+        # Before the fix the Build broke them 2 under its whole box (-2), which changed nothing: the cursor's first
+        # storey stopped on its top and the ground under it could not be picked
+        tops, slabs, s = self.floors(self.LEGS + [self.PLATE])
+        self.assertEqual([(t['tile'], t['at'][2], t['under']) for t in tops],
+                         [([i, j], 184.0, 168.0) for i in (0, 1) for j in (0, 1)])
+        self.assertEqual(slabs, [[0.0, 0.0, 168.0, 192.0, 192.0, 184.0]])
+        self.assertEqual(self.column(s, 96, 96), [(0.0, 166.0, 1), (166.0, 384.0, 2), (384.0, 576.0, 3)])
+        # (the same plate on posts of their own: the plate's own tops, the same floors)
+        _, alone, _ = self.floors([self.PLATE])
+        self.assertEqual(alone, slabs)
+
+    def test_a_solid_under_the_plate_too_close_to_stand_under_is_its_underside(self):
+        # (a beam off the tiles' middle lines changes nothing; a gap narrower than standing room holds nobody: the
+        # floors break under the solid under it, so the storey under the deck looks down from below it to the ground)
+        _, slabs, s = self.floors(self.LEGS + [self.PLATE, solid((0, 90, 120), (192, 102, 160))])
+        self.assertEqual({tuple(b[2::3]) for b in slabs}, {(168.0, 184.0)})
+        _, slabs, s = self.floors(self.LEGS + [self.PLATE, solid((0, 0, 100), (192, 192, 160))])
+        self.assertEqual(slabs, [[0.0, 0.0, 100.0, 192.0, 192.0, 184.0]])
+        self.assertEqual(self.column(s, 96, 96)[0], (0.0, 98.0, 1))
+
+    def test_a_solid_block_keeps_the_maps_floors(self):
+        # (its top at 184 stands on its own solid to the ground: nothing under it to pick, and the game's maps read such
+        # a top on the floor of the ground round it) its tops are found, and change no floor
+        tops, slabs, s = self.floors([solid((0, 0, 0), (192, 192, 184))])
+        self.assertEqual([(t['at'][2], t['under']) for t in tops], [(184.0, 0.0)] * 4)
+        self.assertEqual(s, dict(hidden=[], volumes=[], crossed=[]))
+
+    def test_a_stepped_platform_has_a_floor_on_each_top(self):
+        # (two tops at two heights in one model: a solid step to 96 over one tile row, a plate 264 to 280 on legs
+        # over the next) the step's top is read on the ground's floor, its floors the map's; the plate's floors break
+        # at 262, 2 under it, taking the map's break at 192: the storey under it looks down from 262 to the ground
+        step = solid((0, 0, 0), (192, 96, 96))
+        deck = [solid((0, 96, 264), (192, 192, 280))] + [solid((x, 180, 0), (x + 12, 192, 264)) for x in (0, 180)]
+        tops, slabs, s = self.floors([step] + deck)
+        self.assertEqual(sorted({(t['at'][2], t['under']) for t in tops}), [(96.0, 0.0), (280.0, 264.0)])
+        self.assertEqual(slabs, [[0.0, 0.0, 0.0, 192.0, 96.0, 96.0], [0.0, 96.0, 264.0, 192.0, 192.0, 280.0]])
+        self.assertEqual(self.column(s, 96, 48), [(0.0, 192.0, 1), (192.0, 384.0, 2), (384.0, 576.0, 3)])
+        self.assertEqual(self.column(s, 96, 144), [(0.0, 262.0, 1), (262.0, 384.0, 2), (384.0, 576.0, 3)])
+
+    def test_a_turned_deck_and_one_with_nothing_to_stand_on(self):
+        # (turned a quarter about its middle, the same tops; a plate too thin over its tiles' middles to stand on, a
+        # sheet on its edge, brings none)
+        turned, slabs, _ = self.floors(self.LEGS + [self.PLATE], (192.0, 0.0, 0.0), (0, 16384, 0))
+        self.assertEqual(sorted(t['tile'] for t in turned), [[0, 0], [0, 1], [1, 0], [1, 1]])
+        self.assertEqual({tuple(b[2::3]) for b in slabs}, {(168.0, 184.0)})
+        tops, slabs, s = self.floors([solid((0, 90, 0), (192, 102, 184))])
+        self.assertEqual((tops, slabs), ([], []))
 
 
 class Rectangles(unittest.TestCase):
