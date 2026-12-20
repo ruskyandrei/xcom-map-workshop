@@ -4,7 +4,7 @@
 // Run: node tools/viewer/tests/asset_exchange_words_test.mjs
 import assert from 'node:assert/strict';
 import { bundleNote, bundleRefusal, bundleRows, exportWords, importedWords, referencesWords, reimportNote, reimportRows,
-         replaceWords } from '../web/asset_exchange_words.js';
+         prefabExportChoice, replaceWords } from '../web/asset_exchange_words.js';
 
 // ---- a reimport's preview
 const box = [0, 0, 0, 96, 96, 64];
@@ -87,6 +87,20 @@ assert.equal(exportWords({ file: 'Yard.zip', zipBytes: 2 << 20, contents: [{ kin
 assert.match(exportWords({ file: 'Yard.zip', bytes: 100, contents: [{ kind: 'prefab', name: 'Yard' }], missing: [{ id: 'crate' }] }), /left out: crate$/);
 assert.match(referencesWords(2), /names its 2 models by id only: whoever imports it needs those models/);
 assert.match(referencesWords(1), /^Without it the file names its model by id only: whoever imports it needs that model/);
+// A material used directly by a wall or floor travels without any model.
+const onlyPrefab = {contents: [{kind: 'prefab'}], missing: []};
+assert.equal(prefabExportChoice(onlyPrefab), null);
+const paintOnly = prefabExportChoice({contents: [...onlyPrefab.contents, {kind: 'material'}], missing: []});
+assert.match(paintOnly.included, /1 material/);
+assert.match(paintOnly.excluded, /material/);
+assert.doesNotMatch(paintOnly.included + paintOnly.excluded, /model/);
+const both = prefabExportChoice({contents: [{kind: 'model'}, {kind: 'material'}], missing: [{kind: 'material', id: 'sand'}]});
+assert.match(both.included, /1 model and 1 material/);
+assert.match(both.included, /sand/);
+assert.match(both.excluded, /models and materials/);
+const absent = prefabExportChoice({...onlyPrefab, missing: [{kind: 'material', id: 'sand'}]});
+assert.match(absent.included, /sand/);
+assert.match(absent.excluded, /sand/);
 // (a saved look, stage M6: its row, its export's words, its import's)
 const lookPlan = { ok: true, plan: { models: [], materials: [], prefab: null, missing: [],
   looks: [{ key: 'look/sand-wall', kind: 'look', id: 'sand-wall', name: 'Sand wall', state: 'conflict', keepAs: 'sand-wall-2', choices: ['keep', 'replace'],

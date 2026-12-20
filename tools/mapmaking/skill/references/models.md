@@ -343,9 +343,9 @@ credits. The same content makes the same bytes; nothing of the game, the cache o
 The user's editor imports one on its Open window (Assets or Prefabs side, Import...), checking it whole first.
 
 - `mapmaker asset export <id> [--out <file>]` writes a model's bundle (default `<workspace>/bundles/<name>.zip`).
-- `mapmaker prefab export <prefab> --with-assets` writes a prefab with its models; without `--with-assets` it writes
-  the prefab's `.json` alone, naming each model it leaves out (`left-out`): whoever imports that file needs those
-  models in their own library.
+- `mapmaker prefab export <prefab> --with-assets` writes a prefab with its models, their wrecks and the materials
+  from pictures used by model slots and made surfaces. Check `left-out` for anything missing. Without
+  `--with-assets` the JSON references each asset by ID and the recipient needs it in their own library.
 - `mapmaker asset import <bundle.zip> --preview` checks a bundle whole and says what each asset is to the workspace
   (`data.plan`): `add`, `same` (nothing written), `reuse` (the same content under another id here: the prefab is
   pointed at it) or `conflict` (another asset of its id here). Without `--preview` it writes all of it together, or

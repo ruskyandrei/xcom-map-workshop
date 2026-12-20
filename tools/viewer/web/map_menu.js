@@ -209,7 +209,7 @@ export function createMapMenu({ $, assets, dirty, flashHint, goTo, haveMap, reco
       exportButton.disabled = !saved;
       exportButton.title = !saved ? 'Save the prefab first: the file is its saved revision'
         : dirty() ? `Save the prefab as a file to pass on: its revision ${doc.revision} as saved, without the changes not saved yet`
-        : 'Save the prefab as a file to pass on: references and numbers only, no game data';
+        : 'Save the prefab as JSON with references only. To include models and materials, export it from Open → Prefabs.';
     } else {
       $('docHead').textContent = 'This map';
       text(info, 'strong', mapLabel(activeMapId) || 'No map open');
@@ -236,7 +236,7 @@ export function createMapMenu({ $, assets, dirty, flashHint, goTo, haveMap, reco
     if (!doc?.revision) return;
     try {
       await prefabLibrary.exportFile({ id: doc.id, name: doc.name, file: prefabLibrary.byId(doc.id)?.file });
-      flashHint(`Exported ${doc.name} (revision ${doc.revision}): the file holds references and numbers only, no game data`);
+      flashHint(`Exported ${doc.name} as JSON. To include models and materials, export from Open → Prefabs.`);
     } catch (error) { flashHint(`Not exported: ${error.message}`); }
   };
   $('prefabRecover').onclick = () => { showPop(null); recoverPrefabSources(); };

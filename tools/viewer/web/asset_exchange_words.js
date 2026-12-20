@@ -183,6 +183,24 @@ export function exportWords(summary) {
     + `${summary.contents.some(c => c.kind === 'prefab') ? ' and the prefab' : ''}, ${mb(summary.zipBytes ?? summary.bytes)}`
     + (left.length ? `; left out: ${left.map(m => m.id).join(', ')}` : '');
 }
+/** Offer a bundle even when a prefab only uses a picture material or one of its dependencies is missing. */
+export function prefabExportChoice({contents, missing = [], zipBytes}) {
+  const count = kind => contents.filter(c => c.kind === kind).length;
+  const models = count('model'), materials = count('material');
+  if (!models && !materials && !missing.length) return null;
+  const list = [models && plural(models, 'model'), materials && plural(materials, 'material')].filter(Boolean).join(' and ');
+  const left = missing.length ? ` Missing from this library: ${missing.map(m => m.id).join(', ')}.` : '';
+  const usesModels = models || missing.some(m => m.kind === 'model');
+  const usesMaterials = materials || missing.some(m => m.kind === 'material');
+  const needed = usesMaterials && usesModels ? 'models and materials' : usesMaterials ? 'materials' : 'models';
+  return {
+    label: list ? `Include assets (${mb(zipBytes ?? 0)})` : 'Save as a ZIP',
+    included: (list ? `The ZIP includes the prefab and ${list}.` : 'Only the prefab is available.') + left,
+    excluded: (!usesMaterials && !missing.length ? referencesWords(models)
+      : `The JSON names assets by ID. The recipient needs the ${needed} in their library.`) + left,
+  };
+}
+
 /** What a prefab's export without its models leaves out, said before it is chosen. */
 export function referencesWords(n) {
   return n === 1 ? 'Without it the file names its model by id only: whoever imports it needs that model in their own library, or sees a missing box.'

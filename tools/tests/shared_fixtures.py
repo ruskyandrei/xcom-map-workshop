@@ -696,6 +696,19 @@ def placed_model(name, asset, revision=1, **extra):
                 generated=dict(kind='model', version=1, model=dict(asset=asset, revision=revision)), **extra)
 
 
+def ground_piece(material, revision=1, serial=2):
+    """A prefab's made ground block whose top names a material made from pictures."""
+    import made_materials
+    pl = 'TheWorld.PersistentLevel.'
+    g = dict(kind='ground', version=5, ground=dict(free=1, shape='block', x0=0.0, x1=96.0, y0=0.0, y1=96.0, z0=0.0, z1=16.0,
+                                                    look=dict(mesh='URB_Bar_FRAC.Meshes.URB_Bar_384CFloor', measure=1,
+                                                              material='TexLibrary_Roof.Materials.Roof_AsphaltA-B_BLEND')))
+    g = made_materials.set_zone(g, 'top', made_materials.asset_zone(material, revision))
+    return {'actor': pl + 'Step_copy%d' % serial, 'from': dict(package='URB_Bar', level='base', actor=pl + 'XComLevelActor_302'),
+            'components': [pl + 'XComLevelActor_302.StaticMeshComponent_7'], 'location': [0, 0, 0], 'rotation': [0, 0, 0],
+            'prefab': None, 'partner': None, 'generated': g}
+
+
 def made_piece(generated, name, at=None):
     """An added record of a made piece (`generated`: a fracWall, fracSlab or ground request) on the scene's fracturing
     piece (a wall or slab) or plain piece (ground)."""

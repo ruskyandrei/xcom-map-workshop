@@ -1,6 +1,6 @@
 // The Open window's Prefabs side (the prefab menus plan, stage M3): the prefab library as cards with their pictures,
 // to open one in the builder, and the one place the library's files are managed (rename, duplicate, export, delete,
-// import; decision P9). A prefab that places models is exported with them as one bundle (a .zip, asset_exchange.py), or
+// import; decision P9). A prefab with models or materials can be exported as one bundle (a .zip, asset_exchange.py), or
 // alone as its .json; a bundle chosen or dropped to import goes to the Import a bundle window (asset_import.js). The window's other sides are Maps, the map browser (map_browser.js), and Assets, the user's
 // models (asset_library.js); every head carries the same switch, Maps, Prefabs and Assets with their counts (openSwitch,
 // below), so the three dialogs read as one window, titled Open.
@@ -15,7 +15,7 @@ import { prefabChips, prefabMaps, prefabWords } from './prefabs.js';
 import { exportSummary } from './asset_api.js';
 import { exportAsset } from './asset_library.js';
 import { isBundle } from './asset_import.js';
-import { referencesWords } from './asset_exchange_words.js';
+import { prefabExportChoice } from './asset_exchange_words.js';
 
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
 const when = iso => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
@@ -59,7 +59,7 @@ export function openSwitch(head, lit, onSide) {
  * onNew(): an empty builder; hint(message).
  */
 export function createPrefabBrowserWindow({ els, haveMap, onOpen, onNew, hint, importer = null }) {
-  // busy: { id, mode: 'rename' | 'delete' | 'export', summary?, models? } (export: what a bundle of it with its models holds)
+  // busy: { id, mode: 'rename' | 'delete' | 'export', choice?, bundle? }
   let chosen = null, order = 'saved', lastFocus = null, busy = null, listening = false;
   const library = () => prefabLibrary;
   const openId = () => (builderMode ? builder.doc?.id ?? null : null);
@@ -150,16 +150,12 @@ export function createPrefabBrowserWindow({ els, haveMap, onOpen, onNew, hint, i
       els.acts.append(input, el('small', { textContent: 'Enter renames it · Esc leaves it' }));
       setTimeout(() => { input.focus(); input.select(); }, 0);
     } else if (busy?.mode === 'export') {
-      // (a prefab that places models: with them, one .zip with every model once; without, its .json naming them by id)
-      const s = busy.summary, n = s.contents.filter(c => c.kind === 'model').length;
-      const box = el('input', { type: 'checkbox', checked: busy.models });
-      box.onchange = () => { busy.models = box.checked; paintChosen(false); };
-      const label = el('label', { className: 'check exportwith', title: 'One .zip file with the prefab and every model it places, each once: whoever imports it needs nothing else' },
-                       box, ` With its ${n === 1 ? 'model' : `${n} models`} (${(s.zipBytes / 1048576).toFixed(1)} MB)`);
+      const box = el('input', { type: 'checkbox', checked: busy.bundle });
+      box.onchange = () => { busy.bundle = box.checked; paintChosen(false); };
+      const label = el('label', { className: 'check exportwith', title: busy.choice.included }, box, ' ' + busy.choice.label);
       els.acts.append(el('strong', { textContent: 'Export', title: `Export ${p.name}` }), label,
-        el('small', { className: 'exportnote', textContent: busy.models ? (s.missing.length ? `Left out: ${s.missing.map(m => m.id).join(', ')}, which your library lacks.` : 'A .zip bundle: the prefab and its models, with their licences and credits.')
-                                                                          : referencesWords(n) }),
-        button('Export', busy.models ? 'Save the prefab and its models as one .zip bundle' : 'Save the prefab alone as a .json file', () => exportChosen(p)),
+        el('small', { className: 'exportnote', textContent: busy.bundle ? busy.choice.included : busy.choice.excluded }),
+        button('Export', busy.bundle ? 'Save the prefab and its available assets in a ZIP' : 'Save the prefab alone as JSON', () => exportChosen(p)),
         button('Cancel', 'Export nothing', () => { busy = null; paintChosen(true); }));
     } else if (busy?.mode === 'delete') {
       els.acts.append(el('strong', { textContent: `Delete ${p.name}?` }),
@@ -170,7 +166,7 @@ export function createPrefabBrowserWindow({ els, haveMap, onOpen, onNew, hint, i
       els.acts.append(el('strong', { textContent: p.name }),
         button('Rename', 'Give the prefab another name', () => { busy = { id: p.id, mode: 'rename' }; paintChosen(false); }),
         button('Duplicate', 'A copy of the prefab, to change on its own', () => duplicate(p)),
-        button('Export', 'Save the prefab as a file to pass on (with its models where it places any)', () => void startExport(p)),
+        button('Export', 'Save the prefab, optionally including its models and materials', () => void startExport(p)),
         button('Delete', 'Take the prefab out of the library', () => { busy = { id: p.id, mode: 'delete' }; paintChosen(false); }));
     }
     els.ok.disabled = Boolean(busy);
@@ -191,18 +187,19 @@ export function createPrefabBrowserWindow({ els, haveMap, onOpen, onNew, hint, i
     try { await library().exportFile(p); hint(`Exported ${p.name}: the file holds references and numbers only, no game data`); }
     catch (error) { fail('Not exported', error); }
   }
-  // Export: a prefab that places models asks whether they go with it (on at first); one that places none is its file
   async function startExport(p) {
-    let summary = null;
-    try { summary = await exportSummary('prefab', p.id, true); } catch { summary = null; }
-    if (!summary || !summary.contents.some(c => c.kind === 'model')) { await exportFile(p); return; }
-    busy = { id: p.id, mode: 'export', summary, models: true };
+    let choice;
+    try { choice = prefabExportChoice(await exportSummary('prefab', p.id, true)); }
+    catch (error) { fail('Could not check the prefab’s assets', error); return; }
+    if (els.root.hidden || chosen !== p.id || busy) return;
+    if (!choice) { await exportFile(p); return; }
+    busy = { id: p.id, mode: 'export', choice, bundle: true };
     paintChosen(false);
   }
   async function exportChosen(p) {
-    const models = busy?.models;
+    const bundle = busy?.bundle;
     busy = null; paintChosen(true);
-    if (!models) { await exportFile(p); return; }
+    if (!bundle) { await exportFile(p); return; }
     try { hint(`Exported ${await exportAsset('prefab', p.id, true)}`); } catch (error) { fail('Not exported', error); }
   }
   async function remove(p) {
@@ -234,7 +231,7 @@ export function createPrefabBrowserWindow({ els, haveMap, onOpen, onNew, hint, i
   }
   async function importFile(file) {
     if (!file) return;
-    // (a bundle, a prefab with its models: the Import a bundle window, which checks it whole and asks of each conflict)
+    // The Import a bundle window checks the prefab and its assets together and asks about each conflict.
     if (importer && isBundle(file)) { importer.start(file); return; }
     if (file.size > 16 << 20) { note('Not imported. The file is too large to be a prefab.', dismiss()); return; }
     let doc;

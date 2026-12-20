@@ -157,6 +157,27 @@ class Bundles(fx.Computer):
         self.assertEqual(uses['prefabs'], [dict(id=pid, name='Market corner', placements=1)])
         self.assertEqual(dest.load('material', 'paint')['revision'], 1)
 
+    def test_a_prefab_with_only_a_picture_material_offers_and_carries_it(self):
+        source = asset_store.AssetStore(self.a.assets)
+        sf.save_material(source, 'sand')
+        pid = str(uuid.uuid4())
+        doc = pfx.prefab_document(pid, name='Step', pieces=[sf.ground_piece('sand')], buildings=[], tiles=(2, 2))
+        PrefabStore(self.a.prefabs).save(pid, doc, 0)
+        code, plain = self.run_in(self.a, 'prefab', 'export', pid)
+        self.assertEqual(code, 0, plain)
+        self.assertIn('--with-assets', plain['next'])
+        self.assertEqual([m['id'] for m in plain['data']['missing']], ['sand'])
+        self.assertIn('1 material', plain['summary'])
+        code, bundle = self.run_in(self.a, 'prefab', 'export', pid, '--with-assets')
+        self.assertEqual(code, 0, bundle)
+        self.assertIn('1 material', bundle['summary'])
+        self.assertNotIn('0 model', bundle['summary'])
+        self.assertEqual([c['kind'] for c in bundle['data']['manifest']['contents']], ['material', 'prefab'])
+        code, imported = self.run_in(self.b, 'asset', 'import', bundle['data']['file'])
+        self.assertEqual(code, 0, imported)
+        self.assertEqual(asset_store.AssetStore(self.b.assets).load('material', 'sand')['id'], 'sand')
+        self.assertEqual(PrefabStore(self.b.prefabs).load(pid)['pieces'], doc['pieces'])
+
     def test_a_prefab_alone_names_its_models_and_a_cut_bundle_is_refused_whole(self):
         self.run_in(self.a, 'asset', 'import', self.file)
         pid = self.placed_prefab(self.a)

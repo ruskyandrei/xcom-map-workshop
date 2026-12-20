@@ -17,9 +17,8 @@ checks (tools/viewer/asset_bundles.py, asset_exchange.py) and its stores' one wr
                                                 the prefab's references remapped) or --replace (its next revision; the
                                                 one before kept); then all written together or none
     mapmaker prefab export <prefab> [--with-assets] [--out <file>]
-                                                the prefab as its file (.json, its models named by id only, as the
-                                                editor's Export without its models), or with --with-assets as a bundle
-                                                with every model it places, once each
+                                                the prefab as JSON with asset IDs or, with --with-assets, a bundle
+                                                with each available model and picture material once
 
 A bundle is the user's to pass to their editor (its Open window's Import… takes it); an agent's offer to the user's
 library sends one model at a time (mapmaker asset import <id> --editor) and a prefab by mapmaker prefab import.
@@ -116,12 +115,18 @@ def run_prefab_export(args):
     result.revision = document.get('revision')
     result.data.update(file=str(path), bytes=len(data), models=models, withAssets=bool(args.with_assets),
                        **({'manifest': manifest} if args.with_assets else {'missing': manifest['missing']}))
-    carried = sum(1 for c in manifest.get('contents') or [] if c['kind'] == 'model') if args.with_assets else 0
-    result.summary = 'Exported prefab "%s" (revision %s) as %s: %d bytes%s.' % (
-        document.get('name'), document.get('revision'), path.name, len(data),
-        ', with %d model(s)' % carried if args.with_assets else (', its %d model(s) named by id only' % len(models) if models else ''))
-    if models and not args.with_assets:
-        result.next = 'mapmaker prefab export "%s" --with-assets carries its models too' % args.prefab
+    rows = manifest['contents'] if args.with_assets else manifest['missing']
+    counts = []
+    for kind in ('model', 'material'):
+        n = sum(c['kind'] == kind for c in rows)
+        if n:
+            counts.append('%d %s%s' % (n, kind, '' if n == 1 else 's'))
+    result.summary = 'Exported prefab "%s" (revision %s) as %s (%d bytes).' % (
+        document.get('name'), document.get('revision'), path.name, len(data))
+    if counts:
+        result.summary += (' Includes %s.' if args.with_assets else ' References %s by ID only.') % ' and '.join(counts)
+    if counts and not args.with_assets:
+        result.next = 'mapmaker prefab export "%s" --with-assets includes the available assets' % args.prefab
     return result
 
 
@@ -222,12 +227,11 @@ def add_commands(commands):
     p.add_argument('--out', type=Path, metavar='<file>', help='where to write it (a .zip; a folder takes its name)')
     p = commands.leaf('export', run_prefab_export, 'Write one of the workspace\'s prefabs to a file to pass on, with its '
                       'models or not', group='prefab', description=(
-        'Write a prefab of the workspace\'s library to a file: its .json alone (its models named by id only, as the '
-        'editor\'s Export without them: whoever imports it needs those models in their own library, each named as left '
-        'out), or with --with-assets a bundle (.zip) holding the prefab and every model it places, once each, as mapmaker '
-        'asset export writes one (a model the workspace lacks is named as left out). Default: <workspace>/bundles/.'))
+        'Write the prefab as JSON with references by ID. With --with-assets the ZIP carries the prefab, models, '
+        'wrecks and materials from pictures, each once. Check left-out warnings for missing files. '
+        'The default output folder is <workspace>/bundles/.'))
     p.add_argument('prefab', help='the prefab\'s id, or its exact name (mapmaker prefab list)')
-    p.add_argument('--with-assets', action='store_true', help='a bundle with the models it places (default: its file alone)')
+    p.add_argument('--with-assets', action='store_true', help='include the available models and picture materials in a ZIP')
     p.add_argument('--out', type=Path, metavar='<file>', help='where to write it (a folder takes its name)')
 
 

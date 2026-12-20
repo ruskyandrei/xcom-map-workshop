@@ -341,16 +341,7 @@ class Bundles(Exchange):
         self.assertEqual(asset_exchange.missing_models(prefab_doc(asset='gone'), self.b.root), ['gone'])
 
 
-def ground_piece(material, revision=1, serial=2):
-    """A prefab's made ground block whose top names a material made from pictures."""
-    import made_materials
-    g = dict(kind='ground', version=5, ground=dict(free=1, shape='block', x0=0.0, x1=96.0, y0=0.0, y1=96.0, z0=0.0, z1=16.0,
-                                                    look=dict(mesh='URB_Bar_FRAC.Meshes.URB_Bar_384CFloor', measure=1,
-                                                              material='TexLibrary_Roof.Materials.Roof_AsphaltA-B_BLEND')))
-    g = made_materials.set_zone(g, 'top', made_materials.asset_zone(material, revision))
-    return {'actor': PL + 'Step_copy%d' % serial, 'from': dict(package='URB_Bar', level='base', actor=PL + 'XComLevelActor_302'),
-            'components': [PL + 'XComLevelActor_302.StaticMeshComponent_7'], 'location': [0, 0, 0], 'rotation': [0, 0, 0],
-            'prefab': None, 'partner': None, 'generated': g}
+ground_piece = sf.ground_piece
 
 
 class Materials(Exchange):

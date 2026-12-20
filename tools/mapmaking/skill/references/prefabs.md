@@ -195,6 +195,7 @@ and a model lists no map among a prefab's donors. A prefab made in the workspace
 asks for it to be published. How both work safely is in [published-projects.md](published-projects.md).
 
 A prefab also travels as a file the user imports themselves: `mapmaker prefab export <prefab> --with-assets` writes
-it with every model it places as one bundle (a `.zip`), and without `--with-assets` its `.json` alone, its models
-named by id only. A bundle someone gives the workspace comes in with `mapmaker asset import <bundle.zip> --preview`,
-then without `--preview`, the prefab and its models together ([models.md](models.md#bundles-a-model-or-a-prefab-to-pass-on-as-one-file)).
+the prefab, models and materials from pictures as one ZIP, even for a prefab with only a painted surface.
+Check `left-out` for missing assets. Without `--with-assets` the JSON references assets by ID and the recipient
+needs them in their own library. Use `mapmaker asset import <bundle.zip> --preview` to check an incoming
+bundle, then omit `--preview` to import it ([models.md](models.md#bundles-a-model-or-a-prefab-to-pass-on-as-one-file)).

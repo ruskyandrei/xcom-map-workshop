@@ -650,6 +650,43 @@ def check_material_exchange(page, folder):
                            arg=[cart, previous], timeout=10000)
 
 
+def check_prefab_material_export(page, folder):
+    """The step has no model. Its picture material must still be offered and included in the ZIP."""
+    import json
+    import uuid
+    import asset_bundles
+    import prefabs
+    import shared_fixtures as sf
+    pid = str(uuid.uuid4())
+    doc = dict(schema=prefabs.SCHEMA, schemaVersion=prefabs.SCHEMA_VERSION, id=pid, name='Painted step',
+               floor=dict(tiles=[2, 2]), pieces=[sf.ground_piece('wagon-paint', revision=2)], groups=[],
+               buildings=[], donors=[], mission=None)
+    if page.locator('#openAssetDialog').is_visible():
+        page.locator('#openAssetClose').click()
+    page.evaluate("() => viewer.showOpen('prefabs')")
+    page.wait_for_selector('#openPrefabDialog:not([hidden])')
+    page.locator('#openPrefabFile').set_input_files(dict(name='Step.json', mimeType='application/json',
+                                                       buffer=json.dumps(doc).encode()))
+    page.locator(f'#openPrefabCards .card[data-id="{pid}"]').click()
+    acts = page.locator('#openPrefabActs')
+    export = acts.get_by_role('button', name='Export', exact=True)
+    export.click()
+    box = acts.locator('.exportwith input')
+    assert box.is_checked() and '1 material' in acts.inner_text(), acts.inner_text()
+    box.click()
+    assert not box.is_checked() and 'materials in their library' in acts.inner_text()
+    box.click()
+    assert box.is_checked()
+    with page.expect_download() as download:
+        export.click()
+    bundle = folder / download.value.suggested_filename
+    download.value.save_as(str(bundle))
+    manifest = asset_bundles.read(bundle)['manifest']
+    assert [(c['kind'], c['id']) for c in manifest['contents']] == [('material', 'wagon-paint'), ('prefab', pid)]
+    assert not manifest['missing']
+    page.locator('#openPrefabCancel').click()
+
+
 def check_exchange(ctx, page, aid, folder):
     """The model exported from its card, imported into a second library on a second server; imported there again after
     that library changed the model and placed a cart leaving it as its wreck, unsaved: Replace's note counts the cart
@@ -699,6 +736,7 @@ def check_exchange(ctx, page, aid, folder):
         assert sorted(m['id'] for m in listing(other)['models']) == sorted([aid, f'{aid}-2', cart]), listing(other)
         other.locator('#openAssetClose').click()
         check_material_exchange(other, folder)
+        check_prefab_material_export(other, folder)
         assert not errors, errors
     finally:
         if other is not None:
