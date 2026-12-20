@@ -6,7 +6,9 @@ by.
 Each part is a function of the document and what it knows of the pieces (their boxes, classes and groups), adding
 its findings to one Result:
 
-    overlaps    two solid things in one place: copies, made walls and the base map's pieces left standing
+    overlaps    two solid things in one place: copies, made walls, models (by what they collide with: a tree by its
+                trunk) and the base map's pieces left standing; a model whose drawn parts alone reach into
+                another thing is listed for a look (overlap-drawn)
     support     a thing with nothing under it, beside it or over it to hold it (it floats); one a paste made stands
                 as its prefab has it, and is listed for a look
     doors       a solid thing standing in the way of a made wall's doorway, on either side
@@ -433,24 +435,72 @@ def where_of(origin, box, z_origin=0.0):
 
 # ---- the parts ------------------------------------------------------------------------------------------------------
 
+def model_solid_box(pieces, p):
+    """The box in the world of what a placed model collides with: its asset's collision as its mode makes it at the
+    placement's scale, turned and moved as the Build places it (a tree's trunk boxes, not its crown); None where it
+    can't be made here. Kept on the item."""
+    if 'solidBox' not in p:
+        p['solidBox'] = None
+        try:
+            import asset_refs
+            import export_math
+            import made_model
+            import model_collision
+            import numpy as np
+            asset = pieces.assets.model(p['asset'])['record']
+            geo = pieces.assets.geometry(p['asset'])
+            if p.get('wreckOf'):
+                import model_wrecks
+                geo = model_wrecks.placed(geo, p.get('offset'), asset)
+            elements, _ = made_model.solids(geo, asset_refs.scale_of(p['record']['generated']), asset['collision']['mode'],
+                                            asset['collision'].get('cell'))
+            if elements:
+                m = np.array(export_math.transform(p['record']['location'], p['record'].get('rotation') or [0, 0, 0],
+                                                   [1.0, 1.0, 1.0]), np.float64)
+                pts = np.concatenate([np.asarray(model_collision.corners_of(e), np.float64) for e in elements])
+                pts = pts @ m[:3, :3].T + m[:3, 3]
+                lo, hi = pts.min(0), pts.max(0)
+                p['solidBox'] = [float(lo[0]), float(hi[0]), float(lo[1]), float(hi[1]), float(lo[2]), float(hi[2])]
+        except (ValueError, KeyError, TypeError):
+            p['solidBox'] = None
+    return p['solidBox']
+
+
 def check_overlaps(result, pieces, origin):
     """Two solid things standing in one place: copies and made walls among themselves and against the base map's
-    pieces left standing. Parts of one assembly and members of one group are left to each other."""
+    pieces left standing. Parts of one assembly and members of one group are left to each other. A placed model is
+    judged by what it collides with (model_solid_box: a tree by its trunk, not its crown); where only its drawn parts
+    reach into another thing, it is one to judge by eye (`overlap-drawn`), as a crown over a wall is meant to."""
     solid = [p for p in pieces.boxed(('copy', 'fracWall', 'shell', 'model')) if p['box'][5] - p['box'][4] >= FLAT
              and p['cls'] not in DOOR_CLASSES and p.get('collides') is not False]
+    drawn = {}          # id of a model's item judged by its collision -> its drawn box
+    for n, p in enumerate(solid):
+        if p['kind'] == 'model' and pieces.assets is not None and p.get('asset'):
+            box = model_solid_box(pieces, p)
+            if box is not None:
+                solid[n] = dict(p, box=box)
+                drawn[id(solid[n])] = p['box']
+    reach = lambda p: drawn.get(id(p), p['box'])     # noqa: E731  (what it draws: a model's drawn box)
     walls = {id(p) for p in solid if p['kind'] in ('fracWall', 'shell')}
     base = [p for p in pieces.base if p['box'][5] - p['box'][4] >= FLAT and footprint(p['box']) < 1500 * 1500
             and p.get('collides') is not False and p.get('role') != 'backdrop']
     everything = solid + base
-    index = grid_index(everything)
+    index = grid_index([dict(p, box=reach(p)) for p in everything])
     pairs = 0
     for n, a in enumerate(solid):
-        for k in sorted(near(index, a['box'])):
+        for k in sorted(near(index, reach(a))):
             b = everything[k]
             if k <= n and k < len(solid) or a is b or same_set(a, b) or (id(a) in walls and id(b) in walls):
                 continue
             o = overlap(a['box'], b['box'])
             if min(o) <= OVERLAP_SLACK:
+                seen = overlap(reach(a), reach(b))
+                if (id(a) in drawn or id(b) in drawn) and min(seen) > OVERLAP_SLACK:
+                    model, other = (a, b) if id(a) in drawn else (b, a)
+                    result.judge('overlap-drawn', '%s reaches %.0f by %.0f by %.0f into %s with what it draws, not what it '
+                                 'collides with: look whether it reads right (a crown over a wall) or passes through it'
+                                 % (model['label'], *seen, other['label']), where_of(origin, reach(a), origin[2]),
+                                 actors=[a['actor'], b['actor']])
                 continue
             pairs += 1
             share = o[0] * o[1] / max(min(footprint(a['box']), footprint(b['box'])), 1.0)
@@ -844,6 +894,13 @@ def side_materials(mesh, side, w):
     return tuple(out) or ('(trim only)',)
 
 
+def picture_words(zone):
+    """A zone's material from pictures in words, by its id (made_materials.asset_of: one naming limewash is
+    'limewash (from pictures)'), so two of them on one face are told apart."""
+    asset = made_materials.asset_of(zone)
+    return '%s (from pictures)' % asset['asset'] if asset else 'a material from pictures'
+
+
 class Wall:
     def __init__(self, record, materials):
         self.rec = record
@@ -859,8 +916,7 @@ class Wall:
             self.faces[X] = (v['look']['mesh'], v['side']) if isinstance(v, dict) else ((w.get('look') or {}).get('mesh', 'default'), v)
             # (a face naming game materials shows them: its band's, then its surface's)
             zones = made_materials.face_zones(entry)
-            named[X] = tuple(made_materials.path_of(zones[k]) or 'a material from pictures'
-                             for k in ('band', 'surface') if k in zones)
+            named[X] = tuple(made_materials.path_of(zones[k]) or picture_words(zones[k]) for k in ('band', 'surface') if k in zones)
         self.mats = {X: named[X] or materials(*self.faces[X], w) for X in 'AB'}
 
     def world(self, lx, ly):
@@ -1518,7 +1574,9 @@ def add_commands(commands):
     p = commands.leaf('project', run_check_project, 'Check the saved project\'s document: overlaps, support, doors, grid, '
                       'cover blocks, groups, wall faces, leftovers', group='check', description=(
                           'Check the project as it is saved on the workspace\'s server, without a build. A failed generation on this save is an error. Parts:\n'
-                          '  overlaps    two solid things in one place (copies, made walls, the base map\'s pieces left)\n'
+                          '  overlaps    two solid things in one place (copies, made walls, the base map\'s pieces left;\n'
+                          '              a model by what it collides with, a tree by its trunk: what only its drawn\n'
+                          '              parts reach into is to judge, overlap-drawn)\n'
                           '  support     a thing with nothing under, beside or over it (it floats; one a paste made\n'
                           '              stands as its prefab has it: to judge)\n'
                           '              Original overlaps and support by a lower neighbour copied with the same\n'

@@ -332,6 +332,12 @@ def asset_part(manifest, total):
     placed = collections.Counter(r.get('asset') for r in manifest.get('models') or [] if isinstance(r, dict))
     if not weight or not weight.get('assets'):
         return None if not placed else dict(assets=[], disk=None, memory=None, share=None, unweighed=sorted(placed))
+    # (a material made from pictures is placed on made pieces' zones, never as a placement: the Build's namedMaterials
+    # `pictured` counts them, as its build note says)
+    zones = collections.Counter()
+    for m in ((manifest.get('namedMaterials') or {}).get('pictured') or []):
+        if isinstance(m, dict):
+            zones[m.get('asset')] += len(m.get('zones') or [])
     rows = []
     for a in weight['assets']:
         exports = a.get('exports') or []
@@ -339,7 +345,8 @@ def asset_part(manifest, total):
         rows.append(dict(kind=a.get('kind'), id=a.get('id'), placements=placed.get(a.get('id'), 0), meshes=count['mesh'],
                          textures=count['texture'], materials=count['material'], light=count['light'],
                          disk=a.get('disk'), memory=a.get('memory'), bytes=a.get('bytes'),
-                         share=round(a.get('disk', 0) / total, 4) if total else None))
+                         share=round(a.get('disk', 0) / total, 4) if total else None,
+                         **(dict(zones=zones.get(a.get('id'), 0)) if a.get('kind') == 'material' else {})))
     return dict(assets=rows, disk=weight.get('disk'), memory=weight.get('memory'),
                 share=round(weight.get('disk', 0) / total, 4) if total else None, version=weight.get('version'))
 
@@ -354,8 +361,11 @@ def asset_lines(part):
     out = ['Your assets: %s on disk (%.1f%% of the package) and %s in the game\'s memory' % (
         mb(part['disk']), 100 * (part['share'] or 0), mb(part['memory']))]
     for a in part['assets']:
-        out.append('  %s %s: %d placement(s), %d mesh(es), %d texture(s): %s on disk, %s in memory' % (
-            a['kind'], a['id'], a['placements'], a['meshes'], a['textures'], mb(a['disk']), mb(a['memory'])))
+        if a['kind'] == 'material':
+            what = 'on %d zone(s) of made pieces, %d texture(s)' % (a.get('zones', 0), a['textures'])
+        else:
+            what = '%d placement(s), %d mesh(es), %d texture(s)' % (a['placements'], a['meshes'], a['textures'])
+        out.append('  %s %s: %s: %s on disk, %s in memory' % (a['kind'], a['id'], what, mb(a['disk']), mb(a['memory'])))
     return out
 
 

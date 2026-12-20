@@ -21,6 +21,13 @@ the game shows.
     and a crossing road at the same two heights showed a dark hatching in the game that the Neutral look hid. What it
     lists afterwards and is fine: a sloped surface crossing a flat one, a container's floor underside on the ground,
     faces inside a ship's own kit.
+- **On a New map, lay ground over its floor as a skin with its Floor flag off** (`flags={'floor': False}` on
+  `d.ground`, a made slab's flagstones made as ground too, since `d.slab` takes no flags), its top 2 or more over the
+  floor plates' drawn top (2 units). The plates stay the floor and the build keeps their stored links. Ground that
+  becomes the floor, or laid where the plates were deleted, left a 26 by 34 map with no stored link
+  (KNOWN-BUGS.md KB-155), and a skin 0.6 over the plates let them show through in the editor's far pictures.
+  - **Check:** `mapmaker check build <key>` after a quick build: `start-cut-off` on no more tiles than a bare New map
+    of that size has (18 on a 26 by 34 one, along its plates' seams), never on most of the map.
 - **Laid ground reaches every wall.** Snow laid in rectangles left bare asphalt in strips beside buildings, and its
   edge stood over it as a ledge. Tuck a patch a few units into the wall it ends at, and look at the foot of every
   building on all four sides at ground level.

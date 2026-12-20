@@ -342,6 +342,23 @@ class Faces(unittest.TestCase):
         self.assertTrue(any('Brick' in f['message'] and 'the room at' in f['message'] for f in result.findings))
         self.assertTrue(any('Plaster' in f['message'] and 'the outside' in f['message'] for f in result.findings))
 
+    def test_materials_from_pictures_are_told_apart_by_their_ids(self):
+        """A face naming a dado band and a limewash surface beside faces in the limewash alone: the finding names each
+        material from pictures by its id (the closing map's walls), never three alike."""
+        d = fx.doc()
+        lime, dado = dict(asset='limewash', revision=1), dict(asset='blue-dado', revision=1)
+        n = 4 * fx.TILE
+        d.wall(d.sources.wall, d.x(2), d.y(2), 0, 0, n, materials={'A': lime, 'A.band': dado, 'B': lime})
+        d.wall(d.sources.wall, d.x(2), d.y(4), 0, 0, n, materials={'A': lime, 'B': lime})
+        d.wall(d.sources.wall, d.x(2), d.y(6), 0, 0, n, materials={'A': lime, 'B': lime})
+        result = Result('check project', 'made')
+        pc.check_faces(result, d.document(), [0, 0, 0], materials=self.materials)
+        self.assertEqual(codes(result), ['wall-face'])
+        words = result.findings[0]['message']
+        self.assertIn('blue-dado (from pictures)+limewash (from pictures)', words)
+        self.assertIn('whose commonest is limewash (from pictures)', words)
+        self.assertEqual(pc.picture_words({'material': {'game': 'X.Y.Z'}}), 'a material from pictures')
+
 
 class Leftovers(unittest.TestCase):
     OBJECTS = [dict(actor='XComLevelActor_7', size=(90, 90, 60), at=(336, 336, 0)),

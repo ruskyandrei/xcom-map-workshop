@@ -83,10 +83,95 @@ class SavedTime(unittest.TestCase):
         self.assertIn(('error', 'time-of-day'), self.findings(dict(sun=sun(19.5)), 1170, time_of_day='night')[0])
         self.assertEqual(self.findings(dict(sun=None), 600)[0], {('note', 'own-time')})
 
+    def test_the_saved_sky_is_held_to_the_choice(self):
+        follows = dict(sun(11, marks=False), dome=dict(map='URB_TruckStop_EWI', actor='XComLevelActor_46', follows=True))
+        codes, result = self.findings(dict(sun=follows), 660, sky='follow')
+        self.assertIn(('note', 'sky'), codes)
+        self.assertIn('follows the light (now XComLevelActor_46 of URB_TruckStop_EWI)', ' '.join(f['message'] for f in result.findings))
+        self.assertIn(('error', 'sky'), self.findings(dict(sun=sun(11, marks=False)), 660, sky='follow')[0])
+        self.assertIn(('note', 'sky'), self.findings(dict(sun=sun(11, marks=False)), 660, sky='own')[0])
+        chosen = dict(sun(11, marks=False), dome=dict(map='URB_Bar', actor='SkyDome_2'))
+        self.assertIn(('note', 'sky'), self.findings(dict(sun=chosen), 660, sky='URB_Bar|SkyDome_2')[0])
+        self.assertIn(('error', 'sky'), self.findings(dict(sun=chosen), 660, sky='follow')[0])
+        # the map's own time kept: its own sky too, so any other sky asked is not what was saved
+        self.assertIn(('error', 'sky'), self.findings(dict(sun=None), 660, sky='follow')[0])
+        self.assertNotIn(('error', 'sky'), self.findings(dict(sun=None), 660, sky='own')[0])
+        # at the time asked already, the sky asked decides too
+        self.assertTrue(map_settings.at_time(dict(sun=follows), 660, sky='follow'))
+        self.assertFalse(map_settings.at_time(dict(sun=sun(11, marks=False)), 660, sky='follow'))
+        self.assertTrue(map_settings.at_time(dict(sun=sun(11, marks=False)), 660, sky='own'))
+
     def test_the_game_time_in_words(self):
         self.assertEqual(map_settings.game_time(sun(19.5, time_of_day='night', marks=False)), 'night (set)')
         self.assertIn('follows the light', map_settings.game_time(sun(12, marks=False)))
         self.assertEqual(map_settings.game_time(None), 'as the map has it')
+
+
+class SkyPage:
+    """A stand-in for the Map settings window's Sky row (sun_settings.js fillSky): `run` answers map_settings.SKY_NOW,
+    and a pick in its list (Playwright's select_option) sets its value."""
+    OPTIONS = [dict(value='own', label='The map\'s own sky', group=None),
+               dict(value='follow', label='Follows the light (now Clear day)', group=None),
+               dict(value='URB_TruckStop_EWI|XComLevelActor_46', label='Clear day (URB_TruckStop_EWI)', group='Day'),
+               dict(value='URB_Bar|SkyDome_2', label='Night clouds (URB_Bar)', group='Night'),
+               dict(value='URB_Boulevard|SkyDome_0', label='Overcast day (URB_Boulevard)', group='Day')]
+
+    def __init__(self, shown=True, value='own', disabled=False):
+        self.page = self
+        self.shown, self.value, self.disabled = shown, value, disabled
+        self.picked = []
+
+    def run(self, body, arg=None):
+        assert body == map_settings.SKY_NOW
+        return dict(shown=self.shown, disabled=self.disabled, value=self.value, options=[dict(o) for o in self.OPTIONS])
+
+    def locator(self, selector):
+        page = self
+
+        class Located:
+            def select_option(self, value):
+                assert selector == '#mapSunSky'
+                page.picked.append(value)
+                page.value = value
+        return Located()
+
+
+class Sky(unittest.TestCase):
+    """The Sky row chosen by the page's own list: own, follow, or a dome by words of its label, group or map."""
+
+    def test_the_choice_by_words(self):
+        options = SkyPage.OPTIONS
+        self.assertEqual(map_settings.sky_option(options, 'follow'), 'follow')
+        self.assertEqual(map_settings.sky_option(options, ' OWN '), 'own')
+        self.assertEqual(map_settings.sky_option(options, 'night'), 'URB_Bar|SkyDome_2')
+        self.assertEqual(map_settings.sky_option(options, 'clear day'), 'URB_TruckStop_EWI|XComLevelActor_46')
+        self.assertEqual(map_settings.sky_option(options, 'urb_bar|skydome_2'), 'URB_Bar|SkyDome_2')
+        with self.assertRaises(Stop) as stop:
+            map_settings.sky_option(options, 'day')                 # two skies of the Day group
+        self.assertEqual((stop.exception.status, stop.exception.code), (USAGE, 'sky-ambiguous'))
+        self.assertIn('Clear day', stop.exception.message)
+        with self.assertRaises(Stop) as stop:
+            map_settings.sky_option(options, 'dusk')
+        self.assertEqual(stop.exception.code, 'sky-unknown')
+        self.assertIn('Night clouds (URB_Bar) (Night)', stop.exception.message)
+
+    def test_the_row_is_picked_as_a_user_picks_it(self):
+        page = SkyPage()
+        self.assertEqual(map_settings.choose_sky(page, 'follow'), 'follow')
+        self.assertEqual((page.picked, page.value), (['follow'], 'follow'))
+        self.assertEqual(map_settings.choose_sky(page, 'follow'), 'follow')
+        self.assertEqual(page.picked, ['follow'])                   # (chosen already: no second pick)
+        for page in (SkyPage(shown=False), SkyPage(disabled=True)):
+            with self.assertRaises(Stop) as stop:
+                map_settings.choose_sky(page, 'follow')
+            self.assertEqual((stop.exception.status, stop.exception.code, page.picked), (FAILED, 'no-sky', []))
+
+    def test_the_sky_in_words_and_in_settings_show(self):
+        self.assertEqual(map_settings.sky_choice(None), 'own')
+        self.assertEqual(map_settings.sky_choice(dict(dome=dict(map='URB_Bar', actor='SkyDome_2'))), 'URB_Bar|SkyDome_2')
+        self.assertEqual(map_settings.sky_choice(dict(dome=dict(follows=True))), 'follow')
+        self.assertEqual(map_settings.sky_words(dict(dome=dict(follows=True))), 'follows the light (now: the map\'s own)')
+        self.assertEqual(map_settings.sky_words(dict(dome=dict(map='URB_Bar', actor='SkyDome_2'))), 'SkyDome_2 of URB_Bar')
 
 
 class SoundRecords(unittest.TestCase):
@@ -222,7 +307,7 @@ class TimeKept(fx.Computer):
         import map_generator
         from unittest import mock
 
-        def set_time(page, map_id, project_id, hours, heading=None, time_of_day=None):
+        def set_time(page, map_id, project_id, hours, heading=None, time_of_day=None, sky=None):
             # (the page's save of the hour: its sun and the fog and colour that came with it, and the view it was seen in)
             doc = self.stand.projects.load(project_id)
             body = {k: v for k, v in doc.items() if k not in ('revision', 'savedAt', 'file')}
@@ -230,7 +315,7 @@ class TimeKept(fx.Computer):
             saved = self.stand.projects.save(project_id, body, doc['revision'])
             return dict(time=19.5, heading=265.0, record=None, words='19:30, dusk', light='the sun low', hour='', gameTime='auto',
                         revision=saved['revision'], before=doc['revision'], minutes=1170)
-        args = argparse.Namespace(workspace=str(self.ws.root), key='plaza', hours='19:30', heading=None, time_of_day=None)
+        args = argparse.Namespace(workspace=str(self.ws.root), key='plaza', hours='19:30', heading=None, time_of_day=None, sky=None)
         with mock.patch.object(map_settings, 'set_time', set_time), \
                 mock.patch.object(map_settings, 'PageSession', lambda client: contextlib.nullcontext(None)), self.stand.serving():
             result = map_settings.run_time(args)
@@ -327,7 +412,7 @@ class Classified(fx.Computer):
         from unittest import mock
         import contextlib
 
-        def set_time(page, map_id, project_id, hours, heading=None, time_of_day=None):
+        def set_time(page, map_id, project_id, hours, heading=None, time_of_day=None, sky=None):
             doc = self.stand.projects.load(project_id)
             body = {k: v for k, v in doc.items() if k not in ('revision', 'savedAt', 'file')}
             body.update(sun=sun(19.5), atmosphere=dict(fog=dict(LightInscatteringColor=[0.31, 0.27, 0.31, 1])), view=dict(camera=[9, 9, 9], target=[0, 0, 0]))

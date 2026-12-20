@@ -2,7 +2,7 @@
 day, which only the page works out, set with the page's own controls; the background sound, set as the page's Map
 settings window sets it; and what the saved project sets, beside what the base map has.
 
-    mapmaker settings time <key> <hours> [--heading <degrees>] [--time-of-day auto|day|night]
+    mapmaker settings time <key> <hours> [--heading <degrees>] [--time-of-day auto|day|night] [--sky own|follow|<words>]
     mapmaker settings show <key>
     mapmaker settings sound <key> <words...> [--volume <percent>]  |  mapmaker settings sound <key> --none
     mapmaker settings sounds [words...]
@@ -11,7 +11,9 @@ The time of day is the Map settings window's Sun, moon and sky section (sun_sett
 drag along its time bar sets the sun or moon's height, side, colour and brightness, the sky light's, and the fog's
 colours, the tint and the shadows of that hour together, from the curve of the game's own maps' lights; the arrow keys
 then move it five minutes at a time; the dial sets the side the light stands at its highest; More's "In the game"
-choice says whether the campaign takes the map for day or night missions. The page saves what they made (the
+choice says whether the campaign takes the map for day or night missions; the Sky row chooses the dome behind the map
+(the map's own, one the time of day picks as the bar moves, or one of the game's maps' skies, which the Build brings
+in place of the map's own). The page saves what they made (the
 project's `sun` and `atmosphere`), and the step is checked through the server afterwards: the saved time within a
 minute of what was asked, else within the bar's own step, and the page's own words for it reported.
 
@@ -80,6 +82,14 @@ const t = viewer.timeOfDay(), s = viewer.mapSettings().sun;
 return {time: t.shown?.time ?? null, heading: t.shown?.heading ?? null, record: t.record, words: s.time, light: s.words,
         hour: s.hour, gameTime: s.gameTime};
 """
+# the Sky row (sun_settings.js fillSky): whether it is shown, its choice and its options, each with its group's label
+SKY_NOW = """
+const row = document.getElementById('mapSunSkyRow'), sel = document.getElementById('mapSunSky');
+return {shown: Boolean(row && !row.hidden), disabled: Boolean(sel && sel.disabled), value: sel ? sel.value : null,
+        options: [...(sel ? sel.options : [])].map(o => ({value: o.value, label: o.textContent,
+                  group: o.parentElement && o.parentElement.tagName === 'OPTGROUP' ? o.parentElement.label : null}))};
+"""
+SKY_WORDS = ('own', 'follow')       # the Sky row's two choices that are no dome: the map's own, the one the hour picks
 
 
 def wrap180(deg):
@@ -171,10 +181,61 @@ def drag_dial(page, heading):
     return page.run(SUN_NOW)['heading']
 
 
-def set_time(page, map_id, project_id, hours, heading=None, time_of_day=None):
+def sky_option(options, words):
+    """The Sky row's option `words` asks for, by its value: 'own' (the map's own sky), 'follow' (the one the time of day
+    picks) or one dome whose label, group and value hold every word (any case; its value '<map>|<actor>' matches whole
+    too, though a .cmd launcher can't pass the |). Stops naming the choices when none or several match."""
+    asked = ' '.join(str(words).split())
+    values = [o['value'] for o in options]
+    if asked.lower() in SKY_WORDS and asked.lower() in values:
+        return asked.lower()
+    domes = [o for o in options if o['value'] not in SKY_WORDS]
+    whole = [o for o in domes if o['value'].lower() == asked.lower()]
+    found = whole or [o for o in domes if asked and game_scene.matches(asked, '%s %s %s' % (o['label'], o.get('group') or '', o['value']))]
+    if len(found) == 1:
+        return found[0]['value']
+    named = lambda rows: '; '.join('%s%s' % (o['label'], ' (%s)' % o['group'] if o.get('group') else '') for o in rows)  # noqa: E731
+    if not found:
+        raise Stop(USAGE, 'no sky of the Sky row is %r: own (the map\'s own sky), follow (the one the time of day picks) or '
+                   'words of one of %s' % (asked, named(domes) or 'none'), code='sky-unknown')
+    raise Stop(USAGE, '%r names %d skies: %s; add a word' % (asked, len(found), named(found)), code='sky-ambiguous')
+
+
+def choose_sky(page, words):
+    """The Sky row set to the choice `words` names (sky_option), as a pick in its list makes it; gives the value chosen."""
+    now = page.run(SKY_NOW)
+    if not isinstance(now, dict) or not now.get('shown'):
+        raise Stop(FAILED, 'this map draws no sky dome of its own, so its Map settings window has no Sky to choose', code='no-sky')
+    if now.get('disabled'):
+        raise Stop(FAILED, 'the Map settings window offers the Sky greyed on this project: it can\'t be changed', code='no-sky')
+    value = sky_option(now.get('options') or [], words)
+    if now.get('value') != value:
+        page.page.locator('#mapSunSky').select_option(value)
+    return value
+
+
+def sky_choice(sun):
+    """The Sky choice a saved `sun` record makes (sun_rules.js skyChoice): 'own', 'follow' or the dome's '<map>|<actor>'."""
+    dome = (sun or {}).get('dome') if isinstance(sun, dict) else None
+    if not isinstance(dome, dict) or not dome:
+        return 'own'
+    return 'follow' if dome.get('follows') else '%s|%s' % (dome.get('map'), dome.get('actor'))
+
+
+def sky_words(sun):
+    """The sky a saved `sun` record shows, in words."""
+    dome = (sun or {}).get('dome') if isinstance(sun, dict) else None
+    if not isinstance(dome, dict) or not dome:
+        return 'the map\'s own'
+    there = ' %s of %s' % (dome['actor'], dome['map']) if dome.get('map') else ''
+    return ('follows the light (now%s)' % (there or ': the map\'s own')) if dome.get('follows') else there.strip()
+
+
+def set_time(page, map_id, project_id, hours, heading=None, time_of_day=None, sky=None):
     """The project's time of day set by the page's own Sun, moon and sky controls, then saved by the page: the time bar
-    (a drag, then the arrow keys), the dial when a heading is asked, More's "In the game" choice when a time of day is.
-    Gives what the page showed and saved: {revision, minutes, heading, words, light, hour, gameTime, record}."""
+    (a drag, then the arrow keys), the dial when a heading is asked, More's "In the game" choice when a time of day is,
+    the Sky row when a sky is. Gives what the page showed and saved: {revision, minutes, heading, words, light, hour,
+    gameTime, record, sky}."""
     page.open(map_id, project=project_id)
     opened = page.run(OPEN_SUN)
     if not isinstance(opened, dict) or opened.get('refused'):
@@ -192,22 +253,25 @@ def set_time(page, map_id, project_id, hours, heading=None, time_of_day=None):
             if not fold.evaluate('el => el.open'):
                 page.page.locator('#mapSunFold > summary').click()
             page.page.locator('#mapSunGameTime button[data-value="%s"]' % time_of_day).click()
+    chosen = None if sky is None else choose_sky(page, sky)
     shown = page.run(SUN_NOW)
     saved = page.run(page_steps.SAVE)
     if not isinstance(saved, dict) or saved.get('refused'):
         raise Stop(FAILED, 'the page did not save the time of day: %s' % (saved or {}).get('refused'))
-    shown.update(revision=saved['revision'], before=saved['before'], minutes=int(round(shown['time'] * 60)))
+    shown.update(revision=saved['revision'], before=saved['before'], minutes=int(round(shown['time'] * 60)), sky=chosen)
     return shown
 
 
-def time_findings(result, document, asked, heading=None, time_of_day=None):
+def time_findings(result, document, asked, heading=None, time_of_day=None, sky=None):
     """The saved project's time of day held against what was asked: its time within a minute (else within the arrow
-    keys' five minutes, said), its heading within half a degree, the game's time of day, and the fog and colour of the
-    hour that came with it."""
+    keys' five minutes, said), its heading within half a degree, the game's time of day, the Sky choice (`sky`: the
+    value chosen, sky_choice's form), and the fog and colour of the hour that came with it."""
     sun = document.get('sun')
     if sun is None:
         result.note('own-time', 'the saved project keeps the map\'s own time of day: the bar at %s set nothing the map has not'
                     % clock(asked / 60))
+        if sky not in (None, 'own'):
+            result.error('sky', 'the saved project keeps the map\'s own sky, not the %s chosen' % sky)
         return
     off = abs(sun['time'] * 60 - asked)
     off = min(off, 1440 - off)
@@ -222,6 +286,11 @@ def time_findings(result, document, asked, heading=None, time_of_day=None):
         result.error('heading', 'the saved heading is %.2f degrees, not %.2f' % (sun['heading'], heading % 360))
     if time_of_day is not None and sun.get('timeOfDay') != time_of_day:
         result.error('time-of-day', 'the saved game\'s time of day is %s, not %s' % (sun.get('timeOfDay'), time_of_day))
+    if sky is not None:
+        if sky_choice(sun) != sky:
+            result.error('sky', 'the saved sky is %s (%s), not the %s chosen' % (sky_words(sun), sky_choice(sun), sky))
+        else:
+            result.note('sky', 'the sky: %s' % sky_words(sun))
     marks = hour_members(document)
     if marks['time']:
         result.note('hour', 'the fog and colour of the hour came with it: %s' % ', '.join(marks['time']))
@@ -587,6 +656,7 @@ def settings_lines(s):
         lines = ['Time of day: %s, heading %.1f degrees; the %s is up; in the game: %s%s; light %s at %g' % (
             t['clock'], t['heading'], t['up'], t['game'], ' (follows the light)' if t['timeOfDay'] == 'auto' else ' (set)',
             tuple(light['color']), light['brightness']) + (' (set by hand: %s)' % ', '.join(t['custom']) if t.get('custom') else '')]
+        lines.append('  the sky: %s' % sky_words(dict(dome=t.get('dome'))))
     else:
         lines = ['Time of day: the map\'s own' + (' (a record the page can\'t read is kept: %s)' % t['record'] if t.get('record') else '')]
     if t.get('own'):
@@ -621,9 +691,10 @@ def settings_lines(s):
 
 # ---- commands --------------------------------------------------------------------------------------------------------
 
-def at_time(document, asked, heading=None, time_of_day=None):
-    """Whether the saved project is at the time asked already (within a minute), with the heading and the game's time
-    of day asked where they are."""
+def at_time(document, asked, heading=None, time_of_day=None, sky=None):
+    """Whether the saved project is at the time asked already (within a minute), with the heading, the game's time of
+    day and the sky asked where they are (a sky asked by words of a dome's label is for the page to find: not known
+    here, so not at it)."""
     sun = document.get('sun')
     if not isinstance(sun, dict) or not isinstance(sun.get('time'), (int, float)):
         return False
@@ -631,6 +702,8 @@ def at_time(document, asked, heading=None, time_of_day=None):
     if min(off, 1440 - off) > 1:
         return False
     if heading is not None and (not isinstance(sun.get('heading'), (int, float)) or abs(wrap180(sun['heading'] - heading)) > 0.5):
+        return False
+    if sky is not None and sky_choice(sun) != str(sky).strip().lower():
         return False
     return time_of_day is None or sun.get('timeOfDay') == time_of_day
 
@@ -645,12 +718,14 @@ def run_time(args):
     record = owner.record
     asked = int(round(hours * 60)) % 1440
     result = Result('settings time', args.key)
-    again = 'mapmaker settings time %s %s%s%s' % (args.key, args.hours, '' if args.heading is None else ' --heading %g' % args.heading,
-                                                 '' if args.time_of_day is None else ' --time-of-day %s' % args.time_of_day)
+    sky = None if args.sky is None else ' '.join(str(args.sky).split())
+    again = 'mapmaker settings time %s %s%s%s%s' % (args.key, args.hours, '' if args.heading is None else ' --heading %g' % args.heading,
+                                                   '' if args.time_of_day is None else ' --time-of-day %s' % args.time_of_day,
+                                                   '' if sky is None else ' --sky %s' % (sky if ' ' not in sky else '"%s"' % sky))
     before = Saved(ws, folder, owner)
-    if at_time(before.document, asked, heading, args.time_of_day):
+    if at_time(before.document, asked, heading, args.time_of_day, sky):
         # (nothing for the page to do; what a save left undone here is done now)
-        time_findings(result, before.document, asked, heading, args.time_of_day)
+        time_findings(result, before.document, asked, heading, args.time_of_day, None if sky is None else sky.lower())
         kept = finish(folder, owner, 'settings time', TIME_FIELDS, before, None, result, again)
         result.data.update(asked=clock(hours), gameTime=game_time(before.document.get('sun')), sun=before.document.get('sun'),
                            atmosphere=before.document.get('atmosphere'))
@@ -659,7 +734,7 @@ def run_time(args):
         return result
     with workspace_server.session(ws, timeout=600) as client:
         with PageSession(client) as page:
-            shown = set_time(page, record['map'], record['id'], hours, heading, args.time_of_day)
+            shown = set_time(page, record['map'], record['id'], hours, heading, args.time_of_day, sky)
     after = Saved(ws, folder, owner)
     if after.document.get('revision') != shown['revision']:
         raise Stop(CONFLICT, 'the page saved revision %s, but the project\'s file is at revision %s: saved again since'
@@ -669,7 +744,7 @@ def run_time(args):
         # (the page saved over another revision than the one read: what that one was is not known here)
         result.warn('opened-other', 'the page opened revision %s, not the %s read before it' % (shown['before'], before.document.get('revision')))
         before.state = None
-    time_findings(result, after.document, asked, heading, args.time_of_day)
+    time_findings(result, after.document, asked, heading, args.time_of_day, shown.get('sky'))
     kept = finish(folder, owner, 'settings time', TIME_FIELDS, before, after, result, again)
     game = game_time(after.document.get('sun'))
     result.data.update(asked=clock(hours), words=shown['words'], light=shown['light'], hour=shown['hour'], gameTime=game,
@@ -724,7 +799,8 @@ def add_commands(commands):
                       group='settings', description='Open the project headless, drag the Map settings window\'s time bar to the hour '
                       '(then its arrow keys, five minutes a press): the sun or moon, the sky light and the fog and colour of that '
                       'hour, from the curve of the game\'s own maps. --heading turns the dial (the side the light stands at its '
-                      'highest; 0 is the map\'s +x, 90 its +y), --time-of-day picks More\'s "In the game" choice. The page saves, '
+                      'highest; 0 is the map\'s +x, 90 its +y), --time-of-day picks More\'s "In the game" choice, --sky the Sky '
+                      'row\'s (the dome behind the map: own, follow, or words of one of the game\'s skies). The page saves, '
                       'and the saved time is read back, held to what was asked and kept in a run. On a map mapmaker new made, '
                       'what it set is written into the map\'s base.json too, so every later generate keeps it; a project of '
                       'the user\'s (fetched or published) takes it in its working copy alone. A project at that time already '
@@ -735,6 +811,9 @@ def add_commands(commands):
     p.add_argument('--heading', type=float, metavar='<degrees>', help='the dial: the side the light stands at its highest')
     p.add_argument('--time-of-day', choices=('auto', 'day', 'night'), help='the game\'s time of day for the map: auto follows the '
                    'light (night while the moon is up); day or night whatever the light')
+    p.add_argument('--sky', metavar='own|follow|<words>', help='the Sky row: own (the map\'s own dome), follow (the dome the hour '
+                   'picks, kept following as the time moves) or words of one of the game\'s skies, its label or map (the '
+                   'Build brings that dome in place of the map\'s own)')
     p = commands.leaf('show', run_show, 'Say what the saved project sets, beside the base map\'s own',
                       group='settings', description='Read the saved project and say its time of day, fog and colour, background sound, '
                       'identity, missions, landing zones, spawn rule and Long War Rebalance map info, with the base map\'s own values beside '

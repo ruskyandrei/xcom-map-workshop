@@ -302,6 +302,34 @@ class Checks(unittest.TestCase):
         self.assertEqual(len(floats), 1)
         self.assertIn('high', floats[0]['message'])
 
+    def test_a_tree_is_judged_by_its_trunk_not_its_crown(self):
+        """A model whose collision is a trunk inside a crown (boxes of its own) overlaps what its trunk meets, and only
+        a judging of what its crown reaches: a palm's crown over a wall is meant (the closing map's palm)."""
+        import command_results
+        import project_checks
+        assets = store_with_models(self, 'market-stall', 'tree')
+        record = copy.deepcopy(assets.model('tree')['record'])
+        record['collision'] = dict(mode='own', boxes=[dict(centre=[64.0, 128.0, 32.0], size=[20.0, 20.0, 64.0])])
+        assets.store.save('model', 'tree', record, expected=record['revision'])
+        assets = model_assets.Assets(assets.root, assets.cache)
+        d = Doc(base(), self.scene, sf.kept_sources(), assets=assets)
+        d.model('tree', 0, 0, 0, tag='tree')                     # its drawn box 0..128 by 0..256, its trunk 54..74 by 118..138
+        d.model('market-stall', 100, 0, 0, tag='stall')          # within the crown's box, clear of the trunk
+        pieces = project_checks.Pieces(d.document(), None, None, d.tags, assets=assets)
+        result = command_results.Result('check project', 'yard')
+        project_checks.check_overlaps(result, pieces, [0, 0, 0])
+        self.assertEqual([f['code'] for f in result.findings], ['overlap-drawn'], result.findings)
+        self.assertEqual(result.findings[0]['level'], 'judge')
+        self.assertIn('tree', result.findings[0]['message'])
+        trunk = next(p for p in pieces.items if p['asset'] == 'tree')['solidBox']
+        for got, want in zip(trunk, [54, 74, 118, 138, 0, 64]):
+            self.assertAlmostEqual(got, want, places=3)
+        # the stall moved onto the trunk: an overlap again
+        d.model('market-stall', 40, 100, 0, tag='stall on the trunk')
+        result = command_results.Result('check project', 'yard')
+        project_checks.check_overlaps(result, project_checks.Pieces(d.document(), None, None, d.tags, assets=assets), [0, 0, 0])
+        self.assertIn('overlap', [f['code'] for f in result.findings if f['level'] == 'error'])
+
     def test_a_missing_asset_is_named_and_nothing_crashes(self):
         import command_results
         import project_checks
@@ -433,6 +461,23 @@ class Weight(unittest.TestCase):
         older = weight_checks.asset_part(dict(models=self.MANIFEST['models']), 100)
         self.assertEqual(older['unweighed'], ['market-stall', 'water-tank'])
         self.assertIn('no weight of them', weight_checks.asset_lines(older)[0])
+
+    def test_a_material_from_pictures_is_counted_by_its_zones(self):
+        """A material made from pictures goes on made pieces' zones, never as a placement: its line says the zones the
+        Build put it on (its manifest's namedMaterials.pictured), not '0 placement(s), 0 mesh(es)' (the closing map's
+        five materials read as unused before)."""
+        import weight_checks
+        manifest = dict(self.MANIFEST, namedMaterials=dict(pictured=[dict(asset='limewash', revision=1, zones=[[1, 'A'], [2, 'B'], [3, 'trim']])]))
+        manifest['assetWeight'] = dict(manifest['assetWeight'], assets=manifest['assetWeight']['assets'] + [
+            dict(kind='material', id='limewash', disk=50000, memory=70000, bytes={},
+                 exports=[dict(kind='texture', name='c', bytes=1, disk=1), dict(kind='texture', name='n', bytes=1, disk=1)])])
+        part = weight_checks.asset_part(manifest, 3000000)
+        lime = part['assets'][-1]
+        self.assertEqual((lime['kind'], lime['zones'], lime['placements']), ('material', 3, 0))
+        self.assertNotIn('zones', part['assets'][0])
+        lines = weight_checks.asset_lines(part)
+        self.assertIn('material limewash: on 3 zone(s) of made pieces, 2 texture(s): 50 KB on disk, 70 KB in memory', lines[-1])
+        self.assertIn('model market-stall: 2 placement(s), 1 mesh(es), 2 texture(s)', lines[1])
 
     def test_asset_show_forecasts_one_placement(self):
         import model_forecast

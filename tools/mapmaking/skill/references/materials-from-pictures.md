@@ -92,7 +92,7 @@ revision either way.
   look's own.
 - `mapmaker needs <key>` lists each material from pictures a project names, and whether the workspace holds it.
 - `mapmaker build <key>` writes it; `mapmaker check size <key>` gives what it added, once a map however many pieces
-  name it.
+  name it, with the zones it went on.
 - `mapmaker shots asset <id>` takes it in the editor's material view, on the samples the Build writes it for (a wall
   panel with a band at its foot, a floor slab, a ground patch): the Game look from the battle camera (`game.png`,
   `game-close.png`), near each sample (`wall.png`, `floor.png`, `ground.png`) and the Neutral look (`neutral.png`),

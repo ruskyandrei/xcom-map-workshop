@@ -1054,7 +1054,7 @@ after the breaks, Load Game from the pause menu).
 - **What follows:** naming a face's surface alone takes its band too (both slots, as EXP-193's C1 did); naming the band
   apart puts its own material on its slot. A band's mapping `{mode: size, modeV: fit, ...}` repeats along the wall and
   fits the band's own height once, its picture's foot at the band's foot (frac_wall `zone_heights`), the mode the
-  desert outpost's BlueDado band asks for (plan section 41).
+  closing test map's foot band asks for (plan section 41).
 - **EXP-195** (19 December): a face's surface named with its band (slots 0 to 3) drew from foot to crown with the base
   gone, as here. A band named apart was not in the trial: not played.
 
@@ -7369,6 +7369,24 @@ truck stop's convenience store window, a pane facing away from the sun).
 - A tall box turned about the up axis was taken for a skewed one by `model_collision._is_turned_box` (it tried only
   the three corners nearest the first, and a face's diagonal can be nearer than the height); it now tries every three
   of the seven others.
+
+## The closing test map (the asset library plan, section 41)
+
+### F-872 · Ground laid over a New map's floor, or in its place, leaves the build with no stored links
+**Measured** (20 December 2026, the closing test map, offline: quick builds and `mapmaker check build` in a scratch
+workspace; not seen in the game). KB-155.
+- A New map of 26 by 34 tiles built bare stores 6,422 soldier links; `check build` finds 18 tiles cut off from the
+  landing over them (seams of its starter's floor plates, at tiles 16 to 20 of rows 12, 13, 24 and 25).
+- The same map with its twelve floor plates deleted and made ground laid in their place (its top at 0, where theirs
+  is), or with the plates kept and the ground laid a unit over them as a floor, built with no stored link at all:
+  `start-cut-off` on 825 of its 831 tiles, all reached once the battle rebuilds its links.
+- Cause: a tile whose floor is now another piece keeps no link (`start_tiles.plan` keeps a floor's links only while
+  its place and piece stay), and the Build makes new floors their links only on a map whose pieces are cleared
+  (`start_tiles.apply`, `link_new_floors`, F-157's follow-up). A New map is not cleared, so its new floors get none.
+- With the plates kept as the floor and the ground laid over them as a skin with its Floor flag off (the floor line
+  passes it by, `tile_build.find_floor`), its top 2 over the plates' drawn top (2), the build kept the starter's links:
+  12 tiles cut off, all of them among the bare map's 18. At 0.6 over the plates the editor's far pictures drew the
+  plates through the sand.
 
 ## Materials made from pictures in the editor (the asset library plan, stage L4b)
 

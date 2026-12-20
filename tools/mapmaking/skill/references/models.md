@@ -136,7 +136,11 @@ boxes in `data.solids`, as `--solids` takes them) and what one
 placement at its pivot on a tile corner does to the tiles (`data.tiles`: the tiles it fills, the cover it gives each
 way, the tiles a side 32 to 56 units into its tile leaves without cover), from the Build's own tile rule; `mapmaker
 asset check <id>` warns of a closed passage and such a cover gap. A different place on the grid, a turn or a scale
-change the gaps: the compile and `mapmaker check project <key>` forecast each placement where it stands. A doorway the
+change the gaps: the compile and `mapmaker check project <key>` forecast each placement where it stands. A plant whose
+boxes fill it (a cactus, a shrub) is a cover piece: turn it by quarter turns, as [placement](placement.md) says of
+every cover piece, and get the natural scatter from where plants stand, not their turn; cacti turned 40 and 120
+degrees left tiles beside them with no cover (`mapmaker check cover <key>`: `side-no-cover`). A tree that collides by
+its trunk alone turns freely. A doorway the
 boxes close wants a finer cell (`mapmaker asset set <id> --cell 12`) or the file's own collision objects; a model that
 should be walked through, `--collision none`.
 
@@ -231,8 +235,10 @@ nothing or another model of the workspace as its wreck where it stood, with an e
 
 ## What to check
 
-- `mapmaker check project <key>`: its box is its asset's at its scale; it is in the overlap, support and doorway
-  lists, and a model whose asset the workspace lacks is named (`model-missing`) with the ids it has. Its `models`
+- `mapmaker check project <key>`: its box is its asset's at its scale; it is in the support and doorway lists by
+  that box, and in the overlap list by what it collides with (a tree with boxes of its own by its trunk: a crown over
+  a wall or another plant is listed only to judge, `overlap-drawn`, so look at it in a picture), and a model whose
+  asset the workspace lacks is named (`model-missing`) with the ids it has. Its `models`
   part forecasts each placement's tiles from its collision and warns of a cover gap (`cover-gap`) before any build,
   and of a breaking model's wreck the workspace lacks (`model-wreck-missing`), a slot bound to a material from
   pictures the workspace lacks (`model-slot-material-missing`: the Build builds that slot in its file's own until the

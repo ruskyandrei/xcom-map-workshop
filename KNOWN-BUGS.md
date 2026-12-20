@@ -9,6 +9,49 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-157 · No mapmaker command forecasts what a map's own assets will weigh before its build
+
+- **What happens.** The Build options window shows what the map's imported models and materials from pictures will
+  add on disk and in memory before a build, but an agent has no `mapmaker` command for it: `mapmaker asset show <id>`
+  forecasts one placement of one asset, and `mapmaker check size <key>` measures only a build already made.
+- **Since.** The Build options window's weight box (the asset library plan's 10.8, December 2026, on the asset
+  library branch).
+- **Workaround.** Open the project in the editor and read the Build options window's weight box; or add up what
+  `mapmaker asset show <id>` (`--type material` for a material from pictures) gives each asset the map places (a
+  material counts once a map, a model once a scale, its light once a placement), then compare with
+  `mapmaker check size <key>` after the build.
+- **Cause.** The forecast of a whole document (`asset_weight.forecast_box`) is served to the page alone
+  (`POST /assets/weight`); no `mapmaker` command calls it.
+- **Finding.** None: met on the closing test map, whose forecast was read from the page's answer.
+
+### KB-156 · A New map can have no background sound
+
+- **What happens.** `mapmaker settings sound <key> <words>` on a New map answers that the map starts no background
+  sound when it loads, so there is none to change, and the Map settings window offers none: the built map plays no
+  bed, only placed sounds and the effects' own.
+- **Since.** New map (0.11.0).
+- **Workaround.** Where the bed matters, start from a game map whose level starts one (`mapmaker new <map>`), or place
+  sounds of your own.
+- **Cause.** The Build changes a bed by the level's own ambient sound actor, and the blank level a New map is built
+  from has none.
+- **Finding.** None: met on the closing test map.
+
+### KB-155 · Ground laid over a New map's floor, or in its place, leaves the built map with no stored links
+
+- **What happens.** After made ground is laid over a New map's floor as a floor (its Floor flag on, as the editor
+  makes it), or after its floor plates are deleted and ground laid in their place, `mapmaker check build <key>`
+  warns `start-cut-off` on nearly every tile (825 of 831 on a 26 by 34 map): the build stores no soldier link. Long
+  War's spawn check walks the stored links before the battle remakes them, and gives up its route test when its
+  tries fail. Not seen in the game.
+- **Since.** New map (0.11.0); the Build links new floors only on maps whose pieces are cleared (13 December 2026).
+- **Workaround.** Keep the New map's floor plates and lay the ground over them as a skin with its Floor flag off
+  (`flags={'floor': False}` in a generator, the piece's Floor box in the editor), its top 2 or more over the plates'
+  drawn top (2 units). The plates stay the floor, the build keeps their links, and `check build` cuts off no more
+  tiles than the bare New map's own.
+- **Cause.** A tile whose floor is now another piece keeps no link, and `start_tiles.apply` makes new floors links
+  only when the pieces are cleared; a New map is never cleared.
+- **Finding.** [F-872](research/findings-register.md).
+
 ### KB-154 · A made brick wall breaks clean, without the loose brick chunks and piles of the map's own brick walls
 
 - **What happens.** When a made wall breaks in the game, its broken edge is bare and nothing lies at its foot, where a

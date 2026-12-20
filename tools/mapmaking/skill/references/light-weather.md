@@ -7,15 +7,18 @@ a baked build or the game.
 
 ## Time of day, fog and colour
 
-On a flat New map starter, use `mapmaker settings time <key> 13:00` for midday and check the
-sky choice in `mapmaker settings show <key>`. Replacing the backdrop needs the scanned piece
-library. Use a baked build to refresh the starter's static sunlight on the ground.
+On a flat New map starter, use `mapmaker settings time <key> 13:00 --sky follow` for midday: the
+starter's own sky is the Bar's night dome, which stays behind a day light unless the Sky row is
+changed, and `--sky follow` takes the dome the hour picks (`mapmaker settings show <key>` names it,
+and `--sky own` or words of another sky's label choose otherwise). Replacing the backdrop needs the
+scanned piece library. Use a baked build to refresh the starter's static sunlight on the ground.
 
 - **Start from a base whose light already fits** (see [base map](base-map.md)); far scenery keeps its baked light
   whatever the new time.
 - **Set the time first, by command:** `mapmaker settings time <key> <hours>` drives the editor's own time bar
   (Map settings, Sun, moon and sky) and saves. The time bar writes the project's `sun` record (the sun or moon's
-  direction, colour and brightness, the sky light and the sky dome that follows the time) and the fog and grade
+  direction, colour and brightness, the sky light, and the sky dome where the Sky row follows the time, which
+  `--sky follow` chooses) and the fog and grade
   members that go with the hour. On a map `mapmaker new` made it writes them into the map's base too, so every
   later `mapmaker generate` keeps it; set it again only to change it. On a project the user already has (fetched or
   published) it changes the working copy alone, which `mapmaker put <key> --editor` sends on their word. Never invent

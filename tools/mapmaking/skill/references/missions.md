@@ -258,8 +258,8 @@ and check the diff for conflicts. Keep the variant's intended mission and review
 - **The record:** `backgroundSound: {cue, volume}` (volume 0 to 4); the base's own cue at its own volume is the
   absent record. Leave room for nearby machines, voices and effects, and keep the bed separate from placed sounds.
 - **Check the compile report and the build manifest** for the bed actually used (and `leftOut`). A base map that
-  starts no background sound when its level loads (a few of the game's maps) cannot take a new bed: choose another
-  base if the bed matters.
+  starts no background sound when its level loads (a few of the game's maps, and every New map: KNOWN-BUGS.md
+  KB-156) cannot take a new bed: `mapmaker settings sound` says so. Choose another base if the bed matters.
 - **Measure placed sounds from the play camera.** The battle camera stands about 1256 units from the cursor, so a
   machine with an outer radius of 850 is heard only when zoomed in. Widen the reach of a machine that should carry
   across a yard and lower its gain (an outer radius of 2100 at gain 0.58 gave a local level well under the wind's).

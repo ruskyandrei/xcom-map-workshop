@@ -8,7 +8,8 @@ before a single piece is placed. Choosing well saves relighting, rebuilding a ba
 
 **New map** starts with flat ground, the Bar's night sky, one editable landing zone,
 six soldier starts and one Abduction mission. The [Skyranger](missions.md#the-skyranger) flies to
-the landing by default. Adjust the backdrop in [Sun, moon and sky](light-weather.md#time-of-day-fog-and-colour).
+the landing by default. Adjust the backdrop in [Sun, moon and sky](light-weather.md#time-of-day-fog-and-colour):
+a day needs the sky changed too, `mapmaker settings time <key> 13:00 --sky follow`.
 Preparing an older starter adds the landing to its working copy and keeps the saved source unchanged.
 Check the six starts and evacuation area against existing scenery before building again.
 Abduction is the initial mission. Check all selected mission records under Additional.
@@ -24,9 +25,16 @@ log. Keep installation and game tests under the user's control.
 2. Create it with `mapmaker blank "Pier 7" --key pier --size 47 53 14`. After an interruption repeat
    the same command. The starter is kept in `maps/pier/base.json` for later generations.
 3. Use `mapmaker settings show pier --json` and `mapmaker inspect pier` to check the grid, mission,
-   floor and identity. Build over the existing floor. Check any replaced floor for gaps, collision and
-   accessible starts. Use `mapmaker compile pier`, `mapmaker build pier --quick` and `mapmaker check build pier`.
-4. For a fetched starter, check `mapmaker needs <key> --json`. The recipe requires matching local game
+   floor and identity. Build over the existing floor: keep its plates and lay new ground over them as a skin with
+   its Floor flag off ([ground](ground.md#laying-ground)); ground that takes the floor's place leaves the build with
+   no stored links. Check any replaced floor for gaps, collision and accessible starts. Use `mapmaker compile pier`,
+   `mapmaker build pier --quick` and `mapmaker check build pier`.
+4. Mind what a New map lacks: it starts no background sound and takes none (KNOWN-BUGS.md KB-156: choose a game
+   map where the bed matters), and its starter's alien pod and points are not the level's to move (`move_base` on
+   them is left out of the build: `spawn-unlisted`, `spawn-view-only`). For Long War, keep some of the grid 29 tiles
+   or more from the landing's middle, where its pods may stand (the preview warns of a grid too small; the compile's
+   `stage-small` of a resized one).
+5. For a fetched starter, check `mapmaker needs <key> --json`. The recipe requires matching local game
    files, including the blank level and Bar. Restore it with `mapmaker prepare --blank <key> --no-library`
    and check the needs again. Never copy the generated package from another installation. If an input
    differs, report the file and keep the original document.
