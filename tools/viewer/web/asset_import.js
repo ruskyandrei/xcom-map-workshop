@@ -236,7 +236,10 @@ export function createAssetImport({ els, onImported, onBundle = () => {}, onReim
     for (const r of judgedRows(check.plan)) if (r.state === 'conflict') mine.choices[r.key] = 'keep';
     bundleFound(mine);
   }
-  const seenOf = plan => Object.fromEntries(judgedRows(plan).map(r => [r.key, { state: r.state, revision: r.here?.revision ?? null }]));
+  // (what the import holds each row to, asset_exchange.seen_of: its state, the revision and content of the asset it
+  // was judged against, the one it reuses; one deleted and made again meanwhile is a fresh review)
+  const seenOf = plan => Object.fromEntries(judgedRows(plan).map(r => [r.key, { state: r.state, revision: r.here?.revision ?? null,
+    digest: r.here?.digest ?? null, reuse: r.reuse ?? null }]));
 
   // ---- a reimport: what the new file changes, and Reimport
   async function startReimport({ id, name, revision }, file) {

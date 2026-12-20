@@ -1757,7 +1757,7 @@ the library. A workspace keeps its own in `.mapmaker/assets` (section 23).
 | `.workshop/journal/<kind>-<id>.json` | a revision being swapped in (`publication.swap_folder`) |
 | `.workshop/staging/<token>/` | a revision written whole before its swap |
 | `.workshop/previous/<kind>/<id>` | the revision before the current one, whole (a look: `<id>.json`) |
-| `.workshop/deleted/<kind>/<time> <id>/` | a deleted asset (its folder or file, and `previous` when it had one) |
+| `.workshop/deleted/<kind>/<time> <id>/` | a deleted asset (its folder or file, and `.previous` (a look's: `.previous.json`) when it had one: a name no id can take; an entry written before 20 December 2026 names it `previous`, which a restore still reads) |
 
 - **Ids** are the folder's (a look's file's) name, local to their kind: 1 to 64 lower-case letters, digits and
   hyphens, starting and ending with a letter or digit, no Windows device name (`asset_refs.id_problem`). An import
@@ -1819,8 +1819,11 @@ the library. A workspace keeps its own in `.mapmaker/assets` (section 23).
   revision deleted and the one set aside kept as `previous`, the journal deleted. Files the new revision does not
   give anew are the current revision's, read and checked. A look is one file, replaced atomically with the one
   before copied to `previous`.
-- **Recovery** runs before every listing and write: a journal whose new folder is wholly in place (its record's
-  hash) is finished; otherwise the folder set aside comes back; a staging folder no journal names is removed. A
+- **Recovery** runs before every read, listing and write: each hold of the store's lock settles the journals first
+  (`AssetStore.locked`, so a record read, a capture for a Build or an agent's read never sees an asset set aside or a
+  bundle half put in), and `recover()` says what was settled since it last ran. A journal whose new folder is wholly
+  in place (its record's hash) is finished; otherwise the folder set aside comes back; a staging folder no journal
+  names is removed (by `recover()`, at a listing or a write). A
   journal that can't be read, or whose paths leave the store's folder, is reported `blocked` and nothing moves on a
   guess; writes to that asset are refused (409 `swap`) until it is looked at.
 - **Reading** never writes: a record of a schema this editor reads is checked whole (a file put in by hand is
@@ -1837,8 +1840,9 @@ the library. A workspace keeps its own in `.mapmaker/assets` (section 23).
   case, `bundle-case`); at most 63 files, 256 MiB read and 64 Mi pixels decoded (read from the headers), each limit
   with both numbers; the buffers and pictures joined into one `.glb`, which is what the asset's `model.glb` is and
   everything reads; the files it names nowhere left out and noted (`bundle-unused`).
-- **Delete** moves the asset and its previous revision to `.workshop/deleted`; `restore` puts one back while its id
-  is free.
+- **Delete** moves the asset and its previous revision to `.workshop/deleted`, whole or not at all: a move refused
+  part way puts back what had moved and answers 500 `delete`, the asset as it was. `restore` puts one back while its
+  id is free. Any id is safe for both, `previous` too.
 - **The content digest** (`asset_store.content_digest`) is a SHA-256 over `xcom-map-workshop asset content 1`, the
   kind and the canonical JSON (sorted keys, no spaces) of the record without its bookkeeping (`id`, `revision`,
   `created`, `savedAt`, `name`, `tags`, `origin`, `licence`, `credits`, a saved look's `setting`) and with each file as
@@ -3098,17 +3102,34 @@ digest); a write is behind the server's same-origin check and answered with `Cac
     - `reuse`: this library holds the same content under another id. The prefab is pointed there and nothing is
       written.
     - `conflict`: its id holds another model. `keepAs` is a free id; `choices` are `keep` and `replace`, or `keep`
-      alone where the model here is newer or can't be read; `uses` lists the saved prefabs and projects that place it,
-      for what a replace changes.
+      alone where the model here is newer or can't be read; `uses` lists the saved prefabs and projects that use it,
+      for what a replace changes: `placements` counts the pieces placing it or a model that leaves it as its wreck
+      (`asset_exchange.uses_of`, following the library's records).
     - A larger revision number never decides anything.
+    - **Content** is judged with each slot's material from pictures read as that material's content (the bundle's
+      where it carries it, else the library's) and the wreck's reference as the wreck's, for the library's models as
+      for the bundle's: a model bound here to a material of other pictures is neither `same` nor reused. A saved look
+      is judged the same way by the materials it names.
+    - **What the import relies on** (`same` or `reuse`) is never a library asset it may change: one whose id comes in
+      with other content, one naming a material from pictures that may be replaced so, or one leaving such a model as
+      its wreck. The incoming asset is then `add` (a duplicate of content is harmless) or a `conflict` of its own.
   - **A prefab's state:** `add`; `same` (the same content, its models' revisions aside, and each model it places
     `same` or reused at its own id); or `conflict` (`keep` takes a new id and "(imported)" after its name, `replace`
     takes its next revision).
   - `missing` names a model the prefab places that the bundle lacks, and a library material a slot binds (not carried
-    yet).
-  - **`POST /assets/bundles/<upload>/import {choices {key: keep | replace}, seen {key: {state, revision}}}`**:
-    - A plan that differs now from `seen` is a 409 `changed` with the plan as it is. A conflict left unanswered is a
-      400 `choice` naming each.
+    yet). The import does what its words say: a slot, a zone or a look naming a material the bundle does not carry
+    takes the library's own at the library's revision where it holds one; where it holds none, the slot keeps naming
+    it and is drawn in its file's own material until a material of that id is imported (`commit_many` notes it,
+    `slot-material-missing`, instead of refusing it as an ordinary save does).
+  - **`POST /assets/bundles/<upload>/import {choices {key: keep | replace}, seen {key: {state, revision, digest,
+    reuse}}}`**:
+    - `seen` is `asset_exchange.seen_of(plan)`: each row's state, the revision and content digest of the asset of its
+      id here (`here.revision`, `here.digest`; a prefab's digest is `asset_store.prefab_digest`), and the asset it
+      reuses. The Import window and `mapmaker asset import <bundle.zip>` send it.
+    - A plan that differs now from `seen` is a 409 `changed` with the plan as it is: an asset deleted and made again
+      at the same revision is a fresh review. A conflict left unanswered is a 400 `choice` naming each.
+    - A replace's write holds the content digest it was reviewed over (`commit_many` items' `digest`, checked in its
+      lock with the revision), so a change between the import's own plan and its write is a 409 `changed` too.
     - Otherwise every model to write and the prefab are written as one change (`AssetStore.commit_many`):
       - Every model is staged whole first. Each folder is put in under one journal
         (`.workshop/journal/many-<id>.json`, `publication.swap_many`).
@@ -3118,7 +3139,8 @@ digest); a write is behind the server's same-origin check and answered with `Cac
       - A stop part way is settled whole by the next `recover()`. It keeps the change if the journal is committed, or
         if it is placed and the prefab landed at its revision with its digest; otherwise it rolls the change back.
     - The answer is `{imported [{kind, id, source, revision?, name?, action: add | same | reuse | kept both |
-      replaced}], written, missing, prefab?}`. Each write is logged as `asset` `do: bundle import`.
+      replaced, notes?}], written, missing, prefab?}`. A written row's `notes` are its write's (`{code, words}`: a
+      wreck or a slot's material the library lacks). Each write is logged as `asset` `do: bundle import`.
 - **A prefab's file alone** (`POST /prefabs/import`) now answers `missingModels`: the models it places that the
   library lacks.
 - **A bug report** ([asset_report.py](../tools/viewer/asset_report.py), bug_report.py):
@@ -3363,8 +3385,8 @@ refuses the bundle, its code the reader's). A model's bundle carries the materia
 those its zones name and its models' slots name, each once (left out, they are named in `missing`). `GET
 /assets/bundles/material/<id>.json|.zip` exports one alone, as `mapmaker asset export <id> [--type material]` does.
 An import ([asset_exchange.py](../tools/viewer/asset_exchange.py)) judges each by content digest as a model is (the
-plan's `materials`: add, same, reuse, conflict with `keepAs` and `choices`, `uses` the saved projects and prefabs whose
-zones name it), writes them first, and points the bundle's models' slots and its prefab's zones at where each ended
+plan's `materials`: add, same, reuse, conflict with `keepAs` and `choices`, `uses` the saved projects and prefabs using
+it: pieces whose zones name it, and placements of models whose slots, or whose wreck's slots, are bound to it), writes them first, and points the bundle's models' slots and its prefab's zones at where each ended
 (its new id on keep both, its next revision on replace, the library's own where the same or reused). The Import
 window's rows and `seen` include them (`asset_exchange_words.judgedRows`).
 

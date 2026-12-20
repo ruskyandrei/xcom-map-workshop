@@ -9,10 +9,11 @@ settings.assets_default).
     looks/<id>.json                 xcom-map-workshop/look, schemaVersion 1: a saved look
     .workshop/                      what stays on this computer (hidden on Windows):
       store.lock                    the store's lock, held by whoever writes (publication.FileLock)
-      journal/<kind>-<id>.json      a revision being swapped in (publication.swap_folder), settled before any listing
+      journal/<kind>-<id>.json      a revision being swapped in (publication.swap_folder), settled before any read
       staging/<token>/              a revision written whole before it is swapped in
       previous/<kind>/<id>          the revision before the current one, kept whole (a look: <id>.json)
-      deleted/<kind>/<when> <id>/   a deleted asset (asset/, and previous/ when it had one), until it is restored
+      deleted/<kind>/<when> <id>/   a deleted asset (its folder, a look's file, and its previous revision as .previous
+                                    when it had one: a name no id can take), until it is restored
       uploads/<token>.glb           a file sent to be imported (asset_writes.py), until it is imported or let go
       favourites.json               the assets starred ({"starred": ["<kind>/<id>"]})
 
@@ -29,8 +30,8 @@ written and hashed in a staging folder, its record checked, a model's file read 
 (model_file.read), the revision it was based on checked (`expected`, 0 for a new asset; 409 with the revision when
 another was saved since) with the conditions a tool's write names (`require`: projects.conditions, revision and
 drafts) under the store's lock, and the folder swapped in at once with the one before kept whole. A save that stops
-part way leaves the asset as it was, or as the new revision whole: the journal is settled before the store is listed
-or written again. Import copies the chosen file in: nothing refers to the original afterwards, and moving or removing
+part way leaves the asset as it was, or as the new revision whole: the journal is settled before the store is read,
+listed or written again (every hold of its lock settles it first). Import copies the chosen file in: nothing refers to the original afterwards, and moving or removing
 it changes nothing. Deleting moves the asset to .workshop/deleted, from which `restore` puts it back.
 
 What an older editor wrote is read as it is and never written on open: a record of a schema this editor reads is
@@ -80,6 +81,10 @@ FOLDERS = dict(model='models', material='materials', look='looks')
 RECORD = dict(model='asset.json', material='material.json')     # a look is one file, looks/<id>.json
 STATE = '.workshop'
 FAVOURITES = 'favourites.json'      # .workshop/favourites.json: the assets starred on this computer
+# a deleted asset's previous revision, beside it in its deleted entry: a name no asset id can take (an id is letters,
+# digits and hyphens), so an asset of id `previous` keeps both (KB-182); an entry an earlier editor wrote names it
+# `previous`, which restore still reads
+DELETED_PREVIOUS = '.previous'
 MANY = 'many-'              # .workshop/journal/many-<token>.json: several assets put in together (commit_many)
 LOCK_WAIT = 30.0
 # what a tool's write may require of an asset (projects.CONDITIONS without the picture: an asset keeps none of its own;
@@ -384,6 +389,7 @@ class AssetStore:
         self.lock = threading.RLock()
         self._held, self._depth = None, 0
         self.recovered = []         # what the last recovery settled: [dict(journal, state, reason)]
+        self._settled = []          # what holds of the lock settled since: recover() says it
 
     # ---- places
     def kind_folder(self, kind):
@@ -425,7 +431,9 @@ class AssetStore:
     @contextlib.contextmanager
     def locked(self, wait=None, reading=False):
         """The store's lock, held by this process (one thread at a time) and against other programs
-        (publication.FileLock on .workshop/store.lock). `reading`: a store that can't be written is read unlocked."""
+        (publication.FileLock on .workshop/store.lock). `reading`: a store that can't be written is read unlocked.
+        Taken, it settles every interrupted save first (_settle), so no read or write under it sees an asset set aside
+        or a bundle half put in (KB-177)."""
         with self.lock:
             if self._depth == 0:
                 if reading and not self.state().is_dir():
@@ -445,6 +453,8 @@ class AssetStore:
                 self._held = lock
             self._depth += 1
             try:
+                if self._depth == 1 and self._held is not None:
+                    self._settle()
                 yield
             finally:
                 self._depth -= 1
@@ -453,22 +463,33 @@ class AssetStore:
                         self._held.release()
                     self._held = None
 
+    def _settle(self):
+        """Every interrupted save's journal settled (publication.recover_folder; a bundle's import, commit_many's, by
+        recover_many, whole), the lock held: the first thing a hold of it does. What each settled is kept for recover()
+        to say (a journal that can't be settled is `blocked` and left, tried again at the next hold)."""
+        folder = self.state('journal')
+        try:
+            journals = sorted(folder.glob('*.json')) if folder.is_dir() else []
+        except OSError:
+            return
+        for journal in journals:
+            if journal.name.startswith(MANY):
+                result = publication.recover_many(journal, landed=_landed)
+            else:
+                result = publication.recover_folder(journal, self.root)
+            if result:
+                self._settled = [e for e in self._settled if e['journal'] != journal.name] + [dict(result, journal=journal.name)]
+
     def recover(self):
-        """Every interrupted save settled (publication.recover_folder) and staging folders no journal names removed,
-        under the lock. Gives what was settled; a journal that can't be settled is listed `blocked` and left."""
+        """Every interrupted save settled (the lock's hold settles them: _settle) and staging folders no journal names
+        removed, under the lock. Gives what was settled since the last recover() of this store, by it or by a read or
+        write before it; a journal that can't be settled is listed `blocked` and left."""
         found = []
         with self.locked(reading=True):
             if self._held is None:
                 return found
+            found, self._settled = self._settled, []
             journals = sorted(self.state('journal').glob('*.json')) if self.state('journal').is_dir() else []
-            for journal in journals:
-                # (several assets put in together, a bundle's import: commit_many's journal, settled whole)
-                if journal.name.startswith(MANY):
-                    result = publication.recover_many(journal, landed=_landed)
-                else:
-                    result = publication.recover_folder(journal, self.root)
-                if result:
-                    found.append(dict(result, journal=journal.name))
             live = set()
             for journal in journals:
                 try:
@@ -658,11 +679,6 @@ class AssetStore:
                                        where=error.where, **error.numbers) from None
             _same_slots(record, [s if s >= 0 else None for s in model['slots']])
             _same_detail(record, model)
-        notes = []
-        if kind == 'model':
-            self._slot_materials(record)
-            # (its wreck and whether it is one: asset_breaks.references, refused with the remedy, or said)
-            notes = asset_breaks.references(self, asset_id, record)
         self.recover()
         with self.locked():
             current = self._current(kind, asset_id)
@@ -670,6 +686,13 @@ class AssetStore:
             if expected != revision:
                 raise ProjectError(409, f'This {kind} was saved elsewhere since (revision {revision}).', revision=revision,
                                    code='conflict')
+            notes = []
+            if kind == 'model':
+                # (the rules across assets, in the lock: a save of another model between this check and this write
+                # can't make the two each other's wreck, KB-181)
+                self._slot_materials(record)
+                # (its wreck and whether it is one: asset_breaks.references, refused with the remedy, or said)
+                notes = asset_breaks.references(self, asset_id, record)
             required = self.require(kind, asset_id, require, current) if require is not None else None
             stamp = now()
             document = {k: v for k, v in record.items() if k not in ('schema', 'schemaVersion', 'id', 'revision', 'savedAt',
@@ -686,10 +709,12 @@ class AssetStore:
                 answer['notes'] = notes
             return answer
 
-    def _slot_materials(self, record, also=()):
+    def _slot_materials(self, record, also=(), notes=None):
         """Each slot's library material (`material` {asset, revision}) one this store holds, at that revision or an
         earlier one (a later revision is the next Build's to take): refused with the slot and the ids it has, else.
-        `also`: the materials written in the same change (commit_many), which count as held."""
+        `also`: the materials written in the same change (commit_many), which count as held. `notes` (a bundle's
+        import, commit_many): a material the store lacks is said there instead (code slot-material-missing: the slot
+        is drawn in its file's own material until it is imported, as the import's preview says), not refused."""
         for k, slot in enumerate(record.get('slots') or []):
             ref = slot.get('material') if isinstance(slot, dict) else None
             if not isinstance(ref, dict) or 'asset' not in ref or asset_refs.reference_problem(ref, 'material'):
@@ -700,6 +725,11 @@ class AssetStore:
                 have = self._read_record(self.record_path('material', ref['asset']))
             except ProjectError:
                 have = None
+            if have is None and notes is not None:
+                notes.append(dict(code='slot-material-missing', slot=k + 1, material=ref['asset'], words=(
+                    f'its slot {k + 1} names the material {ref["asset"]}, which the assets do not hold: a Build draws '
+                    f'the slot in its file\'s own material until a material {ref["asset"]} is imported')))
+                continue
             if have is None:
                 raise ProjectError(422, f'Its slot {k + 1} names the material {ref["asset"]}, which the assets do not '
                                    f'hold: import it, or name one of theirs.', code='slot-material',
@@ -798,14 +828,16 @@ class AssetStore:
 
     def commit_many(self, items, prefab=None, boundary=None, look=None):
         """Several assets written as their next revisions together, all of them or none (a bundle's import: the asset
-        library plan, section 5). `items`: [dict(kind, id, record, files, expected, read?)], each as save's (a model's
-        file read through the one checked reader unless `read` gives it, the record checked whole, `expected` its
-        revision now, 0 for none), every one staged whole first; `prefab`: dict(store (a prefabs.PrefabStore), id,
-        document, expected) saved by its own store once every asset is in, as the last write. A failure at any step
+        library plan, section 5). `items`: [dict(kind, id, record, files, expected, read?, digest?)], each as save's (a
+        model's file read through the one checked reader unless `read` gives it, the record checked whole, `expected`
+        its revision now, 0 for none, `digest` the content digest it must have now: a replace's, reviewed over),
+        every one staged whole first; `prefab`: dict(store (a prefabs.PrefabStore), id, document, expected, digest?)
+        saved by its own store once every asset is in, as the last write. A failure at any step
         (another save meanwhile, a staging or a swap refused, the prefab refused) leaves every asset as it was; a stop
         part way (the program ended) is settled whole by the next recovery (publication.swap_many). Answers
-        dict(assets=[the save answers], prefab=the prefab's save answer or None). `look` (a bundle's saved look, stage
-        M6: dict(id, record, expected)) is the last write instead of a prefab, after the materials it names."""
+        dict(assets=[the save answers, each with its `notes` as save's: a wreck or a slot's material the store lacks,
+        said, never refused], prefab=the prefab's save answer or None). `look` (a bundle's saved look, stage
+        M6: dict(id, record, expected, digest?)) is the last write instead of a prefab, after the materials it names."""
         if look is not None and prefab is not None:
             raise ProjectError(400, 'A change writes a prefab or a look last, not both.')
         if look is not None:
@@ -833,7 +865,7 @@ class AssetStore:
                                            where=error.where, **error.numbers) from None
                 _same_slots(record, [s if s >= 0 else None for s in model['slots']])
                 _same_detail(record, model)
-            prepared.append((kind, asset_id, record, files, item.get('expected', 0)))
+            prepared.append((kind, asset_id, record, files, item.get('expected', 0), item.get('digest')))
         ids = [(k, a) for k, a, *_ in prepared]
         if len(set(ids)) != len(ids):
             raise ProjectError(400, 'An asset is named twice in one change.')
@@ -845,26 +877,31 @@ class AssetStore:
                 if look is not None:
                     have = self._current('look', look['id'])
                     revision = have.get('revision', 0) if have else 0
-                    if revision != look.get('expected', 0):
+                    if revision != look.get('expected', 0) or (look.get('digest') and content_digest(
+                            'look', have, {}) != look['digest']):
                         raise ProjectError(409, f'The look {look["id"]} was saved since (revision {revision}).',
                                            code='conflict', kind='look', id=look['id'], revision=revision)
                 if prefab is not None:
                     path = prefab['store']._find(prefab['id'])
                     here = prefab['store']._read(path) if path else None
                     revision = here.get('revision', 0) if isinstance(here, dict) else 0
-                    if revision != prefab['expected']:
+                    if revision != prefab['expected'] or (prefab.get('digest') and prefab_digest(here) != prefab['digest']):
                         raise ProjectError(409, f'The prefab was saved since (revision {revision}).', code='conflict',
                                            kind='prefab', id=prefab['id'], revision=revision)
-                for kind, asset_id, record, files, expected in prepared:
+                for kind, asset_id, record, files, expected, digest in prepared:
                     current = self._current(kind, asset_id)
                     revision = current.get('revision', 0) if current else 0
-                    if expected != revision:
+                    # (a replace holds to the content it was reviewed over, not its revision alone: one deleted and made
+                    # again since stands at the same revision, KB-178)
+                    if expected != revision or (digest and content_digest(kind, current, {
+                            n: e['sha256'] for n, e in current['files'].items()}) != digest):
                         raise ProjectError(409, f'The {kind} {asset_id} was saved since (revision {revision}).',
                                            code='conflict', kind=kind, id=asset_id, revision=revision)
+                    said = []
                     if kind == 'model':
-                        self._slot_materials(record, also={a for k, a, *_ in prepared if k == 'material'})
-                        asset_breaks.references(self, asset_id, record,
-                                                also={a: r for k, a, r, *_ in prepared if k == 'model'})
+                        self._slot_materials(record, also={a for k, a, *_ in prepared if k == 'material'}, notes=said)
+                        said += asset_breaks.references(self, asset_id, record,
+                                                        also={a: r for k, a, r, *_ in prepared if k == 'model'})
                     stamp = now()
                     document = {k: v for k, v in record.items() if k not in ('schema', 'schemaVersion', 'id', 'revision',
                                                                               'savedAt', 'created', 'files')}
@@ -880,7 +917,7 @@ class AssetStore:
                     self.kind_folder(kind).mkdir(parents=True, exist_ok=True)
                     out.append(dict(kind=kind, id=asset_id, revision=document['revision'], savedAt=document['savedAt'],
                                     digest=content_digest(kind, document, {n: e['sha256'] for n, e in document['files'].items()}),
-                                    files=document['files']))
+                                    files=document['files'], **({'notes': said} if said else {})))
                 saved = {}
                 after, then, roots = None, None, [self.root]
                 if look is not None:
@@ -1056,7 +1093,8 @@ class AssetStore:
         user's assets: tools/mapmaking/asset_transfers.py): its revision, its dates, its origin and every other field
         kept as they are, written, checked and swapped in as a save is (the model read through the one checked
         reader, the record by the validator), only while this store's revision of `asset_id` is `expected` (0:
-        none). `files` ({name: bytes}) are every file the record names, each held to its SHA-256. Answers as save."""
+        none). `files` ({name: bytes}) are every file the record names, each held to its SHA-256, and the revision
+        written holds those alone. Answers as save."""
         if kind not in ('model', 'material'):
             raise ProjectError(400, f'Only a model or a material is copied whole, not a {kind}.')
         self.place(kind, asset_id)
@@ -1081,7 +1119,6 @@ class AssetStore:
         document = {k: v for k, v in record.items() if k != 'files'}
         document['id'] = asset_id
         validate(kind, dict(document, files=record['files']), asset_id, writing=True)
-        notes = asset_breaks.references(self, asset_id, document) if kind == 'model' else []
         self.recover()
         with self.locked():
             current = self._current(kind, asset_id)
@@ -1089,7 +1126,9 @@ class AssetStore:
             if expected != revision:
                 raise ProjectError(409, f'This {kind} was saved here since (revision {revision}).', revision=revision,
                                    code='conflict')
-            answer = self._save_folder(kind, asset_id, document, files, current, None)
+            notes = asset_breaks.references(self, asset_id, document) if kind == 'model' else []     # (in the lock)
+            # (the revision is its own files alone: none of this store's revision before carried over, KB-185)
+            answer = self._save_folder(kind, asset_id, document, files, current, None, keep=())
             return dict(answer, notes=notes) if notes else answer
 
     # ---- deleting and restoring
@@ -1113,15 +1152,27 @@ class AssetStore:
                     break
                 entry = f'{time.strftime("%Y%m%d-%H%M%S")}-{n} {asset_id}'
             target = folder / entry
+            place, previous = self.place(kind, asset_id), self.previous(kind, asset_id)
+            moved = []
             try:
                 target.mkdir()
-                place = self.place(kind, asset_id)
                 publication.move_folder(place, target / place.name)
-                previous = self.previous(kind, asset_id)
+                moved.append((place, target / place.name))
                 if previous.exists():
-                    publication.move_folder(previous, target / ('previous' + previous.suffix))
+                    publication.move_folder(previous, target / (DELETED_PREVIOUS + previous.suffix))
+                    moved.append((previous, target / (DELETED_PREVIOUS + previous.suffix)))
             except OSError as error:
-                raise ProjectError(500, f'The {kind} could not be moved to the deleted assets: {os_reason(error)}.') from None
+                # (a delete finishes whole or not at all: what had moved is put back, KB-182)
+                for source, kept in reversed(moved):
+                    try:
+                        publication.move_folder(kept, source)
+                    except OSError as again:
+                        raise ProjectError(500, f'The {kind} could not be moved to the deleted assets ({os_reason(error)}), '
+                                                f'nor put back ({os_reason(again)}): it is kept in {kept}; restore it '
+                                                f'from the deleted assets.', code='delete') from None
+                shutil.rmtree(target, ignore_errors=True)
+                raise ProjectError(500, f'The {kind} could not be moved to the deleted assets: {os_reason(error)}. It is '
+                                        f'as it was.', code='delete') from None
             out = dict(ok=True, kind=kind, id=asset_id, entry=entry, kept=target.relative_to(self.root).as_posix())
             if users:
                 out['wreckOf'] = users
@@ -1158,7 +1209,10 @@ class AssetStore:
             self.kind_folder(kind).mkdir(parents=True, exist_ok=True)
             try:
                 publication.move_folder(source, place)
-                previous = folder / entry / ('previous' + ('.json' if kind == 'look' else ''))
+                suffix = '.json' if kind == 'look' else ''
+                previous = folder / entry / (DELETED_PREVIOUS + suffix)
+                if not previous.exists() and 'previous' + suffix != place.name:
+                    previous = folder / entry / ('previous' + suffix)       # (an entry an earlier editor wrote)
                 if previous.exists() and not self.previous(kind, asset_id).exists():
                     self._state_folder('previous', kind)
                     publication.move_folder(previous, self.previous(kind, asset_id))
@@ -1271,5 +1325,5 @@ def _same_slots(record, have):
         raise bad('its slots are not the materials its file\'s triangles take (%d in the file).' % len(have))
 
 
-__all__ = ['AssetStore', 'KINDS', 'SCHEMAS', 'SCHEMA_VERSION', 'READ_VERSIONS', 'content_digest', 'validate',
-           'model_slots', 'reset_slot', 'slug']
+__all__ = ['AssetStore', 'DELETED_PREVIOUS', 'KINDS', 'SCHEMAS', 'SCHEMA_VERSION', 'READ_VERSIONS', 'content_digest',
+           'validate', 'model_slots', 'reset_slot', 'slug']

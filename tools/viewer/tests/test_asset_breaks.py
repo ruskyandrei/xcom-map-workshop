@@ -344,7 +344,7 @@ class Bundles(unittest.TestCase):
         path.write_bytes(data)
         checked = asset_bundles.read(path)
         judged = asset_exchange.plan(checked, store)
-        seen = {r['key']: dict(state=r['state'], revision=(r.get('here') or {}).get('revision')) for r in judged['models']}
+        seen = asset_exchange.seen_of(judged)
         items, _, outcome, _ = asset_exchange.resolve(checked, judged, store, None, choices or {}, seen)
         if items:
             store.commit_many(items)

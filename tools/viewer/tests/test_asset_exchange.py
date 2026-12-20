@@ -104,8 +104,7 @@ class Exchange(unittest.TestCase):
         """A bundle imported as the window does it: checked, judged, written as `choices` answer each conflict."""
         checked = asset_bundles.read(path)
         judged = asset_exchange.plan(checked, store, prefab_store)
-        rows = judged['models'] + judged['materials'] + judged['looks'] + ([judged['prefab']] if judged['prefab'] else [])
-        seen = {r['key']: dict(state=r['state'], revision=(r.get('here') or {}).get('revision')) for r in rows}
+        seen = asset_exchange.seen_of(judged)
         items, prefab, outcome, look = asset_exchange.resolve(checked, judged, store, prefab_store, choices or {}, seen)
         if items or prefab or look:
             store.commit_many(items, prefab, boundary, look=look)

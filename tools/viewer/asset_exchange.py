@@ -28,7 +28,10 @@ handle_assets asks this module first for its addresses; a write is behind the se
                                     the bundle written as it was judged: each model and the prefab as the check said, a
                                     conflict as `choices` answers it (keep: both, the incoming one under a new id and every
                                     reference to it in the bundle's prefab remapped; replace: its next revision), all
-                                    together or none; the upload let go once it is written
+                                    together or none; the upload let go once it is written. `seen` (seen_of) holds each
+                                    row's state and the revision and content digest of the asset it was judged against:
+                                    a library that differs from it now, or that changes between this plan and the
+                                    write, is a 409 `changed` with the plan as it is
 
 A bundle's model is added (its id is free here), the same (this library holds it, by content digest: nothing written),
 reused (this library holds the same content under another id: the prefab's references are pointed there, nothing
@@ -37,9 +40,16 @@ A material made from pictures is judged the same way (the plan's `materials`), a
 bundle's models (wrecks too) bound to it and the zones of its prefab that name it are pointed where it ends up (its
 new id on keep both, its next revision on replace, the library's own where it is the same or reused).
 
-A saved look (stage M6) is judged the same way, by its content with the materials it names pointed where they end up
-here, and written last, after them (commit_many's `look`): its zones naming a material of the bundle point where that
-ends up. Nothing names a look, so one the library holds under another id is reused and nothing is written.
+A model's content is judged with each slot's material from pictures read as that material's content (the bundle's
+where it carries it, else the library's), as the library's own models are: one bound here to a material of other
+pictures is not the same, nor reused, whatever ids and revisions the two libraries give the material (KB-164). And an
+import never relies on an asset it may change: a library asset whose id comes in with other content (a choice may
+replace it), one naming a material from pictures that may be replaced so, and one leaving such a model as its wreck, is
+never taken as the same or reused (KB-165): the incoming asset is then added, or a conflict of its own.
+
+A saved look (stage M6) is judged the same way, by its content with the materials it names read as their content, and
+written last, after them (commit_many's `look`): its zones naming a material of the bundle point where that ends up.
+Nothing names a look, so one the library holds under another id is reused and nothing is written.
 
 A model that breaks and leaves another as its wreck (asset_breaks.py) is judged with its wreck beside it: the wreck a
 row of its own, judged as any model, and the model judged by its own content with its wreck reference read as the
@@ -178,12 +188,17 @@ def file_word(name):
 
 # ---------------------------------------------------------------- what a library holds
 
-def _library(store, kind='model'):
-    """{id: dict(state, revision, name, digest, judged)} of the library's models (or materials), and {judged digest: id}
-    of those that read (asset_breaks.judged_digest: a breaking model's with its wreck's content; a material's, its
-    digest)."""
+def _library(store, kind='model', materials=None):
+    """{id: dict(state, revision, name, digest, judged, ...)} of the library's models (materials, looks), and {judged
+    digest: [ids]} of those that read, in id order. What an import judges an asset by (`judged`): a material its
+    content digest; a model its content with each slot's material from pictures read as that material's content
+    (`materials`, the library's material rows) and its wreck's reference as the wreck's (_model_judged); a look its
+    content with each material it names read the same way. A model's row adds `drawn` (its own judged content, its
+    wreck's reference read as the wreck's bare content: what a model leaving it as its wreck is judged by), `named` (the
+    materials from pictures its slots name) and `wreck`; a look's, `named`."""
     import asset_breaks
-    here, by_digest, records = {}, {}, {}
+    import saved_looks
+    here, records = {}, {}
     for row in store.list(kind):
         aid = row['id']
         if row.get('state') != 'ok':
@@ -194,56 +209,176 @@ def _library(store, kind='model'):
         except ProjectError as error:
             here[aid] = dict(state='unreadable', name=row.get('name'), error=error.message)
             continue
-        digest = asset_store.content_digest(kind, record, {n: e['sha256'] for n, e in record['files'].items()})
+        digest = asset_store.content_digest(kind, record, _file_digests(record))
         here[aid] = dict(state='ok', revision=record['revision'], name=record['name'], digest=digest)
         records[aid] = record
-    for aid, record in sorted(records.items()):
-        wid = asset_breaks.wreck_of(record) if kind == 'model' else None
-        judged = asset_breaks.judged_digest(record, {n: e['sha256'] for n, e in record['files'].items()},
-                                            (here.get(wid) or {}).get('digest')) if wid else here[aid]['digest']
-        here[aid]['judged'] = judged
-        by_digest.setdefault(judged, aid)
+    held = _held(materials or {})
+    for aid, record in records.items():
+        if kind == 'model':
+            w = asset_breaks.wreck_of(record)
+            here[aid].update(named=_named_by_slots(record), wreck=w,
+                             drawn=_model_judged(record, _file_digests(record), held, (here.get(w) or {}).get('digest')))
+        elif kind == 'look':
+            here[aid].update(named=set(saved_looks.assets_of(record.get('choices'))), judged=_look_judged(record, held))
+        else:
+            here[aid]['judged'] = here[aid]['digest']
+    for aid, record in records.items():
+        if kind == 'model':
+            w = here[aid]['wreck']
+            here[aid]['judged'] = _model_judged(record, _file_digests(record), held, (here.get(w) or {}).get('drawn')) \
+                if w else here[aid]['drawn']
+    by_digest = {}
+    for aid in sorted(records):
+        by_digest.setdefault(here[aid]['judged'], []).append(aid)
     return here, by_digest
 
 
-def _judged(m, carried, here):
-    """The judged digest of a bundle's model `m` (asset_breaks.judged_digest): its wreck's content the bundle's
-    (`carried` {id: model}) where it carries it, else the library's (`here`), else none."""
+def _file_digests(record):
+    return {n: e['sha256'] for n, e in (record.get('files') or {}).items()}
+
+
+def _held(rows):
+    """The content digest of a material of the library's `rows` by its id, or None where it holds none that reads."""
+    return lambda aid: (rows.get(aid) or {}).get('digest') if (rows.get(aid) or {}).get('state') == 'ok' else None
+
+
+def _named_by_slots(record):
+    """The materials from pictures a model record's slots name, by id."""
+    return {s['material']['asset'] for s in record.get('slots') or []
+            if isinstance(s, dict) and isinstance(s.get('material'), dict) and 'asset' in s['material']}
+
+
+def _model_judged(record, file_digests, material_of, wreck_digest=None):
+    """The digest an import judges a model by: its content (asset_store.content_digest) with each slot's material
+    from pictures read as that material's content (`material_of(id)`: its content digest, None where none is held)
+    and its wreck's reference as the wreck's (asset_breaks.judged_digest, `wreck_digest`), so it is the same as a model
+    here only if it is drawn with the same pictures and leaves the same wreck, whatever ids and revisions each library
+    gives them (KB-164). A model bound to no such material and leaving none: its content digest."""
     import asset_breaks
-    wid = asset_breaks.wreck_of(m['record'])
-    if not wid:
-        return m['digest']
-    w = carried.get(wid)
-    return asset_breaks.judged_digest(m['record'], {n: asset_bundles._sha(b) for n, b in m['files'].items()},
-                                      w['digest'] if w else (here.get(wid) or {}).get('digest'))
+    judged = dict(record, slots=[
+        dict(s, material=dict(content=material_of(s['material']['asset']) or 'missing'))
+        if isinstance(s, dict) and isinstance(s.get('material'), dict) and 'asset' in s['material'] else s
+        for s in record.get('slots') or []])
+    return asset_breaks.judged_digest(judged, file_digests, wreck_digest)
 
 
-def uses_of(ids, prefab_store=None, project_store=None, kind='model'):
+def _look_judged(record, material_of):
+    """A saved look's digest as an import judges it: each material from pictures its choices name read as that
+    material's content (`material_of` as _model_judged's)."""
+    judged = _with_materials(record, lambda ref: dict(content=material_of(ref['asset']) or 'missing'))
+    return asset_store.content_digest('look', judged, {})
+
+
+def _with_materials(record, change):
+    """A copy of a look's record with each material from pictures its choices name ({material: {asset, revision}})
+    given as `change(ref)` makes it."""
+    out = copy.deepcopy(record)
+
+    def walk(value):
+        if isinstance(value, dict):
+            m = value.get('material')
+            if isinstance(m, dict) and 'asset' in m:
+                value['material'] = change(m)
+            for v in value.values():
+                walk(v)
+        elif isinstance(value, list):
+            for v in value:
+                walk(v)
+    walk(out.get('choices'))
+    return out
+
+
+def _bundle_digests(m):
+    return {n: asset_bundles._sha(b) for n, b in m['files'].items()}
+
+
+def _incoming_materials(checked, materials_here):
+    """material_of for a bundle's assets: a material from pictures it carries read as the bundle's content, one it
+    names without carrying it as the library's (which it takes), else None."""
+    carried = {m['id']: m['digest'] for m in checked.get('materials') or []}
+    held = _held(materials_here)
+    return lambda aid: carried[aid] if aid in carried else held(aid)
+
+
+def _risky_materials(checked, materials_here):
+    """The library's materials from pictures whose id a bundle brings with other content: a choice may replace each."""
+    return {m['id'] for m in checked.get('materials') or []
+            if m['id'] in materials_here and materials_here[m['id']].get('digest') != m['digest']}
+
+
+def _relied_on(judged, by_digest, risky):
+    """The first asset of the library holding `judged` content (by_digest's ids) that the import can't change, or
+    None."""
+    return next((aid for aid in by_digest.get(judged, ()) if aid not in risky), None)
+
+
+def _risky(here, incoming, risky_materials=frozenset()):
+    """The ids of the library's assets (`here`, _library's rows) an import of `incoming` ({id: judged digest}) may
+    change, which it never relies on as the same or reused (KB-165): one whose id comes in with other content (its
+    choice may replace it), one naming a material from pictures that may change so (`risky_materials`), and one
+    leaving such a model as its wreck."""
+    out = {aid for aid, judged in incoming.items() if aid in here and here[aid].get('judged') != judged}
+    out |= {aid for aid, row in here.items() if row.get('named', set()) & set(risky_materials)}
+    grown = True
+    while grown:
+        more = {aid for aid, row in here.items() if aid not in out and row.get('wreck') in out}
+        out |= more
+        grown = bool(more)
+    return out
+
+
+def uses_of(ids, prefab_store=None, project_store=None, kind='model', store=None):
     """{id: dict(prefabs: [{id, name, placements}], projects: [{id, name, placements}])} of the saved prefabs and
-    projects that place each of the models `ids` (or, kind 'material', whose made pieces name each of the materials:
-    `placements` the pieces): what a replace of one changes beyond what is open."""
+    projects (maps) that use each of the models `ids` (or, kind 'material', the materials from pictures `ids`):
+    what a replace of one changes beyond what is open. `placements` counts the pieces using it, each once: a placement
+    of the model, or of a model leaving it as its wreck; for a material, a made piece whose zones name it and a
+    placement of a model whose slots, or whose wreck's slots, are bound to it (KB-180). The models' records are the
+    library's (`store`; None: placements of the model itself and zones only)."""
     out = {i: dict(prefabs=[], projects=[]) for i in ids}
     if not ids:
         return out
-    for store, key in ((prefab_store, 'prefabs'), (project_store, 'projects')):
-        if store is None:
+    through = _users_of(ids, kind, store)
+    for documents, key in ((prefab_store, 'prefabs'), (project_store, 'projects')):
+        if documents is None:
             continue
         try:
-            rows = store.list()
+            rows = documents.list()
         except (ProjectError, OSError):
             continue
         for row in rows:
             if row.get('error') or not row.get('id'):
                 continue
             try:
-                document = store.load(row['id'])
+                document = documents.load(row['id'])
             except (ProjectError, OSError, ValueError):
                 continue
             records = list(document.get('pieces') or []) + list(document.get('added') or [])
             for aid in ids:
-                n = sum(1 for r in records if (aid in _materials_of(r) if kind == 'material' else _model_of(r) == aid))
+                n = sum(1 for r in records if _model_of(r) in through[aid] or (kind == 'material' and aid in _materials_of(r)))
                 if n:
                     out[aid][key].append(dict(id=row['id'], name=document.get('name'), placements=n))
+    return out
+
+
+def _users_of(ids, kind, store):
+    """{id: the models whose placement uses it}: a model itself and the models leaving it as their wreck; a material,
+    the models whose slots, or whose wreck's slots, are bound to it (the library's records)."""
+    import asset_breaks
+    records = {}
+    if store is not None:
+        for row in store.list('model'):
+            if row.get('state') == 'ok':
+                try:
+                    records[row['id']] = store.load('model', row['id'])
+                except ProjectError:
+                    pass
+    out = {}
+    for aid in ids:
+        if kind == 'material':
+            bound = {m for m, r in records.items() if aid in _named_by_slots(r)}
+            out[aid] = bound | {m for m, r in records.items() if asset_breaks.wreck_of(r) in bound}
+        else:
+            out[aid] = {aid} | {m for m, r in records.items() if asset_breaks.wreck_of(r) == aid}
     return out
 
 
@@ -301,15 +436,30 @@ def plan(checked, store, prefab_store=None, project_store=None):
     """How each asset of a checked bundle (asset_bundles.read's) meets the library (the module's notes):
     dict(models: [row], prefab: row or None, missing: [row], writes (how many assets a commit would write at most))."""
     import asset_breaks
-    here, by_digest = _library(store)
+    materials_here = _library(store, 'material')[0]
+    here, by_digest = _library(store, 'model', materials_here)
     incoming = {m['id'] for m in checked['models']}
     carried = {m['id']: m for m in checked['models']}
     taken = set(here) | incoming
+    # (each incoming model judged as the library's are: its slots' materials read as the bundle's where it carries
+    # them, else the library's, its wreck as the bundle's or the library's; then what the import may change here)
+    material_of = _incoming_materials(checked, materials_here)
+    drawn, judged_of = {}, {}
+    for m in checked['models']:
+        w = asset_breaks.wreck_of(m['record'])
+        bare_wreck = carried[w]['digest'] if w in carried else (here.get(w) or {}).get('digest')
+        drawn[m['id']] = _model_judged(m['record'], _bundle_digests(m), material_of, bare_wreck)
+    for m in checked['models']:
+        w = asset_breaks.wreck_of(m['record'])
+        judged_of[m['id']] = _model_judged(m['record'], _bundle_digests(m), material_of,
+                                           drawn.get(w) if w in carried else (here.get(w) or {}).get('drawn')) \
+            if w else drawn[m['id']]
+    risky = _risky(here, judged_of, _risky_materials(checked, materials_here))
     rows = []
     for m in checked['models']:
         aid, record = m['id'], m['record']
         mine = here.get(aid)
-        judged = _judged(m, carried, here)
+        judged = judged_of[aid]
         row = dict(kind='model', id=aid, key='model/%s' % aid, name=record['name'], revision=record['revision'],
                    digest=m['digest'], licence=record.get('licence'), credits=record.get('credits'),
                    bytes=sum(len(b) for b in m['files'].values()), triangles=len(m['model']['positions']),
@@ -319,10 +469,11 @@ def plan(checked, store, prefab_store=None, project_store=None):
             row['wreck'] = wid
         if mine:
             row['here'] = {k: mine.get(k) for k in ('state', 'revision', 'name', 'digest')}
-        if mine and mine.get('judged', mine.get('digest')) == judged:
+        target = _relied_on(judged, by_digest, risky)
+        if mine and mine.get('judged') == judged and aid not in risky:
             row['state'] = 'same'
-        elif judged in by_digest:
-            row.update(state='reuse', reuse=by_digest[judged], reuseRevision=here[by_digest[judged]]['revision'])
+        elif target:
+            row.update(state='reuse', reuse=target, reuseRevision=here[target]['revision'])
         elif mine is None:
             row['state'] = 'add'
         else:
@@ -332,12 +483,12 @@ def plan(checked, store, prefab_store=None, project_store=None):
         rows.append(row)
     conflicts = [r['id'] for r in rows if r['state'] == 'conflict']
     if conflicts:
-        uses = uses_of(conflicts, prefab_store, project_store)
+        uses = uses_of(conflicts, prefab_store, project_store, store=store)
         for r in rows:
             if r['state'] == 'conflict':
                 r['uses'] = uses[r['id']]
     materials = _judge_materials(checked, store, prefab_store, project_store)
-    looks = _judge_looks(checked, store, materials)
+    looks = _judge_looks(checked, store, materials_here)
     prefab = None
     if checked['prefab'] is not None:
         doc, pid = checked['prefab']['document'], checked['prefab']['id']
@@ -350,7 +501,7 @@ def plan(checked, store, prefab_store=None, project_store=None):
         if not isinstance(mine, dict):
             prefab['state'] = 'add'
         else:
-            prefab['here'] = dict(revision=mine.get('revision'), name=mine.get('name'))
+            prefab['here'] = dict(revision=mine.get('revision'), name=mine.get('name'), digest=asset_store.prefab_digest(mine))
             # (the same only if its models and materials are too: one that places another model of an id here is
             # another prefab)
             states = {r['id']: r for r in rows}
@@ -386,7 +537,7 @@ def plan(checked, store, prefab_store=None, project_store=None):
     # (a material from pictures a model's slot (a wreck's too) or the prefab's zones name that the bundle does not
     # carry)
     carried = {m['id'] for m in checked.get('materials') or []}
-    mine_here = _library(store, 'material')[0]
+    mine_here = materials_here
     named = [(m['id'], 'its model %s\'s slot %d names' % (m['id'], k + 1), slot['material']['asset'])
              for m in checked['models'] for k, slot in enumerate(m['record']['slots'])
              if isinstance(slot.get('material'), dict) and 'asset' in slot['material']]
@@ -409,69 +560,41 @@ def plan(checked, store, prefab_store=None, project_store=None):
     return dict(models=rows, materials=materials, looks=looks, prefab=prefab, missing=missing, writes=writes)
 
 
-def _final_known(materials, store):
-    """{id: (id, revision)} of where each judged material ends up that a plan knows before any choice (the same, reused
-    or added ones), and the library's own materials of an id the bundle does not carry."""
-    out = {r['id']: (r['id'], r['here']['revision']) if r['state'] == 'same' else (r['reuse'], r['reuseRevision'])
-           if r['state'] == 'reuse' else (r['id'], 1) for r in materials if r['state'] in ('same', 'reuse', 'add')}
-    return out
-
-
 def _remap_look(record, final):
     """A look's record with every material from pictures its choices name pointed where it ends up (`final`
     {id: (id, revision)}), a copy."""
-    out = copy.deepcopy(record)
-
-    def walk(value):
-        if isinstance(value, dict):
-            m = value.get('material')
-            if isinstance(m, dict) and m.get('asset') in final:
-                value['material'] = dict(asset=final[m['asset']][0], revision=final[m['asset']][1])
-            for v in value.values():
-                walk(v)
-        elif isinstance(value, list):
-            for v in value:
-                walk(v)
-    walk(out.get('choices'))
-    return out
+    return _with_materials(record, lambda m: dict(asset=final[m['asset']][0], revision=final[m['asset']][1])
+                           if m.get('asset') in final else m)
 
 
-def _judge_looks(checked, store, materials):
-    """How a checked bundle's saved look meets the library (a material's rows): by its content, the materials it names
-    pointed where they end up here (a conflicting one's choice not made yet: as the bundle has it)."""
+def _judge_looks(checked, store, materials_here):
+    """How a checked bundle's saved look meets the library: by its content, each material from pictures it names read
+    as that material's content (the bundle's where it carries it, else the library's), as the library's looks are
+    (_library's; materials_here its material rows), a look of the library that may change in this import never relied
+    on."""
     incoming = checked.get('looks') or []
     if not incoming:
         return []
-    here, by_digest = {}, {}
-    for row in store.list('look'):
-        aid = row['id']
-        if row.get('state') != 'ok':
-            here[aid] = dict(state=row.get('state'), revision=row.get('revision'), name=row.get('name'))
-            continue
-        try:
-            record = store.load('look', aid)
-        except ProjectError as error:
-            here[aid] = dict(state='unreadable', name=row.get('name'), error=error.message)
-            continue
-        digest = asset_store.content_digest('look', record, {})
-        here[aid] = dict(state='ok', revision=record['revision'], name=record['name'], digest=digest)
-        by_digest.setdefault(digest, aid)
-    known = _final_known(materials, store)
+    here, by_digest = _library(store, 'look', materials_here)
+    material_of = _incoming_materials(checked, materials_here)
+    judged_of = {m['id']: _look_judged(m['record'], material_of) for m in incoming}
+    risky = _risky(here, judged_of, _risky_materials(checked, materials_here))
     taken = set(here) | {m['id'] for m in incoming}
     rows = []
     for m in incoming:
         aid, record = m['id'], m['record']
-        judged = asset_store.content_digest('look', _remap_look(record, known), {})
+        judged = judged_of[aid]
         mine = here.get(aid)
         row = dict(kind='look', id=aid, key='look/%s' % aid, name=record['name'], revision=record['revision'],
                    digest=m['digest'], licence=record.get('licence'), credits=record.get('credits'), here=None,
                    setting=record.get('setting'))
         if mine:
             row['here'] = {k: mine.get(k) for k in ('state', 'revision', 'name', 'digest')}
-        if mine and mine.get('digest') == judged:
+        target = _relied_on(judged, by_digest, risky)
+        if mine and mine.get('judged') == judged and aid not in risky:
             row['state'] = 'same'
-        elif judged in by_digest:
-            row.update(state='reuse', reuse=by_digest[judged], reuseRevision=here[by_digest[judged]]['revision'])
+        elif target:
+            row.update(state='reuse', reuse=target, reuseRevision=here[target]['revision'])
         elif mine is None:
             row['state'] = 'add'
         else:
@@ -486,6 +609,7 @@ def _judge_materials(checked, store, prefab_store, project_store):
     """How each material from pictures of a checked bundle meets the library: a model's rows (plan's), by content."""
     here, by_digest = _library(store, 'material')
     incoming = checked.get('materials') or []
+    risky = _risky(here, {m['id']: m['digest'] for m in incoming})
     taken = set(here) | {m['id'] for m in incoming}
     rows = []
     for m in incoming:
@@ -497,10 +621,11 @@ def _judge_materials(checked, store, prefab_store, project_store):
                    here=None)
         if mine:
             row['here'] = {k: mine.get(k) for k in ('state', 'revision', 'name', 'digest')}
+        target = _relied_on(m['digest'], by_digest, risky)
         if mine and mine.get('digest') == m['digest']:
             row['state'] = 'same'
-        elif m['digest'] in by_digest:
-            row.update(state='reuse', reuse=by_digest[m['digest']], reuseRevision=here[by_digest[m['digest']]]['revision'])
+        elif target:
+            row.update(state='reuse', reuse=target, reuseRevision=here[target]['revision'])
         elif mine is None:
             row['state'] = 'add'
         else:
@@ -510,7 +635,7 @@ def _judge_materials(checked, store, prefab_store, project_store):
         rows.append(row)
     conflicts = [r['id'] for r in rows if r['state'] == 'conflict']
     if conflicts:
-        uses = uses_of(conflicts, prefab_store, project_store, kind='material')
+        uses = uses_of(conflicts, prefab_store, project_store, kind='material', store=store)
         for r in rows:
             if r['state'] == 'conflict':
                 r['uses'] = uses[r['id']]
@@ -543,20 +668,43 @@ def _drop_revisions(value):
             _drop_revisions(v)
 
 
+SEEN = ('state', 'revision', 'digest', 'reuse')
+
+
+def _rows(judged):
+    return judged['models'] + (judged.get('materials') or []) + (judged.get('looks') or []) + (
+        [judged['prefab']] if judged['prefab'] else [])
+
+
+def _seen(row):
+    """What an import holds a row of its plan to (SEEN): its state, the revision and the content digest of the asset of
+    its id here, and the asset it reuses."""
+    here = row.get('here') or {}
+    return dict(state=row['state'], revision=here.get('revision'), digest=here.get('digest'), reuse=row.get('reuse'))
+
+
+def seen_of(judged):
+    """{key: {state, revision, digest, reuse}} of a plan's rows: what an import's `seen` sends back of the plan that was
+    shown (the Import window's seenOf sends the same), so the write goes ahead only on the very assets reviewed."""
+    return {r['key']: _seen(r) for r in _rows(judged)}
+
+
 def _seen_matches(row, seen):
     was = seen.get(row['key']) if isinstance(seen, dict) else None
     if not isinstance(was, dict):
         return False
-    return was.get('state') == row['state'] and was.get('revision') == (row.get('here') or {}).get('revision')
+    now = _seen(row)
+    return all(was.get(k) == now[k] for k in SEEN)
 
 
 def resolve(checked, judged, store, prefab_store, choices, seen):
     """The writes of an import (commit_many's items and prefab) as `choices` answers each conflict, after the plan
-    `judged` (made again now) is the one the page saw (`seen` {key: {state, revision}}): a 409 `changed` with the plan
-    now where it is not, a 400 `choice` naming each conflict left unanswered."""
+    `judged` (made again now) is the one the page saw (`seen`, seen_of's: each row's state, and the revision and content
+    of the asset it was judged against): a 409 `changed` with the plan now where it is not (an asset deleted and made
+    again at the same revision is another review, KB-178), a 400 `choice` naming each conflict left unanswered. A
+    replace's write holds the content digest it was reviewed over (commit_many checks it in its lock)."""
     choices = choices if isinstance(choices, dict) else {}
-    rows = judged['models'] + (judged.get('materials') or []) + (judged.get('looks') or []) + (
-        [judged['prefab']] if judged['prefab'] else [])
+    rows = _rows(judged)
     moved = [r['key'] for r in rows if not _seen_matches(r, seen)]
     if moved:
         raise ProjectError(409, 'Your library changed since the bundle was checked (%s): look at it again.' % ', '.join(moved),
@@ -570,7 +718,10 @@ def resolve(checked, judged, store, prefab_store, choices, seen):
     # (materials from pictures first: a model's slot (a wreck's too) and the prefab's zones are pointed where each
     # ends up)
     by_material = {m['id']: m for m in checked.get('materials') or []}
-    final_material = {}
+    # (one the bundle names without carrying it: the library's own where it holds one, at its revision, which the plan's
+    # `missing` says they take; one it lacks stays named, drawn in the slot's file's own material until it is imported)
+    named = _named_materials(checked) - set(by_material)
+    final_material = {aid: (aid, row['revision']) for aid, row in _held_rows(store, 'material').items() if aid in named}
     for r in judged.get('materials') or []:
         m = by_material[r['id']]
         final_material[r['id']] = _settle(r, choices.get(r['key']), items, outcome,
@@ -616,7 +767,7 @@ def resolve(checked, judged, store, prefab_store, choices, seen):
         doc['schemaVersion'] = prefabs.SCHEMA_VERSION
         for k in ('revision', 'savedAt'):
             doc.pop(k, None)
-        pid, expected = p['id'], 0
+        pid, expected, digest = p['id'], 0, None
         if p['state'] == 'conflict' and choices.get(p['key']) == 'keep':
             pid = str(uuid.uuid4())
             names = {str(x.get('name')).lower() for x in prefab_store.list()}
@@ -629,6 +780,7 @@ def resolve(checked, judged, store, prefab_store, choices, seen):
             doc.pop('created', None)
         elif p['state'] == 'conflict':
             expected = p['here']['revision']
+            digest = p['here'].get('digest')
         try:
             prefabs.validate(doc, pid)
         except ProjectError as error:
@@ -639,12 +791,31 @@ def resolve(checked, judged, store, prefab_store, choices, seen):
         for aid in asset_bundles.model_ids(doc):
             if aid not in written and aid not in here_ids and aid in by_id:
                 raise ProjectError(500, 'The remapped prefab names %s, which the import would not hold.' % aid)
-        prefab = dict(store=prefab_store, id=pid, document=doc, expected=expected)
+        prefab = dict(store=prefab_store, id=pid, document=doc, expected=expected, digest=digest)
         outcome.append(dict(kind='prefab', id=pid, source=p['id'], name=doc.get('name'),
                             action='kept both' if pid != p['id'] else 'replaced' if expected else 'add'))
     elif p is not None:
         outcome.append(dict(kind='prefab', id=p['id'], source=p['id'], name=p['name'], action='same'))
     return items, prefab, outcome, look
+
+
+def _named_materials(checked):
+    """The materials from pictures a checked bundle's models' slots (wrecks' too), its prefab's zones and its looks
+    name, by id."""
+    import saved_looks
+    out = set()
+    for m in checked['models']:
+        out |= _named_by_slots(m['record'])
+    if checked.get('prefab'):
+        out |= set(asset_bundles.material_ids(checked['prefab']['document']))
+    for look in checked.get('looks') or []:
+        out |= set(saved_looks.assets_of(look['record'].get('choices')))
+    return out
+
+
+def _held_rows(store, kind):
+    """{id: listing row} of the store's assets of `kind` that read."""
+    return {r['id']: r for r in store.list(kind) if r.get('state') == 'ok'}
 
 
 def _settle(r, choice, items, outcome, item):
@@ -659,7 +830,7 @@ def _settle(r, choice, items, outcome, item):
         items.append(item(final[0], 0))
     else:
         final = (r['id'], r['here']['revision'] + 1)
-        items.append(item(r['id'], r['here']['revision']))
+        items.append(dict(item(r['id'], r['here']['revision']), digest=r['here'].get('digest')))
     outcome.append(dict(kind=r['kind'], id=final[0], source=r['id'], revision=final[1],
                         action='kept both' if choice == 'keep' and r['state'] == 'conflict' else
                         'replaced' if choice == 'replace' and r['state'] == 'conflict' else r['state']))
@@ -712,7 +883,15 @@ def import_bundle(store, prefab_store, project_store, token, body, boundary=None
     checked = asset_bundles.read(path, IMPORT_BYTES)
     judged = plan(checked, store, prefab_store, project_store)
     items, prefab, outcome, look = resolve(checked, judged, store, prefab_store, body.get('choices'), body.get('seen'))
-    answer = store.commit_many(items, prefab, boundary, look=look) if items or prefab or look else dict(assets=[], prefab=None)
+    try:
+        answer = store.commit_many(items, prefab, boundary, look=look) if items or prefab or look else dict(assets=[], prefab=None)
+    except ProjectError as error:
+        if error.status != 409 or error.extra.get('code') != 'conflict':
+            raise
+        # (an asset saved or made again between this plan and the write, which held to it: reviewed again)
+        raise ProjectError(409, 'Your library changed since the bundle was checked (%s %s): look at it again.' % (
+            error.extra.get('kind') or 'an asset', error.extra.get('id') or ''), code='changed',
+            plan=plan(checked, store, prefab_store, project_store)) from None
     asset_writes.discard(store, token, why=None)
     for row in outcome:
         if row['action'] in ('add', 'kept both', 'replaced'):
@@ -722,6 +901,12 @@ def import_bundle(store, prefab_store, project_store, token, body, boundary=None
     editor_log.write('job', job='bundle import', state='done', upload=token, written=written,
                      seconds=round(time.perf_counter() - began, 2))
     out = dict(imported=outcome, written=written, missing=judged['missing'])
+    # (what each write said: a slot's material or a wreck the library lacks, drawn in the file's own or leaving nothing
+    # until it is imported)
+    said = {(a['kind'], a['id']): a['notes'] for a in answer.get('assets') or [] if a.get('notes')}
+    for row in outcome:
+        if (row['kind'], row['id']) in said and row['action'] in ('add', 'kept both', 'replaced'):
+            row['notes'] = said[(row['kind'], row['id'])]
     if answer.get('prefab'):
         out['prefab'] = dict(answer['prefab'], id=prefab['id'])
     if answer.get('notes'):
@@ -769,5 +954,5 @@ def answer(method, parts, query, store, cache, prefab_store, project_store, json
     raise ProjectError(405 if method != 'GET' else 404, 'Not allowed.')
 
 
-__all__ = ['CHOICES', 'IMPORT_BYTES', 'Zip', 'answer', 'check_bundle', 'file_word', 'import_bundle', 'missing_models', 'plan', 'reimport',
-           'reimport_preview', 'resolve', 'uses_of']
+__all__ = ['CHOICES', 'IMPORT_BYTES', 'SEEN', 'Zip', 'answer', 'check_bundle', 'file_word', 'import_bundle', 'missing_models',
+           'plan', 'reimport', 'reimport_preview', 'resolve', 'seen_of', 'uses_of']

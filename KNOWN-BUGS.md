@@ -51,6 +51,20 @@ line, and its finding in the [findings register](research/findings-register.md) 
   edited bar was listed on floor 2, not floor 1. A plate with no collision at x 1100 to 1164 was listed in
   XComBuildingVolume_8, whose floor starts at x 1444.
 
+### KB-195 · The replace note can miss what is open that uses a model only as its wreck
+
+- **What happens.** In the Import window, Replace on a conflicting model counts "placements in what is open" by the
+  model's own placements only. A map or prefab that is open, unsaved, and places a model leaving the conflicting one
+  as its wreck is not counted, so the note can say nothing open places it.
+- **Since.** The introduction of bundle replacement warnings on the asset library branch (December 2026).
+- **Workaround.** Save the open map or prefab before importing: the note's saved-work part counts placements through
+  wrecks and slots (KB-180's fix).
+- **Cause.** [`model_wiring.js`](tools/viewer/web/model_wiring.js#L356) — `placements(aid)` counts the open
+  document's placements whose request names `aid`; it does not follow the library's wreck references, as the server's
+  `asset_exchange.uses_of` now does for saved work.
+- **Finding.** Found while fixing KB-180 (stage R1 of the review fixes): read through the window's `placements`
+  callback (`map_menu.js`, `app.js`) to `model_wiring.js`.
+
 ### KB-194 · Build options can omit materials and misprice destroyed placements
 
 - **What happens.** A project with only picture materials on made pieces gets no forecast. A destroyed placement can
@@ -119,19 +133,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Finding.** Branch review at `6fee271a`. Changing the surface of a linked material used on a wall reproduced the
   missing-key error.
 
-### KB-185 · Updating an offered model can leave obsolete source files in its new revision
-
-- **What happens.** An update from a glTF with separate files to a self-contained GLB can write a different model
-  digest from the one approved. The transfer then fails verification after the write.
-- **Since.** The introduction of offers of models made from several files on the asset library branch (December
-  2026).
-- **Workaround.** Offer the replacement under a fresh ID or reimport the new file in the editor.
-- **Cause.** [`asset_offers.py`](tools/viewer/asset_offers.py#L290) — The full offer uses the ordinary edit path,
-  which carries old files absent from the upload. Reimport and bundle replacement explicitly disable that
-  carry-over.
-- **Finding.** Branch review at `6fee271a`. Replacing a multi-file model with one GLB kept six obsolete source files
-  at revision 2 and changed the resulting digest.
-
 ### KB-184 · An offered model can be refused after its dependencies were transferred successfully
 
 - **What happens.** A workspace model can name revision 2 of a material or wreck whose identical content arrived in
@@ -156,74 +157,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   escapes as `EditorError`. `carry_out_offer` treats that as failure before the write and closes the transfer.
 - **Finding.** Branch review at `6fee271a`. A mock editor accepted the write, lost its reply and failed the next
   read. The transfer was no longer pending and the message said nothing had been written.
-
-### KB-182 · Deleting an asset with a previous revision can fail after removing it
-
-- **What happens.** The editor can report failure while the asset has disappeared from the live list. This is
-  reproducible for a model whose ID is `previous`.
-- **Since.** The introduction of the deleted asset store on the asset library branch (December 2026).
-- **Workaround.** Restore it from Deleted. Avoid the ID `previous` for a new asset.
-- **Cause.** [`asset_store.py`](tools/viewer/asset_store.py#L1119) — The current asset moves before its prior
-  revision, with no rollback if the second move fails. For this ID the moves share a destination.
-- **Finding.** Branch review at `6fee271a`. Saved two revisions, then deleted the model. The store returned 500 and
-  listed the latest revision only under Deleted.
-
-### KB-181 · Concurrent saves can make two models each other's wreck
-
-- **What happens.** Two editors can save an invalid pair in which each model breaks into the other, even though
-  either edit alone would prevent the second.
-- **Since.** The introduction of model break validation on the asset library branch (December 2026).
-- **Workaround.** Save one change at a time. Clear one model's break settings if both were saved.
-- **Cause.** [`asset_store.py`](tools/viewer/asset_store.py#L665) — `save` checks the other models before taking the
-  write lock. The revision check inside the lock covers only the model being saved.
-- **Finding.** Branch review at `6fee271a`. Two saves synchronized just after validation both reached revision 2.
-  Both records then failed `wreck_refusal` with `wreck-breaks`.
-
-### KB-180 · Replace can claim no saved work uses a material that a prefab needs
-
-- **What happens.** Replacing a material can change models in saved maps and prefabs despite a notice that no saved
-  work uses it. A model used only as a wreck is also missed.
-- **Since.** The introduction of bundle replacement warnings on the asset library branch (December 2026).
-- **Workaround.** Inspect model slot and wreck bindings before choosing Replace, or keep both and verify the
-  resulting references.
-- **Cause.** [`asset_exchange.py`](tools/viewer/asset_exchange.py#L221) — `uses_of` counts only direct placements
-  and named zones. It never follows the placements' slot or wreck references.
-- **Finding.** Branch review at `6fee271a`. The count returned no uses for a prefab containing a model bound to the
-  material. `replaceWords` turns the empty result into an assurance that nothing changes.
-
-### KB-179 · A bundle with a missing slot material passes the preview but fails import
-
-- **What happens.** The preview says the model will use its file's material until the missing library material
-  arrives. Import then fails with `slot-material` and writes nothing.
-- **Since.** The introduction of bundling models bound to picture materials on the asset library branch (December
-  2026).
-- **Workaround.** Restore the missing material before exporting, or reset that slot to the file's own material.
-- **Cause.** [`asset_store.py`](tools/viewer/asset_store.py#L865) — `commit_many` requires the slot material to be
-  present even when `asset_exchange.plan` explicitly describes a fallback.
-- **Finding.** Branch review at `6fee271a`. Deleted a bound material, exported the model and imported it into an
-  empty store. Preview accepted it and the write returned 422.
-
-### KB-178 · Replace can overwrite a different asset from the one reviewed
-
-- **What happens.** While a conflict dialog is open, deleting and recreating the target ID at the same revision can
-  let Replace apply to the new asset without another review.
-- **Since.** The introduction of bundle import checks on the asset library branch (December 2026).
-- **Workaround.** Reopen the bundle after any other change to the library.
-- **Cause.** [`asset_exchange.py`](tools/viewer/asset_exchange.py#L550) — `_seen_matches` compares only the state
-  and revision. The content digest and reuse target are absent from the check.
-- **Finding.** Branch review at `6fee271a`. A conflict reviewed against one revision-1 box still replaced a
-  different revision-1 box after its ID was reused.
-
-### KB-177 · A build after an interrupted save can capture a recoverable asset as missing
-
-- **What happens.** If a save stops while the original folder is set aside, a build started before listing the
-  library can omit the model. A partially completed bundle can also be visible to readers.
-- **Since.** The introduction of asset snapshots on the asset library branch (December 2026).
-- **Workaround.** Open the asset list to settle interrupted writes before rebuilding.
-- **Cause.** [`asset_pins.py`](tools/viewer/asset_pins.py#L142) — Capture takes the store lock without settling
-  interrupted writes first. Listing the store runs recovery, but `capture` and `load` do not.
-- **Finding.** Branch review at `6fee271a`. Stopped a save at `old-aside`. A fresh store captured the model as
-  missing. After recovery it captured both model and material.
 
 ### KB-176 · Editing one of two equally named slots can change the wrong one
 
@@ -259,31 +192,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   difference list and the proposal record. `MATERIAL_FIELDS` similarly omits `roughness` for a shine picture.
 - **Finding.** Branch review at `6fee271a`. Adding `breaks` with 60 hit points changed the digest and produced an
   empty difference list. The proposal record had no `breaks` field.
-
-### KB-165 · Replacing one model can change a second model in the incoming prefab
-
-- **What happens.** A prefab brings two different models. If the first matches the existing copy of the second,
-  replacing the second can make both placements display the second model.
-- **Since.** The introduction of bundle conflict handling on the asset library branch (December 2026).
-- **Workaround.** Choose Keep both when the proposed replacement is also a reuse target.
-- **Cause.** [`asset_exchange.py`](tools/viewer/asset_exchange.py#L324) — The plan chooses reuse against the current
-  library without reserving the target against replacement in the same import.
-- **Finding.** Branch review at `6fee271a`. A two-model prefab imported successfully. Both placements named
-  `second`, at revisions 1 and 2. The receiving library held only the second shape.
-
-### KB-164 · Keep both can leave imported models and looks using the old pictures
-
-- **What happens.** Two libraries hold different pictures at `sand`, revision 1. Their matching model slots or saved
-  looks name that material. Keep both imports `sand-2` but leaves the incoming design using the destination's
-  `sand`.
-- **Since.** The introduction of bundles with picture materials on the asset library branch (December 2026).
-- **Workaround.** Give the incoming material a distinct ID and bind it before exporting. Check the bindings after
-  import.
-- **Cause.** [`asset_exchange.py`](tools/viewer/asset_exchange.py#L312) — The model comparison uses the stored
-  reference. `_judge_looks` also compares unresolved material conflicts. A result of `same` or `reuse` bypasses the
-  later remap.
-- **Finding.** Branch review at `6fee271a`. Separate model and look imports between scratch libraries both left
-  `sand-2` unreferenced.
 
 ### KB-161 · A coping laid as its own made wall stays in the air when the wall under it breaks
 

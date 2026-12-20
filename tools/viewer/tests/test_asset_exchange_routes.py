@@ -25,6 +25,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE.parents[1] / 'tests'))
 import shared_fixtures as sf  # noqa: E402
+import asset_exchange  # noqa: E402
 from asset_store import AssetStore  # noqa: E402
 from prefabs import PrefabStore  # noqa: E402
 from test_asset_exchange import PREFAB, prefab_doc, slotted  # noqa: E402
@@ -120,7 +121,7 @@ class Routes(unittest.TestCase):
         plan = check['plan']
         self.assertEqual([(r['key'], r['state']) for r in plan['models']], [('model/crate', 'conflict')])
         self.assertEqual(plan['models'][0]['uses']['prefabs'], [dict(id=PREFAB, name='Yard', placements=1)])
-        seen = {r['key']: dict(state=r['state'], revision=(r.get('here') or {}).get('revision')) for r in plan['models'] + [plan['prefab']]}
+        seen = asset_exchange.seen_of(plan)
         status, answer = self.ask('POST', f'/assets/bundles/{sent["upload"]}/import', {'choices': {}, 'seen': seen})
         # (the prefab is this library's own, but its crate is not this library's crate now: another prefab)
         self.assertEqual(plan['prefab']['state'], 'conflict')

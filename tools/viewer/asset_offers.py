@@ -25,7 +25,8 @@ weight, lives in the cache under the asset's content digest).
                                                      with expectedRevision 0): the bundle sent before as an upload
                                                      (POST /assets/uploads?bundle=1, a zip of stored files) holding
                                                      every file the record names and nothing else, each held to its
-                                                     bytes and SHA-256; then AssetStore.save, with the store's own
+                                                     bytes and SHA-256, and the revision written of those alone (none
+                                                     of the one before kept); then AssetStore.save, with the store's own
                                                      checks (the record whole, the model through the one checked
                                                      reader, expectedRevision and `require` in its lock). The upload
                                                      is let go either way. 201 {kind, id, revision, savedAt, digest,
@@ -166,14 +167,20 @@ def library(store, cache, words=(), weigh=None):
     if store is None:
         return dict(version=OFFERS_VERSION, offers=OFFERS_VERSION, folder=None, conditions=list(asset_store.CONDITIONS),
                     models=[], materials=[], looks=[], deleted=[])
+    # (what each listing settled of a save that had stopped, said once however many listings this read takes)
     rows = store.list('model', words)
+    settled = list(store.recovered)
+    materials = store.list('material', words)
+    settled += store.recovered
+    looks = store.list('look', words)
+    settled += store.recovered
     return dict(version=OFFERS_VERSION, offers=OFFERS_VERSION, folder=str(store.root),
                 conditions=list(asset_store.CONDITIONS), models=[_row(store, cache, r, weigh) for r in rows],
-                materials=[_material_row(store, r) for r in store.list('material', words)],
-                looks=[_look_row(store, r) for r in store.list('look', words)],
+                materials=[_material_row(store, r) for r in materials],
+                looks=[_look_row(store, r) for r in looks],
                 deleted=[dict(d, when=d['entry'].split(' ', 1)[0][:8]) for d in store.deleted('model')
                          + store.deleted('material') + store.deleted('look')],
-                recovered=list(store.recovered))
+                recovered=settled)
 
 
 def files_of(store, aid, kind='model'):
@@ -287,7 +294,9 @@ def offer(store, aid, body, kind='model'):
         if kind == 'material':
             for name, data in sorted(files.items()):
                 asset_store.check_picture(name, data)
-        answer = store.save(kind, aid, record, files=files, expected=expected, require=require)
+        # (the bundle holds every file the record names: the revision is those and no other, none of the revision
+        # before carried over, so its digest is the one the offer was reviewed by, KB-185)
+        answer = store.save(kind, aid, record, files=files, expected=expected, require=require, keep=())
     finally:
         asset_writes.discard(store, token, why=None)
     editor_log.write('asset', do='offer', by='agent', assetKind=kind, id=aid, name=record.get('name'),
