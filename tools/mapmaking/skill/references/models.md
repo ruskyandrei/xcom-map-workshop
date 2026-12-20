@@ -173,7 +173,8 @@ def generate(ctx):
   negative factor mirrors that axis (a mirrored stall faces the other way). Each scale is a mesh of its own in the
   build: two placements at one scale share one. A model made at the wrong size is fixed in its source file and
   imported again, not by scaling every placement.
-- **Its flags** (`flags={'cover': False}`, `{'floor': True}`) go over the asset's own roles.
+- **Its flags** (`flags={'cover': False}`, `{'floor': True}`) go over the asset's own roles. A model that collides
+  with its Floor on is a deck: the build gives the cursor a floor on its top, as on a made floor.
 - **In a building** it hides with the floor it stands in, listed by its own box as a made shape is, where it
   collides; `hides=True` lists one whose collision is `none` too (a rug, a sign on a wall).
   `mapmaker check build <key> --only floors` reads the built floor lists.

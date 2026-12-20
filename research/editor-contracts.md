@@ -2331,6 +2331,8 @@ A model of the user's assets (section 24) stands in a map or a prefab as a made 
   listing, in the map's buildings left as they are (`list_made_walls`), made and edited; with `hidesWithFloor: true`
   (section 15, carried to each of its copies) though it collides with nothing. One that neither collides nor is asked,
   standing in a building floor of the map, is warned of (`building-floor`): it stays drawn when that floor hides.
+  One that collides with its Floor on is a deck (`made_cursors.is_deck`): the compiler's cursor floors and the
+  Build's (`build_slabs`, the manifest's `nativeCopies.madeCursors`) break under it over its box (KB-172).
 - **The report** gains `models` (a row a placement: `placement` (its id, else its actor), `actor`, `asset`, `named`
   and `revision` (the record's and the one taken), `digest`, `scale`, `key` (its variant's), `cuts` (the copies' names),
   `donor`, `hint` (whether the record's `from` was taken), `slots`, `sections`, `mirrored`, `collision`) and `assets`

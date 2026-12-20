@@ -228,6 +228,47 @@ class Models(Compiles, unittest.TestCase):
         self.assertEqual(report['assets'][0]['placements'], ['m-A_copy1', 'm-B_copy2', 'm-C_copy3'])
 
 
+class Decks(Compiles, unittest.TestCase):
+    """KB-172: a raised model that collides, its Floor on, is a deck: the compiler's cursor floors break 2 under its
+    underside over its box, as the Build's build_slabs gives them (tools/bake/tests/test_model_floors.py ModelDecks reads
+    them in the written map). A platform of 128 by 128, 16 high, at 260 to 276, on a map whose cursor floors are the
+    Build's (export 20 with no cursor volumes: one storey a level of the grid)."""
+
+    def setUp(self):
+        super().setUp()
+        self.store.import_model(sf.box_model(size=(2.0, 0.25, 2.0)), name='Platform', asset_id='platform',
+                                file_name='platform.glb')
+
+    def compiled(self, **extra):
+        import piece_flags
+        s = fx.scene()
+        # (an export with pieces' flags, 27 on, and the cursor's floors, 20 on, of which the scene saves none)
+        s['exporterVersion'] = 62
+        s['tileGrid'] = dict(origin=[0.0, 0.0, 0.0], dimensions=[20, 20, 8], size=[96, 96, 192])
+        for o in s['objects']:
+            family = piece_flags.family_of(o['actorClass'])
+            if family and o['layer'] == 'base':
+                values = piece_flags.CLASS_DEFAULTS[o['actorClass']]
+                raw = {k: [values[k], 'class'] for k in piece_flags.FAMILY_PROPS[family] if k in values}
+                o['pieceFlags'] = dict(family=family, raw=raw, roles=piece_flags.states(o['actorClass'], values),
+                                       collides=True, bodySetup=True)
+        doc = fx.document(added=[placed('Platform_copy1', asset='platform', location=[300.0, 600.0, 260.0], **extra)])
+        pins = asset_pins.capture(self.store, doc, self.root / 'pins')
+        c = compiler.Compiler(doc, s, assets=pins)
+        _, report = c.run()
+        self.assertEqual(fx.left_out(report), [])
+        return c
+
+    def test_its_cursor_floors_break_under_it(self):
+        c = self.compiled(flags=dict(floor=True))
+        self.assertEqual([[round(v, 3) for v in s['box']] for s in c.made_edits.made_slab_boxes()],
+                         [[300.0, 600.0, 260.0, 428.0, 728.0, 276.0]])
+        over = sorted((f, b[2], b[5]) for f, b in c.floor_edits.cursor_storeys() if b[:2] == [300.0, 600.0])
+        self.assertIn(258.0, [z for _, z, _ in over])
+        # (its Floor off: no deck)
+        self.assertEqual(self.compiled().made_edits.made_slab_boxes(), [])
+
+
 class InTheCutaway(Compiles, unittest.TestCase):
     """KB-170: a model hides with its building's floor as a made shape does. The Build lists it by its own box where
     it collides (tools/bake/tests/test_model_floors.py), and where it is asked to (`hidesWithFloor`) though it collides
