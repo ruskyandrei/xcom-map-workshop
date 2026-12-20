@@ -614,10 +614,11 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     const changes = changesOf(state.base, state.edit);
     if (!asNew && !Object.keys(changes).length) { flashHint('Nothing to save: the model is as saved'); return true; }
     saving = true;
-    bake.saving();
-    const aid = state.aid, name = state.edit.name;
+    const aid = state.aid, name = state.edit.name, revision = over ?? state.record.revision;
     try {
-      const saved = await saveModel(aid, over ?? state.record.revision, changes, asNew ? { name: asNew } : null);
+      // (sent once the Bake preview's looks of the revision it replaces are answered, none asked until it ends: F-971)
+      await bake.saving();
+      const saved = await saveModel(aid, revision, changes, asNew ? { name: asNew } : null);
       flashHint(asNew ? `Saved as ${asNew} (a new model)` : `Saved ${name} (revision ${saved.revision})`);
       onSaved(saved.id);
       await reopen(saved.id);
@@ -630,7 +631,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
           ['Open the saved one', () => reopen(aid)]]);
       } else banner(`${name} was not saved: ${error.message}`);
       return false;
-    } finally { saving = false; }
+    } finally { saving = false; bake.saved(); }
   }
   // the model read again after a save (or the saved one opened): the view keeps its place
   async function reopen(aid) {

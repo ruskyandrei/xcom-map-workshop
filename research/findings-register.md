@@ -9264,6 +9264,16 @@ taken only where no other slot has it. The Build was never wrong: it reads the r
 - **Left.** Made shapes are listed by their donor's saved listing in the Build and the page alike (KB-201). The game's
   cutaway of a model was not looked at, nor a model on a cutout donor in the game.
 
+### F-971 · A look the asset view asked as a model opened could be in flight when its save was sent
+**Fixed** (20 December 2026, offline; the `material-view` browser run's 409 now and then). The asset view asks the
+server for a kept Bake preview of a model (a look, `POST /assets/bakes` with `look`) as it opens it and after edits.
+A save's guard (`saving`) stopped the looks not yet asked, not one already in flight: opened and renamed at once, the
+look of revision 1 reached the server after the rename's revision 2 and was refused 409 `asset-changed`, rightly. The
+page took the refusal quietly and looked again, but the browser logs every refused request. Now the save is sent once
+the looks in flight are answered, and none is asked, nor a Bake preview pressed meanwhile started, until the save has
+ended and the model is read again (`asset_bake.js` `saving`, `saved`). The server's refusal is as it was. A check held
+the open's look until the save's answer (`browser_material_view.py` HOLD_BAKES): refused every time without the change.
+
 ## Fire
 
 ### F-13: How map cars catch fire and explode

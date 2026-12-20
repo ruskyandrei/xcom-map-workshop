@@ -3212,7 +3212,9 @@ digest); a write is behind the server's same-origin check and answered with `Cac
     - with `look`, 200 `{state: none, key, asset}` when nothing is kept: a look never starts a job.
 
     Its refusals:
-    - 409 `asset-changed`: the store's revision or record digest is not the one the page read.
+    - 409 `asset-changed`: the store's revision or record digest is not the one the page read. The asset view never
+      meets it from its own save (asset_bake.js `saving`, `saved`; F-971): a save is sent once every look asked
+      before it is answered, and no look or bake is asked until the save has ended and the model is read again.
     - 409 `bake-busy`: another preview is running (`job`).
     - 409 `build-slot`: a build holds the shared slot (`building`).
     - 409 `install-unavailable`.

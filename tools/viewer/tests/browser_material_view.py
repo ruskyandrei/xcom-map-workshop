@@ -13,7 +13,8 @@ first under the picker's Mine (drawn, one undo step, undone, redone) and its ban
 the band: KB-142); a material saved again offering its zone "Update to revision 2", never on its own; a made ground on
 the Bar's floor look drawn in its donor's three materials, its top (slot 2) given a material from pictures (KB-148); a
 model's slot bound to one under Choose… (Mine only), drawn, Reset, bound again and saved; a model's name typed in the
-model view and saved by Ctrl+S (KB-189); the first material deleted from its card and restored from Deleted, the wall,
+model view and saved by Ctrl+S (KB-189), the Bake preview's look asked as it opened held in flight meanwhile and none
+refused (F-971); the first material deleted from its card and restored from Deleted, the wall,
 the ground and the placed model naming it drawn without it meanwhile and in it again after; `mapmaker shots asset`'s
 page steps for a material; and where a game install
 is set, the project set up only through the page saved, built quick, and its built map read back: the wall's face,
@@ -344,13 +345,36 @@ def check_typed_saved(page, stamp):
     return dict(id=m['id'], revision=record['revision'])
 
 
+# The page's Bake preview requests (POST /assets/bakes) held until the model `aid`'s save has been answered, or 3 s, and
+# each answer's status kept (window.bakesSeen): a look asked as the model opens is then in flight while the name typed
+# is saved, as a slow look meets it, every time (F-971). window.bakesHeld() puts fetch back.
+HOLD_BAKES = """aid => {
+  const real = window.fetch; let landed; const put = new Promise(r => { landed = r; });
+  window.bakesSeen = [];
+  window.fetch = async (url, init = {}) => {
+    const path = String(url), method = init.method ?? 'GET';
+    if (path === '/assets/bakes' && method === 'POST') {
+      await Promise.race([put, new Promise(r => setTimeout(r, 3000))]);
+      const answer = await real(url, init); window.bakesSeen.push(answer.status); return answer;
+    }
+    const answer = await real(url, init);
+    if (method === 'PUT' && path === `/assets/models/${aid}.json`) landed();
+    return answer;
+  };
+  window.bakesHeld = () => { window.fetch = real; return window.bakesSeen; };
+}"""
+
+
 def check_model_typed(page, stamp):
     """KB-189, the model view: a copy of the fixture model opened, a name typed and Ctrl+S pressed in the field saves
-    it under that name (a revision more); Ctrl and C, V, X or A in the field are the field's own."""
+    it under that name (a revision more); Ctrl and C, V, X or A in the field are the field's own. The Bake preview's look
+    asked as it opens is held in flight while the name is saved: the save waits for it, so no look of the revision it
+    replaces is refused (F-971)."""
     from browser_models import FIXTURE
     name = f'Smoke{stamp} typed crate'
     aid = page.evaluate("""([fixture, name]) => fetch(`/assets/models/${fixture}/duplicate`, { method: 'POST',
         headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) }).then(r => r.json()).then(j => j.id)""", [FIXTURE, name])
+    page.evaluate(HOLD_BAKES, aid)
     page.evaluate(f"() => viewer.assetView.open({aid!r})")
     page.wait_for_function(f"() => viewer.assetView.info()?.id === {aid!r}", timeout=60000)
     assert page.evaluate(FIELD_KEYS, ['#assetPanel input.assetname', ['c', 'v', 'x', 'a', 'o']]) == ['o']
@@ -359,6 +383,10 @@ def check_model_typed(page, stamp):
     page.wait_for_function(f"r => fetch('/assets/models/{aid}.json', {{ cache: 'no-store' }}).then(x => x.json()).then(x => x.revision > r)",
                            arg=revision, timeout=60000)
     page.wait_for_function('() => !viewer.assetView.info().dirty', timeout=60000)
+    # (the look asked as it opened, then the one of the revision saved: neither refused)
+    page.wait_for_function('() => window.bakesSeen.length >= 2', timeout=30000)
+    seen = page.evaluate('() => window.bakesHeld()')
+    assert 409 not in seen, seen
     record = page.evaluate(f"() => fetch('/assets/models/{aid}.json', {{ cache: 'no-store' }}).then(r => r.json())")
     assert record['name'] == f'{name} 2', record['name']
     page.locator('#assetButton').click()
