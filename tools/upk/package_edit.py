@@ -304,23 +304,25 @@ def _met(edits, starts, a, b):
     return out
 
 
-def _compress_blocks(parts, parallel):
+def _compress_blocks(parts, parallel, encoder=None, *, total=None):
     """Encode changed blocks independently, preserving their source order.
 
     Only a Build asks for workers. Small packages (including most intros) take
     less time to encode locally than starting another interpreter would take.
     """
-    if parallel and sum(map(len, parts)) >= 2 << 20 and (os.cpu_count() or 1) >= 4:
+    encoder = encoder or lzo1x.compress
+    size = sum(map(len, parts)) if total is None else total
+    if parallel and size >= 2 << 20 and (os.cpu_count() or 1) >= 4:
         from concurrent.futures import ProcessPoolExecutor
         from concurrent.futures.process import BrokenProcessPool
         import multiprocessing
         try:
             jobs = min(6, os.cpu_count() // 2, len(parts))
             with ProcessPoolExecutor(jobs, mp_context=multiprocessing.get_context('spawn')) as pool:
-                return list(pool.map(lzo1x.compress, parts, chunksize=2))
+                return list(pool.map(encoder, parts, chunksize=2))
         except (BrokenProcessPool, OSError):
             pass  # resources unavailable, no package bytes written yet
-    return list(map(lzo1x.compress, parts))
+    return list(map(encoder, parts))
 
 
 def _changed_blocks(raw, chunks, edits):
@@ -349,13 +351,39 @@ def _changed_blocks(raw, chunks, edits):
                     else:
                         count = 0
                 if c >= u or count:
-                    changed[pos] = part, count
+                    changed[pos] = part, count, c
             p += c
             pos += u
     return found, changed
 
 
-def compress_written(src, dst, unread=None, parallel=False):
+def _compact_block(block):
+    """Try another encoding of the exact block the ordinary final pass selected."""
+    encoded, size = block
+    if size > BLOCK_SIZE:
+        return None  # bound the search to standard cooked blocks
+    candidate = lzo1x.compress_compact(lzo1x.decompress(encoded, size))
+    return candidate if len(candidate) < len(encoded) else None
+
+
+def _compact_blocks(raw, h, selected, parallel):
+    """Search each distinct payload once, even the already compressed blocks inherited from the game."""
+    distinct = {}
+    for pos, (size, at, count) in decomp.blocks_of(raw, h).items():
+        encoded = selected[pos] if pos in selected else raw[at:at + count]
+        distinct.setdefault((encoded, size), []).append(pos)
+    smaller = _compress_blocks(list(distinct), parallel, _compact_block, total=sum(size for _, size in distinct))
+    saved = changed = 0
+    for ((old, _), offsets), new in zip(distinct.items(), smaller):
+        if new is not None:
+            changed += len(offsets)
+            saved += (len(old) - len(new)) * len(offsets)
+            for pos in offsets:
+                selected[pos] = new
+    return dict(compact=True, savedBytes=saved, compactBlocks=changed)
+
+
+def compress_written(src, dst, unread=None, parallel=False, compact=False):
     """dst: the package `src` with every literal block compressed (lzo1x.compress; F-266, the compressed builds plan).
 
     A block is literal when its packed size is not below its unpacked size: every block an edit re-encodes, and every
@@ -376,6 +404,9 @@ def compress_written(src, dst, unread=None, parallel=False):
     of it comes out smaller than the game's (else it keeps the game's bytes, and the unread bytes in it stay as they
     were). They change bytes nothing reads, so the package reads the same.
 
+    With compact=True, try a denser search on the final bytes of each block, including game blocks.
+    Only replace strictly smaller encodings. Check each replacement against the ordinary result's logical bytes.
+
     Nothing is written when nothing would change (no literal block, or none that compresses, in a package stored
     compressed). Refuses to write over its input. Returns {blocks: the literal blocks found, compressed: those now
     smaller, unread: the bytes of `unread` in the blocks written with them, before, after: the file's sizes, written,
@@ -392,9 +423,16 @@ def compress_written(src, dst, unread=None, parallel=False):
     table = chunk_table_offset(raw, chunks)
     edits = normalise_edits(unread or (), chunks[0][0], chunks[-1][0] + chunks[-1][1])
     found, candidates = _changed_blocks(raw, chunks, edits)
-    encoded = iter(_compress_blocks([part for part, _ in candidates.values()], parallel))
-    bodies, entries, plain = [], [], {}
+    encoded = iter(_compress_blocks([part for part, _, _ in candidates.values()], parallel))
+    selected, plain = {}, {}
     written_unread = 0
+    for pos, packed in zip(candidates, encoded):
+        if len(packed) < candidates[pos][2]:
+            selected[pos] = packed
+            plain[pos], count, _ = candidates[pos]
+            written_unread += count
+    extra = _compact_blocks(raw, h, selected, parallel) if compact else {}
+    bodies, entries = [], []
     at = chunks[0][2]
     for uo, us, co, cs in chunks:
         tag, bsz, usum, blocks, p = read_chunk(raw, co)
@@ -402,12 +440,9 @@ def compress_written(src, dst, unread=None, parallel=False):
         for c, u in blocks:
             enc = raw[p:p + c]
             p += c
-            if pos in candidates:
-                packed = next(encoded)
-                if len(packed) < c:
-                    enc, changed = packed, True
-                    plain[pos], count = candidates[pos]
-                    written_unread += count
+            if pos in selected:
+                enc, changed = selected[pos], True
+                plain.setdefault(pos, None)  # compare inherited blocks to the original input on read-back
             sizes.append((len(enc), u))
             payload.append(enc)
             pos += u
@@ -419,7 +454,7 @@ def compress_written(src, dst, unread=None, parallel=False):
         bodies.append(body)
         entries.append((uo, us, at, len(body)))
         at += len(body)
-    result = dict(blocks=found, compressed=len(plain), unread=written_unread, before=len(stored))
+    result = dict(blocks=found, compressed=len(plain), unread=written_unread, before=len(stored), **extra)
     if not plain and raw is stored:
         return dict(result, after=len(stored), written=False, seconds=round(time.perf_counter() - started, 2))
     head = bytearray(raw[:chunks[0][2]])
@@ -450,11 +485,12 @@ def check_compressed(raw, h, out, entries, plain):
     if {k: v[0] for k, v in before.items()} != {k: v[0] for k, v in after.items()}:
         raise ValueError('the compressed package\'s blocks are not the source\'s places and sizes')
     for uo, (u, at, c) in after.items():
+        _, sat, sc = before[uo]
         if uo in plain:
-            if lzo1x.decompress(out[at:at + c], u) != plain[uo]:
+            expected = plain[uo] if plain[uo] is not None else lzo1x.decompress(raw[sat:sat + sc], u)
+            if lzo1x.decompress(out[at:at + c], u) != expected:
                 raise ValueError(f'the block at {uo} does not decode to its bytes after compression')
         else:
-            _, sat, sc = before[uo]
             if out[at:at + c] != raw[sat:sat + sc]:
                 raise ValueError(f'the block at {uo} was to be copied as it is and differs')
 
@@ -487,7 +523,7 @@ def unread_spans(full, h):
     return out
 
 
-def compress_package(src, dst, texels=(), parallel=False):
+def compress_package(src, dst, texels=(), parallel=False, compact=False):
     """The Build's last pass on one package (F-266, F-274): every literal block compressed, with the bytes nothing
     reads set to zero first (compress_written's `unread`): the bytes no export or table covers (unread_spans) and
     `texels`, the lighting texels no record reads as tools/bake/unread_texels.py gives them ([(offset, bytes)]).
@@ -503,7 +539,7 @@ def compress_package(src, dst, texels=(), parallel=False):
     if spans is None and note is None:
         note = 'it has import or export GUIDs or a thumbnail table, which this does not read'
     edits = [(a, bytes(b - a)) for a, b in spans or ()] + list(texels)
-    done = compress_written(src, dst, unread=edits, parallel=parallel)
+    done = compress_written(src, dst, unread=edits, parallel=parallel, compact=compact)
     return dict(done, zeroable=sum(b - a for a, b in spans or ()), **({'unreadNote': note} if note else {}))
 
 

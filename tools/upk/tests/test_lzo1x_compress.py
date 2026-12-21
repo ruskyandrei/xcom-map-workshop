@@ -97,6 +97,32 @@ def matches(ops):
     return [o for o in ops if o[0] in ('M2', 'M3', 'M4')]
 
 
+class CompactSearch(unittest.TestCase):
+    def test_determinism_tail_and_ordinary_three_byte_matches(self):
+        rng = random.Random(118)
+        for size in (1, 3, 4, 13, 14, 16, 17, 18, 33, 238, 239, 289, 2048, 16384, 49151, BLOCK):
+            for data in (rng.randbytes(size), bytes(size), bytes(rng.randrange(7) for _ in range(size))):
+                result = lzo1x.compress_compact(data)
+                self.assertEqual(result, lzo1x.compress_compact(data))
+                self.assertEqual(lzo1x.decompress(result, size), data)
+                ops = walk(result)
+                self.assertEqual(ops[-2][0], 'literal')
+                self.assertGreaterEqual(ops[-2][2], min(13, size))
+                self.assertEqual(ops[-1][0], 'end')
+        for distance in (2047, 2048, 2049, 16383, 16384, 16385, 49151, 49152):
+            for length in (3, 4, 8, 9, 34, 300):
+                text, _ = planted(distance, length)
+                result = lzo1x.compress_compact(text)
+                self.assertEqual(lzo1x.decompress(result), text)
+                for op, _, n, d in walk(result):
+                    if op.startswith('M') and n == 3:
+                        self.assertEqual(op, 'M2')
+                        self.assertLessEqual(d, 2048)
+        self.assertIn(('M2', 4, 3, 4), walk(lzo1x.compress_compact(b'abcdabce' + bytes(13))))
+        with self.assertRaises(ValueError):
+            lzo1x.compress_compact(b'')
+
+
 class Expansion(unittest.TestCase):
     def test_expansion_stops_before_writing_past_the_block(self):
         class Guarded(bytearray):

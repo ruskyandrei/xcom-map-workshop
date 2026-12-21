@@ -367,6 +367,42 @@ class CompressWritten(unittest.TestCase):
             make_package(self.src, b'xyz' * 100, [300])
             self.assertTrue(decomp.decompress_pkg(self.src)[0].endswith(b'xyz'))
 
+    def test_compact_pass_uses_exact_final_bytes_even_across_unread_ranges(self):
+        start = self.uo0
+        edits = [(start + 290, bytes(40))]
+        fast = Path(self.dir.name) / 'fast.upk'
+        package_edit.compress_written(self.src, fast, edits)
+        result = package_edit.compress_written(self.src, self.dst, edits, compact=True)
+        out = Path(self.dst).read_bytes()
+        self.assertEqual(result['savedBytes'], fast.stat().st_size - len(out))
+        self.assertGreater(result['savedBytes'], 0)
+        self.assertEqual(decomp.decompress_pkg(fast)[0][start:], decomp.decompress_pkg(self.dst)[0][start:])
+        before = self.blocks(fast.read_bytes())
+        for off, (n, _, size) in self.blocks(out).items():
+            self.assertEqual(n, before[off][0])
+            self.assertLessEqual(size, before[off][2])
+        second = Path(self.dir.name) / 'again.upk'
+        again = package_edit.compress_written(self.dst, second, edits, compact=True)
+        self.assertFalse(again['written'])
+        self.assertEqual(again['savedBytes'], 0)
+
+    def test_compact_workers_and_already_encoded_inputs(self):
+        data = b''.join(b'abcdabce12345678' * 8191 + bytes([k]) * 16 for k in range(18))
+        make_package(self.src, data, [1 << 20, len(data) - (1 << 20)], block=1 << 17,
+                     encode=lambda i, part: lzo1x.compress(part))
+        for parallel in (False, True):
+            result = package_edit.compress_written(self.src, self.dst, compact=True, parallel=parallel)
+            self.assertEqual(result['blocks'], 0)
+            if result['written']:
+                self.assertLess(result['after'], result['before'])
+            actual = Path(self.dst if result['written'] else self.src).read_bytes()
+            if not parallel:
+                expected = actual
+            self.assertEqual(expected, actual)
+        with mock.patch.object(lzo1x, 'compress_compact', lambda part: lzo1x.compress(bytes(len(part)))):
+            with self.assertRaisesRegex(ValueError, 'does not decode'):
+                package_edit.compress_written(self.src, self.dst, compact=True)
+
     def test_the_games_blocks_and_the_one_that_does_not_compress_are_the_same_bytes(self):
         package_edit.compress_written(self.src, self.dst)
         out = Path(self.dst).read_bytes()

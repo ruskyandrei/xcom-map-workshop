@@ -1,7 +1,7 @@
 """LZO1X, the game's block compression, in plain Python: `decompress` (safe variant semantics, enough for UE3 blocks)
 and `compress` (one block in, one LZO1X stream out; F-266), one home for the format read and written.
 
-The compressor is greedy and makes one pass, with a dictionary of the last place each four-byte sequence was seen and
+The default compressor is greedy and makes one pass, with a dictionary of the last place each four-byte sequence was seen and
 the LZO library's fast compressor's skip-ahead through data that does not match (each step one byte longer for every
 32 bytes since the last match). It writes the forms the library's own compressors write and no other:
 - literal runs: the first as one byte 17 + n (n up to 238), later ones of 1 to 3 bytes in the low two bits of the match
@@ -9,7 +9,8 @@ the LZO library's fast compressor's skip-ahead through data that does not match 
 - matches of 4 bytes or more as M2 (up to 8 bytes, up to 2,048 back), M3 (any length, up to 16,384 back) and M4 (any
   length, 16,385 to 49,151 back); never the two- and three-byte special matches that may follow a literal run;
 - the end marker as the library's (17, 0, 0).
-It keeps the library's end-of-block rule on purpose, though `decompress` does not need it: no match starts in the
+The compact search also uses ordinary M2 matches of three bytes within 2,048 bytes. Both searches use the
+same instruction writer. It keeps the library's end-of-block rule on purpose, though `decompress` does not need it: no match starts in the
 block's last 13 bytes or reaches into them, so every stream ends with a literal run (the library's fast decoder copies
 in four-byte steps and relies on it). A block of 13 bytes or fewer is one literal run.
 """
@@ -91,6 +92,55 @@ def _common(data, a, b, most):
     return done
 
 
+def _match_length(data, at, ip, limit):
+    """Extend a known four-byte match without entering the literal tail."""
+    most = limit - ip
+    if most >= 8 and data[at + 4:at + 8] == data[ip + 4:ip + 8]:
+        return 8 + _common(data, at + 8, ip + 8, most - 8)
+    length = MIN_MATCH
+    while length < most and data[at + length] == data[ip + length]:
+        length += 1
+    return length
+
+
+def compress_compact(data):
+    """Search every literal position, including inside recently matched runs. Final packages only."""
+    data = bytes(data)
+    if not data:
+        raise ValueError('empty block')
+    out = bytearray()
+    short, long = {}, {}
+    start = ip = 0
+    limit = len(data) - TAIL
+    while ip + 3 <= limit:
+        three, four = data[ip:ip + 3], data[ip:ip + 4]
+        near, at = short.get(three), long.get(four)
+        short[three] = long[four] = ip
+        if at is not None and ip - at <= M4_MAX_OFFSET and ip + 4 <= limit:
+            length = _match_length(data, at, ip, limit)
+        elif near is not None and ip - near <= M2_MAX_OFFSET:
+            at, length = near, 3
+        else:
+            ip += 1
+            continue
+        # Defer a short match when one more literal buys a longer match at the next position.
+        if length <= 6 and ip + length + 1 < limit:
+            other = long.get(data[ip + 1:ip + 5])
+            if other is not None and ip + 1 - other <= M4_MAX_OFFSET and (
+                    data[ip + 1:ip + length + 2] == data[other:other + length + 1]):
+                ip += 1
+                continue
+        if ip > start:
+            _literals(out, data[start:ip], start == 0)
+        _match(out, ip - at, length)
+        for k in range(max(ip + 1, ip + length - M2_MAX_LEN), ip + length):
+            short[data[k:k + 3]] = long[data[k:k + 4]] = k
+        ip += length
+        start = ip
+    _literals(out, data[start:], start == 0)
+    return bytes(out) + END
+
+
 def compress(data):
     """`data` (one block, not empty) as an LZO1X stream that `decompress` gives back (see the module notes)."""
     data = bytes(data)
@@ -110,15 +160,7 @@ def compress(data):
         if at is None or ip - at > M4_MAX_OFFSET:
             ip += 1 + ((ip - ii) >> SKIP)
             continue
-        # the match's length: most are short, so four more bytes are tried as one slice before the doubling search
-        a, b = at + MIN_MATCH, ip + MIN_MATCH
-        most = limit - b
-        if most >= 4 and data[a:a + 4] == data[b:b + 4]:
-            length = MIN_MATCH + 4 + _common(data, a + 4, b + 4, most - 4)
-        else:
-            length = MIN_MATCH
-            while length - MIN_MATCH < most and data[at + length] == data[ip + length]:
-                length += 1
+        length = _match_length(data, at, ip, limit)
         if ip > ii:
             _literals(out, data[ii:ip], first)
         _match(out, ip - at, length)
