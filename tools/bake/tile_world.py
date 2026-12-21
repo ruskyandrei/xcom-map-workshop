@@ -239,7 +239,7 @@ class Piece:
         self.engine_box, self.engine_line = [], []     # what an engine trace meets, by extent
         self.traced = False
         self.skipped = 0
-        self.bounds = []        # each colliding component's world box (lo, hi), for the octree query
+        self.bounds = []        # each colliding component's world box (lo, hi)
         self.occupancy = []     # the components the occupancy step's PointCheck tests, as element lists
         self.sky = False        # the sky's backdrop, which the occupancy step leaves out (F-384)
 
@@ -577,18 +577,6 @@ class World:
                 continue
             if _overlap(el, centre, ext):
                 out.append((piece, el))
-        return out
-
-    def bounds_near(self, point, radius):
-        """The pieces whose components' bounds come within `radius` of `point` (an octree query of the collision
-        hash: the box of each colliding component's mesh bounds, as UE3 places it)."""
-        out = []
-        for piece in self.pieces:
-            for lo, hi in piece.bounds:
-                d = np.maximum(np.maximum(lo - point, 0.0), point - hi)
-                if float(d @ d) < radius * radius:
-                    out.append(piece)
-                    break
         return out
 
 

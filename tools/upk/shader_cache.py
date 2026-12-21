@@ -252,9 +252,6 @@ class Cache:
         kind, at, size, _ = self.shaders[sid]
         return bytes(self.data[at:at + size])
 
-    def shader_type(self, sid):
-        return self.shaders[sid][0]
-
     def shader(self, sid):
         return sm3.decode(self.shader_code(sid))
 

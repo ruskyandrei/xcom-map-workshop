@@ -299,12 +299,3 @@ def candidate(tiles, tile):
 # a corner a project marks with no wall along it (diagonal_keep.mark_cover): the cover location's point stands this far
 # from the tile's middle toward the corner
 NO_WALL_POINT = 20.0
-
-
-def diagonal_index(toward):
-    """The index into TABLE of the diagonal facing `toward` ((sx, sy), each +1 or -1, game axes): N (-1, 1), S (1, -1),
-    E (-1, -1), W (1, 1) (cover-build.md, section 4's diagonal table), or None for any other."""
-    for i, e in enumerate(TABLE):
-        if (round(e['dd'][0] / S), round(e['dd'][1] / S)) == tuple(int(v) for v in toward):
-            return i
-    return None
