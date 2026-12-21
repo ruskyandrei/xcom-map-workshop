@@ -32,6 +32,18 @@ export const anyModal = (doc = document) => topModal(doc) !== null;
 // Whether a dialog (or the look picker) is open: the editor's shortcuts take no keys then, and no other window opens.
 export function modalOpen() { return anyModal() || Boolean(lookPicker?.isOpen); }
 
+/** Ask once for the current document's decision. Its owner supplies the words and handles saving or discarding. */
+export function askLeave($, message) {
+  return new Promise(resolve => {
+    const modal = $('leaveDialog'); modal.hidden = false;
+    $('leaveName').textContent = message;
+    const done = value => { modal.hidden = true; resolve(value); };
+    $('leaveSave').onclick = () => done('save'); $('leaveDiscard').onclick = () => done('discard'); $('leaveCancel').onclick = () => done('cancel');
+    modal.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') done('cancel'); };
+    $('leaveCancel').focus();
+  });
+}
+
 const shown = el => Boolean(el?.isConnected) && el.getClientRects().length > 0 && !el.closest('[hidden]');
 
 /** The behaviour for every `.modal` of the page, put in once (before any listener that stops keys at the window, so

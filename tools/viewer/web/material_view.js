@@ -30,7 +30,7 @@ import { BUILT, MAPPINGS, ROLES, ROLE_TIPS, ROLE_WORDS, SIZE_KEY, batchRefusal, 
 import { data, setMaterialOpen, snapMode } from './editor_state.js';
 import { fitZoom, gameCameraPose } from './game_camera.js';
 import { stepWords, stepsOf } from './snap_steps.js';
-import { modalOpen } from './modal.js';
+import { askLeave, modalOpen } from './modal.js';
 import { commitTyping, fieldKey, typingIn } from './view_keys.js';
 
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
@@ -555,20 +555,10 @@ export function createMaterialView({ $, frame, camera, controls, renderer, viewp
   }
 
   // ---- the unsaved question (the builder's dialog), and leaving
-  function askLeave(what) {
-    return new Promise(resolve => {
-      const modal = $('leaveDialog'); modal.hidden = false;
-      $('leaveName').textContent = doc.aid ? `Save changes to ${doc.edit.name} before ${what}?`
-        : `Save ${doc.edit.name} before ${what}? A draft that is not saved is not kept: its pictures are let go.`;
-      const done = value => { modal.hidden = true; resolve(value); };
-      $('leaveSave').onclick = () => done('save'); $('leaveDiscard').onclick = () => done('discard'); $('leaveCancel').onclick = () => done('cancel');
-      modal.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') done('cancel'); };
-      $('leaveCancel').focus();
-    });
-  }
   async function leave(what) {
     if (!doc || !dirtyOf(doc.base, doc.edit)) return true;
-    const answer = await askLeave(what);
+    const answer = await askLeave($, doc.aid ? `Save changes to ${doc.edit.name} before ${what}?`
+      : `Save ${doc.edit.name} before ${what}? A draft that is not saved is not kept: its pictures are let go.`);
     if (answer === 'cancel') return false;
     if (answer === 'save') return saveIt();
     return true;

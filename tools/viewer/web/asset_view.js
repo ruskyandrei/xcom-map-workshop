@@ -57,7 +57,7 @@ import { HANDLE_PICK } from './handles.js';
 import { scaleMarker } from './lights_view.js';
 import { draggedLength } from './size_rules.js';
 import { stepsOf, stepWords } from './snap_steps.js';
-import { modalOpen } from './modal.js';
+import { askLeave, modalOpen } from './modal.js';
 import { exportAsset } from './asset_library.js';
 import { createAssetBreaking } from './asset_breaking.js';
 import { createAssetBoxes } from './asset_boxes.js';
@@ -651,19 +651,9 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   }
 
   // ---- the unsaved question (the builder's dialog), and leaving
-  function askLeave(what) {
-    return new Promise(resolve => {
-      const modal = $('leaveDialog'); modal.hidden = false;
-      $('leaveName').textContent = `Save changes to ${state.edit.name} before ${what}?`;
-      const done = value => { modal.hidden = true; resolve(value); };
-      $('leaveSave').onclick = () => done('save'); $('leaveDiscard').onclick = () => done('discard'); $('leaveCancel').onclick = () => done('cancel');
-      modal.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') done('cancel'); };
-      $('leaveCancel').focus();
-    });
-  }
   async function leave(what) {
     if (!state || state.readOnly || !dirtyOf(state.base, state.edit)) return true;
-    const answer = await askLeave(what);
+    const answer = await askLeave($, `Save changes to ${state.edit.name} before ${what}?`);
     if (answer === 'cancel') return false;
     if (answer === 'save') return save();
     return true;

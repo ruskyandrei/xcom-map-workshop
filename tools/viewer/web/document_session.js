@@ -16,6 +16,7 @@ import { cleanupOf, savedCleanup } from './exalt_cleanup.js';
 import { clearedPartsOf } from './clear_parts.js';
 import { onHub, PICK } from './edit_hub.js';
 import { logEvent } from './editor_log.js';
+import { askLeave } from './modal.js';
 import { readableEdits } from './project_open.js';
 import { activeMapId, adoptedDraft, areaBindings, builder, builderMode, buildTimer, clearedParts, copySerial, data, groups, projectIdentity, projectLoadoutArea,
          landingRead, landingZones, looksReady, patchAreas, project, projectAtmosphere, projectPatches, projectCleanup, projectBackgroundSound, projectSun, projectSkyranger, projectDiagonal, projectMapInfo, projectMissions, projectSpawnRules, recoveryKept,
@@ -81,16 +82,6 @@ export function createDocumentSession({ $, pendingPaint, applyState, bombHelperF
   async function discardAndGo(change) {
     await clearDocumentRecovery(); setLeaving(true); navigate(change);
   }
-  function askLeave() {
-    return new Promise(resolve => {
-      const modal = $('leaveDialog'); modal.hidden = false;
-      $('leaveName').textContent = `Save changes to ${builderMode ? builder.doc.name : project?.doc.name ?? 'this map'} before opening something else?`;
-      const done = value => { modal.hidden = true; resolve(value); };
-      $('leaveSave').onclick = () => done('save'); $('leaveDiscard').onclick = () => done('discard'); $('leaveCancel').onclick = () => done('cancel');
-      modal.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') done('cancel'); };
-      $('leaveCancel').focus();
-    });
-  }
   // A message under the header with its actions (recovered edits, a save conflict, a project that cannot open).
   // timeout (ms): a passing message closes itself after that long (Play in game's "Starting XCOM …"); hovering it
   // keeps it open, and × still closes it sooner. Without one it stays until dismissed.
@@ -142,7 +133,7 @@ export function createDocumentSession({ $, pendingPaint, applyState, bombHelperF
     navigating = true;
     try {
       if (unsavedDocument()) {
-        const decision = await askLeave();
+        const decision = await askLeave($, `Save changes to ${builderMode ? builder.doc.name : project?.doc.name ?? 'this map'} before opening something else?`);
         if (decision === 'cancel') return false;
         if (decision === 'save') {
           const saved = builderMode ? await saveBuilder() : project ? await saveProject() : await showFileDialog('save', true);
