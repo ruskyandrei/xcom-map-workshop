@@ -52,7 +52,6 @@ import math
 import os
 import re
 import shutil
-import struct
 import sys
 import threading
 import time
@@ -116,7 +115,6 @@ SLOT_BASES = ('PROP_Objects', 'PROP_DifOpc_Nrm', 'PROP_DifEms_Nrm', 'PROP_Glass'
 MODEL_LIGHT = 0.2           # a model's lightmap texels a unit to start with (the plan's 6.4)
 LIGHT_CHARTS = ('auto', 'second', 'first', 'split')     # how its light charts are laid (model_charts.METHODS); left out: auto
 PIVOT_MAX = 1e6
-PICTURE_KINDS = (('png', b'\x89PNG\r\n\x1a\n'), ('jpg', b'\xff\xd8\xff'), ('dds', b'DDS '))
 SLOT_NAME = re.compile(r'[A-Za-z][A-Za-z0-9_]{0,63}')
 LOOK_VALUES = 4096          # a saved look's numbers and words in all, as data only
 FLAG_ROLES = ('walking', 'cover', 'sight', 'floor', 'mouse')
@@ -368,11 +366,6 @@ def _asset_conditions(require):
     if not isinstance(digest, str) or not SHA256.fullmatch(digest):
         raise ProjectError(400, 'require.digest is the SHA-256 of the reviewed asset.')
     return dict(conditions({k: v for k, v in require.items() if k != 'digest'}), digest=digest)
-
-
-def picture_kind(data):
-    """'png', 'jpg' or 'dds' by a picture's first bytes, or None."""
-    return next((k for k, magic in PICTURE_KINDS if data.startswith(magic)), None)
 
 
 def check_picture(name, data):

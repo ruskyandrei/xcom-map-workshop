@@ -26,7 +26,6 @@ from projects import now
 
 GROWS = 1.5         # a side this many times longer (and a tile more) is "much larger"
 MOVES = 24.0        # its box's foot moved this many units about the pivot is "standing elsewhere"
-OVERRIDES = ('glow', 'material')    # what a slot may carry that the asset view or a tool set
 
 
 def _slot_rows(record):
