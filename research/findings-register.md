@@ -12699,6 +12699,14 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
 
 ## Toolchain
 
+### F-1037 · Compact final packages preserved decoded data on six complete bakes
+
+**Measured** (21 December 2026, [EXP-232](experiments/EXP-232-map-package-verification.md), offline).
+The [writer](../tools/upk/package_edit.py) shortened 7,075 of 7,139 blocks. The installed
+sets fell from 308.30 to 284.85 MB. A second decoder agreed on every block. An independent
+256 px paint option further reduced one 71.91 MB map to 53.16 MB by discarding its most
+detailed paint levels. Full detail remains the default. In-game checks remain open.
+
 ### F-1036 · Repeated paint previews can share checked binary pictures
 
 **Measured** (21 December 2026, [EXP-231](experiments/EXP-231-painted-preview-delivery.md), offline).
