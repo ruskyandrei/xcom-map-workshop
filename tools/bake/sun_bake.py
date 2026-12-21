@@ -359,7 +359,7 @@ def give_shadow_maps(src, dst, pieces):
         if piece['existing'] is None:
             piece['shadowMap'] = frac_walls.shadow_map_export(g, p, walker, ci, dict(
                 source=dominant['source'], size=layout['size'], scale=layout['scale'], bias=layout['bias'], clone=True))
-            data = frac_walls.set_shadow_refs(data, frac_walls.native_props_end(walker, data, start), objects,
+            data = frac_walls.set_shadow_refs(data, native_copy.props_end(walker, data, start), objects,
                                               add=piece['shadowMap'])
         else:
             piece['shadowMap'] = piece['existing']

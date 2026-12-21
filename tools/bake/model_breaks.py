@@ -401,8 +401,8 @@ def _inherited(walker, p, index, skip):
 
 def _add_raw(walker, g, data, start, raws):
     """`data` with the raw tagged properties `raws` added before its closing None."""
-    import frac_walls
-    end = frac_walls.native_props_end(walker, data, start)
+    import native_copy
+    end = native_copy.props_end(walker, data, start)
     return bytes(data[:end - 8]) + b''.join(raws) + bytes(data[end - 8:])
 
 
@@ -428,13 +428,14 @@ def _even_lightmap(p, light):
 def _swap_record(g, p, walker, comp_old, comp_new, wreck, light, dominant, matrix):
     """The component's destroyed mesh-swap record (slot 1) naming the wreck's mesh, lit as `light` says."""
     import frac_walls
+    import native_copy
     import native_fields
     import props as legacy_props
     from package import Reader
     e = p.exports[comp_old - 1]
     start = legacy_props.props_start(p.data, e, p.names) - e['off']
     data = bytes(g.export_data(comp_new))
-    at = frac_walls.native_props_end(walker, data, start)
+    at = native_copy.props_end(walker, data, start)
     lods = native_fields.mesh_lods(Reader(data, at), frac_walls.GrownObjects(g))
     if len(lods['swaps']) != 2:
         raise BreakError('the map saves no mesh-swap records on its components (a package of another game)')

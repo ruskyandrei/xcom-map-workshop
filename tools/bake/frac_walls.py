@@ -1083,6 +1083,7 @@ def component_data(g, walker, p, old, new, mesh_index, built, paint, matrix, lig
     gives it none of that light (follow-ups item 2.2: the donor's map is laid out for the donor's mesh). `gone`: the
     fragments its blasts knock out (made_blasts.hidden), saved as the game's maps save painted-out fragments:
     EditorPaintedVisibleFragments and DestroyedChunks."""
+    import native_copy
     e = p.exports[old - 1]
     start = legacy_props.props_start(p.data, e, p.names) - e['off']
     data = bytearray(g.export_data(new))
@@ -1104,7 +1105,7 @@ def component_data(g, walker, p, old, new, mesh_index, built, paint, matrix, lig
         struct.pack_into(fmt, data, at, value)
     if shadow:
         data = bytearray(irrelevant(walker, g, data, start, shadow['guid'], shadow['export'] is None))
-    end_props = native_props_end(walker, data, start)
+    end_props = native_copy.props_end(walker, data, start)
     objects = GrownObjects(g)
     data = bytearray(set_light(bytes(data), end_props, light, objects))
     flag, end = _lod_colours(data, end_props, objects)
@@ -1251,19 +1252,9 @@ def painted_arrays(g, walker, data, start, visible=None, chunks=None):
             data = data[:tag] + data[at + size:]
     if visible is None:
         return data
-    end = native_props_end(walker, data, start) - 8
+    end = native_copy.props_end(walker, data, start) - 8
     return (data[:end] + _tag(g, 'EditorPaintedVisibleFragments', 'ArrayProperty', len(visible)) + visible
             + _tag(g, 'DestroyedChunks', 'ArrayProperty', len(chunks)) + chunks + data[end:])
-
-
-def native_props_end(walker, data, start):
-    """Where the tagged properties from `start` end (after their None)."""
-    gen = walker.walk(bytes(data), start, len(data))
-    try:
-        while True:
-            next(gen)
-    except StopIteration as done:
-        return done.value
 
 
 # ---------------------------------------------------------------------------------------------------- the exports

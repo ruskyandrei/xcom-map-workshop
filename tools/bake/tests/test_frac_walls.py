@@ -277,6 +277,23 @@ class LodReaders(unittest.TestCase):
     places, a shadow map added) take their places from native_fields' one reader, which holds each count to the bytes:
     what does not read is a ValueError, not bytes read on past the record."""
 
+    def test_tagged_edits_stop_at_the_native_payload_and_use_grown_names(self):
+        from types import SimpleNamespace
+        import model_breaks
+        import native_copy
+        names = ['None', 'ArrayProperty', 'EditorPaintedVisibleFragments', 'DestroyedChunks']
+        g = SimpleNamespace(names=names, name=names.index)
+        walker = native_copy.Walker(SimpleNamespace(names=['None']), g)
+        data, at, _ = made_up_component()
+        empty = bytes(4)
+        painted = frac_walls.painted_arrays(g, walker, data, 4, empty, empty)
+        raw = [frac_walls._tag(g, name, 'ArrayProperty', 4) + empty for name in names[2:]]
+        self.assertEqual(painted, model_breaks._add_raw(walker, g, data, 4, raw))
+        self.assertEqual(painted[native_copy.props_end(walker, painted, 4):], data[at:])
+        self.assertEqual(frac_walls.painted_arrays(g, walker, painted, 4), data)
+        with self.assertRaisesRegex(ValueError, '^no closing None$'):
+            model_breaks._add_raw(walker, g, data[:at - 1], 4, raw)
+
     def test_the_places_are_the_records(self):
         data, at, where = made_up_component()
         objects = MadeUpObjects()
