@@ -89,7 +89,7 @@ export function createMapMenu({ $, assets, dirty, flashHint, goTo, recoverPrefab
                  here: id => assets.materialsHere(id) },
     // (the saved looks, stage M6: their cards' samples, one opened read-only, the walls showing one, the page's own
     // listing read again after a change: app.js, called through)
-    looks: { pictureOf: row => assets.lookPicture(row), open: id => assets.openLook(id), here: (row, left) => assets.looksHere(row, left),
+    looks: { pictureOf: row => assets.lookPicture(row), open: id => assets.openLook(id),
              changed: id => assets.looksChanged(id) } });
   assetSwitch = openSwitch($('openAssetForm').querySelector('.dialoghead'), 'assets', switchTo);
   const mapLabel = id => mapCatalogue?.maps.find(m => m.id === id)?.label ?? id ?? '';

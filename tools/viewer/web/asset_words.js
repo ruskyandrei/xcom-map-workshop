@@ -3,9 +3,12 @@
 // cards the Assets side shows, what an import found (the Import a model window's rows) or why it was refused, a
 // picture's stored size and what each size costs, and the weight box (asset_weight.py's record) in words: two figures,
 // the bar of what they are made of, the heaviest assets and, past the limit, the heaviest one and its cheapest remedy.
-import { lookLines } from './look_words.js';
+import { lookLines, showsLook } from './look_words.js';
 import { plural } from './dom_words.js';
+import { isFree } from './made_free.js';
+import { assetOf, namedZones } from './made_materials.js';
 import { sizeWords } from './made_models.js';
+import { paintSources } from './paint_materials.js';
 
 const MB = 1 << 20;
 const grouped = n => Number(n).toLocaleString('en-GB');
@@ -57,26 +60,62 @@ export const CHIPS = [['all', 'All'], ['models', 'Models'], ['materials', 'Mater
                       ['here', 'In this map'], ['deleted', 'Deleted']];
 // (the kinds each chip of one kind shows)
 const ONE_KIND = { models: 'model', materials: 'material', looks: 'look' };
-/** The cards the Assets side shows: the models and materials (or the deleted ones) matching the find box's words
- *  (name, id or tag) and the chip, in the order chosen ('saved': last saved first, or 'name'). `here(row)`: how many
- *  times the open document uses it (a model's placements, the made pieces naming a material). A material's row is
- *  marked `kind: 'material'`. */
-export function shownAssets(models, deleted, { words = '', chip = 'all', here = () => 0, order = 'saved', materials = [], looks = [] } = {}) {
+
+/** A made piece counts once for each material, even across several zones and painted layers. */
+export function pieceMaterials(added) {
+  const ids = new Set();
+  for (const [, entry] of namedZones(added?.generated)) {
+    const ref = assetOf(entry);
+    if (ref) ids.add(ref.asset);
+  }
+  for (const ref of paintSources(added)) ids.add(ref.asset);
+  return ids;
+}
+
+/** One render's typed rows and usage counts. Direct placements alone count here. Replace also checks wrecks.
+ *  Keep counts separate from the rows used for pictures and file actions. */
+export function assetRows(models, materials, looks, left, roots) {
+  const rows = [...models.map(m => ({ ...m, kind: 'model' })), ...materials.map(m => ({ ...m, kind: 'material' })),
+                ...looks.map(m => ({ ...m, kind: 'look' }))];
+  const counts = { model: new Map(), material: new Map(), look: new Map() }, walls = [];
+  const count = (table, id) => table.set(id, (table.get(id) ?? 0) + 1);
+  if (rows.length) for (const { userData } of roots) {
+    if (userData.deleted) continue;
+    const added = userData.source.added, g = added?.generated;
+    if (!added) continue;
+    if (g?.kind === 'model') {
+      if (models.length && g.model?.asset) count(counts.model, g.model.asset);
+      continue;
+    }
+    if (materials.length) for (const id of pieceMaterials(added)) count(counts.material, id);
+    if (looks.length && left && g?.kind === 'fracWall' && isFree(g)) walls.push(g.wall);
+  }
+  for (const look of looks) {
+    if (look.state !== 'ok') continue;
+    for (const wall of walls) if (showsLook(wall, left, look.choices)) count(counts.look, look.id);
+  }
+  return { rows, here: row => counts[row.kind].get(row.id) ?? 0 };
+}
+
+/** The cards matching the find box and chip, ordered by latest save or by name. */
+export function shownAssets({ rows, here }, deleted, { words = '', chip = 'all', order = 'saved' } = {}) {
   const want = words.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const matches = a => want.every(w => `${a.name ?? ''} ${a.id} ${(a.tags ?? []).join(' ')}`.toLowerCase().includes(w));
   const byName = (a, b) => String(a.name ?? a.id).localeCompare(String(b.name ?? b.id));
   if (chip === 'deleted') return deleted.filter(matches).map(d => ({ ...d, deleted: true }));
-  const all = [...models.map(m => ({ ...m, kind: 'model' })), ...materials.map(m => ({ ...m, kind: 'material' })),
-               ...looks.map(m => ({ ...m, kind: 'look' }))].filter(a => !ONE_KIND[chip] || a.kind === ONE_KIND[chip]);
-  const list = all.filter(a => matches(a) && (chip !== 'favourites' || a.favourite) && (chip !== 'here' || here(a) > 0));
+  const list = rows.filter(a => (!ONE_KIND[chip] || a.kind === ONE_KIND[chip]) && matches(a)
+    && (chip !== 'favourites' || a.favourite) && (chip !== 'here' || here(a) > 0));
   return list.sort(order === 'name' ? byName : (a, b) => String(b.savedAt ?? '').localeCompare(String(a.savedAt ?? '')) || byName(a, b));
 }
 /** Each chip's count. */
-export function chipCounts(models, deleted, here = () => 0, materials = [], looks = []) {
-  const both = [...models.map(m => ({ ...m, kind: 'model' })), ...materials.map(m => ({ ...m, kind: 'material' })),
-                ...looks.map(m => ({ ...m, kind: 'look' }))];
-  return { all: both.length, models: models.length, materials: materials.length, looks: looks.length, favourites: both.filter(a => a.favourite).length,
-           here: both.filter(a => here(a) > 0).length, deleted: deleted.length };
+export function chipCounts({ rows, here }, deleted) {
+  const counts = { all: rows.length, models: 0, materials: 0, looks: 0, favourites: 0, here: 0, deleted: deleted.length };
+  for (const row of rows) {
+    counts[row.kind + 's']++;
+    if (row.favourite) counts.favourites++;
+    if (here(row)) counts.here++;
+  }
+  return counts;
 }
 /** The line under the chips: how what the chip shows is used, and how one is made (each chip its own). */
 export function placeWords(chip) {

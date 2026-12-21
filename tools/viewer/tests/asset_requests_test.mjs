@@ -170,7 +170,7 @@ class Element extends EventTarget {
   setAttribute() {}
 }
 
-function libraryPage() {
+function libraryPage(placements = () => 0) {
   const lists = [], counts = [], weights = [];
   globalThis.document = { createElement: () => new Element() };
   globalThis.fetch = async url => {
@@ -182,11 +182,55 @@ function libraryPage() {
     .split(' ').map(name => [name, new Element()]));
   let project = 'first';
   setLastBuildValue(null);
-  const library = createAssetLibraryWindow({ els, placements: () => 0, projectId: () => project,
+  const library = createAssetLibraryWindow({ els, placements, projectId: () => project,
     pictureOf: () => new Element(), onCounts: count => counts.push(count) });
   const title = () => els.cards.children[1].children.find(c => c.className === 'weightline').title;
   return { lists, counts, weights, library, els, title, switchProject: id => { project = id; } };
 }
+
+test('each filter or chip redraw counts the current document once, including edits and undo', async () => {
+  const { models } = modelPage();
+  const { lists, library, els } = libraryPage(models.placements);
+  const rows = Array.from({ length: 100 }, (_, i) => ({ id: 'cart' + i, state: 'newer' }));
+  for (let i = 0; i < 1000; i++) {
+    const generated = { kind: 'model', model: { asset: rows[i % rows.length].id } };
+    roots.set(i, { userData: { source: { added: { generated } } } });
+  }
+  const load = library.refresh('cart0');
+  lists[0].reply({ models: rows });
+  await load;
+  const values = roots.values.bind(roots);
+  let visits = 0, draws = 0;
+  roots.values = function* () { for (const root of values()) { visits++; yield root; } };
+  const replace = els.cards.replaceChildren.bind(els.cards);
+  els.cards.replaceChildren = (...cards) => { draws++; replace(...cards); };
+  const draw = (action, cards, count) => {
+    visits = draws = 0;
+    action();
+    assert.equal(visits, roots.size);
+    assert.equal(draws, 1);
+    assert.equal(library.state().cards.length, cards + 1);   // plus Import
+    if (count) {
+      assert.equal(library.state().chosen, 'cart0');
+      const first = els.cards.children.find(c => c.dataset.id === 'cart0');
+      assert.equal(first.querySelector('.tags').children[0].textContent, `×${count} here`);
+    }
+  };
+  try {
+    draw(() => library.setChip('all'), 100, 10);
+    draw(() => library.setChip('here'), 100, 10);
+    roots.get(0).userData.deleted = true;
+    els.filter.value = 'cart0';
+    draw(() => els.filter.dispatchEvent(new Event('input')), 1, 9);
+    roots.get(0).userData.deleted = false;
+    draw(library.render, 1, 10);
+    roots.clear();
+    draw(library.render, 0, 0);
+  } finally {
+    delete roots.values;
+    roots.clear();
+  }
+});
 
 test('late listing success or failure leaves the new cards, count, selected row and notice intact', async () => {
   const { lists, counts, library, els } = libraryPage();
@@ -272,6 +316,23 @@ test('an invalidated weight cannot replace its successor even at the same revisi
   library.render();
   await turn();
   assert.match(title(), /2\.0 MB more/);
+});
+
+test('the single saved-look browser query follows the listed fields and skips deleted walls', async () => {
+  const row = { id: 'brick', state: 'ok', choices: { free: 1, cap: 40, look: 'brick' } };
+  const generated = { kind: 'fracWall', version: 5, wall: { free: 1, cap: 80, look: 'brick' } };
+  globalThis.fetch = async () => response({ looks: [row], left: ['cap'] });
+  const saved = createSavedLooks({});
+  const listing = await saved.list();
+  roots.clear();
+  roots.set('wall', { userData: { source: { added: { generated } } } });
+  assert.equal(saved.here(listing.looks[0], listing.left), 1);
+  assert.equal(saved.here(row), 1);
+  assert.equal(saved.here(row, []), 0);
+  assert.equal(saved.here(undefined, listing.left), 0);
+  roots.get('wall').userData.deleted = true;
+  assert.equal(saved.here(row), 0);
+  roots.clear();
 });
 
 test('changing a look or its material invalidates the listing in flight', async () => {

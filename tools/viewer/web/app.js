@@ -597,7 +597,7 @@ const { assetImport, assetWindow, makeMapBrowser, mapLabel, refreshMapList, rend
             pictures: files => materialView.openPictures(files), materialsHere: (id, ids) => materialCards.named(id, ids),
             // (the saved looks: saved_look_wiring.js and look_window.js, made further down)
             lookPicture: row => savedLooks.pictureOf(row), openLook: id => lookWindow.open(id),
-            looksHere: (row, left) => savedLooks.here(row, left), looksChanged: id => savedLooks.changed(id) },
+            looksChanged: id => savedLooks.changed(id) },
   // (made further down: called through, since it is not made yet while this runs)
   stopPlacing: () => stopPlacing() });
 // Build and Play in game (build_play.js): Build's panel and the window that follows a build, Play in game with its

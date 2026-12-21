@@ -3,14 +3,13 @@
 // panel or a patch tiled at its repeat, as the look picker's Materials side draws the game's (zone_rows_wiring.js
 // prepareSample). The Open window's Assets side shows them on its Materials cards (pictureOf: its colour picture as the
 // Build makes it until the sample is drawn, one a frame from the draw loop), and the picker's Mine cards are drawn by
-// prepare. named(id): how many made pieces of the open map or prefab name the material (the Assets side's In this map).
+// prepare. named(id) counts uses for a deletion or the Import window's Replace.
 //
 // createMaterialCards takes what it needs of app.js as one argument object.
 import * as THREE from 'three';
 import { readMaterial } from './asset_api.js';
+import { pieceMaterials } from './asset_words.js';
 import { data, pieces, roots } from './editor_state.js';
-import { assetOf, namedZones } from './made_materials.js';
-import { paintSources } from './paint_materials.js';
 import { createSamplePictures } from './sample_pictures.js';
 import { SAMPLES, sampleUvs } from './material_side.js';
 
@@ -72,9 +71,8 @@ export function createMaterialCards({ material, materialCache, materialKey, trac
     let n = 0;
     for (const r of roots.values()) {
       if (r.userData.deleted) continue;
-      const g = r.userData.source.added?.generated;
-      if (g?.kind === 'model' ? users.has(g.model?.asset) : namedZones(g).some(([, e]) => assetOf(e)?.asset === id)
-          || paintSources(r.userData.source.added).some(ref => ref.asset === id)) n++;
+      const added = r.userData.source.added, g = added?.generated;
+      if (g?.kind === 'model' ? users.has(g.model?.asset) : added && pieceMaterials(added).has(id)) n++;
     }
     return n;
   }

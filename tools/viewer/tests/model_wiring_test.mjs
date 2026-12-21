@@ -44,11 +44,12 @@ assert.equal(wiring.usesHere('cart-wreck'), 2);
 assert.equal(wiring.usesHere('cart'), 2);
 assert.equal(wiring.usesHere('lamp'), 1);
 assert.equal(wiring.usesHere('nothing'), 0);
-// Replace counts model and wreck slots from the check even with no wreck drawn. Two zones on one piece count once.
+// Replace counts model and wreck slots from the check even with no wreck drawn. Zones and paint count a piece once.
 const cards = createMaterialCards({});
 const zone = { material: { asset: 'paint', revision: 1 } };
 const wall = { kind: 'fracWall', wall: { sides: { A: { surface: zone }, B: { surface: zone } } } };
-roots.set('wall', { userData: { source: { added: { generated: wall } } } });
+const surfacePaint = { surfaces: [{ palette: { layers: [{ source: zone.material }] } }] };
+roots.set('wall', { userData: { source: { added: { generated: wall, surfacePaint } } } });
 roots.set('removed', { userData: { deleted: true, source: { added: { generated: wall } } } });
 assert.equal(wiring.entryOf('cart-wreck'), null);
 assert.equal(cards.named('paint'), 1);

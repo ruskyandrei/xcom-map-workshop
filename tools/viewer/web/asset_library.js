@@ -21,16 +21,16 @@
 // line and the counts painted elsewhere (onCounts(n)), what follows a card's delete or restore of an asset (onChanged(kind,
 // id): a model's placements drawn again, KB-187; a material's made pieces and bound models as a save draws them); for
 // materials `materials`: { pictureOf(row), open(id),
-// pictures(files), here(id) }; for saved looks `looks`: { pictureOf(row), open(id), here(row, left) }. Its own state is
+// pictures(files), here(id) }; for saved looks `looks`: { pictureOf(row), open(id) }. Its own state is
 // the listings, the deleted ones and the choice.
 import { bundleAddress, deleteLook, deleteMaterial, deleteModel, deletedModels, duplicateLook, duplicateMaterial, duplicateModel, exportSummary,
          listLooks, listMaterials, listModels, modelWeight, renameLook, renameMaterial, renameModel, restoreModel, starLook, starMaterial,
          starModel } from './asset_api.js';
 import { isPicture } from './material_view_rules.js';
 import { exportWords } from './asset_exchange_words.js';
-import { CHIPS, cardLines, chipCounts, deletedWhen, emptyWords, placeWords, shownAssets, weightWords } from './asset_words.js';
+import { CHIPS, assetRows, cardLines, chipCounts, deletedWhen, emptyWords, placeWords, shownAssets, weightWords } from './asset_words.js';
 import { plural } from './dom_words.js';
-import { lastBuild } from './editor_state.js';
+import { lastBuild, roots } from './editor_state.js';
 import { nextStop, tabOrder } from './modal.js';
 
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
@@ -65,8 +65,6 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
     ?? (key?.startsWith('look:') ? ((m => m && { ...m, kind: 'look' })(looks.find(m => m.id === key.slice(5)))) : null)
     ?? ((m => m && { ...m, kind: 'model' })(models.find(m => m.id === key)))
     ?? ((d => d && { ...d, deleted: true })(deleted.find(d => d.entry === key))) ?? null;
-  // how many times the open document uses a card's asset: a model's placements, the made pieces naming a material
-  const usedHere = a => (a.kind === 'material' ? mats?.here(a.id) ?? 0 : a.kind === 'look' ? lk?.here(a, left) ?? 0 : placements(a.id));
   const noun = m => (m.kind === 'material' || m.kind === 'look' ? m.kind : 'model');
 
   function note(message) {
@@ -111,7 +109,7 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
       if (line.isConnected) paint(w);
     });
   }
-  function card(m) {
+  function card(m, usedHere) {
     const item = el('div', { className: 'card assetcard', tabIndex: -1 });
     item.setAttribute('role', 'option');
     if (m === IMPORT) {
@@ -157,8 +155,7 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
     item.ondblclick = () => { choose(item.dataset.id, true); submit(); };
     return item;
   }
-  function chips() {
-    const counts = chipCounts(models, deleted, usedHere, materials, looks);
+  function chips(counts) {
     els.chips.replaceChildren(...CHIPS.map(([key, word]) => {
       const b = el('button', { type: 'button', className: `mapchip${key === 'deleted' ? ' dimchip' : ''}` }, `${word} `, el('span', { className: 'n', textContent: String(counts[key]) }));
       b.setAttribute('aria-pressed', String(key === chip));
@@ -169,24 +166,25 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
   function render() {
     if (els.root.hidden) return;
     weightScope();
-    chips();
-    const list = shownAssets(models, deleted, { words: els.filter.value, chip, here: usedHere, order, materials, looks });
+    const assets = assetRows(models, materials, looks, left, roots.values());
+    chips(chipCounts(assets, deleted));
+    const list = shownAssets(assets, deleted, { words: els.filter.value, chip, order });
     const shown = chip === 'deleted' ? list : [IMPORT, ...list];
-    els.cards.replaceChildren(...shown.map(card));
+    els.cards.replaceChildren(...shown.map(m => card(m, assets.here)));
     if (!list.length) els.cards.append(el('p', { className: 'cardsempty', textContent: !loaded ? 'Reading your assets…' : emptyWords(chip, models.length + materials.length + looks.length > 0) }));
     const ids = new Set(shown.map(keyOf));
     if (!ids.has(chosen)) chosen = list[0] ? keyOf(list[0]) : (chip === 'deleted' ? null : IMPORT);
     els.count.textContent = !loaded ? '' : `${plural(models.length + materials.length + looks.length, 'asset')}${deleted.length ? ` · ${deleted.length} deleted` : ''}`;
     note(error ? `Your assets could not be listed: ${error}` : '');
     if (els.place) els.place.textContent = placeWords(chip);
-    paintChosen(false);
+    paintChosen(false, assets.here);
   }
-  function paintChosen(focus) {
+  function paintChosen(focus, usedHere) {
     for (const c of cards()) { const on = c.dataset.id === chosen; c.classList.toggle('on', on); c.setAttribute('aria-selected', on); }
     const at = cards().find(c => c.dataset.id === chosen);
     at?.scrollIntoView({ block: 'nearest' });
     if (focus) at?.focus();
-    acts();
+    acts(usedHere);
     const m = rowOf(chosen);
     els.ok.textContent = chosen === IMPORT ? 'Import…' : m?.deleted ? 'Restore' : 'Open';
     els.ok.disabled = !chosen || Boolean(busy) || (m && !m.deleted && m.state !== 'ok' && m.state !== 'newer');
@@ -201,7 +199,7 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
     b.onclick = run; return b;
   };
   // The chosen card's actions (the mock's row): Rename, Duplicate, Delete; a deleted one's Restore.
-  function acts() {
+  function acts(usedHere) {
     const m = chosen && chosen !== IMPORT ? rowOf(chosen) : null;
     els.acts.replaceChildren();
     els.acts.hidden = !m;
@@ -222,7 +220,8 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
       els.acts.append(input, el('small', { textContent: 'Enter renames it · Esc leaves it' }));
       setTimeout(() => { input.focus(); input.select(); }, 0);
     } else if (busy?.mode === 'delete') {
-      const here = usedHere(m), material = m.kind === 'material';
+      const material = m.kind === 'material';
+      const here = usedHere ? usedHere(m) : material ? mats.here(m.id) : m.kind === 'model' ? placements(m.id) : 0;
       els.acts.append(el('strong', { textContent: `Delete ${m.name ?? m.id}?` }),
         el('small', { textContent: m.kind === 'look'
           ? 'It waits under Deleted until it is restored. Walls given it keep it: each holds its own copy of what the look set.'

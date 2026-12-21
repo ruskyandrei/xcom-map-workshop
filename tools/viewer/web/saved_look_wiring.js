@@ -9,13 +9,14 @@
 //   or a run's walls, or every wall picked), one undo step: the server gives each wall's numbers, then the wall is made
 //   again on the base look's donor with them, as a look change does (setMadeLook); what did not fit is said (apply);
 // - the picker's Looks side's Yours (pickerSide: the cards' list, their samples and what a click does);
-// - how many walls of what is open show a look as saved (here: the listing's `left`, the fields each wall keeps).
+// - how many walls show a saved look, by the Assets window's rule in asset_words.js.
 //
 // createSavedLooks takes what it needs of app.js as one argument object, when app.js makes it. Its own state is the
 // listing and the cards' pictures.
 import * as THREE from 'three';
 import { call } from './api.js';
 import { listLooks } from './asset_api.js';
+import { assetRows } from './asset_words.js';
 import { data, geometryCache, pieces, roots } from './editor_state.js';
 import { catalogued, loadLooks, lookFromEntry } from './looks.js';
 import { appliedWords, sameData, showsLook } from './look_words.js';
@@ -150,16 +151,11 @@ export function createSavedLooks({ assetUrl, boundsOf, faceTemplate, flashHint, 
     return n && listing ? (listing.looks ?? []).find(l => l.state === 'ok' && showsLook(n, listing.left, l.choices))?.id ?? null : null;
   }
 
-  /** How many made walls of what is open show the look `row` as saved (the Assets side's In this map), by the fields
-   *  each wall keeps of its own (`left`: a listing's). */
+  /** The single-look query exposed to browser checks. The window counts all cards together in its render. */
   function here(row, left = listing?.left) {
-    if (!left || row?.state !== 'ok') return 0;
-    let n = 0;
-    for (const r of roots.values()) {
-      const g = r.userData.source.added?.generated;
-      if (!r.userData.deleted && g?.kind === 'fracWall' && isFree(g) && showsLook(g.wall, left, row.choices)) n++;
-    }
-    return n;
+    if (!row || !left) return 0;
+    const assets = assetRows([], [], [row], left, roots.values());
+    return assets.here(assets.rows[0]);
   }
   return { apply, baseLook, changed, drawFrame: pictures.drawFrame, here, list, materialSaved, pickerSide, pictureOf, prepare,
            get busy() { return pictures.busy; } };
