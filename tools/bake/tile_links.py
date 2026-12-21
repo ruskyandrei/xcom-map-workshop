@@ -22,8 +22,9 @@ sys.path.insert(0, str(HERE.parent / 'upk'))
 sys.path.insert(0, str(HERE.parent / 'viewer'))
 sys.path.insert(0, str(HERE))
 
+from tile_rule import FLOOR, OCCUPIED, PARTLY, RAMP
+
 TILE = (96.0, 96.0, 64.0)
-FLOOR, RAMP, OCCUPIED, PARTLY = 0x2000, 0x4000, 0x8000, 0x10000
 UP_BLOCKED, DOWN_BLOCKED = 0x40, 0x20
 STAND2X2, DROP2 = 0x100000, 0x200000
 NORMAL, CLIMB_OVER, CLIMB_ONTO, LADDER, DROP_DOWN, LANDING, KICK_DOOR, WALL_CLIMB, JUMP_UP = 1, 2, 3, 4, 5, 7, 9, 10, 11

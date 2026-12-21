@@ -53,9 +53,9 @@ import game_scene
 import map_runs
 import project_checks
 from project_checks import COVER_FAMILY, DOOR_CLASSES, JUDGED_HEIGHT, overlap
+from tile_rule import FLOOR
 import workspace
 
-FLOOR, RAMP, OCCUPIED, PARTLY = 0x2000, 0x4000, 0x8000, 0x10000
 TOWARD = {(-1, 0): 2, (1, 0): 3, (0, -1): 1, (0, 1): 0}     # the tile_rule.TABLE index of the way toward a neighbour
 SAME = 0.6                  # a built piece within this of a record's place is that record's
 SIDE_IN = 12.0              # a side tile counts where its middle lies this far inside the piece's side

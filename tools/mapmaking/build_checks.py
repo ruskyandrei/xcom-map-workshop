@@ -47,7 +47,7 @@ import paths
 paths.use('bake', 'upk', 'viewer', 'editor', 'shapes')
 
 from command_results import UNAVAILABLE, USAGE, Result, Stop, progress
-from build_tiles import BuildTiles
+from build_tiles import BuildTiles, nearest, walk
 import game_scene
 import map_runs
 from play_checks import (CLIMB_ONTO, CLIMB_OVER, DROP_DOWN, JUMP_UP, JUMPER, KICK_DOOR, LADDER, LINK_NAMES,  # noqa: F401
@@ -85,19 +85,6 @@ def by_level(tiles):
 
 # ---- a built map's tiles, as the checks read them ----------------------------------------------------------------------
 
-def walk(graph, starts):
-    """{tile: (the tile it was reached from, the link's kind)} from `starts`, breadth first."""
-    reached = {tuple(s): (None, None) for s in starts}
-    queue = collections.deque(reached)
-    while queue:
-        t = queue.popleft()
-        for n, k in graph.get(t, ()):
-            if n not in reached:
-                reached[n] = (t, k)
-                queue.append(n)
-    return reached
-
-
 def reverse(graph):
     out = collections.defaultdict(list)
     for t, row in graph.items():
@@ -115,16 +102,6 @@ def way_kinds(reached, tile):
             kinds[LINK_NAMES.get(k, str(k))] += 1
         t = prev
     return kinds
-
-
-def nearest(reached, targets):
-    best = None
-    for t in reached:
-        for g in targets:
-            d = max(abs(t[0] - g[0]), abs(t[1] - g[1])) + abs(t[2] - g[2])
-            if best is None or d < best[1]:
-                best = (t, d)
-    return best
 
 
 def groups(tile_set):

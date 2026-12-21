@@ -8,6 +8,30 @@ from tile_links import FLOOR, full
 TILE = 96.0
 
 
+def walk(graph, starts):
+    """{tile: (the tile it was reached from, the link's kind)} from `starts`, breadth first."""
+    reached = {tuple(s): (None, None) for s in starts}
+    queue = collections.deque(reached)
+    while queue:
+        t = queue.popleft()
+        for n, k in graph.get(t, ()):
+            if n not in reached:
+                reached[n] = (t, k)
+                queue.append(n)
+    return reached
+
+
+def nearest(reached, targets):
+    """The reached tile nearest any of `targets` (across, then up), and how many tiles from it."""
+    best = None
+    for t in reached:
+        for g in targets:
+            d = max(abs(t[0] - g[0]), abs(t[1] - g[1])) + abs(t[2] - g[2])
+            if best is None or d < best[1]:
+                best = (t, d)
+    return best
+
+
 class BuildTiles:
     """A built map's tiles: `flags` {tile: static flags}, `floors` {tile: dict(loc, actor (the floor piece's export),
     links (the list the package stores))}, `rebuilt` {tile: [link dict(to, types, obj)]} (the game's link step and

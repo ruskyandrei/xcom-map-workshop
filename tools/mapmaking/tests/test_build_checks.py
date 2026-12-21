@@ -15,6 +15,37 @@ import mapmaker
 LADDER, DROP = bc.LADDER, bc.DROP_DOWN
 
 
+class SharedRoutes(unittest.TestCase):
+    def test_multiple_starts_preserve_first_predecessor_and_first_equal_distance(self):
+        import play_checks_map as play
+        a, b, c = (0, 0, 0), (2, 0, 0), (1, 1, 0)
+        graph = {a: [(c, None)], b: [(c, LADDER)]}
+        grid = SimpleNamespace(forward=graph, back=bc.reverse(graph))
+        for starts in ([a, b], [b, a]):
+            reached = bc.walk(graph, starts)
+            self.assertEqual(reached, play.PlayMap.walk(grid, starts))
+            self.assertEqual(reached[c][0], starts[0])
+            for nearest in (bc.nearest, play.nearest):
+                self.assertEqual(nearest(reached, [(1, 0, 2)]), (starts[0], 3))
+                self.assertIsNone(nearest({}, [a]))
+                self.assertIsNone(nearest(reached, []))
+        self.assertEqual(bc.walk(grid.back, [c]), play.PlayMap.walk(grid, [c], backward=True))
+
+    def test_partial_occupancy_is_never_a_full_tile(self):
+        import play_checks_map as play
+        import cover_checks
+        import tile_links
+        import tile_rule
+        self.assertEqual(cover_checks.FLOOR, tile_rule.FLOOR)
+        self.assertEqual((play.FLOOR, play.RAMP, play.VALID), (bc.FLOOR, bc.RAMP, bc.VALID))
+        for owner in (bc, tile_links, tile_rule):
+            self.assertEqual((owner.FLOOR, owner.RAMP, owner.OCCUPIED, owner.PARTLY), (8192, 16384, 32768, 65536))
+        for mask in range(16):
+            flags = mask << 13
+            for owner in (bc, play, tile_links):
+                self.assertEqual(owner.full(flags), mask & 12 == 4)
+
+
 def codes(result, level=None):
     return [f['code'] for f in result.findings if level is None or f['level'] == level]
 

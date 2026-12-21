@@ -51,20 +51,18 @@ import paths
 paths.use('bake', 'upk', 'viewer', 'editor', 'shapes')
 
 from command_results import CONFLICT, USAGE, Result, Stop, progress
+from build_tiles import nearest, walk
 import cover_checks
 import project_checks
+from tile_build import VALID
+from tile_links import FLOOR, RAMP, full
 import workspace
 
-FLOOR, RAMP, OCCUPIED, PARTLY, VALID = 0x2000, 0x4000, 0x8000, 0x10000, 0x400000
 EYES = {'standing': 99.0, 'crouching': 52.0}
 BODY = (19.0, 23.0, 123.0)          # a soldier's room: half its width, from and to over the floor (a layout figure)
 KINDS = ('rooms', 'doors', 'routes', 'sight', 'clearances', 'pairs')
 PAIR_FIELDS = ('los', 'flank', 'shooterLean', 'firingTile', 'effectiveCover', 'selectedFace', 'selectedHeight', 'coverReason')
 LIST_AT_MOST = 12
-
-
-def full(flags):
-    return bool(flags & OCCUPIED) and not flags & PARTLY
 
 
 class PlayMap:
@@ -117,16 +115,7 @@ class PlayMap:
 
     def walk(self, starts, backward=False):
         """{tile: (the tile it was reached from, the link's kind)} from `starts`, breadth first (a shortest way)."""
-        graph = self.back if backward else self.forward
-        reached = {tuple(s): (None, None) for s in starts}
-        queue = collections.deque(reached)
-        while queue:
-            t = queue.popleft()
-            for n, k in graph.get(t, ()):
-                if n not in reached:
-                    reached[n] = (t, k)
-                    queue.append(n)
-        return reached
+        return walk(self.back if backward else self.forward, starts)
 
     def linked(self, a, b):
         """The kinds of soldier link from a to b."""
@@ -448,17 +437,6 @@ def trace(play, stops):
         links += way_links(out, end)
         at, said = [end], words
     return tiles, links, None
-
-
-def nearest(reached, targets):
-    """The reached tile nearest any of `targets` (across, then up), and how many tiles from it."""
-    best = None
-    for t in reached:
-        for g in targets:
-            d = max(abs(t[0] - g[0]), abs(t[1] - g[1])) + abs(t[2] - g[2])
-            if best is None or d < best[1]:
-                best = (t, d)
-    return best
 
 
 def per_zone(places, assertions, start=None):
