@@ -27,6 +27,49 @@ def bind(store, aid, material, revision):
 
 
 class MissingMaterials(Exchange):
+    def test_one_material_snapshot_per_review_and_a_changed_dependency_stops_the_write(self):
+        from unittest.mock import patch
+        path, _ = self.without_its_material()
+        checked = asset_bundles.read(path)
+        for name in ('sand', 'paving', 'walls', 'posts', 'stairs'):
+            sf.save_material(self.b, name)
+        with patch.object(self.b, 'load', wraps=self.b.load) as load:
+            plan = asset_exchange.plan(checked, self.b, self.pb)
+        self.assertEqual(sum(c.args[0] == 'material' for c in load.call_args_list), 5)
+        self.assertEqual(self.b.list('model'), [])
+        seen = asset_exchange.seen_of(plan)
+        self.b.delete('material', 'sand')
+        sf.save_material(self.b, 'sand', colour=(2, 10, 40))
+        self.refused(409, 'changed', asset_exchange.commit_import, checked, self.b, self.pb, None, {}, seen)
+        self.assertEqual(self.b.list('model'), [])
+        self.assertEqual(self.pb.list(), [])
+
+    def test_dependency_cannot_change_between_final_review_and_write(self):
+        import threading
+        from unittest.mock import patch
+        path, _ = self.without_its_material()
+        checked = asset_bundles.read(path)
+        sf.save_material(self.b, 'sand')
+        seen = asset_exchange.seen_of(asset_exchange.plan(checked, self.b, self.pb))
+        started, held = threading.Event(), threading.Event()
+        def writer():
+            started.set()
+            with self.b.locked():
+                held.set()
+        thread = threading.Thread(target=writer, daemon=True)
+        resolve = asset_exchange.resolve
+        def writing(*args):
+            result = resolve(*args)
+            thread.start()
+            self.assertTrue(started.wait(5))
+            self.assertFalse(held.wait(0.05))
+            return result
+        with patch.object(asset_exchange, 'resolve', writing):
+            asset_exchange.commit_import(checked, self.b, self.pb, None, {}, seen)
+        thread.join(5)
+        self.assertTrue(held.is_set())
+        self.assertEqual(self.b.load('model', 'crate')['slots'][0]['material']['asset'], 'sand')
+
     def test_missing_references_keep_their_identity_across_libraries(self):
         # Both slots fall back to their file today, but each one must take its own material when it arrives.
         prefab, look = self.without_its_material()

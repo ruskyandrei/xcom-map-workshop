@@ -24,7 +24,7 @@
 // upload (and its abort), its token, the check and, for a bundle, the choices.
 import { checkBundle, checkUpload, dropUpload, importBundle, importUpload, reimportCheck, reimportModel, uploadModel } from './asset_api.js';
 import { foundNote, foundRows, mb, refusalWords } from './asset_words.js';
-import { bundleNote, bundleRefusal, bundleRows, judgedRows, reimportNote, replaceWords } from './asset_exchange_words.js';
+import { bundleNote, bundleRefusal, bundleRows, judgedRows, reimportNote, replaceWords, seenOf } from './asset_exchange_words.js';
 import { pairBody, pairRows } from './asset_pair_choice.js';     // (a wreck in the same file, stage B3)
 import { packSize } from './asset_pack_rules.js';
 
@@ -272,10 +272,6 @@ export function createAssetImport({ els, onImported, onBundle = () => {}, onReim
     for (const r of judgedRows(check.plan)) if (r.state === 'conflict') mine.choices[r.key] = 'keep';
     bundleFound(mine);
   }
-  // (what the import holds each row to, asset_exchange.seen_of: its state, the revision and content of the asset it
-  // was judged against, the one it reuses; one deleted and made again meanwhile is a fresh review)
-  const seenOf = plan => Object.fromEntries(judgedRows(plan).map(r => [r.key, { state: r.state, revision: r.here?.revision ?? null,
-    digest: r.here?.digest ?? null, reuse: r.reuse ?? null }]));
 
   // ---- a reimport: what the new file changes, and Reimport
   async function startReimport({ id, name, revision }, file) {

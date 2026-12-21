@@ -4,7 +4,7 @@
 // Run: node tools/viewer/tests/asset_exchange_words_test.mjs
 import assert from 'node:assert/strict';
 import { bundleNote, bundleRefusal, bundleRows, exportWords, importedWords, referencesWords, reimportNote, reimportRows,
-         prefabExportChoice, replaceWords } from '../web/asset_exchange_words.js';
+         prefabExportChoice, replaceWords, seenOf } from '../web/asset_exchange_words.js';
 
 // ---- a reimport's preview
 const box = [0, 0, 0, 96, 96, 64];
@@ -35,6 +35,9 @@ assert.equal(moved.find(r => r.what === 'Pivot').words, 'It stands elsewhere abo
 assert.match(reimportRows({ ...preview, after: preview.before, slots: [], notes: [], same: true }).at(-1).words, /same model/);
 
 // ---- a bundle's check
+assert.deepEqual(seenOf({}), {});
+assert.deepEqual(seenOf({ dependencies: 'shared', materials: [{ key: 'material/sand', state: 'reuse', reuse: 'dust' }] }),
+  { dependencies: 'shared', 'material/sand': { state: 'reuse', revision: null, digest: null, reuse: 'dust' } });
 const check = { ok: true, editor: '0.12.0', plan: {
   models: [{ key: 'model/crate', id: 'crate', name: 'Crate', state: 'add', triangles: 12, bytes: 5000, facts: { box } },
            { key: 'model/lamp', id: 'lamp', name: 'Lamp', state: 'same', triangles: 8, bytes: 900, here: { revision: 2 } },

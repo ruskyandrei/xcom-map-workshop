@@ -539,10 +539,11 @@ class AssetStore:
             out.update(piece=record.get('piece'), setting=record.get('setting'))
         return out
 
-    def list(self, kind=None, words=()):
+    def list(self, kind=None, words=(), *, with_records=False):
         """Every asset's summary (of `kind`, or all), by kind then name; one whose name or tags don't hold every word
         of `words` (any case) left out. An asset of a newer schema is listed with `state: newer`, one that can't be read
-        with `state: unreadable` and its `error`. Interrupted saves are settled first."""
+        with `state: unreadable` and its `error`. Interrupted saves are settled first.
+        A bundle review asks for the checked record behind each readable summary in this same snapshot."""
         self.recover()
         out = []
         with self.locked(reading=True):
@@ -562,14 +563,14 @@ class AssetStore:
                         out.append(dict(kind=k, id=asset_id, name=entry.name, state='unreadable',
                                         error='Its name is not an asset id (lower-case letters, digits and hyphens).'))
                         continue
-                    out.append(self._row(k, asset_id))
+                    out.append(self._row(k, asset_id, with_records))
         words = [w.lower() for w in words]
         if words:
             out = [r for r in out if all(w in ' '.join([str(r.get('name') or ''), r['id'], *map(str, r.get('tags') or [])]).lower()
                                          for w in words)]
         return sorted(out, key=lambda r: (KINDS.index(r['kind']), str(r.get('name') or '').lower(), r['id']))
 
-    def _row(self, kind, asset_id):
+    def _row(self, kind, asset_id, with_records=False):
         try:
             record = self.load(kind, asset_id)
         except ProjectError as error:
@@ -582,7 +583,10 @@ class AssetStore:
                 except ProjectError:
                     pass
             return row
-        return self._summary(kind, asset_id, record)
+        row = self._summary(kind, asset_id, record)
+        if with_records:
+            row['record'] = record
+        return row
 
     def load(self, kind, asset_id):
         """The asset's record, checked whole; a 404 when there is none, a 409 (`code` newer) for a newer schema's."""

@@ -3256,6 +3256,9 @@ digest); a write is behind the server's same-origin check and answered with `Cac
     - `seen` is `asset_exchange.seen_of(plan)`: each row's state, the revision and content digest of the asset of its
       id here (`here.revision`, `here.digest`; a prefab's digest is `asset_store.prefab_digest`), and the asset it
       reuses. The Import window and `mapmaker asset import <bundle.zip>` send it.
+      When the bundle leaves dependencies to the receiving library, send the plan's
+      `dependencies` digest under `seen.dependencies` too. It covers the current status,
+      revision and content of those models and materials, including absence.
     - A plan that differs now from `seen` is a 409 `changed` with the plan as it is: an asset deleted and made again
       at the same revision is a fresh review. A conflict left unanswered is a 400 `choice` naming each.
     - A replace's write holds the content digest it was reviewed over (`commit_many` items' `digest`, checked in its

@@ -375,6 +375,8 @@ that reads version 2 bundles. A pack with at most one look uses version 1.
   kept). A larger revision number never decides it. Before replacing a model or picture material, check the
   conflict's `uses.projects` and `uses.prefabs` for affected saved work. For a material, `uses.models` lists the
   models using it, including through their wrecks. Each piece counts once, even with several matching slots or zones.
+- A bundle can name materials and models it leaves to the receiving library. If a dependency
+  changes during import, the write stops. Check the local files and preview the bundle again.
 - A bundle with a path outside itself, a file larger than it may be, cut short or whose digests differ is refused
   whole (`bundle-name`, `bundle-size`, `bundle-zip`, `bundle-digest`) with what to do in `next`; one made by a newer
   editor is `bundle-newer`.

@@ -65,6 +65,14 @@ export function judgedRows(plan) {
   return [...(plan?.models ?? []), ...(plan?.materials ?? []), ...(plan?.looks ?? []), ...(plan?.prefab ? [plan.prefab] : [])];
 }
 
+/** What the Import window reviewed, including dependencies left to this library (asset_exchange.seen_of). */
+export function seenOf(plan) {
+  const seen = Object.fromEntries(judgedRows(plan).map(r => [r.key, { state: r.state, revision: r.here?.revision ?? null,
+    digest: r.here?.digest ?? null, reuse: r.reuse ?? null }]));
+  if (plan.dependencies) seen.dependencies = plan.dependencies;
+  return seen;
+}
+
 /** A bundle check's rows (asset_exchange.plan): [{ key, mark, what, words, choices?, keepAs?, uses? }], one an asset. */
 export function bundleRows(check) {
   if (!check?.ok) return [];
