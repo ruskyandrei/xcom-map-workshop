@@ -161,6 +161,74 @@ class SyntheticPackage(unittest.TestCase):
         self.assertEqual([c['index'] for c in report['chunksReencoded']], [1])
         self.assertEqual(report['sizeChange'], os.path.getsize(self.dst) - os.path.getsize(self.src))
 
+    def test_readback_reuses_only_unchanged_blocks_and_agrees_with_a_cold_decode(self):
+        raw = Path(self.src).read_bytes()
+        off = self.entries[1][0] + 299
+        cases = [('noop', self.full[off:off + 2], False), ('forced', self.full[off:off + 2], True),
+                 ('changed', b'xy', False)]
+        for name, data, force in cases:
+            with self.subTest(name=name), mock.patch.object(decomp, 'decompress_written',
+                                                             wraps=decomp.decompress_written) as read:
+                write_edited(self.src, self.dst, [(off, data)], force=force, raw=raw)
+                read.assert_called_once()
+                self.assertEqual(read.call_args.args[3], self.full)
+                written = Path(self.dst).read_bytes()
+                image = decomp._decode(written, upkinfo.summary(written))
+                self.assertEqual(image, self.full[:off] + data + self.full[off + len(data):])
+                self.assertEqual(self.decoded()[0], image)
+
+    def test_a_changed_source_cannot_be_paired_with_old_packed_bytes(self):
+        raw = Path(self.src).read_bytes()
+        make_package(self.src, b'new' + self.logical[3:], [1500, 2000, 1500])
+        with self.assertRaisesRegex(ValueError, 'source'):
+            write_edited(self.src, self.dst, [(self.entries[1][0], b'xy')], raw=raw)
+        self.assertFalse(Path(self.dst).exists())
+
+    def test_the_source_is_one_snapshot_even_when_replaced_while_editing(self):
+        def edits():
+            make_package(self.src, b'new' + self.logical[3:], [1500, 2000, 1500])
+            yield self.entries[1][0], b'xy'
+
+        write_edited(self.src, self.dst, edits())
+        written = Path(self.dst).read_bytes()
+        off = self.entries[1][0]
+        self.assertEqual(decomp._decode(written, upkinfo.summary(written)), self.full[:off] + b'xy' + self.full[off + 2:])
+
+    def test_a_kept_image_of_the_right_length_is_not_proof_of_source_bytes(self):
+        wrong = self.full[:-1] + bytes([self.full[-1] ^ 1])
+        with mock.patch.dict(decomp._MEMO, clear=True):
+            with mock.patch.object(decomp, '_read_kept', return_value=wrong):
+                self.assertEqual(decomp.decompress_pkg(self.src)[0], wrong)
+            write_edited(self.src, self.dst, [(self.uo0, b'xy')])
+            self.assertEqual(self.decoded()[0][-1], self.full[-1])
+
+    def test_disk_faults_in_an_edited_or_reused_block_or_an_untouched_header_byte_are_refused(self):
+        real = decomp.decompress_written
+
+        def corrupt(path, *args, **kwargs):
+            raw = bytearray(Path(path).read_bytes())
+            clean = decomp._decode(raw, upkinfo.summary(raw))
+            if chunk is None:
+                at = 20      # terminating byte of the folder string, ignored by the summary reader
+            else:
+                co = upkinfo.summary(raw)['chunks'][chunk][2]
+                at = decomp.read_chunk(raw, co)[4] + 5
+            raw[at] ^= 1
+            Path(path).write_bytes(raw)
+            # A kept image with the expected contents but the damaged file's key must not
+            # hide damage, even after the ordinary reader has put it into the memo.
+            with mock.patch.object(decomp, '_read_kept', return_value=clean):
+                if warm:
+                    self.assertEqual(decomp.decompress_pkg(path)[0], clean)
+                return real(path, *args, **kwargs)
+
+        for warm in (False, True):
+            for chunk in (0, 1, None):
+                with self.subTest(chunk=chunk, warm=warm), mock.patch.dict(decomp._MEMO, clear=True), \
+                        mock.patch.object(decomp, 'decompress_written', corrupt):
+                    with self.assertRaisesRegex(ValueError, 'verification failed'):
+                        write_edited(self.src, self.dst, [(self.entries[1][0], b'xy')])
+
     def test_edit_across_block_and_chunk_boundaries(self):
         off = self.entries[1][0] - 2
         data = b'\xAA' * 6
@@ -629,8 +697,10 @@ class SyntheticUncompressed(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             src, dst = os.path.join(d, 'flat.upk'), os.path.join(d, 'out.upk')
             Path(src).write_bytes(self.flat)
-            write_edited(src, dst, [(at, b'XCOM')])
-            full, h = decomp.decompress_pkg(dst)
+            for raw in (None, package_edit.compressed_layout(self.flat)):
+                write_edited(src, dst, [(at, b'XCOM')], raw=raw)
+                full, h = decomp.decompress_pkg(dst)
+                self.assertEqual(full, decomp._decode(Path(dst).read_bytes(), h))
         self.assertEqual(h['compflags'], package_edit.COMPRESS_LZO)
         expect = bytearray(self.flat)
         expect[at:at + 4] = b'XCOM'

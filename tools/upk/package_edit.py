@@ -198,13 +198,20 @@ def write_edited(src, dst, edits, force=False, verify=True, raw=None):
     change is the compressed layout's."""
     if os.path.abspath(src) == os.path.abspath(dst):
         raise ValueError('refusing to overwrite the input')
-    if raw is None:
-        raw = package_bytes(src)
+    # The blocks used for verification and the expected bytes must come from the same snapshot.
+    # compressed_layout checks a flat package against the new chunks from their first logical byte.
+    with open(src, 'rb') as f:
+        stored = f.read()
+    if raw is None or verify:
+        packed = compressed_layout(stored)
+        if raw is not None and raw != packed:
+            raise ValueError('the supplied package bytes differ from the source')
+        raw = packed
     h = upkinfo.summary(raw)
     chunks = h['chunks']
     check_layout(raw, chunks)
     table = chunk_table_offset(raw, chunks)
-    full, _ = decomp.decompress_pkg(src)
+    full, _ = decomp.decompress_bytes(stored, pristine=verify)
     lo, hi = chunks[0][0], chunks[-1][0] + chunks[-1][1]
     edits = normalise_edits(edits, lo, hi)
 
@@ -267,8 +274,8 @@ def write_edited(src, dst, edits, force=False, verify=True, raw=None):
                   blocksReencoded=reencoded, sizeChange=len(out) - len(raw))
     if not verify:
         return report
-    # Check: decode what was written and compare with the intended logical bytes.
-    full2, h2 = decomp.decompress_pkg(dst)
+    # Read back the destination, decoding every block that differs from its pristine source.
+    full2, h2 = decomp.decompress_written(dst, raw, h, full, pristine=True)
     if full2[lo:] != bytes(expect[lo:]) or len(full2) != len(expect):
         raise ValueError('verification failed: the written package does not decode to the intended bytes')
     if [tuple(c) for c in h2['chunks']] != new_entries:
@@ -277,7 +284,9 @@ def write_edited(src, dst, edits, force=False, verify=True, raw=None):
     h_new = {k: v for k, v in h2.items() if k != 'chunks'}
     if h_old != h_new:
         raise ValueError('verification failed: summary fields other than the chunk table changed')
-    if out[:table] != raw[:table] or out[table + 4 + 16 * len(chunks):chunks[0][2]] != \
+    with open(dst, 'rb') as f:
+        written = f.read(chunks[0][2])
+    if written[:table] != raw[:table] or written[table + 4 + 16 * len(chunks):] != \
             raw[table + 4 + 16 * len(chunks):chunks[0][2]]:
         raise ValueError('verification failed: header bytes outside the chunk table changed')
     return report

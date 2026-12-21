@@ -7,8 +7,8 @@ processes. So a decoded image is kept, by the SHA-256 of the compressed file it 
   XCOM_UNPACKED_KEEP (read; written only by `keep`: the pristine maps a later build opens again). A kept image is
   <sha256>.unpacked, written beside its final name and moved into place, and is used only if it has the length the
   package's chunk table gives. Without the variables nothing is read or written on disk.
-A package written from another (the growing writer's read-back) is decoded only where its blocks are not its source's
-(decompress_written), and kept as a decoded one is.
+Both the growing and fixed-size writers reuse unchanged blocks when decoding their output
+(decompress_written). An edit's verification requires proven blocks on both sides.
 """
 import collections
 import contextlib
@@ -24,7 +24,7 @@ import upkinfo  # noqa: E402
 MEMO_SIZE = 4
 WORK_ENV, KEEP_ENV = 'XCOM_UNPACKED', 'XCOM_UNPACKED_KEEP'
 KEEP_FILES = 12         # the kept folder's newest images stay (prune_kept)
-_MEMO = collections.OrderedDict()       # sha256 of the compressed file -> the decoded image
+_MEMO = collections.OrderedDict()       # sha256 -> (image, every block proven from these bytes)
 # what this process did (the build's timings read it): packages decoded whole, taken from this process's memo or from
 # a kept image, and packages written from a source decoded with the source's blocks reused (decompress_written);
 # seconds is the decoding of both kinds
@@ -186,23 +186,24 @@ def _write_kept(folder, key, data):
         pass                # a folder that can't be written only costs the next reader its decoding
 
 
-def _decoded(path, decode, counter):
-    """(the decoded image, the summary) of the package at `path`: from this process's memo, a kept image, or
+def _decoded(b, decode, counter, *, pristine=False):
+    """(the decoded image, the summary) of package bytes `b`: from this process's memo, a kept image, or
     `decode(bytes, layout)` (counted under `counter`), kept in the memo and in the work folder. A package stored
     uncompressed is its own image."""
     import time
-    with open(path, 'rb') as f:
-        b = f.read()
     h = upkinfo.summary(b)
     if not h['chunks']:
         return b, h
     key = hashlib.sha256(b).hexdigest()
-    if key in _MEMO:
+    cached = _MEMO.get(key)
+    if cached is not None and (not pristine or cached[1]):
         _MEMO.move_to_end(key)
         STATS['memo'] += 1
-        return _MEMO[key], h
+        return cached[0], h
     layout = _layout(b, h)
-    data = _read_kept(key, layout[0])
+    data = None if pristine else _read_kept(key, layout[0])
+    # A pristine read decodes every block or reuses only previously proven ones.
+    proven = data is None and (pristine or decode is _image)
     if data is not None:
         STATS['disk'] += 1
     else:
@@ -212,14 +213,23 @@ def _decoded(path, decode, counter):
         STATS['seconds'] += time.perf_counter() - t
         if os.environ.get(WORK_ENV):
             _write_kept(os.environ[WORK_ENV], key, data)
-    _MEMO[key] = data
+    _MEMO[key] = data, proven
     while len(_MEMO) > MEMO_SIZE:
         _MEMO.popitem(last=False)
     return data, h
 
 
+def decompress_bytes(b, *, pristine=False):
+    """Decode a snapshot. For a writer reusing unchanged blocks in verification, `pristine` requires
+    blocks decoded from these bytes. A disk image is checked only by length. An image that
+    might have inherited any such blocks is decoded again."""
+    return _decoded(bytes(b), _image, 'decoded', pristine=pristine)
+
+
 def decompress_pkg(path):
-    return _decoded(path, _image, 'decoded')
+    with open(path, 'rb') as f:
+        b = f.read()
+    return decompress_bytes(b)
 
 
 def _warm_one(path):
@@ -310,13 +320,17 @@ def _written_image(b, layout, raw, src_h, full):
     return bytes(out), taken, decoded
 
 
-def decompress_written(path, raw, src_h, full):
+def decompress_written(path, raw, src_h, full, *, pristine=False):
     """decompress_pkg of the package at `path`, written from the package whose compressed bytes are `raw` (its summary
     `src_h`, its decoded image `full`: package_grow.Grower's source): the blocks `path` keeps from `raw` are taken
     from `full` and only the others are decoded (decode_written), the same bytes as a whole decode in a fraction of
     its time (a grown map keeps all but the blocks its edits touch). The image is kept in the memo and the work
-    folder under the file's hash, as decompress_pkg keeps it, so the next reader of the file decodes nothing."""
-    return _decoded(path, lambda b, layout: _written_image(b, layout, raw, src_h, full)[0], 'written')
+    folder under the file's hash, as decompress_pkg keeps it, so the next reader of the file decodes nothing.
+    With `pristine`, the caller must supply a proven source image and this read also skips unproven caches."""
+    with open(path, 'rb') as f:
+        b = f.read()
+    return _decoded(b, lambda data, layout: _written_image(data, layout, raw, src_h, full)[0], 'written',
+                    pristine=pristine)
 
 
 def keep(path, folder):
