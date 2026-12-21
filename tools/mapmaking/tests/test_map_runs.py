@@ -34,26 +34,34 @@ class PackageOptions(unittest.TestCase):
         import io
         import mapmaker
         parser = mapmaker.parser()
-        for command, phrases in [('build', ['--no-paint-256', '--no-compact', '256 pixels', '512 pixels',
+        for command, phrases in [('build', ['--no-paint-256', '--paint-256', '256 pixels', '512 pixels',
                                             'default for full builds', 'default for Quick builds']),
-                                 ('validate', ['standard compression and 512 px', 'compact compression and 256 px'])]:
+                                 ('validate', ['quick build with 512 px', 'baked build with 256 px'])]:
             with mock.patch('sys.stdout', new_callable=io.StringIO) as out, self.assertRaises(SystemExit) as shown:
                 parser.parse_args([command, '--help'])
             self.assertEqual(shown.exception.code, 0)
+            help_text = ' '.join(out.getvalue().split())
+            self.assertIn('Quick and full builds apply lossless compression automatically', help_text)
+            self.assertNotIn('--compact', help_text)
+            self.assertNotIn('--no-compact', help_text)
             for phrase in phrases:
-                self.assertIn(phrase, ' '.join(out.getvalue().split()))
+                self.assertIn(phrase, help_text)
         with mock.patch('sys.stderr', new_callable=io.StringIO), self.assertRaises(SystemExit) as stopped:
             parser.parse_args(['build', 'yard', '--paint-256', '--no-paint-256'])
         self.assertEqual(stopped.exception.code, 2)
 
-    def test_legacy_full_runs_retry_at_the_old_page_size(self):
+    def test_legacy_runs_retry_with_their_own_compression_and_page_size(self):
         import mapmaker
         parser = mapmaker.parser()
-        for options in ({}, {'packageOptions': {'compact': True}}):
-            retry = map_runs.build_again('yard', dict(mode='baked', **options))
-            args = parser.parse_args(retry.split()[1:])
-            self.assertIs(args.paint256, False)
-            self.assertIs(args.compact, bool(options))
+        for mode in ('baked', 'quick'):
+            for options in ({}, {'compact': True}, {'paint256': True}, {'compact': True, 'paint256': True}):
+                build = dict(mode=mode)
+                if options:
+                    build['packageOptions'] = options
+                args = parser.parse_args(map_runs.build_again('yard', build).split()[1:])
+                self.assertIs(args.quick, mode == 'quick')
+                self.assertIs(args.compact, 'compact' in options)
+                self.assertIs(args.paint256, options.get('paint256', None if args.quick else False))
 
 
 class Folders(fx.Computer):
@@ -210,7 +218,7 @@ class Packages(fx.Computer):
             map_runs.package_of(self.run)
         self.assertEqual((stop.exception.status, stop.exception.code), (CONFLICT, 'stale-build'))
         quick = self.run.record['build']['mode'] == 'quick'
-        flags = '--quick' if quick else '--no-compact --no-paint-256'
+        flags = '--quick --no-compact' if quick else '--no-compact --no-paint-256'
         self.assertEqual(stop.exception.next, 'mapmaker build yard %s, then the checks again' % flags)
 
     def test_a_package_is_read_and_recorded(self):
@@ -235,7 +243,7 @@ class Packages(fx.Computer):
         with self.assertRaises(Stop) as stop:
             map_runs.package_of(self.folder.run(legacy.name))
         self.assertEqual((stop.exception.status, stop.exception.code, stop.exception.next),
-                         (UNAVAILABLE, 'unverified-build', 'mapmaker build yard --quick'))
+                         (UNAVAILABLE, 'unverified-build', 'mapmaker build yard --quick --no-compact'))
         self.assertEqual(self.folder.run(legacy.name).record['checks']['cover']['status'], OK)
         # an attempt that did not end built has no package to read
         self.run.record['build'].update(state='failed', error='patchtool stopped')
@@ -292,8 +300,13 @@ class Packages(fx.Computer):
 
     def test_a_run_with_no_build(self):
         with self.assertRaises(Stop) as stop:
-            map_runs.package_of(self.run)
+            map_runs.package_of(self.folder.new_run())
         self.assertEqual((stop.exception.status, stop.exception.next), (UNAVAILABLE, 'mapmaker build yard --quick'))
+
+    def test_a_pending_quick_attempt_keeps_its_original_compression(self):
+        with self.assertRaises(Stop) as stop:
+            map_runs.package_of(self.run)
+        self.assertEqual((stop.exception.status, stop.exception.next), (UNAVAILABLE, 'mapmaker build yard --quick --no-compact'))
 
 
 class Building(fx.Computer):
@@ -317,7 +330,8 @@ class Building(fx.Computer):
 
     def package(self, revision, attempt, quick=True):
         """The package a build of the saved file writes: its manifest names the SHA-256 of the bytes it captured."""
-        return sf.write_package(self.ws.builds, self.id, revision, attempt, quick=quick, project_sha=sf.sha256(self.project_bytes()))
+        return sf.write_package(self.ws.builds, self.id, revision, attempt, quick=quick, project_sha=sf.sha256(self.project_bytes()),
+                                edit=lambda m: m.update(packageOptions=dict(compact=True)))
 
     # ---- quick ----------------------------------------------------------------------------------------------------
     def quick(self, states, attempt='att-1', package=True, post=None):
@@ -334,7 +348,8 @@ class Building(fx.Computer):
         self.quick([dict(), dict(stage='lighting'), dict(state='built', lines=['built Spine_Yard'])])
         result = self.build()
         self.assertEqual((result.outcome(), result.revision, result.data['mode'], result.data['attempt']), (OK, 1, 'quick', 'att-1'))
-        self.assertEqual(self.stand.asked('POST', '/projects/%s/build' % self.id)[0][2], dict(quick=True))
+        self.assertEqual(self.stand.asked('POST', '/projects/%s/build' % self.id)[0][2],
+                         dict(quick=True, packageOptions=dict(compact=True, paint256=False)))
         run = self.folder.run(result.run)
         build = run.record['build']
         sha = sf.sha256(self.project_bytes())
@@ -400,7 +415,8 @@ class Building(fx.Computer):
 
     def test_a_package_that_names_no_hash_is_unverified(self):
         def start(body):
-            sf.write_package(self.ws.builds, self.id, 1, 'att-1')        # (a manifest of no SHA-256 of the project)
+            sf.write_package(self.ws.builds, self.id, 1, 'att-1',       # (a manifest of no SHA-256 of the project)
+                             edit=lambda m: m.update(packageOptions=dict(compact=True)))
             return 202, dict(job=dict(attempt='att-1', state='running'))
         self.quick([dict(state='built')], post=start)
         with self.assertRaises(Stop) as stop:
@@ -470,9 +486,9 @@ class Building(fx.Computer):
         with self.assertRaises(Stop) as stop:
             self.build(paint256=True)
         self.assertEqual(stop.exception.code, 'stale-build')
-        self.assertEqual(stop.exception.next, 'mapmaker build yard --quick --paint-256')
+        self.assertEqual(stop.exception.next, 'mapmaker build yard --quick --compact --paint-256')
         request = self.stand.asked('POST', '/projects/%s/build' % self.id)[0][2]
-        self.assertEqual(request, dict(quick=True, packageOptions=dict(paint256=True)))
+        self.assertEqual(request, dict(quick=True, packageOptions=dict(compact=True, paint256=True)))
 
     def test_full_builds_keep_independent_overrides_on_the_queue_and_retry(self):
         for compact, paint in ((False, True), (True, False), (False, False)):

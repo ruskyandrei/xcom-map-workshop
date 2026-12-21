@@ -160,11 +160,11 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
    user-controlled game test.
 8. **Baked build**: `mapmaker build <key>` (minutes; lit as the game will show it). It starts unchecked: run the
    checks again on it, as the quick build's do not carry over.
-   Full builds default to compact lossless compression and 256-pixel [paint pages](references/ground.md#paint-a-ground-patch).
-   Smaller pages can soften fine detail. Use `mapmaker build <key> --no-paint-256` for the 512-pixel limit.
-   Use `mapmaker build <key> --no-compact` for standard compression. The choices are independent.
-   Quick builds default to standard compression and 512 pixels. For the full build's package settings use
-   `mapmaker build <key> --quick --compact --paint-256`. Check `mapmaker check size <key>` for actual bytes
+   Quick and full builds apply lossless compression automatically. Full builds default to 256-pixel
+   [paint pages](references/ground.md#paint-a-ground-patch), which can soften fine detail. Use
+   `mapmaker build <key> --no-paint-256` for the 512-pixel limit. Quick builds default to 512 pixels.
+   To preview the smaller pages, use `mapmaker build <key> --quick --paint-256`.
+   Check `mapmaker check size <key>` for actual bytes
    and compare the same lighting mode. The size forecast cannot predict exact compressed savings.
 9. **Report** (below) with pictures, and the short list of what to look at in the game
    ([in-the-game.md](references/in-the-game.md)). Run [checklist.md](references/checklist.md) before calling it done.
@@ -240,8 +240,8 @@ the matches flag. A bottleneck is a verified loss from that start. The candidate
 Run `mapmaker validate <key>` to compile, check the saved project and check build, cover, play and size on
 one current attempt. It uses a verified current build or makes a quick one when needed. `--existing` forbids
 a new build. Use `mapmaker validate <key> --baked --shapes` to build with lighting and include shape checks,
-or `--quick` to rebuild quickly. Both use their mode's defaults. To check custom settings, run the build
-with those flags first, then `mapmaker validate <key> --existing`.
+or `--quick` to rebuild quickly. Both use their mode's defaults. To check a different paint limit, run the
+build with that flag first, then `mapmaker validate <key> --existing`.
 Give `--intent <file>` for the rooms and routes on a fetched map. Read the
 validation.json report and its skipped findings. `--strict` fails on skips too. Still check the pictures and
 report what needs a game test.

@@ -90,19 +90,25 @@ class Evidence(fx.Computer):
         both = dict(compact=True, paint256=True)
         for args, options in [([], both), (['--no-compact'], {'paint256': True}),
                               (['--no-paint-256'], {'compact': True}), (['--no-compact', '--no-paint-256'], {}),
-                              (['--quick'], {}), (['--quick', '--compact'], {'compact': True}),
-                              (['--quick', '--paint-256'], {'paint256': True}),
+                              (['--quick'], {'compact': True}), (['--quick', '--compact'], {'compact': True}),
+                              (['--quick', '--paint-256'], both), (['--quick', '--no-compact'], {}),
+                              (['--quick', '--no-compact', '--paint-256'], {'paint256': True}),
                               (['--quick', '--compact', '--paint-256'], both)]:
             code, result = self.mapmaker('build', 'yard', *args)
             self.assertEqual(code, 0, result)
             self.assertEqual(result['data']['packageOptions'], options)
             self.assertIn('256 pixels' if options.get('paint256') else '512 pixels', result['summary'])
+            endpoint = '/projects/%s/build' % self.id if '--quick' in args else '/manager/queue'
+            wire = self.stand.asked('POST', endpoint)[-1][2]['packageOptions']
+            self.assertEqual(wire, dict(compact='compact' in options, paint256='paint256' in options))
+            build = self.folder.run(result['run']).record['build']
+            self.assertEqual(build['identity'].get('packageOptions'), options or None)
         with contextlib.ExitStack() as stack:
             for module, func in [(mv.map_runs, 'run_compile'), (mv.project_checks, 'run_check_project'),
                                  (mv.build_checks, 'run_check_build'), (mv.cover_checks, 'run_check_cover'),
                                  (mv.play_checks_map, 'run_check_play'), (mv.weight_checks, 'run_check_size')]:
                 stack.enter_context(mock.patch.object(module, func, return_value=Result(func)))
-            for mode, options in [('--quick', {}), ('--baked', both)]:
+            for mode, options in [('--quick', {'compact': True}), ('--baked', both)]:
                 code, result = self.mapmaker('validate', 'yard', mode)
                 self.assertEqual(code, 0, result)
                 self.assertEqual(result['data']['steps']['make']['data']['packageOptions'], options)
@@ -179,7 +185,7 @@ class Evidence(fx.Computer):
                        sourceSha256=lambda m: m['source'].update(sha256=sf.OTHER_SHA),
                        variant=lambda m: m.update(variant='Other_Yard'),
                        attempt=lambda m: m.update(attempt='att-other'),
-                       packageOptions=lambda m: m.update(packageOptions={'compact': True}),
+                       packageOptions=lambda m: m.pop('packageOptions'),
                        mode=lambda m: m.update(quick=not m['quick']),
                        buildId=lambda m: m.update(buildId='Spine_Yard-other'),
                        picture=lambda m: m.update(picture=dict(sha256=other, format='DXT1')))
@@ -212,7 +218,7 @@ class Evidence(fx.Computer):
         identity = self.folder.run(result.run).record['build']['identity']
         self.assertEqual(identity, dict(project=self.id, revision=1, sha256=result.data['sha256'], map=sf.MAP, sourceSha256=sf.SHA,
                                         variant=sf.VARIANT, attempt=result.data['attempt'], mode='quick', buildId=result.data['buildId'],
-                                        picture=None))
+                                        picture=None, packageOptions={'compact': True}))
 
     def test_the_map_picture_the_project_names(self):
         document = self.store.load(self.id)
@@ -283,7 +289,7 @@ class Evidence(fx.Computer):
                 for argv in self.READERS:
                     code, answer = self.mapmaker(*argv)
                     self.assertEqual((code, answer['status'], answer['data'].get('code')), (3, 'conflict', 'stale-save'), (way, argv))
-                    self.assertEqual(answer['next'], 'mapmaker build yard --quick, then the checks again')
+                    self.assertEqual(answer['next'], 'mapmaker build yard --quick --compact, then the checks again')
                 self.assertNotIn('checks', self.folder.run(built.run).record)
 
     # ---- the checks of one save's attempts, apart -----------------------------------------------------------------------
@@ -411,7 +417,8 @@ class Evidence(fx.Computer):
                                       sha256=sf.sha256(data), files=files)
         legacy.save()
         code, answer = self.mapmaker('check', 'build', 'yard')
-        self.assertEqual((code, answer['data']['code'], answer['next']), (4, 'unverified-build', 'mapmaker build yard --quick'))
+        self.assertEqual((code, answer['data']['code'], answer['next']),
+                         (4, 'unverified-build', 'mapmaker build yard --quick --no-compact'))
         code, answer = self.mapmaker('runs', 'yard')
         self.assertIn('quick build, unverified', answer['summary'])
 

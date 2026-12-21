@@ -44,6 +44,7 @@ stay readable and a new build is the way on. A check of a build (project_checks.
 made under its guard and proven again (`copy_package`), and proves the package once more as it ends (`package_of`):
 evidence about a replaced build is stale, never quietly reused.
 """
+import argparse
 import datetime
 import hashlib
 import json
@@ -327,7 +328,8 @@ def manifest_identity(manifest):
     return dict(project=project.get('id'), revision=project.get('revision'), sha256=project.get('sha256'), map=source.get('map'),
                 sourceSha256=source.get('sha256'), variant=manifest.get('variant'), attempt=manifest.get('attempt'),
                 mode='quick' if manifest.get('quick') else 'baked', buildId=manifest.get('buildId'),
-                picture=(manifest.get('picture') or {}).get('sha256'), **_package_request(manifest))
+                picture=(manifest.get('picture') or {}).get('sha256'),
+                **({'packageOptions': manifest['packageOptions']} if manifest.get('packageOptions') else {}))
 
 
 def identity_problems(expected, manifest):
@@ -400,7 +402,7 @@ def build_again(key, build):
     for name, flag in PACKAGE_FLAGS.items():
         if options.get(name) is True:
             flags.append(flag)
-        elif not quick:
+        elif not quick or name == 'compact':
             # Older attempts predate one or both defaults. Replay the original choices.
             flags.append('--no-' + flag[2:])
     return ' '.join(['mapmaker', 'build', key, *flags])
@@ -572,7 +574,7 @@ def run_for(folder, document, data):
         return run.keep_project(document, data)
 
 
-def attempt_run(folder, source, data, quick):
+def attempt_run(folder, source, data, quick, options=None):
     """A new run for one build attempt of the saved bytes `data`: linked to its input (the save's run `source`), the
     bytes kept as its snapshot, the compile it stands on and the generation whose files name its pieces. No check is
     copied: the checks of a build are that build's alone."""
@@ -580,6 +582,8 @@ def attempt_run(folder, source, data, quick):
     generation = generator_run(source)
     run.record.update(input=source.name, generation=generation.name if generation else None,
                       build=dict(state='requested', mode='quick' if quick else 'baked', requested=now()))
+    if options:
+        run.record['build']['packageOptions'] = options
     if source.record.get('compile'):
         run.record['compile'] = dict(source.record['compile'], run=source.name)
     return run.keep_saved(data)
@@ -653,7 +657,7 @@ def _follow_quick(client, run, project_id, key, wait):
     from editor_client import EditorError
     build = run.record['build']
     try:
-        started = client.post('/projects/%s/build' % project_id, dict(quick=True, **_package_request(build)))
+        started = client.post('/projects/%s/build' % project_id, dict(quick=True, packageOptions=_requested_options(build)))
     except EditorError as error:
         build.update(state='refused' if error.conflict else 'requested', error=error.message)
         run.save()
@@ -705,14 +709,11 @@ def _follow_queue(client, view, run, project_id, key, wait):
     (the item id first seen: a row put in its place is another build) and the attempt the queue gives it, followed to
     the row's end: (state, error, attempt, the build's id, None, no lines)."""
     from command_results import FAILED, progress
-    from builds import PACKAGE_FLAGS
     from editor_client import EditorError
     import uuid
     build = run.record['build']
     request = dict(projects=[project_id], queueId=view.get('queueId'), expectedRevision=view.get('revision'), requestId=str(uuid.uuid4()))
-    # A full request must distinguish an explicit opt-out from an omitted preference.
-    # Attempt and manifest identities continue to store only the enabled options.
-    request['packageOptions'] = {**dict.fromkeys(PACKAGE_FLAGS, False), **build.get('packageOptions', {})}
+    request['packageOptions'] = _requested_options(build)
     build['request'] = {k: request[k] for k in ('requestId', 'queueId', 'expectedRevision')}
     run.save()      # (kept before it is sent: a lost answer leaves the request it asked)
     try:
@@ -796,8 +797,11 @@ def _follow_queue(client, view, run, project_id, key, wait):
     return row.get('state'), row.get('error'), row.get('attempt'), (row.get('result') or {}).get('buildId'), None, []
 
 
-def _package_request(build):
-    return {'packageOptions': build['packageOptions']} if build.get('packageOptions') else {}
+def _requested_options(build):
+    """Send both choices explicitly, including a retry of an older build with standard compression.
+    Attempt and manifest identities continue to store only the enabled options."""
+    from builds import PACKAGE_FLAGS
+    return dict.fromkeys(PACKAGE_FLAGS, False) | build.get('packageOptions', {})
 
 
 def build_saved(ws, key, client, quick=True, wait=None, *, compact=None, paint256=None):
@@ -810,14 +814,11 @@ def build_saved(ws, key, client, quick=True, wait=None, *, compact=None, paint25
     project_id = folder.record()['id']
     document, data = saved_file(ws, client, project_id)
     view = None if quick else queue_ready(client, key)
-    run = attempt_run(folder, run_for(folder, document, data), data, quick)
-    build = run.record['build']
     from builds import package_options
     choices = {k: v for k, v in dict(compact=compact, paint256=paint256).items() if v is not None}
-    options = package_options(choices, default_compact=not quick, default_paint256=not quick)
-    if options:
-        build['packageOptions'] = options
-        run.save()
+    options = package_options(choices, default_compact=True, default_paint256=not quick)
+    run = attempt_run(folder, run_for(folder, document, data), data, quick, options)
+    build = run.record['build']
     result = Result('build', key)
     result.revision, result.run = document.get('revision'), run.name
     wait = wait or (1800 if quick else 4 * 3600)
@@ -1038,21 +1039,21 @@ def add_commands(commands):
                       description='Build the saved project into the workspace\'s own builds folder and wait for it. --quick makes '
                       'the edit without baking its lighting (a minute or two): enough for the build, cover and play checks. '
                       'Without it the build queue makes a full build with the lighting baked (minutes to an hour): what '
-                      'the final pictures and a game check need. Queue stages go to stderr. If the queue is unreadable, '
+                      'the final pictures and a game check need. Quick and full builds apply lossless compression automatically. '
+                      'Queue stages go to stderr. If the queue is unreadable, '
                       'review it in the workspace Project Manager before retrying. Both modes clear mission script references to removed '
                       'base actors and check the written level for stale links. Every build is an attempt with a run of its own (its '
                       'checks are its own: a baked build starts unchecked beside a checked quick one). The package is '
                       'recorded on the run only when its manifest proves it to be that attempt\'s build of the bytes '
                       'saved when the command started: the project\'s id, revision and SHA-256, the base map and its '
-                      'digest, the variant, the attempt, quick or baked, compression and paint choices, the build\'s id '
+                      'digest, the variant, the attempt, quick or baked, package settings, the build\'s id '
                       'and the map picture.')
     p.add_argument('key', help='the map\'s key')
     p.add_argument('--quick', action='store_true', help='without baking the lighting')
+    # Keep old commands and exact diagnostic retries parseable.
     compression = p.add_mutually_exclusive_group()
-    compression.add_argument('--compact', action='store_true', default=None,
-                             help='use smaller lossless packages (default for full builds)')
-    compression.add_argument('--no-compact', dest='compact', action='store_false',
-                             help='use standard compression (default for Quick builds)')
+    compression.add_argument('--compact', action='store_true', default=None, help=argparse.SUPPRESS)
+    compression.add_argument('--no-compact', dest='compact', action='store_false', help=argparse.SUPPRESS)
     paint = p.add_mutually_exclusive_group()
     paint.add_argument('--paint-256', dest='paint256', action='store_true', default=None,
                        help='limit baked paint pages to 256 pixels per side, reducing fine detail (default for full builds)')

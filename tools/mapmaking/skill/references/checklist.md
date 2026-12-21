@@ -50,11 +50,10 @@ or the picture that shows it. The pages beside this one say why each matters ([b
   `mapmaker cover why <key> <i> <j> <level>`, then fixed on the user's word (its `cover-lost` items read) or reported
   as meant ([cover-audit.md](cover-audit.md#corner-leans)).
 - **Wall faces:** one material round each building's outside and each room.
-- **Paint detail.** Check narrow marks and texture grain in the baked build. Full builds use compact
-  compression and 256-pixel pages by default. Quick builds use standard compression and 512-pixel pages.
-  For extra detail keep compact compression and run `mapmaker build <key> --no-paint-256`. To also
-  switch to standard compression run `mapmaker build <key> --no-paint-256 --no-compact`. Compare
-  the same camera and lighting, then rerun the checks on the chosen build.
+- **Paint detail.** Check narrow marks and texture grain in the baked build. Full builds default to
+  256-pixel pages and Quick builds to 512. Both apply lossless package compression automatically.
+  For finer detail run `mapmaker build <key> --no-paint-256`. Compare the same camera and lighting,
+  then rerun the checks on the chosen build.
 - **Weight** - Before building, use `mapmaker check size <key> --forecast` for the saved map's models and picture
   materials. The estimate excludes lighting for placements without a matching previous build. Check missing assets
   and use `mapmaker sources lightest <key>` for copied pieces. After building, `mapmaker check size <key>` measures

@@ -149,7 +149,7 @@ page can still cost nearly as much as a fill.
 Full builds limit baked paint pages to 256 pixels per side. Check fine grain and narrow marks
 up close. For the 512-pixel limit use `mapmaker build <key> --no-paint-256`. Quick builds
 use 512 by default. To preview the smaller pages use `mapmaker build <key> --quick --paint-256`.
-Compression is separate. Changing either option leaves the saved strokes alone.
+Both modes compress packages automatically. The paint limit leaves the saved strokes alone.
 
 Use `mapmaker check size <key> --forecast --json` for the grid before reuse. Under
 `data.forecast.surfacePaint`, compare `pageBytes256` at 256 pixels with `pageBytes` at 512.
