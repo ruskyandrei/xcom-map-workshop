@@ -10,6 +10,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE.parents[1] / 'viewer'))
 import compiler  # noqa: E402
+from asset_pins import Pins  # noqa: E402
 from editor_fixtures import codes, document, made, refused, scene  # noqa: E402
 import frac_walls  # noqa: E402
 import ground  # noqa: E402
@@ -56,10 +57,9 @@ class CompilePaint(unittest.TestCase):
         self.assertEqual(error['code'], 'surface-paint')
         self.assertIn('sand', error['message'])
         self.assertFalse(report['leftOut'])
-        pins = Mock()
+        pins = Pins(None)
         pins.rows = [dict(kind='material', id='sand', state='ok', revision=3, digest='ab' * 32)]
-        pins.row.return_value = pins.rows[0]
-        pins.material.return_value = dict(record={}, digest='ab' * 32)
+        pins.material = Mock(return_value=dict(record={}, digest='ab' * 32))
         spec, report = compiler.compile_project(doc, donor, assets=pins)
         self.assertTrue(report['ok'], refused(report))
         lowered, = compiler.native_split(compiler.stream_only(spec))[1]['copies']
