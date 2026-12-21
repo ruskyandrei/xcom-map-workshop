@@ -40,8 +40,8 @@ function install(textures, extra) {
 }
 
 export function createPaintMaterials({ scene, material, materialCache, materialKey, track,
-                                       picture = readMaterial, bake = (ground, known) =>
-                                         call('POST', '/generated/baked-pages.json', { ground, ...(known.length && { known }) }) }) {
+                                       picture = readMaterial, bake = (ground, known, signal) =>
+                                         call('POST', '/generated/baked-pages.json', { ground, known }, { init: { signal } }) }) {
   const pictures = new Map(), pages = new Map();
   const shared = new WeakMap();
   let serial = 0;
@@ -57,13 +57,15 @@ export function createPaintMaterials({ scene, material, materialCache, materialK
       materialCache.delete(key);
     }
     for (const id of page.textures) {
+      if (--page.data.textures[id].refs) continue;
       page.data.textures[id]?.release?.();
       delete page.data.textures[id];
     }
   }
   function discard(job) {
-    job.discarded = true;
+    job.request.abort();
     for (const page of job.used) drop(page);
+    if (job.previous) discard(job.previous);
   }
 
   function release(key) {
@@ -111,13 +113,33 @@ export function createPaintMaterials({ scene, material, materialCache, materialK
     const revision = JSON.stringify(paintSources({ surfacePaint }).map(ref => versions.get(ref.asset)));
     const old = pages.get(key);
     if (old?.data === data && old.revision === revision) return old.promise;
-    const job = { data, revision, used: [], serial: ++serial };
+    const job = { data, revision, used: [], serial: ++serial, request: new AbortController() };
+    // A material revision can change while its old mesh is still visible. Keep that mesh's
+    // last complete set until its replacement has loaded, including on a failed retry.
+    if (old?.data === data) job.previous = old.ready ? old : old.previous;
+    if (old && old !== job.previous) {
+      old.previous = null;
+      discard(old);
+    }
+    function cancel() {
+      if (pages.get(key) !== job || job.ready) return;
+      if (job.previous) pages.set(key, job.previous);
+      else pages.delete(key);
+      job.previous = null;
+      discard(job);
+    }
+    function ready() {
+      job.request.signal.throwIfAborted();
+      job.ready = true;
+      if (job.previous) discard(job.previous);
+      job.previous = null;
+    }
     if (!shared.has(data)) shared.set(data, new Map());
     const available = shared.get(data);
     const known = [...available.values()].slice(-256);
     for (const page of known) page.refs++;
-    const promise = bake(shape, known.map(p => p.key)).then(result => {
-      if (job.discarded || scene() !== data) throw new Error('The active paint changed.');
+    const promise = bake(shape, known.map(p => p.key), job.request.signal).then(result => {
+      if (job.request.signal.aborted || scene() !== data) throw new Error('The active paint changed.');
       const { base, values } = result;
       if (!base?.record || !result.pages?.length) throw new Error('Cannot draw the baked paint pages.');
       install(data.textures, base.textures);
@@ -135,10 +157,13 @@ export function createPaintMaterials({ scene, material, materialCache, materialK
         if (own.key) available.set(own.key, own);
         for (const [slot, role] of [['Diffuse', 'diffuse'], ['Normal', 'normal'], ['Spc_Ems_Mpc_Opc', 'packed']]) {
           const url = page[role];
-          if (!url?.startsWith('data:image/png;base64,')) throw new Error('Missing baked ' + role + ' texture.');
-          const texture = id + ':' + role;
+          if (typeof url !== 'string' || !/^\/generated\/baked-pages\/[0-9a-f]{64}\.png$/.test(url))
+            throw new Error('Missing baked ' + role + ' texture.');
+          // A constant packed map in particular can serve hundreds of pages.
+          const texture = 'paint:baked:' + role + ':' + url;
           own.textures.push(texture);
-          data.textures[texture] = { url, srgb: role !== 'normal', role: slot };
+          data.textures[texture] ??= { url, srgb: role !== 'normal', role: slot, refs: 0 };
+          data.textures[texture].refs++;
           bindings[slot] = texture;
         }
         if (!data.materials[id]) {
@@ -149,12 +174,13 @@ export function createPaintMaterials({ scene, material, materialCache, materialK
           data.materials[id] = { ...info, diffuse: bindings.Diffuse, normal: bindings.Normal, emissive: null, opacity: null };
         }
       }
-      return { slots: result.pages.map(p => p.slot), used: job.used };
+      // An evicted PNG can be redrawn. Only retry the original immutable URL, even if an asset changed.
+      const refresh = () => job.retry ??= bake(shape, [], job.request.signal);
+      return { slots: result.pages.map(p => p.slot), used: job.used, refresh, ready, cancel };
     }).finally(() => known.forEach(drop)).catch(error => {
-      if (pages.get(key) === job) release(key);
+      cancel();
       throw error;
     });
-    if (old) discard(old);
     pages.set(key, Object.assign(job, { promise }));
     return promise;
   }
@@ -165,16 +191,34 @@ export function createPaintMaterials({ scene, material, materialCache, materialK
     const changed = spec?.mode === 'tiled' ? spec.layers.filter(layer => layer.source) : [];
     if (!changed.length && spec?.mode !== 'baked') return originals;
     const batch = changed.length ? null : await baked(data, ground, surfacePaint);
+    try {
+      const ids = await loadMaterials(data, o, originals, changed, batch);
+      if (scene() !== data) throw new Error('The open map changed while preparing paint.');
+      batch?.ready();
+      return ids;
+    } catch (error) {
+      batch?.cancel();
+      throw error;
+    }
+  }
+
+  async function loadMaterials(data, o, originals, changed, batch) {
     if (batch?.slots.some((slot, i) => slot !== originals.length + i))
       throw new Error('The baked pages do not match the painted mesh.');
     const ids = batch ? [...originals, ...batch.used.map(page => page.id)] : await tiled(data, originals[0], changed);
     if (scene() !== data) throw new Error('The open map changed while preparing paint.');
-    await Promise.all(ids.slice(originals.length).map((id, i) => {
+    const load = () => Promise.all(ids.slice(originals.length).map((id, i) => {
       const [key, tint] = materialKey(o, id);
       batch?.used[i].keys.add(key);
       track(materialCache, key, () => material(id, tint));
       return materialCache.get(key);
     }));
+    try { await load(); }
+    catch (error) {
+      if (!batch || !error.paintExpired) throw error;
+      await batch.refresh();
+      await load();
+    }
     return ids;
   }
   return { prepare, release };

@@ -407,10 +407,13 @@ class Handler(SimpleHTTPRequestHandler):
 
     def send_response(self, *args, **kwargs):
         self.answered = True
+        self.has_cache_header = False
         self.status = args[0] if args else kwargs.get('code')
         super().send_response(*args, **kwargs)
 
     def send_header(self, keyword, value):
+        if keyword.lower() == 'cache-control':
+            self.has_cache_header = True
         if keyword.lower() == 'content-length':
             try: self.sent = int(value)
             except ValueError: pass
@@ -1027,6 +1030,14 @@ class Handler(SimpleHTTPRequestHandler):
     # a shape's numbers can pass the 65,536 bytes a request line may hold, so they go in the body) is its mesh.
     def handle_generated(self, method):
         split = urlsplit(self.path)
+        if method == 'GET' and split.path.startswith('/generated/baked-pages/'):
+            import baked_preview
+            png = baked_preview.image(split.path)
+            if png is None:
+                self.send_json(404, dict(error='This paint preview has expired.'), store=False)
+            else:
+                self.send_bytes(png, 'image/png', immutable=True)
+            return True
         # A long path can exceed the request line limit. Keep the ordinary ground GET for unpainted
         # pieces and accept a single bounded ground request in the body for painted ones.
         painted = split.path == '/generated/ground.glb' and method == 'POST'
@@ -1046,7 +1057,8 @@ class Handler(SimpleHTTPRequestHandler):
                     import baked_preview
                     if not self.same_origin() or self.imports is None or self.builds is None:
                         raise ProjectError(403, 'Use the editor to preview baked paint.')
-                    self.send_json(200, baked_preview.pages(body, self.imports.game(), self.builds.assets, self.library))
+                    self.send_json(200, baked_preview.pages(body, self.imports.game(), self.builds.assets, self.library),
+                                   store=False)
                     return True
                 if charts:
                     import shell_paint_preview
@@ -1623,12 +1635,11 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         if body:self.wfile.write(payload)
 
-    def send_bytes(self, data, kind='application/octet-stream', name=None):
-        """Bytes read and checked already (an asset's file: asset_offers.py; a bundle: asset_exchange.py, saved as
-        `name`), never cached."""
+    def send_bytes(self, data, kind='application/octet-stream', name=None, *, immutable=False):
+        """Cache only an immutable preview named by the digest of its bytes."""
         self.send_response(200)
         self.send_header('Content-Type', kind)
-        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Cache-Control', 'private, max-age=31536000, immutable' if immutable else 'no-store')
         if name:
             from urllib.parse import quote
             self.send_header('Content-Disposition', "attachment; filename*=UTF-8''%s" % quote(name))
@@ -1770,7 +1781,8 @@ class Handler(SimpleHTTPRequestHandler):
         pass
 
     def end_headers(self):
-        self.send_header("Cache-Control", "no-cache")
+        if not self.has_cache_header:
+            self.send_header("Cache-Control", "no-cache")
         self.send_header("X-Content-Type-Options", "nosniff")
         super().end_headers()
 

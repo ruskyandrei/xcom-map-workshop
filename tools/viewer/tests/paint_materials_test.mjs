@@ -9,6 +9,7 @@ const program = names => ({
 });
 const donor = { name: 'forest', program: program(['Grass', 'Dirt', 'Leaves', 'Dirt_Normal', 'Leaves_Normal']) };
 const data = { materials: { forest: donor }, textures: {} }, source = { materials: ['forest'] }, shape = { x1: 240 };
+const png = '/generated/baked-pages/' + 'a'.repeat(64) + '.png';
 const materialCache = new Map(), loaded = [];
 let pics = 0, renders = 0, dropped = 0;
 const { prepare, release } = createPaintMaterials({
@@ -24,11 +25,10 @@ const { prepare, release } = createPaintMaterials({
   bake: async ground => {
     ++renders;
     assert.equal(ground.x1, 240);
-    const url = 'data:image/png;base64,AA==';
     return {
       base: { record: { render: { opacitySource: 'packed-alpha' } },
               program: program(['Diffuse', 'Normal', 'Spc_Ems_Mpc_Opc']) },
-      pages: [1, 2].map(slot => ({ slot, diffuse: url, normal: url, packed: url }))
+      pages: [1, 2].map(slot => ({ slot, diffuse: png, normal: png, packed: png }))
     };
   }
 });
@@ -60,6 +60,9 @@ const pair = await Promise.all([prepare(source, shape, baked), prepare(source, s
 assert.equal(renders, 1);
 assert.deepEqual(pair[0], pair[1]);
 assert.equal(pair[0].length, 3);
+assert.equal(Object.keys(data.textures).filter(k => k.startsWith('paint:baked:')).length, 3);
+let closed = 0;
+data.textures[data.materials[pair[0][1]].diffuse].release = () => closed++;
 for (const id of pair[0].slice(1)) {
   const info = data.materials[id];
   assert.equal(info.render.opacitySource, undefined);
@@ -70,6 +73,7 @@ for (const id of pair[0].slice(1)) {
 release(mesh.key);
 await Promise.resolve();
 assert.equal(dropped, 2);
+assert.equal(closed, 1);
 assert.equal(materialCache.size, 2);
 assert(!Object.keys(data.textures).some(k => k.startsWith('paint:baked:')));
 assert(!Object.keys(data.materials).some(k => k.startsWith('paint:baked:')));
@@ -90,7 +94,6 @@ const pages = createPaintMaterials({
       assert.deepEqual(known, [shared, old]);
       await new Promise(resolve => { resume = resolve; });
     } else assert.deepEqual(known, []);
-    const png = 'data:image/png;base64,AA==';
     return {
       base: { record: {}, program: program(['Diffuse', 'Normal', 'Spc_Ems_Mpc_Opc']) },
       pages: [shared, calls === 1 ? old : fresh].map((key, i) => ({ key, slot: 3 + i,
@@ -116,3 +119,85 @@ pages.release(paintedMesh({ ...changed, surfacePaint: baked }).key);
 assert.equal(materialCache.size, 2);
 assert(!Object.keys(data.materials).some(k => k.startsWith('paint:baked:')));
 assert(!Object.keys(data.textures).some(k => k.startsWith('paint:baked:')));
+
+// A picture evicted between POST and GET is redrawn once. A malformed manifest never
+// sends an arbitrary URL to the loader. Discarding a pending request aborts it.
+{
+  let count = 0, fail = true, resource = png, slow = false, signal;
+  const cache = new Map();
+  const paint = createPaintMaterials({
+    scene: () => data, materialCache: cache, materialKey: (o, id) => [id, null],
+    track: (cache, key, start) => {
+      if (!cache.has(key)) cache.set(key, start().catch(error => { cache.delete(key); throw error; }));
+    },
+    material: async () => {
+      if (fail) {
+        fail = false;
+        throw Object.assign(new Error('evicted'), { paintExpired: true });
+      }
+      return { dispose() {} };
+    },
+    bake: async (shape, known, abort) => {
+      signal = abort;
+      if (slow) return new Promise((_, reject) => signal.addEventListener('abort', () => reject(Error('cancelled'))));
+      ++count;
+      assert.deepEqual(known, []);
+      return { base: { record: {}, program: program(['Diffuse', 'Normal', 'Spc_Ems_Mpc_Opc']) },
+        pages: [{ key: 'page', slot: 1, diffuse: png, normal: png, packed: resource }] };
+    },
+  });
+  const slots = await paint.prepare(source, shape, baked);
+  assert.equal(slots.length, 2);
+  assert.equal(count, 2);
+  paint.release(mesh.key);
+  resource = '/generated/baked-pages/../other.png';
+  await assert.rejects(paint.prepare(source, shape, baked), /Missing baked packed/);
+  slow = true;
+  const pending = paint.prepare(source, shape, baked);
+  paint.release(mesh.key);
+  assert.equal(signal.aborted, true);
+  await assert.rejects(pending, /cancelled/);
+  assert(!Object.keys(data.textures).some(k => k.startsWith('paint:baked:')));
+}
+
+// Keep the complete material until a new revision has loaded, even across a failed replacement.
+{
+  const cache = new Map();
+  let revision = 0, paused, resume, disposed = 0;
+  const paint = createPaintMaterials({
+    scene: () => data, materialCache: cache, materialKey: (o, id) => [id, null],
+    track: (cache, key, start) => { if (!cache.has(key)) cache.set(key, start()); },
+    bake: async () => ({
+      base: { record: {}, program: program(['Diffuse', 'Normal', 'Spc_Ems_Mpc_Opc']) },
+      pages: [{ key: 'revision-' + revision, slot: 1, diffuse: png, normal: png, packed: png }],
+    }),
+    material: async () => {
+      if (revision === 1) {
+        await new Promise(resolve => { resume = resolve; paused(); });
+        throw Error('broken revision');
+      }
+      return { dispose() { disposed++; } };
+    },
+  });
+  const [, visible] = await paint.prepare(source, shape, baked);
+  revision++;
+  invalidatePaintMaterial('sand');
+  const started = new Promise(resolve => { paused = resolve; });
+  const replacing = paint.prepare(source, shape, baked);
+  await started;
+  assert.ok(data.materials[visible]);
+  resume();
+  await assert.rejects(replacing, /broken revision/);
+  assert.ok(data.materials[visible]);
+  assert.equal(disposed, 0);
+  revision++;
+  invalidatePaintMaterial('sand');
+  const [, latest] = await paint.prepare(source, shape, baked);
+  assert.ok(data.materials[latest]);
+  assert.equal(data.materials[visible], undefined);
+  assert.equal(disposed, 1);
+  paint.release(mesh.key);
+  await Promise.resolve();
+  assert.equal(disposed, 2);
+  assert(!Object.keys(data.textures).some(k => k.startsWith('paint:baked:')));
+}

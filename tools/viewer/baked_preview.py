@@ -1,11 +1,12 @@
 """Editor pictures of the opaque pages, sampled through the Build's linear-light compositor."""
-import base64
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 import hashlib
 import io
 import json
+import secrets
+import tempfile
 import threading
 
 import numpy as np
@@ -26,9 +27,72 @@ from package import Package  # noqa: E402
 
 
 _turn = threading.Lock()
-_cache = OrderedDict()
 _pictures = OrderedDict()
 _LIMIT = 64 * 1024 * 1024
+_SESSION = secrets.token_hex(16)
+
+
+class _PageCache:
+    """Small manifests in memory, one private temporary file per batch of newly drawn PNGs.
+
+    Hold at most 64 batches and 640 MiB on disk. A single ground can need 256 sets
+    of three 512-square RGB images (600 MiB before compression). A GET never waits
+    on the compositor or looks up a supplied filesystem path.
+    """
+    def __init__(self, count=64, limit=640 << 20):
+        self.batches = OrderedDict()
+        self.count, self.limit = count, limit
+        self.lock = threading.Lock()
+
+    def clear(self):
+        with self.lock:
+            while self.batches:
+                self.batches.popitem()[0].close()
+
+    def row(self, key):
+        with self.lock:
+            for stream, (_, rows, _) in reversed(self.batches.items()):
+                if key in rows:
+                    self.batches.move_to_end(stream)
+                    return rows[key]
+
+    def image(self, path):
+        with self.lock:
+            for stream, (_, _, images) in reversed(self.batches.items()):
+                if path in images:
+                    offset, size = images[path]
+                    stream.seek(offset)
+                    return stream.read(size)
+
+    def keep(self, drawn):
+        rows, images = {}, {}
+        stream = tempfile.TemporaryFile()
+        try:
+            for row in drawn:
+                for role in ('diffuse', 'normal', 'packed'):
+                    png = row[role]
+                    url = '/generated/baked-pages/' + hashlib.sha256(png).hexdigest() + '.png'
+                    if url not in images:
+                        images[url] = stream.tell(), len(png)
+                        stream.write(png)
+                    row[role] = url
+                rows[row['key']] = row
+            stream.flush()
+            with self.lock:
+                self.batches[stream] = stream.tell(), rows, images
+                total = sum(batch[0] for batch in self.batches.values())
+                while len(self.batches) > 1 and (total > self.limit or len(self.batches) > self.count):
+                    old, (size, _, _) = self.batches.popitem(last=False)
+                    old.close()
+                    total -= size
+            return rows.values()
+        except BaseException:
+            stream.close()
+            raise
+
+
+_cache = _PageCache()
+image = _cache.image
 
 
 @lru_cache(maxsize=3)
@@ -63,7 +127,7 @@ def _png(image, linear=False):
     pixels = image if linear else model_slots.to_srgb(image)
     out = io.BytesIO()
     Image.fromarray(np.rint(np.clip(pixels, 0, 1)*255).astype(np.uint8)).save(out, 'PNG', compress_level=1)
-    return 'data:image/png;base64,' + base64.b64encode(out.getvalue()).decode('ascii')
+    return out.getvalue()
 
 
 def _fold(shape, game, store, library, known):
@@ -72,7 +136,9 @@ def _fold(shape, game, store, library, known):
     layers = s['palette']['layers']
     sources = {l['id']: (_source(game, store, l, library, True) if texture else _source(game, store, l))
                for l in layers}
-    signature = [s['palette']['recipe'], {k: v for k, v in shape.items() if k != 'surfacePaint'}]
+    # The live scene may survive a server restart with different rendering rules.
+    # Only the URL of an actual PNG is stable across processes.
+    signature = [_SESSION, s['palette']['recipe'], {k: v for k, v in shape.items() if k != 'surfacePaint'}]
 
     def prepare(layer, dx, dy):
         stamp, read = sources[layer['id']]
@@ -91,9 +157,9 @@ def _fold(shape, game, store, library, known):
         key = hashlib.sha256(json.dumps([signature, page, strokes, local], sort_keys=True).encode()).hexdigest()
         if key in known:
             return dict(page, key=key)
-        if key in _cache:
-            _cache.move_to_end(key)
-            return _cache[key]
+        cached = _cache.row(key)
+        if cached is not None:
+            return cached
 
         def draw():
             maps = make()
@@ -106,12 +172,9 @@ def _fold(shape, game, store, library, known):
     missing = [i for i, value in enumerate(result) if callable(value)]
     if missing:
         with ThreadPoolExecutor(max_workers=min(len(missing), 4)) as pool:
-            for i, row in zip(missing, pool.map(lambda f: f(), [result[i] for i in missing])):
-                result[i] = _cache[row['key']] = row
-        size = lambda r: sum(len(r[k]) for k in ('diffuse', 'normal', 'packed'))
-        total = sum(map(size, _cache.values()))
-        while len(_cache) > 1 and total > _LIMIT:
-            total -= size(_cache.popitem(last=False)[1])
+            drawn = pool.map(lambda f: f(), [result[i] for i in missing])
+            for i, row in zip(missing, _cache.keep(drawn), strict=True):
+                result[i] = row
     return result
 
 

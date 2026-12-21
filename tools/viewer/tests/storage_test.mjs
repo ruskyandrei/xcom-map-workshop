@@ -3,7 +3,8 @@
 // (recallSession, rememberSession, forgetSession; follow-up 3.20) the same, with no older names.
 // Run: node tools/viewer/tests/storage_test.mjs
 import assert from 'node:assert/strict';
-import { forget, forgetSession, keepView, oldKey, recall, recallSession, remember, rememberSession, rememberView, savingDefault, viewDefault } from '../web/storage.js';
+import { forget, forgetSession, keepView, oldKey, paintPicture, recall, recallSession, remember, rememberSession, rememberView, savingDefault, viewDefault } from '../web/storage.js';
+import { createHash } from 'node:crypto';
 
 const kept = new Map();
 globalThis.localStorage = { getItem: k => (kept.has(k) ? kept.get(k) : null), setItem: (k, v) => kept.set(k, String(v)),
@@ -69,4 +70,36 @@ forgetSession('workshop.prefabTest');
 delete globalThis.sessionStorage;                         // (missing)
 assert.equal(recallSession('workshop.updated.URB_Bar'), null);
 rememberSession('workshop.updated.URB_Bar', '1');
+
+// Keep only bounded images, re-check each digest on a hit, and tolerate eviction and blocked storage.
+const files = new Map(), home = 'http://localhost/';
+globalThis.location = { href: home };
+const cache = {
+  keys: async () => [...files.keys()].map(url => ({ url })),
+  match: async key => files.get(key)?.clone(),
+  delete: async key => files.delete(key),
+  put: async (key, response) => files.set(key, response),
+};
+globalThis.caches = { open: async () => cache };
+const url = value => '/generated/baked-pages/' + createHash('sha256').update(value).digest('hex') + '.png';
+let downloaded = 0;
+const picture = value => paintPicture(url(value), async () => { downloaded++; return new Blob([value]); });
+assert.equal(await (await picture('one')).text(), 'one');
+assert.equal(await (await picture('one')).text(), 'one');
+assert.equal(downloaded, 1);
+const first = new URL(url('one'), home).href;
+files.set(first, new Response('damaged'));
+assert.equal(await (await picture('one')).text(), 'one');
+assert.equal(downloaded, 2);
+files.delete(first);
+assert.equal(await (await picture('one')).text(), 'one');
+assert.equal(downloaded, 3);
+for (let i = 0; i < 256; i++) await picture('page' + i);
+assert.equal(files.size, 256);
+assert(!files.has(first));
+cache.put = async () => { throw Error('full'); };
+assert.equal(await (await picture('next')).text(), 'next');
+delete globalThis.caches;
+const blocked = await import('../web/storage.js?blocked');
+assert.equal(await (await blocked.paintPicture(url('x'), () => new Blob(['x']))).text(), 'x');
 console.log('storage: ok');

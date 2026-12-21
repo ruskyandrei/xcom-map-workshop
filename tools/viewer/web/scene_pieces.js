@@ -27,6 +27,8 @@
 // and vertex boxes, the originals by key for templates and recipes); the meshes loaded are editor_state.js's
 // (geometryCache).
 import * as THREE from 'three';
+import { sendJson } from './api.js';
+import { paintPicture } from './storage.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import { TILE } from './constants.js';
 import { COVER_KIND } from './cover.js';
@@ -148,16 +150,21 @@ export function createScenePieces({ assetUrl, builtModel, camera, content, cover
     tex.needsUpdate = true;
     return tex;
   });
-  // Hundreds of large data URLs would otherwise be parsed as image addresses, then
-  // decoded together on the first visible frame. Decode the bytes asynchronously.
-  async function pageTexture(url) {
-    if (!Uint8Array.fromBase64 || !globalThis.createImageBitmap) return textureLoader.loadAsync(url);
-    let bitmap;
-    try {
-      const bytes = Uint8Array.fromBase64(url.slice(url.indexOf(',') + 1));
-      const blob = new Blob([bytes], { type: 'image/png' });
-      bitmap = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-    } catch { return textureLoader.loadAsync(url); }
+  // Decode immutable paint pictures asynchronously, before the first visible frame.
+  async function pageTexture(url, signal) {
+    const blob = await paintPicture(url, async () => {
+      const response = await sendJson('GET', url, undefined, { signal });
+      if (!response.ok) throw Object.assign(new Error('Could not read a paint preview.'), { paintExpired: response.status === 404 });
+      return response.blob();
+    });
+    signal.throwIfAborted();
+    if (!globalThis.createImageBitmap) {
+      const object = URL.createObjectURL(blob);
+      try { return await textureLoader.loadAsync(object); }
+      finally { URL.revokeObjectURL(object); }
+    }
+    const bitmap = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    if (signal.aborted) { bitmap.close(); signal.throwIfAborted(); }
     const tex = new THREE.Texture(bitmap);
     tex.needsUpdate = true;
     return tex;
@@ -165,13 +172,15 @@ export function createScenePieces({ assetUrl, builtModel, camera, content, cover
   async function texture(id, color = true, sampling = {channel:0,scale:[1,1]}) {
     if (!id || !data.textures[id]) return null;
     const record = data.textures[id], srgb = Boolean(color && record.srgb);
-    const page = record.url.startsWith('data:image/png;base64,');
+    const page = record.url.startsWith('/generated/baked-pages/');
     const url = page ? record.url : assetUrl(record.url);
-    const key = JSON.stringify([page ? null : url, id, color, sampling]);
-    if (page && !texturePromises.has(key)) {
+    const key = JSON.stringify(page ? [id, srgb, sampling.channel, sampling.scale] : [url, id, color, sampling]);
+    const request = page && !texturePromises.has(key) ? new AbortController() : null;
+    if (request) {
       const prior = record.release;
       record.release = () => {
         prior?.();
+        request.abort();
         texturePromises.get(key)?.then(tex => { tex.dispose(); tex.image?.close?.(); }, () => {});
         texturePromises.delete(key);
       };
@@ -179,7 +188,7 @@ export function createScenePieces({ assetUrl, builtModel, camera, content, cover
     // (a texture that failed to load is asked for again by the next material that needs it: track)
     track(texturePromises, key, async () => {
       const blocks = record.container === 'dds' && isDds(record.url) ? BLOCKS[record.format] : null;
-      const tex = page ? await pageTexture(url) : !blocks ? await textureLoader.loadAsync(url)
+      const tex = page ? await pageTexture(url, request.signal) : !blocks ? await textureLoader.loadAsync(url)
         : canTake(blocks, srgb, hasExtension) ? await compressed(url) : await textureLoader.loadAsync(`${url}.png`);
       tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
       // UE UVs and extracted PNGs both use a top-left origin. Preserve that

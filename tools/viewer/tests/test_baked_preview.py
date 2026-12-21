@@ -1,5 +1,7 @@
 """A four-way mixed page preview and the GLB agree on sections and touch only changed images."""
 from pathlib import Path
+import hashlib
+import io
 import json
 import struct
 import sys
@@ -7,6 +9,7 @@ import unittest
 from unittest import mock
 
 import numpy as np
+from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -85,8 +88,13 @@ class BakedPreview(unittest.TestCase):
         with mock.patch.object(baked_preview, '_source', side_effect=layer):
             first = draw()
             self.assertEqual([p['slot'] for p in first], [1, 2, 3, 4])
-            self.assertTrue(all(p[k].startswith('data:image/png;base64,')
-                                for p in first for k in ('diffuse', 'normal', 'packed')))
+            for page in first:
+                for role in ('diffuse', 'normal', 'packed'):
+                    url = page[role]
+                    png = baked_preview.image(url)
+                    self.assertEqual(url, '/generated/baked-pages/' + hashlib.sha256(png).hexdigest() + '.png')
+                    with Image.open(io.BytesIO(png)) as img:
+                        self.assertEqual(img.size, (512, 512))
             self.assertEqual(draw(), first)
             strokes = shape['surfacePaint']['surfaces'][0]['strokes']
             strokes.append(dict(strokes[0], paths=[[[100, 100]]]))
@@ -96,3 +104,24 @@ class BakedPreview(unittest.TestCase):
                 self.assertIs(first[i], changed[i])
             tokens['earth'] = 'revision2'
             self.assertTrue(all(a is not b for a, b in zip(draw(), changed)))
+
+    def test_eviction_releases_the_images_and_their_manifest_together(self):
+        for limits in [dict(count=2), dict(limit=7)]:
+            cache = baked_preview._PageCache(**limits)
+            self.addCleanup(cache.clear)
+
+            def keep(key):
+                row = dict(key=key, diffuse=key.encode(), normal=b'n', packed=b'p')
+                return next(iter(cache.keep([row])))
+
+            a, b = keep('a'), keep('b')
+            self.assertIs(cache.row('a'), a)   # recent, keep it
+            c = keep('c')
+            self.assertIsNone(cache.row('b'))
+            self.assertIsNone(cache.image(b['diffuse']))
+            self.assertEqual(cache.image(a['diffuse']), b'a')
+            self.assertEqual(cache.image(c['normal']), b'n')
+            self.assertEqual(keep('b'), b)
+            self.assertIsNone(cache.row('a'))
+            cache.clear()
+            self.assertIsNone(cache.image(c['normal']))

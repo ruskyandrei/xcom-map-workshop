@@ -24,6 +24,7 @@ async () => {
     return [...new Uint8Array(hash)].map(n => n.toString(16).padStart(2, '0')).join('');
   };
   const files = entries.filter(e => /\.(glb|dds|bin|png|jpg|webp)(?:\?|$)/i.test(e.name));
+  const pictures = entries.filter(e => new URL(e.name).pathname.startsWith('/generated/baked-pages'));
   const placements = shown.map(r => {
     const o = r.userData.source;
     return [o.sourcePackage, o.layer, o.actor, o.component, r.matrix.toArray(), r.userData.parts.length];
@@ -33,6 +34,12 @@ async () => {
     ready: Math.round(__probe.phases[0].end), frame: Math.round(__probe.frames[0].end), pick, look,
     readAt: Math.round(reads[0]?.startTime ?? -1), reads: reads.length, drafts: __probe.drafts,
     files: files.length, urls: new Set(files.map(e => e.name)).size,
+    meshPosts: await __probe.meshPosts(),
+    paint: pictures.length ? {
+      requests: pictures.length, transferred: pictures.reduce((total, e) => total + e.transferSize, 0),
+      first: Math.round(Math.min(...pictures.map(e => e.startTime))),
+      last: Math.round(Math.max(...pictures.map(e => e.responseEnd))),
+    } : null,
     transferred: files.reduce((n, e) => n + e.transferSize, 0), failures: entries.filter(e => e.responseStatus >= 400).length,
     heap: performance.memory?.usedJSHeapSize ?? null, ...v.renderer.info.memory,
     roots: pieces.length, shown: shown.length, deleted: pieces.filter(r => r.userData.deleted).length,

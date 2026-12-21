@@ -9,9 +9,18 @@
   const opened = begin('open');
   const watch = window.__probe = { begin, opened, frames, tasks, phases, overlays, drafts: 0 };
   performance.setResourceTimingBufferSize(30000);
-  const fetch = window.fetch;
+  const fetch = window.fetch, meshes = [];
+  watch.meshPosts = async () => ({ count: meshes.length, distinct: new Set(await Promise.all(meshes)).size });
   window.fetch = function(url, options) {
     if (options?.method === 'PUT' && String(url).includes('recovery.json')) watch.drafts++;
+    // The same mesh POST URL can carry hundreds of different pieces. Keep only a digest.
+    if (options?.method === 'POST' && typeof options.body === 'string' && !phases[0].end) {
+      const path = new URL(url, location.href).pathname;
+      if (path.startsWith('/generated/') && path.endsWith('.glb')) {
+        const bytes = new TextEncoder().encode(options.body);
+        meshes.push(crypto.subtle.digest('SHA-256', bytes).then(hash => path + ':' + new Uint8Array(hash).join(',')));
+      }
+    }
     return fetch.call(this, url, options);
   };
   const observer = new PerformanceObserver(list => tasks.push(...list.getEntries().map(t =>

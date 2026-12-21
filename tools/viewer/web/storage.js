@@ -41,3 +41,44 @@ export const recallSession = key => { try { return sessionStorage.getItem(key); 
 // (rememberSession says whether it was kept: a value over the tab's quota is not)
 export const rememberSession = (key, value) => { try { sessionStorage.setItem(key, value); return true; } catch { return false; } };
 export const forgetSession = key => { try { sessionStorage.removeItem(key); } catch { /* not kept */ } };
+
+// Large scenes can displace an entire paint set from the ordinary HTTP cache during
+// a reload. Reserve a bounded cache for immutable PNGs alone. Browser storage may
+// be missing, full or blocked, in which case the same URL works over HTTP.
+let paintStore;
+async function openPaintStore() {
+  const cache = await caches.open('workshop.paintPictures');
+  const urls = new Set((await cache.keys()).map(request => request.url));
+  return { cache, urls };
+}
+
+export async function paintPicture(url, load) {
+  const store = await (paintStore ??= openPaintStore().catch(() => null));
+  if (!store) return load();
+  const { cache, urls } = store, key = new URL(url, location.href).href;
+  if (urls.has(key)) {
+    try {
+      const saved = await cache.match(key);
+      if (saved) {
+        const bytes = await saved.arrayBuffer();
+        const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+        if (url.endsWith('/' + [...hash].map(n => n.toString(16).padStart(2, '0')).join('') + '.png'))
+          return new Blob([bytes], { type: 'image/png' });
+      }
+    } catch { /* fetch the checked server copy */ }
+  }
+  const blob = await load();
+  if (blob.size <= 1 << 20) {
+    try {
+      urls.delete(key);
+      urls.add(key);
+      while (urls.size > 256) {
+        const oldest = urls.values().next().value;
+        urls.delete(oldest);
+        await cache.delete(oldest);
+      }
+      await cache.put(key, new Response(blob));
+    } catch { /* use the fresh picture even when the browser could not keep it */ }
+  }
+  return blob;
+}

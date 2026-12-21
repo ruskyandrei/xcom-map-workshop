@@ -90,6 +90,25 @@ class Server(unittest.TestCase):
         self.assertEqual(code, 400)
         self.assertIn('path', json.loads(payload)['error'])
 
+    def test_only_known_paint_bytes_are_immutable(self):
+        import baked_preview
+        base = self.serve()
+        self.addCleanup(baked_preview._cache.clear)
+        row = dict(key='key', diffuse=b'd', normal=b'n', packed=b'p')
+        url = next(iter(baked_preview._cache.keep([row])))['diffuse']
+        with urlopen(base + url, timeout=10) as response:
+            self.assertEqual(response.headers['Content-Type'], 'image/png')
+            self.assertEqual(response.headers.get_all('Cache-Control'), ['private, max-age=31536000, immutable'])
+            self.assertEqual(response.read(), b'd')
+        with urlopen(base + '/maps.json', timeout=10) as response:
+            self.assertEqual(response.headers.get_all('Cache-Control'), ['no-cache'])
+        self.assertEqual(self.status(base, url + '/../scene.json')[0], 404)
+        baked_preview._cache.clear()
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(base + url, timeout=10)
+        self.assertEqual(caught.exception.code, 404)
+        self.assertEqual(caught.exception.headers['Cache-Control'], 'no-store')
+
     def test_dispatch_order_and_first_answer(self):
         orders = {
             'GET': ('imports map families collision wave background_sound atmospheres sun_curve flights patch_actions '

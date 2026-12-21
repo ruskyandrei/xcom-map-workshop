@@ -12699,6 +12699,15 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
 
 ## Toolchain
 
+### F-1036 · Repeated paint previews can share checked binary pictures
+
+**Measured** (21 December 2026, [EXP-231](experiments/EXP-231-painted-preview-delivery.md), offline).
+The [browser](../tools/viewer/web/paint_materials.js) now shares identical paint textures and
+checks stored PNGs against their content names. On a project with 95 pages, all 285 pictures
+matched the old output in their assigned slots. Repeat paint traffic fell from 136.48 MB to
+0.13 MB and first draw from 55.83 to 46.60 s. The first open took 3.2 s longer in this sample.
+One damaged entry caused exactly one new image request.
+
 ### F-1035 · Painted ground grids can be reused independently of final compression
 
 **Measured** (21 December 2026, [EXP-230](experiments/EXP-230-build-reuse.md), offline).
