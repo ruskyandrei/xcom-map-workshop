@@ -408,8 +408,14 @@ gl_Position.z = gl_Position.w * 0.999999;`);
         color:new THREE.Color(...info.render.constantColor),side:info.twoSided ? THREE.DoubleSide : THREE.FrontSide,
         transparent:info.blend === 'BLEND_Translucent',depthWrite:info.blend !== 'BLEND_Translucent',
       });
-      // (an unlit one takes the map's fog by a patch of its own; a lit one has it in the local lights' patch)
-      return made.isMeshBasicMaterial ? withBasicFog(made) : withLocalLights(made);
+      if (made.isMeshBasicMaterial) return withBasicFog(made);
+      withLocalLights(made);
+      // The pier's water has no diffuse texture. Its unlit program draws the moving reflections in glow.
+      if (info.name?.startsWith('FX_Water.') && info.render.family === 'approximate' && info.blend === 'BLEND_Opaque'
+          && programsAsked !== 'colour' && info.program?.unlit && info.program.outputs?.glow) {
+        return withProgram(made, info.program, info, sky);
+      }
+      return made;
     }
     // a see-through material the game draws in its distortion pass (it bends what is behind): not drawn (A7)
     if (programsOn && info.program?.distortion && SEE_THROUGH.includes(info.blend)) return new THREE.MeshBasicMaterial({ visible: false });
