@@ -5,6 +5,7 @@ for a retry, and every way they end without a package that is theirs. No game in
 import datetime as real_datetime
 import json
 import re
+from pathlib import Path
 import unittest
 from unittest import mock
 
@@ -452,6 +453,8 @@ class Building(fx.Computer):
         result = self.build(quick=False, **options)
         self.assertEqual(result.data['savedBytes'], 222)
         self.assertEqual(result.data['packageBytes'], len(b'a full build of revision 1, attempt att-q'))
+        self.assertEqual(result.data['folderBytes'], result.data['packageBytes'] + result.data['metadataBytes'])
+        self.assertEqual(result.data['metadataBytes'], (Path(result.data['folder']) / 'manifest.json').stat().st_size)
         self.assertEqual(result.data['megabytes'], 0.0)
         run = self.folder.run(result.run)
         self.assertEqual(run.record['build']['identity']['packageOptions'], options)

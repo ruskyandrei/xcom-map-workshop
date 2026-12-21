@@ -402,17 +402,23 @@ def publish_lock(output, variant, wait=publication.PUBLISH_WAIT):
         raise BuildError(str(error))
 
 
+def _previous_manifest(manifest, project_id):
+    """Read the package being replaced once for timing, asset and disk measurements."""
+    if not isinstance(manifest, dict):
+        try:
+            manifest = json.loads(Path(manifest).read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return {}
+    project = manifest.get('project') if isinstance(manifest, dict) else None
+    return manifest if isinstance(project, dict) and project.get('id') == project_id else {}
+
+
 def last_times(manifest, project_id):
     """How long the project's last full build and last quick build took ({'full': s, 'quick': s}, either or both), from
     the package a build replaces, so the editor's estimate for each kind survives a build of the other. A package of
     another project (the same variant name: never, but its manifest says) gives nothing; one from before quick builds
     gives its `seconds` as the full build's."""
-    try:
-        m = json.loads(Path(manifest).read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        return {}
-    if (m.get('project') or {}).get('id') != project_id:
-        return {}
+    m = _previous_manifest(manifest, project_id)
     times = m.get('times')
     if isinstance(times, dict):
         return {k: v for k, v in times.items() if k in ('full', 'quick') and isinstance(v, (int, float))}
@@ -423,11 +429,8 @@ def last_weight(manifest, project_id):
     """What the user's assets added to the package a build replaces ({disk, memory}: its `assetWeight`'s totals, none
     when it placed none), for the Build window's change since the last build; None for a package of another project
     or none."""
-    try:
-        m = json.loads(Path(manifest).read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        return None
-    if (m.get('project') or {}).get('id') != project_id:
+    m = _previous_manifest(manifest, project_id)
+    if not m:
         return None
     table = m.get('assetWeight') if isinstance(m.get('assetWeight'), dict) else {}
     return {k: int(table.get(k) or 0) for k in ('disk', 'memory')}
@@ -3112,8 +3115,11 @@ class Build:
                  for p in (*editor_modules(), PATCHTOOL, *tool_modules()) if p.is_file()}
         final = self.output / self.variant
         seconds = round(time.monotonic() - self.started)
-        times = dict(last_times(final / 'manifest.json', self.doc.get('id')), **{'quick' if self.quick else 'full': seconds})
-        weight_before = last_weight(final / 'manifest.json', self.doc.get('id')) if self.asset_weight else None
+        import build_sizes
+        previous = _previous_manifest(final / 'manifest.json', self.doc.get('id'))
+        times = dict(last_times(previous, self.doc.get('id')), **{'quick' if self.quick else 'full': seconds})
+        weight_before = last_weight(previous, self.doc.get('id')) if self.asset_weight else None
+        sizes = build_sizes.previous(final, previous, self.quick, self.package_options)
         # (the game materials named on its made pieces' zones, and what they brought into the map: build_materials.py)
         named = (build_materials.table(self.named, self.named_chosen, self.named_brought, self.compile_report)
                  if self.named_chosen else None)
@@ -3225,6 +3231,7 @@ class Build:
                  # the map's own picture (its file's SHA-256, as the project names it); absent: the map has none
                  **({'picture': self.pictured} if self.pictured else {}),
                  **({'pictureNote': self.picture_note} if self.picture_note else {}),
+                 **({'previousSizes': sizes} if sizes else {}),
                  stages=self.stages, seconds=seconds, times=times, work=str(self.work), tools=tools)
         # the package's manifest names no folder of this computer (a user may zip the folder and pass it on): each
         # folder the build knows by a placeholder, any other by <folder> (folder_scrub; smaller built maps plan, P2).

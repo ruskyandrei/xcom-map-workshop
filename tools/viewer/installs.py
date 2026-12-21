@@ -758,6 +758,22 @@ def _check_target_identity(m, found, lines, lwr):
         raise InstallError(conflict)
 
 
+def package_members(folder, m):
+    """Iterate validated relative names and paths without hashing the files for each progress poll."""
+    for rel in m['files']:
+        if not re.fullmatch(settings.COOKED + r'/[A-Za-z0-9_.-]+', rel) or Path(rel).name in ('.', '..'):
+            raise InstallError(f'{folder} names a file outside its package')
+        if Path(rel).suffix.lower() == '.tfc':
+            raise InstallError(f'the last build of {m.get("variant") or folder.name} has its lighting in a texture cache '
+                               f'beside the map ({Path(rel).name}), as builds before 19 November 2026 did: build the '
+                               'project again (a build now keeps its lighting inside the map)')
+        if Path(rel).suffix.lower() != '.upk':
+            raise InstallError(f'{folder} names a file that is no map package ({Path(rel).name})')
+        src = folder / rel
+        if not src.is_file(): raise InstallError(f'{src} is missing')
+        yield rel, src
+
+
 def read_package(folder, game=None):
     """A variant package's manifest and its files, each checked against the manifest: (manifest, [(file, where it goes
     in `game`'s CookedPCConsole or None without a game, sha256)]). Every file is a package (.upk): a build keeps its
@@ -770,17 +786,8 @@ def read_package(folder, game=None):
         raise InstallError(f'{folder} is not a variant package')
     check_independent(m, lwr=settings.game_kind(game) == 'lwr' if game is not None else None)
     files = []
-    for rel, digest in m['files'].items():
-        if not re.fullmatch(settings.COOKED + r'/[A-Za-z0-9_.-]+', rel) or Path(rel).name in ('.', '..'):
-            raise InstallError(f'{folder} names a file outside its package')
-        if Path(rel).suffix.lower() == '.tfc':
-            raise InstallError(f'the last build of {m.get("variant") or folder.name} has its lighting in a texture cache '
-                               f'beside the map ({Path(rel).name}), as builds before 19 November 2026 did: build the '
-                               'project again (a build now keeps its lighting inside the map)')
-        if Path(rel).suffix.lower() != '.upk':
-            raise InstallError(f'{folder} names a file that is no map package ({Path(rel).name})')
-        src = folder / rel
-        if not src.is_file(): raise InstallError(f'{src} is missing')
+    for rel, src in package_members(folder, m):
+        digest = m['files'][rel]
         if sha256(src) != digest: raise InstallError(f'{src} differs from its manifest; build the project again')
         files.append((src, cooked(game) / src.name if game is not None else None, digest))
     return m, files

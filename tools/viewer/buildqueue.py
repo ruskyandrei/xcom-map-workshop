@@ -906,7 +906,7 @@ class BuildQueue:
         if manifest:
             result = dict(buildId=manifest.get('buildId'), revision=revision, seconds=manifest.get('seconds'),
                           warnings=list(handle.job.get('warnings') or []), leftOut=len(manifest.get('leftOut') or []),
-                          lightingUnchanged=bool(manifest.get('lightingUnchanged')), **package_summary(manifest))
+                          lightingUnchanged=bool(manifest.get('lightingUnchanged')), **package_summary(manifest, handle.output / handle.variant))
             return self._ended(item_id, attempt_id, 'built', result=result)
         if handle.cancelled:
             return self._ended(item_id, attempt_id, 'waiting', interrupted='Stopped: it starts again on Resume, from the '
@@ -970,7 +970,7 @@ class BuildQueue:
                         item.update(state='built', endedAt=utc(), result=dict(
                             buildId=m.get('buildId'), revision=item['attempt'].get('revision'), seconds=m.get('seconds'),
                             warnings=[], leftOut=len(m.get('leftOut') or []),
-                            lightingUnchanged=bool(m.get('lightingUnchanged')), recovered=True, **package_summary(m)))
+                            lightingUnchanged=bool(m.get('lightingUnchanged')), recovered=True, **package_summary(m, self.builds.output / item['variant'])))
                     else:
                         self._remember(dict(item, state='failed', interrupted='The editor stopped during its build.'))
                         item.update(state='waiting', attempt=None, startedAt=None, endedAt=None, seconds=None,

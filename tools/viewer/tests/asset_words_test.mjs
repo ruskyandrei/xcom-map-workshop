@@ -2,6 +2,7 @@
 // found rows and refusal, a picture's stored size and costs, and the weight box in words (forecast, measured, warning).
 // Run: node tools/viewer/tests/asset_words_test.mjs
 import assert from 'node:assert/strict';
+import { diskSummary } from '../web/weight_box.js';
 import { assetRows, boxWords, cardLines, change, collisionRow, chipCounts, deletedWhen, dxtBytes, emptyWords, foundNote, foundRows, mb, pictureSizes, placeWords,
          refusalWords, remedyWords, shownAssets, storedSide, textureLine, weightWords } from '../web/asset_words.js';
 
@@ -119,6 +120,21 @@ const refused = { ok: false, fileName: 'vendor.glb', bytes: 1000, refused: { cod
   where: 'node 1 "Vendor_Body"', remedy: 'Apply the Armature modifier.' } };
 assert.deepEqual(foundRows(refused).map(r => [r.mark, r.what]), [['bad', 'Skin'], ['ok', 'File']]);
 assert.deepEqual(refusalWords(refused.refused), { reason: 'Not imported: node 1 "Vendor_Body": its mesh is skinned.', remedy: 'Apply the Armature modifier.' });
+
+// Actual folder size and the last measured combination of all three choices.
+const quick = { quick: true, compact: false, paint256: false };
+const full = { quick: false, compact: true, paint256: true };
+const pkg = { quick: false, revision: 9, packageOptions: { compact: true, paint256: true },
+  mainBytes: 23000000, packageCount: 3, packageBytes: 30000000, metadataBytes: 2000000, folderBytes: 32000000,
+  previousSizes: [{ ...quick, folderBytes: 23000000, packageBytes: 22000000, revision: 8 }] };
+assert.equal(diskSummary(null, quick), null);
+assert.equal(diskSummary(pkg).total, '32.00 MB');
+assert.equal(diskSummary(pkg).installed, '30.00 MB');
+assert.match(diskSummary(pkg).detail, /Map 23.00 MB.*Other packages 7.00 MB.*Build records 2.00 MB/);
+assert.equal(diskSummary(pkg, quick).total, '23.00 MB');
+assert.match(diskSummary(pkg, quick).detail, /Revision 8.*Quick.*Standard.*512 px paint/);
+assert.match(diskSummary(pkg, full).label, /with these settings/);
+for (const field of Object.keys(full)) assert.match(diskSummary(pkg, { ...full, [field]: !full[field] }).label, /different settings/);
 
 // ---- the weight box
 const M = 1 << 20;

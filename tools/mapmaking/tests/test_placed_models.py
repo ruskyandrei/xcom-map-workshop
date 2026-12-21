@@ -842,6 +842,13 @@ class BuiltEndToEnd(unittest.TestCase):
         built = self.command('build', 'stalls', '--quick')
         self.assertEqual([a['id'] for a in built['data']['assets']], ['market-stall'])
         size = self.command('check', 'size', 'stalls')
+        published = Path(built['data']['folder'])
+        disk = sum(p.stat().st_size for p in published.rglob('*') if p.is_file())
+        installed = sum(s for s, _ in size['data']['files'])
+        for report in (built, size):
+            self.assertEqual(report['data']['folderBytes'], disk)
+            self.assertEqual(report['data']['packageBytes'], installed)
+            self.assertEqual(report['data']['metadataBytes'], disk - installed)
         stall, = size['data']['assets']['assets']
         self.assertEqual((stall['id'], stall['placements']), ('market-stall', 2))
         self.assertGreater(stall['memory'], 0)

@@ -4441,12 +4441,19 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     your choice holds for the rest of this dialog, even if you switch the lighting again.
     Turn it off for faster standard compression.
     Compare the installed file sizes in the build result. A ZIP can save a different amount.</li>
-  <li><b class="ui">Reduce painted ground to 256 px per page</b> can soften fine marks up close. Leave it off
-    for full resolution. The forecast compares the two sets of paint images before sharing and compression.
-    The saved paint and source pictures stay at their original resolution.</li>
+  <li><b class="ui">Reduce painted ground to 256 px per page</b> starts on for a baked build
+    and off for a quick build. Turn it off for full detail up to 512 px. Smaller paint pages can
+    soften fine marks up close. The saved paint and source pictures stay at their original resolution.
+    Changing either size option keeps that choice for the rest of the dialog.</li>
 </ul>
 <p>These options work with or without baked lighting. <b class="ui">Play last build</b> uses the files
   already built. Choose <b class="ui">Build and play</b> to apply new options.</p>
+<p><b>Build folder on disk</b> counts the finished map, intro, other packages, manifest and
+  README. <b>Install size</b> counts just the files the player needs. Both exclude temporary work
+  files and ZIP archives. Hover over the totals for exact bytes.</p>
+<p>Before building, the panel shows the most recent measured size for the selected lighting,
+  compression and paint settings. If those settings have no history it labels the last build's
+  settings instead. Build once for a first measurement. Changes to the map can change the total.</p>
 <p>In the asset table, click a model or material name to inspect it. Each disk estimate uses
   standard compression on the individual exports. Use the package total for the actual size.
   Painted ground combines the generated pages, which have no separate library entry.</p>
@@ -4694,8 +4701,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li data-n="11"><b>Export map pack</b> zips the ticked projects' builds.</li>
 </ol>
 <h4 id="build-queue">Building several: the queue</h4>
-<p><b class="ui">Smaller packages (lossless)</b> starts on for queued builds.
-  <b class="ui">Reduce painted ground to 256 px</b> starts off. Your choices apply to the projects
+<p><b class="ui">Smaller packages (lossless)</b> and <b class="ui">Reduce painted ground to 256 px</b>
+  both start on for queued builds. Turn off the paint option to keep 512 px. Your choices apply to the projects
   you queue together. The controls reset for the next batch. Projects already waiting keep
   their own settings when you resume the queue.</p>
 <p><b class="ui">Build</b>, in the project manager, builds the ticked projects one after another

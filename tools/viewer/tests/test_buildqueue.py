@@ -132,6 +132,8 @@ class Queue(unittest.TestCase):
         result = self.row(ID)['result']
         self.assertEqual(result['packageOptions'], options)
         self.assertEqual(result['savedBytes'], 567)
+        self.assertGreater(result['folderBytes'], result['packageBytes'])
+        self.assertEqual(result['packageBytes'], result['mainBytes'])
         self.call('add', projects=[ID])
         self.settled()
         self.assertEqual(self.row(ID)['result']['packageOptions'], options)

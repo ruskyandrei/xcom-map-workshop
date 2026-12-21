@@ -11,6 +11,43 @@ import { boxWords, mb } from './asset_words.js';
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
 const LEGEND = { texture: 'pictures', mesh: 'meshes', light: 'light' };
 
+// Whole builds use the same decimal MB as the package report. Never sum per-asset estimates.
+const diskMB = bytes => (bytes / 1e6).toFixed(2) + ' MB';
+
+/** An actual result, or a past measurement for the chosen settings. No projection from partial asset data. */
+export function diskSummary(pkg, choices = null) {
+  if (!pkg?.folderBytes) return null;
+  const current = { ...pkg, compact: !!pkg.packageOptions?.compact, paint256: !!pkg.packageOptions?.paint256 };
+  const match = r => r.quick === choices.quick && r.compact === choices.compact && r.paint256 === choices.paint256;
+  const row = choices && !match(current) ? (pkg.previousSizes ?? []).find(match) ?? current : current;
+  const label = choices ? match(row) ? 'Last build folder with these settings' : 'Last build folder · different settings' : 'Build folder on disk';
+  const parts = [];
+  if (choices) {
+    parts.push(`Revision ${row.revision}`, row.quick ? 'Quick' : 'Baked', row.compact ? 'Compact' : 'Standard',
+               row.paint256 ? '256 px paint' : '512 px paint');
+  } else {
+    parts.push(`Map ${diskMB(row.mainBytes)}`);
+    if (row.packageCount > 1) parts.push(`Other packages ${diskMB(row.packageBytes - row.mainBytes)}`);
+    parts.push(`Build records ${diskMB(row.metadataBytes)}`);
+  }
+  return { label, total: diskMB(row.folderBytes), installed: diskMB(row.packageBytes), detail: parts.join(' · '),
+           exact: `${row.folderBytes.toLocaleString()} bytes in the build folder, ${row.packageBytes.toLocaleString()} bytes to install` };
+}
+
+export function drawDiskSize(root, pkg, choices = null) {
+  const info = diskSummary(pkg, choices);
+  root.replaceChildren();
+  root.hidden = false;
+  root.title = info?.exact ?? '';
+  if (!info) {
+    root.textContent = choices ? 'Build once to measure the complete folder and install size.' : 'Complete build size unavailable.';
+    return;
+  }
+  root.append(el('div', {}, info.label, el('strong', { textContent: info.total })),
+              el('div', {}, 'Install size', el('strong', { textContent: info.installed })),
+              el('small', { textContent: info.detail }));
+}
+
 /** The box drawn into `root` (emptied first; hidden for none). `top`: rows shown before "All N…" (null: every one);
  *  `names` {id: name}; `onOpen(id, kind)`: the row's inspector. */
 export function drawWeightBox(root, box, { top = 3, names = {}, onOpen = null, measured = false } = {}) {

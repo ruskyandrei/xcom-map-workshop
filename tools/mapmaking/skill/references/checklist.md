@@ -58,8 +58,10 @@ or the picture that shows it. The pages beside this one say why each matters ([b
 - **Weight** - Before building, use `mapmaker check size <key> --forecast` for the saved map's models and picture
   materials. The estimate excludes lighting for placements without a matching previous build. Check missing assets
   and use `mapmaker sources lightest <key>` for copied pieces. After building, `mapmaker check size <key>` measures
-  the package including its lightmaps. Compare `packageBytes` for the actual install and `savedBytes`
-  for the extra compression saving. In `packedGroups`, `estimate` splits mixed blocks by overlap.
+  the package including its lightmaps. In JSON, `folderBytes` counts the complete build on disk,
+  `packageBytes` the files to install, `metadataBytes` the manifest and README, and `savedBytes`
+  the extra compression saving. Before building, `data.lastBuild` in the forecast is a previous
+  measurement when available. Edits can change the result. In `packedGroups`, `estimate` splits mixed blocks by overlap.
   `exclusive` counts whole blocks of one kind. `inclusive` counts every block touching it, so those
   columns overlap. Lightmap memory and uncompressed export bytes are separate from installed size.
   Asset disk estimates use standard compression on each export separately. Use

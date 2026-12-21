@@ -990,6 +990,12 @@ body.tactical .buildrail .buildfly { display: none; }
 .reportwords textarea:focus { outline: none; border-color: #68b6ba; }
 .setupversion { color: var(--muted); font-size: 11px; text-align: right; }
 /* Build's panel (build_options.js): whether to bake the lighting, for Build and for Play in game. */
+.builddisk { border: 1px solid var(--border); border-radius: 6px; padding: 9px 12px; background: #151e25; font-size: 12px; color: #c8d7df; user-select: text; }
+.builddisk > div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.builddisk strong { white-space: nowrap; color: #eef3f6; font-variant-numeric: tabular-nums; }
+.builddisk > div:first-child { font-weight: 600; }
+.builddisk > div:first-child strong { color: var(--accent); font-size: 17px; }
+.builddisk small { display: block; color: var(--muted); margin-top: 4px; font-size: 11px; line-height: 1.45; }
 .buildoptions { width: 460px; }
 .optionsnote { margin: 0; font-size: 12px; line-height: 1.5; color: #c8d7df; }
 .bakeoption { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 10px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--field); color: #e3eaef; font-size: 12px; cursor: pointer; }

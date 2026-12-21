@@ -53,7 +53,8 @@ export function rowLine(item, q) {
   if (item.state === 'built') {
     const r = item.result;
     const title = [r?.buildId ? `${r.buildId}, revision ${r.revision}` : 'Built'];
-    if (r?.packageBytes) title.push((r.packageBytes / 1e6).toFixed(2) + ' MB');
+    if (r?.folderBytes) title.push((r.folderBytes / 1e6).toFixed(2) + ' MB build folder');
+    if (r?.packageBytes) title.push((r.packageBytes / 1e6).toFixed(2) + ' MB installed');
     if (r?.packageOptions?.compact) title.push('saved ' + (r.savedBytes / 1e6).toFixed(2) + ' MB losslessly');
     if (r?.packageOptions?.paint256) title.push('paint limited to 256 px');
     return { kind: 'built', text: 'Built', title: title.join(' · ') };

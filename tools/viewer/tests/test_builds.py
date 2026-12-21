@@ -129,6 +129,31 @@ class Builds(unittest.TestCase):
         self.assertEqual(self.runner.start(OTHER)['state'], 'running')
         self.wait(OTHER, 'built')
 
+    def test_build_status_measures_all_published_files_even_without_asset_weights(self):
+        self.go.touch()
+        self.runner.start(ID, quick=True)
+        status = self.wait(ID, 'built')
+        folder = Path(status['package']['folder'])
+        main = next((folder / 'CookedPCConsole').glob('*.upk'))
+        extra = main.with_name('TestIntro.upk')
+        extra.write_bytes(b'intro')
+        doc = folder / 'manifest.json'
+        m = json.loads(doc.read_bytes())
+        m['files']['CookedPCConsole/TestIntro.upk'] = 'e' * 64
+        doc.write_bytes(json.dumps(m).encode())
+        (folder / 'README.txt').write_bytes(b'notes')
+        (folder / 'unrelated.zip').write_bytes(b'not part of the build')
+        pkg = self.runner.status(ID)['package']
+        self.assertEqual((pkg['mainBytes'], pkg['packageCount']), (main.stat().st_size, 2))
+        self.assertEqual(pkg['packageBytes'], main.stat().st_size + 5)
+        self.assertEqual(pkg['metadataBytes'], doc.stat().st_size + 5)
+        self.assertEqual(pkg['folderBytes'], pkg['packageBytes'] + pkg['metadataBytes'])
+        extra.unlink()
+        self.assertIsNone(self.runner.status(ID)['package']['packageBytes'])
+        m['files'] = {'../other.upk': 'd' * 64}
+        doc.write_bytes(json.dumps(m).encode())
+        self.assertNotIn('folderBytes', self.runner.status(ID)['package'])
+
     def test_packaging_options_are_per_attempt_and_ignore_unchecked_choices(self):
         self.go.touch()
         self.runner.start(ID, quick=True, options=dict(compact=True, paint256=False))

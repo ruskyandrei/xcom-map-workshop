@@ -26,7 +26,7 @@ import { createPrefabTest } from './prefab_test.js';
 import { api as projectApi, uuid } from './project.js';
 import { createSquadDialog, squadLine } from './squad.js';
 import { forecastWeight } from './asset_api.js';
-import { drawWeightBox } from './weight_box.js';
+import { drawDiskSize, drawWeightBox } from './weight_box.js';
 import { weighs, weightDocument } from './weight_request.js';
 import { plural, short, text } from './dom_words.js';
 
@@ -44,6 +44,17 @@ export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNo
     const doc = !r ? null : r.pieces ? weightDocument(r.pieces, null, 'pieces') : weightDocument(r.added, r.map, 'added', r);
     return doc && weighs(doc) ? forecastWeight(doc, projectId) : null;
   };
+  // Share one fresh status read with the identity preview. A late reply cannot repaint a later dialog.
+  let diskRequest = null;
+  function showOptions(options, status = null) {
+    const panel = $('buildDisk');
+    panel.hidden = true;
+    diskRequest = status;
+    const sizeOf = status && (choices => status.then(answer => {
+      if (status === diskRequest && buildOptions.open) drawDiskSize(panel, answer?.package, choices);
+    }));
+    buildOptions.show({ ...options, sizeOf });
+  }
   let weightDrawn = null;
   // Build (Ctrl+B, the header's Build): a panel first asks whether to bake the lighting (build_options.js; off by default),
   // then the open project is saved if it has unsaved changes (Save itself never builds) and the server builds the saved
@@ -69,17 +80,17 @@ export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNo
     if (pending && !await pending) return;
     if (buildOptions.open || !canBuild() || needsPrepare()) return;
     const { doc, revision } = project;
+    const status = projectApi.buildStatus(doc.id).catch(() => null);
     const request = { id: doc.id, revision, source: doc.source, output: doc.output,
       mapIdentity: projectIdentity, loadoutArea: projectLoadoutArea, missions: projectMissions, blankBase: doc.blankBase };
-    buildOptions.show({
+    showOptions({
       title: `Build ${project.doc.name}`,
       note: `${dirty() ? 'What is on screen, saved first as a new revision' : `Revision ${revision}, as saved`}, into ${doc.output?.shipAs} in the builds folder. It replaces the last package and installs nothing.`,
       identity: {
         imported: mapCatalogue?.maps.find(m => m.id === activeMapId)?.imported,
         preview: async () => {
-          const [plan, status] = await Promise.all([projectApi.identity(request),
-            lastBuild?.project === doc.id ? lastBuild : projectApi.buildStatus(doc.id).catch(() => null)]);
-          return { plan, previous: status?.package?.missionNames };
+          const [plan, last] = await Promise.all([projectApi.identity(request), status]);
+          return { plan, previous: last?.package?.missionNames };
         },
         edit: async () => {
           if (project?.doc.id !== doc.id) return;
@@ -92,7 +103,7 @@ export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNo
       },
       times: lastBuild?.package?.times ?? {}, bakeNote: bakeNote(), weight: weightForecast(project.doc.id),
       ok: 'Build', onBuild: ({ quick, packageOptions }) => buildProject(quick, packageOptions),
-    });
+    }, status);
   }
   // quick: the edit made in the map without baking its lighting (build.py --quick): seconds, not minutes.
   async function buildProject(quick = false, packageOptions) {
@@ -194,12 +205,14 @@ export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNo
       : built ? `Revision ${job.revision}, in ${clock(elapsed)}.${quick ? ' Its lighting is not baked: in the game the edit\'s lighting is wrong, while pathing, cover and line of sight are as a full build makes them. Build with Bake the lighting ticked for the proper lighting.' : ''}${buildView.thenInstall || install ? ''
         : playable ? ' Nothing is installed yet: Play in game installs it and starts the game in a battle on it.' : ' Nothing is installed: the package\'s README says how.'}`
       : `Revision ${job.revision}, stopped after ${clock(elapsed)}.`;
+    $('buildResultDisk').hidden = !built;
+    if (built) drawDiskSize($('buildResultDisk'), status.package);
     if (built && status.package?.packageBytes) {
       const pkg = status.package;
-      const details = [(pkg.packageBytes / 1e6).toFixed(2) + ' MB of package files'];
-      if (pkg.packageOptions?.compact) details.push('lossless compression saved ' + (pkg.savedBytes / 1e6).toFixed(2) + ' MB');
-      if (pkg.packageOptions?.paint256) details.push('paint limited to 256 px');
-      $('buildNote').textContent += ' ' + details.join(' · ') + '.';
+      const details = [];
+      if (pkg.packageOptions?.compact) details.push('Lossless compression saved ' + (pkg.savedBytes / 1e6).toFixed(2) + ' MB');
+      if (pkg.packageOptions?.paint256) details.push('Paint limited to 256 px');
+      if (details.length) $('buildNote').textContent += ' ' + details.join(' · ') + '.';
     }
     // the steps: done with their times, the one running with its progress (build_window.js buildSteps)
     const stages = Object.fromEntries((job.stages || []).map(s => [s.stage, s]));
@@ -474,7 +487,7 @@ export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNo
       // a map alone: the play dialog, for which of its missions and whether saving is on
       if (buildOptions.open) return;
       const only = missions.length < 2 ? missions[0]?.value ?? '0' : null;
-      buildOptions.show({
+      showOptions({
         title: `Play ${mapLabel(activeMapId)} in the game`, build: false, ok: 'Play',
         note: `Plays the original map (no edits) in ${playStatus.install.sameAsLwr ? 'the game install' : 'the install under Installs'}.`,
         missions, mission: missionPickValue, missionNote: playMissionNote, saving: savingOption(only ?? missionPickValue),
@@ -495,7 +508,7 @@ export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNo
     const current = builtAsShown() ? lastBuild.package : null;
     const what = dirty() ? 'What is on screen, saved first as a new revision,' : `Revision ${project.revision}`;
     const zoneAt = playZone ? zonesNow().findIndex(z => z.id === playZone) : -1;
-    buildOptions.show({
+    showOptions({
       title: `Play ${project.doc.name} in the game${zoneAt >= 0 ? `, landing at zone ${zoneAt + 1}` : ''}`,
       note: `${what} installed in ${where} under a play name of its own, and the game started in a battle on it. ${current
         ? `Its last build (lighting ${current.quick ? 'not baked' : 'baked'}) can be played as it is, or it can be built again first.`
@@ -505,7 +518,7 @@ export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNo
       squad: squadLine(playStatus.squad),
       ok: 'Build and play', onBuild: ({ quick, mission, saving, packageOptions }) => playChosen(quick ? 'quick' : 'full', mission, saving, packageOptions),
       last: current ? 'Play last build' : null, onLast: ({ mission, saving }) => playChosen('last', mission, saving),
-    });
+    }, projectApi.buildStatus(project.doc.id).catch(() => null));
   }
   async function playChosen(kind, mission = null, saving = false, packageOptions) {
     if (!project || lastBuild?.state === 'running') return;
@@ -613,7 +626,7 @@ export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNo
     const { size } = builderRecords(), [x, y] = size.tiles;
     const label = builder.doc.revision ? builder.doc.name : 'Unsaved prefab';
     const revision = dirty() ? 'Unsaved changes included.' : builder.doc.revision ? `Revision ${builder.doc.revision}.` : '';
-    buildOptions.show({
+    showOptions({
       title: builder.doc.revision ? `Test ${label} in game` : 'Test unsaved prefab in game',
       note: [`${x} × ${y} tiles, height ${size.bounds[2].toFixed(1)}–${size.bounds[5].toFixed(1)}, on a stage ${testStageLevels(size.bounds)} levels high`
         + '.',

@@ -74,6 +74,7 @@ from uuid import uuid4
 
 import atomic_files
 import build_light
+import build_sizes
 import editor_log
 import mapsini
 import pictures
@@ -349,11 +350,12 @@ def package_options(raw, *, default_compact=False, default_paint256=False):
     return {k: True for k in PACKAGE_FLAGS if raw.get(k, defaults[k])}
 
 
-def package_summary(manifest):
+def package_summary(manifest, folder):
     """The same package details in foreground, queued and recovered results."""
     compressed = manifest.get('compressed') or {}
     light = next((s for s in manifest.get('stages') or [] if s.get('stage') == 'light'), {})
-    return dict(packageOptions=manifest.get('packageOptions') or {}, packageBytes=compressed.get('after'),
+    measured = build_sizes.measure(folder, manifest)
+    return dict(packageOptions=manifest.get('packageOptions') or {}, **(measured or {'packageBytes': None}),
                 savedBytes=compressed.get('savedBytes', 0),
                 receivers={k: light[k] for k in ('failed', 'excluded') if k in light})
 
@@ -981,7 +983,8 @@ class BuildRunner:
         times = m.get('times') if isinstance(m.get('times'), dict) else (
             {'full': m['seconds']} if m.get('seconds') is not None and not m.get('quick') else {})
         return dict(folder=str(folder), buildId=m.get('buildId'), builtAt=m.get('builtAt'), seconds=m.get('seconds'),
-                    quick=bool(m.get('quick')), times=times, **package_summary(m),
+                    quick=bool(m.get('quick')), times=times, **package_summary(m, folder),
+                    previousSizes=build_sizes.history(m),
                     missionNames=mission_names(m.get('config')),
                     # its pieces, effects and sounds of other maps, and the maps they were brought from (build.py
                     # transplant; effects and sounds since the effects and sounds plan's FX4)

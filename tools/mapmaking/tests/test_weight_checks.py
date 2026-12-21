@@ -224,6 +224,21 @@ class Commands(fx.Computer):
             mapmaker.parser().parse_args(args + ['--build-run', 'old'])
         self.assertEqual(bad.exception.code, 2)
 
+    def test_forecast_separates_last_build_from_the_asset_estimate_without_models(self):
+        import study_fixtures
+        import spine_fixtures as sf
+        ws = self.workspace()
+        doc = study_fixtures.cleared_project(ws, key='yard')
+        name = doc['output']['shipAs']
+        sf.write_package(ws.builds, doc['id'], doc['revision'], 'a-1', variant=name)
+        folder = ws.builds / name
+        (folder / 'README.txt').write_bytes(b'instructions')
+        out = self.answer(['check', 'size', 'yard', '--forecast', '--workspace', str(ws.root), '--json'])
+        prior = out['data']['lastBuild']
+        self.assertEqual(prior['folderBytes'], sum(f.stat().st_size for f in folder.rglob('*') if f.is_file()))
+        self.assertEqual(prior['packageBytes'], prior['mainBytes'])
+        self.assertEqual(out['data']['forecast']['disk'], 0)
+
     def test_forecast_an_empty_saved_project(self):
         import study_fixtures
         ws = self.workspace()

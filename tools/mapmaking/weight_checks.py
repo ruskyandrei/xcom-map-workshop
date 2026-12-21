@@ -478,6 +478,7 @@ def forecast_size(ws, key):
     """The same forecast as the Build options window, on the workspace's saved project and assets."""
     import asset_store
     import asset_weight
+    import build_sizes
     import made_model
     from projects import ProjectError
     folder = map_runs.map_of(ws, key)
@@ -496,6 +497,15 @@ def forecast_size(ws, key):
     result.data.update(forecast=box, inspected=dict(revision=result.revision, sha256=map_runs.sha256(data)))
     lines = ['Estimated assets for revision %s add %s on disk and %s in memory.' % (
         result.revision, mb(box['disk']), mb(box['memory']))]
+    if last:
+        measured = build_sizes.measure(settings['output'] / variant, last)
+        if measured:
+            result.data['lastBuild'] = dict(measured, quick=bool(last.get('quick')),
+                                            revision=last['project'].get('revision'), packageOptions=last.get('packageOptions', {}),
+                                            previousSizes=build_sizes.history(last))
+            lines.append('Last %s build of revision %s used %.2f MB in the build folder and %.2f MB to install.' % (
+                'quick' if last.get('quick') else 'full', last['project'].get('revision'),
+                measured['folderBytes'] / 1e6, measured['packageBytes'] / 1e6))
     paint = box.get('surfacePaint')
     if paint:
         if paint.get('starter'):
@@ -539,7 +549,8 @@ def check_size(run, args):
     result = Result('check size', args.key)
     run.label(result)
     m = run.manifest
-    files = map_runs.installed_files(run.package, m)
+    import build_sizes
+    files = build_sizes.installed_files(run.package, m)
     progress('reading the lightmaps of %s' % run.upk.name)
     p = Package(str(run.upk))
     survey = lighting_size.survey(run.upk, package=p)
@@ -566,15 +577,19 @@ def check_size(run, args):
                                                               for d in m.get('donors') or []]))
     total = sum(size for size, _ in files)
     groups = packed_groups(p)
-    report.update(packageBytes=total, mainBytes=run.upk.stat().st_size, packageOptions=m.get('packageOptions', {}),
+    report.update(**build_sizes.measure(run.package, m, files), packageOptions=m.get('packageOptions', {}),
                   savedBytes=compressed.get('savedBytes', 0), packedGroups=groups)
     report['assets'] = asset_part(m, total)
     report['namedMaterials'] = named_part(m, total)
     if report['assets'] and report['assets'].get('unweighed'):
         result.note('assets-unweighed', 'the build places %s, and its manifest has no measure of what they add (assetWeight): '
                     'build it again with this editor' % ', '.join(report['assets']['unweighed']))
-    lines = ['The package: %s in %d file(s)%s' % (mb(total), len(files), ' (compressed from %s)' % mb(compressed['before'])
-                                                   if compressed.get('before') else '')]
+    lines = []
+    if 'folderBytes' in report:
+        lines.append('Build folder %.2f MB on disk, including %.2f MB of build records.' % (
+            report['folderBytes'] / 1e6, report['metadataBytes'] / 1e6))
+    lines.append('Install size %.2f MB in %d file(s)%s' % (total / 1e6, len(files),
+                 ' (compressed from %s)' % mb(compressed['before']) if compressed.get('before') else ''))
     lines += ['  %-10s %s' % (mb(size), name) for size, name in files[:4]]
     if compressed.get('compact'):
         lines.append('Extra lossless compression saved %.2f MB.' % (report['savedBytes'] / 1e6))
@@ -816,13 +831,13 @@ def add_commands(commands):
     p.add_argument('--props', type=int, default=0, metavar='N', help='also the saved properties of the first N pieces, '
                    'here and in each game map (kept in the run\'s report)')
     p.add_argument('--build-run', metavar='<run>', help=project_checks.BUILD_RUN_HELP)
-    p = commands.leaf('size', run_check_size, 'Measure a build or forecast assets in the saved project', group='check',
+    p = commands.leaf('size', run_check_size, 'Measure the build folder and installed files or forecast assets in the saved project', group='check',
                       description=__doc__.split('\n\n')[3])
     p.add_argument('key', help='the map\'s key')
     which = p.add_mutually_exclusive_group()
     which.add_argument('--build-run', metavar='<run>', help=project_checks.BUILD_RUN_HELP)
     which.add_argument('--forecast', action='store_true',
-                       help='estimate models, pictures, painted geometry and both paint resolutions before Build (JSON data.forecast)')
+                       help='estimate assets and both paint resolutions (data.forecast) and show previous measured bytes when available (data.lastBuild)')
     commands.group('sources', 'The pieces a map copies from: resolved and measured')
     p = commands.leaf('lightest', run_lightest, 'For each piece the map copies, the lightest placing of it in the prepared '
                       'maps', group='sources', description=__doc__.split('\n\n')[4])

@@ -1901,6 +1901,26 @@ class Builds(unittest.TestCase):
         self.assertEqual((self.output / VARIANT / 'CookedPCConsole' / ('%s.upk' % VARIANT)).read_bytes(), BASE + b' seeded')
         self.assertEqual(m['streams'], [PATCH])
 
+    def test_disk_history_keeps_matching_measurements_without_accumulating_repeated_builds(self):
+        import build_sizes
+        first = self.make('110000', compact=False, paint256=False).run()
+        self.assertNotIn('previousSizes', first)
+        folder = self.output / VARIANT
+        expected = sum(p.stat().st_size for p in folder.rglob('*') if p.is_file())
+        second = self.make('110100').run()
+        old, = second['previousSizes']
+        self.assertEqual(old['folderBytes'], expected)
+        self.assertFalse(old['compact'] or old['paint256'] or old['quick'])
+        third = self.make('110200', quick=True).run()
+        self.assertEqual(len(third['previousSizes']), 2)
+        self.assertTrue(third['previousSizes'][0]['compact'] and third['previousSizes'][0]['paint256'])
+        last = self.make('110300').run()
+        self.assertEqual(last['previousSizes'][1], old)
+        self.assertTrue(last['previousSizes'][0]['quick'])
+        self.assertEqual(len(last['previousSizes']), 2)
+        invalid = [None, dict(old, revision='bad'), dict(old, quick=1), dict(old, folderBytes=0)]
+        self.assertEqual(build_sizes.history(dict(previousSizes=invalid + [old, old])), [old])
+
     def test_each_kind_of_build_keeps_the_other_kinds_last_time(self):
         full = self.make('110000').run()
         self.assertEqual(full['times'], {'full': full['seconds']})

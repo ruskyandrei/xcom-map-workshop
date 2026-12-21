@@ -1614,6 +1614,12 @@ them is seen as a change to it.
   are off. Resume and recovery honor all saved rows, including those with only `compact` set.
   Resubmitting a request ID with an identical body returns the original receipt. Adding an already
   waiting or running project with different effective options returns a conflict.
+- **Build sizes.** The project build status package and completed queue result expose
+  `folderBytes` for all published output files and `packageBytes` for the installable part.
+  `mainBytes` and `packageCount` describe the map and number of installable files. `metadataBytes`
+  covers the manifest and README. Temporary work files and ZIPs are separate. The project package's
+  `previousSizes` keeps at most one older measurement per combination of `quick`, `compact` and
+  `paint256`, labelled with its revision. An incomplete package has no measured total.
 - **What it reads of the user's library** it copies, never moves or changes. `GET /prefabs.json` gives each prefab's
   id, exact name, revision, tiles and whether a preview is kept, and a file the server can't read as an entry with
   `error`, named by its file; `GET /prefabs/<id>/recovery.json` says whether a page keeps unsaved changes of it.
