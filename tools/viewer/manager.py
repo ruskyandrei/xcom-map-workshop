@@ -164,12 +164,11 @@ def listing(projects, builds, player):
     from settings import game_kind
     game, why, read = _targets(player)
     lwr = game_kind(game if game is not None else read) == 'lwr' if (game or read) is not None else True
-    lines = _lines(game if game is not None else read)
-    status = None
     if game is not None:
-        why = installs.ready(game)
-        try: status = installs.status(game)
-        except (OSError, ValueError, installs.InstallError): status = None
+        with player.lock:
+            why, _, lines, status = installs.listing_data(game, partial=True)
+    else:
+        lines, status = _lines(read), None
     # (a play installs under play names: its `variant` is the map's own, play_names.py)
     played = {i.get('variant') or i.get('map'): i for i in (status or {}).get('installed') or [] if i.get('kind') == 'project'}
     rotation = {e['variant']: e for e in (status or {}).get('rotation') or []}

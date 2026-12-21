@@ -677,6 +677,71 @@ class Manager(ManagerInstalls, unittest.TestCase):
         self.assertTrue(any(f'landing-zone lines for {VARIANT}' in n for n in done['left']), done['left'])
         self.assertEqual(zones(), edited)
 
+    def test_each_listing_reads_one_set_of_install_files_and_the_next_sees_changes(self):
+        self.more_missions(self.lwr)
+        self.package(quick=True)
+        self.second()
+        player = self.player()
+        installs.install_rotation(self.lwr, self.output / VARIANT, 'replace')
+        installs.install_package(self.lwr, self.output / OTHER)
+        before = self.files(self.lwr)
+        config = installs.config(self.lwr, 'DefaultMaps.ini')
+        read = Path.read_bytes
+
+        def once(listing):
+            opened = []
+            def counted(path):
+                if path == config:
+                    self.assertTrue(player.lock.locked())
+                    opened.append(path)
+                return read(path)
+            with mock.patch.object(Path, 'read_bytes', counted), mock.patch.object(
+                    installs, 'read_ledger', wraps=installs.read_ledger) as ledger:
+                result = listing()
+            self.assertEqual((ledger.call_count, len(opened)), (1, 1))
+            return result
+
+        maps = once(lambda: gamemaps.listing(player))
+        self.assertEqual({r['kind'] for m in maps['maps'] for r in m['records']}, {'own', 'play', 'rotation'})
+        projects = once(lambda: manager.listing(self.store, self.builds, player))
+        self.assertEqual(self.row(projects)['inGame']['rotation'], 'replace')
+        self.assertTrue(self.row(projects, OTHER_ID)['inGame']['play'])
+        self.assertTrue(any('quick' in w for w in self.row(projects)['warnings']))
+        self.assertEqual(self.files(self.lwr), before)
+        installs.clear_play(self.lwr)
+        self.assertFalse(any(r['kind'] == 'play' for m in gamemaps.listing(player)['maps'] for r in m['records']))
+        projects = manager.listing(self.store, self.builds, player)
+        self.assertIsNone(self.row(projects, OTHER_ID)['inGame'])
+        self.assertEqual(self.row(projects)['inGame']['rotation'], 'replace')
+
+    def test_install_listings_keep_readiness_warnings_and_partial_project_results(self):
+        self.package()
+        player = self.player()
+        installs.install_rotation(self.lwr, self.output / VARIANT, 'additional')
+        self.running = True
+        for shown in (gamemaps.listing(player), manager.listing(self.store, self.builds, player)):
+            self.assertFalse(shown['install']['ready'])
+            self.assertIn('running', shown['install']['why'])
+        self.running = False
+        config = installs.config(self.lwr, 'DefaultMaps.ini')
+        before = config.read_bytes()
+        config.unlink()
+        projects = manager.listing(self.store, self.builds, player)
+        self.assertIn('DefaultMaps.ini', projects['install']['why'])
+        self.assertEqual(self.row(projects)['inGame']['rotation'], 'additional')
+        self.assertIsNone(self.row(projects)['missions'])
+        with self.assertRaises(ProjectError) as missing:
+            gamemaps.listing(player)
+        self.assertEqual(missing.exception.status, 409)
+        config.write_bytes(before)
+        installs.ledger_path(self.lwr).write_bytes(b'{')
+        projects = manager.listing(self.store, self.builds, player)
+        self.assertFalse(projects['install']['ready'])
+        self.assertIsNone(self.row(projects)['inGame'])
+        with self.assertRaises(ProjectError) as broken:
+            gamemaps.listing(player)
+        self.assertEqual(broken.exception.status, 409)
+
     def test_game_maps_lists_the_records_and_switches_them_off_and_on(self):
         terror, council = self.more_missions(self.lwr)
         before = self.files(self.lwr)

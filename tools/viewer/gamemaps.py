@@ -51,9 +51,8 @@ def listing(player):
     import mapsini as dep
     game = _game(player, 'Not known')
     try:
-        ledger = installs.read_ledger(game)
-        pristine = installs.pristine_lines(game)
-        status = installs.status(game)
+        with player.lock:
+            why, ledger, pristine, status = installs.listing_data(game)
     except (OSError, ValueError, installs.InstallError) as error:
         raise ProjectError(409, f'The install\'s DefaultMaps.ini can\'t be read: {error}')
     off = {c['original'] for c in ledger.get('linesOff') or []}
@@ -103,7 +102,6 @@ def listing(player):
     for name in order:
         entry = maps[name]
         out.append(dict(name=name, label=maplist.label_of(name, entry.pop('displays')), records=entry['records']))
-    why = installs.ready(game)
     return dict(maps=out, install=dict(folder=str(game), kind=kind_label(game), ready=why is None, why=why),
                 anything=status['anything'], files=len(ledger.get('files') or {}),
                 backups=len(ledger.get('backups') or []))

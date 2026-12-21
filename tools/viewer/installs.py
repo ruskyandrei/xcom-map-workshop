@@ -406,12 +406,19 @@ def _strip_rotation(lines, ledger):
     _base_back(lines, ledger.get('linesOff') or [])
 
 
+def _map_lines(game):
+    import mapsini as dep
+    return dep.lines_of(config(game, 'DefaultMaps.ini').read_bytes())
+
+
 def pristine_lines(game, lines=None):
     """DefaultMaps.ini's lines (bytes, CRLF split) as the install has them: the editor's variant records taken out
     (any record one stood in for put back) and its rotation installs undone."""
-    import mapsini as dep
-    lines = list(lines if lines is not None else dep.lines_of(config(game, 'DefaultMaps.ini').read_bytes()))
-    ledger = read_ledger(game)
+    return _pristine(lines if lines is not None else _map_lines(game), read_ledger(game))
+
+
+def _pristine(lines, ledger):
+    lines = list(lines)
     _strip_records(lines, ledger.get('records') or [])
     _strip_rotation(lines, ledger)
     return lines
@@ -431,27 +438,61 @@ def maps_text(game):
 
 def ready(game):
     """None when the install can be changed and played now, else why not."""
+    return _readiness(game)[0]
+
+
+def _readiness(game):
+    """The reason, if any, and the inputs a listing can still use after the readiness check."""
     game = Path(game)
-    if not config(game, 'DefaultMaps.ini').is_file(): return f'{game} has no XEW\\XComGame\\Config\\DefaultMaps.ini'
-    if not cooked(game).is_dir(): return f'{game} has no XEW\\XComGame\\CookedPCConsole'
+    if not config(game, 'DefaultMaps.ini').is_file(): return f'{game} has no XEW\\XComGame\\Config\\DefaultMaps.ini', None
+    if not cooked(game).is_dir(): return f'{game} has no XEW\\XComGame\\CookedPCConsole', None
     try:
-        import mapsini as dep
-        dep.lines_of(config(game, 'DefaultMaps.ini').read_bytes())
-        read_ledger(game)
+        files = _map_lines(game), read_ledger(game)
     except (OSError, ValueError, InstallError) as error:
-        return f'its DefaultMaps.ini or the editor\'s record of it can\'t be read ({error})'
-    if game_running(game): return 'XCOM is running from this install: close it first (another copy\'s may run beside)'
-    # a change of the install's files that was stopped part-way is undone before anything else looks at them
-    try: recover_change(game)
+        return f'its DefaultMaps.ini or the editor\'s record of it can\'t be read ({error})', None
+    if game_running(game): return 'XCOM is running from this install: close it first (another copy\'s may run beside)', files
+    # Even an empty result means recovery ran. Its writes can have replaced both inputs.
+    try: recovered = recover_change(game)
     except (OSError, ValueError, InstallError) as error:
-        return f'a change of the install that was stopped part-way can\'t be undone yet ({error})'
-    return None
+        return f'a change of the install that was stopped part-way can\'t be undone yet ({error})', None
+    return None, files if recovered is None else None
+
+
+def listing_data(game, *, partial=False):
+    """One listing under the player's lock. Only the manager can show projects without the install's records."""
+    why, files = _readiness(game)
+    if files is not None:
+        lines, ledger = files
+    else:
+        # Recovery or a failed readiness check left no inputs we can safely use.
+        lines = None
+        try:
+            ledger = read_ledger(game)
+        except (OSError, ValueError, InstallError) as error:
+            if not partial: raise
+            return why or str(error), None, None, None
+    try:
+        pristine = _pristine(lines if lines is not None else _map_lines(game), ledger)
+    except (OSError, ValueError, InstallError) as error:
+        if not partial: raise
+        why = why or str(error)
+        pristine = None
+    try:
+        shown = _status(game, ledger)
+    except (OSError, ValueError, InstallError) as error:
+        if not partial: raise
+        why = why or str(error)
+        shown = None
+    return why, ledger, pristine, shown
 
 
 def status(game):
     """What the editor has in the install: the variants it installed (the last first), and whether the commands file
     and config kept aside for a play are there."""
-    ledger = read_ledger(game)
+    return _status(game, read_ledger(game))
+
+
+def _status(game, ledger):
     installed = sorted((ledger.get('installed') or {}).values(), key=lambda i: i.get('installedAt') or '', reverse=True)
     rotation = [{k: v for k, v in entry.items() if k not in ('lines', 'standsFor')} for entry in ledger.get('rotation') or []]
     off = ledger.get('linesOff') or []

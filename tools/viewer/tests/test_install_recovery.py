@@ -143,6 +143,24 @@ class Recovery(unittest.TestCase):
                 installs.reset(game)
                 self.assert_settled(game, original)
 
+    def test_first_game_maps_listing_after_a_stop_shows_the_recovered_install(self):
+        import gamemaps
+
+        self.package()
+        player = PlayInstalls.player(self)
+        before = gamemaps.listing(player)
+        with Stops() as counted:
+            installs.install_rotation(self.lwr, self.output / VARIANT, 'replace')
+        last = max(i for i, k in enumerate(counted.kinds, 1) if k == 'ledger')
+        installs.reset(self.lwr)
+        with self.assertRaises(Killed), Stops(last):
+            installs.install_rotation(self.lwr, self.output / VARIANT, 'replace')
+        self.assertTrue(installs.change_path(self.lwr).is_file())
+        first = gamemaps.listing(player)
+        self.assertFalse(installs.change_path(self.lwr).exists())
+        self.assertEqual(first['maps'], before['maps'])
+        self.assertEqual(first, gamemaps.listing(player))
+
     def test_after_a_stop_the_variant_is_no_map_of_the_install_and_installs_again(self):
         """The first review's fixture stopped a campaign replacement at its final ledger write: the map rotation had
         changed and the ledger knew none of it. The next look at the install undoes it, so the variant is not listed
