@@ -98,7 +98,7 @@ class Queue(unittest.TestCase):
     def die(queue):
         """The server holding `queue` dies here: its worker writes nothing more and starts nothing, its store's lock
         is let go (the operating system's, when a process ends)."""
-        def dead(change):
+        def dead(change, *, ended=False):
             queue.fault = 'dead'
             return False
         queue._transition = dead
@@ -450,6 +450,63 @@ class Queue(unittest.TestCase):
         status, answer = self.call('stop')
         self.assertIsNone(answer['queue']['fault'])
         self.assertEqual(answer['queue']['state'], 'stopped')
+
+    def fail_result_save(self):
+        hold = Hold()
+        self.queue.hooks['ended'] = hold
+        self.addCleanup(hold.go.set)
+        self.call('add', projects=[ID, OTHER])
+        self.assertTrue(hold.reached.wait(30))
+        self.queue._save = mock.Mock(side_effect=OSError('disk full'))
+        hold.go.set()
+        until(lambda: not self.queue.worker_live, what='the worker leaving')
+        self.assertIn('disk full', self.queue.view()['fault'])
+
+    def test_failed_result_save_keeps_the_success_through_repeated_failures(self):
+        save = self.queue._save
+        self.go.touch()
+        self.fail_result_save()
+        first = self.row(ID)
+        self.assertEqual((first['state'], self.row(OTHER)['state']), ('built', 'waiting'))
+        self.assertIsNotNone(first['seconds'])
+        with self.assertRaises(ProjectError):
+            self.call('resume')
+        self.assertEqual(self.row(ID), first)
+        self.queue._save = save
+        self.assertEqual(self.call('stop')[0], 200)
+        self.assertIsNone(self.queue.view()['fault'])
+        self.call('resume')
+        self.assertEqual(self.row(ID, self.settled()), first)
+        self.assertEqual(self.row(OTHER)['attempts'], 1)
+
+    def test_failed_result_save_does_not_strand_a_failed_attempt(self):
+        self.outcomes[ID] = 'fail'
+        save = self.queue._save
+        self.go.touch()
+        self.fail_result_save()
+        self.queue._save = save
+        self.assertEqual(self.call('stop')[0], 200)
+        self.assertIn('patchtool.ps1 failed', self.row(ID)['error'])
+        self.assertTrue(self.queue.view()['canResume'])
+        self.call('resume')
+        self.assertEqual(self.row(ID, self.settled())['attempts'], 1)
+
+    def test_failed_result_save_after_cancel_keeps_the_interruption(self):
+        save = self.queue._save
+        hold = Hold()
+        self.queue.hooks['spawned'] = hold
+        self.call('add', projects=[ID])
+        self.assertTrue(hold.reached.wait(30))
+        self.call('stop')
+        self.queue._save = mock.Mock(side_effect=OSError('disk full'))
+        hold.go.set()
+        until(lambda: not self.queue.worker_live, what='the cancelled worker leaving')
+        self.queue._save = save
+        self.assertEqual(self.row(ID)['state'], 'waiting')
+        self.assertTrue(self.queue.view()['canResume'])
+        self.go.touch()
+        self.call('resume')
+        self.assertEqual(self.row(ID, self.settled())['attempts'], 2)
 
     def test_the_file_survives_a_restart_and_starts_nothing(self):
         hold = Hold()

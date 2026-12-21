@@ -428,6 +428,13 @@ class Building(fx.Computer):
         ids = [c[2]['requestId'] for c in self.stand.asked('POST', '/manager/queue')]
         self.assertEqual(len(set(ids)), 2)
 
+    def test_a_storage_fault_after_publication_preserves_the_verified_attempt(self):
+        self.queue([self.idle(), dict(state='stopped', fault='Disk full', items=[
+            self.row('built', attempt='att-q', revision=1)])])
+        result = self.build(quick=False)
+        self.assertEqual((result.outcome(), result.data['attempt']), (OK, 'att-q'))
+        self.assertEqual(len(self.stand.asked('POST', '/manager/queue')), 1)
+
     def test_a_lost_answer_is_asked_again_with_the_same_request(self):
         self.queue([self.idle(), dict(state='finished', queueId='q-1', revision=7, items=[self.row('built', attempt='att-q', revision=1)])])
         real, lost = self.stand.client.post, []

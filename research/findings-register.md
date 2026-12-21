@@ -12,10 +12,8 @@ Statuses:
 
 ## Open now
 
-- F-1023 to F-1030 (21 December, [EXP-228](experiments/EXP-228-editor-review.md)). Offline editor checks
-  found two build queue recovery failures, a project that breaks the manager listing, a stale map export,
-  older asset replies replacing newer data, retained card previews, repeated material requests and an
-  unchecked package allocation. [Toolchain](#toolchain) records the individual findings.
+- F-1024 to F-1030 (21 December, [EXP-228](experiments/EXP-228-editor-review.md)).
+  See [Toolchain](#toolchain) for the remaining recovery, cache and package checks.
 - F-986 (20 December, [EXP-207](experiments/EXP-207-the-trial-map-in-the-game.md)). The trial passed the house
   cutaway (F-984), deck picks and climb (F-985, F-986, verifying F-980) and material checks (F-987 to F-989).
   A pick from six columns over read the ground on both storeys of a deck that picked correctly from nearby.
@@ -12752,7 +12750,10 @@ the point where the loader considers a backup.
 
 ### F-1023 · A failed final save restores a building row with no worker
 
-**Open** (21 December 2026, [EXP-228](experiments/EXP-228-editor-review.md), KB-213).
+**Fixed** (21 December 2026, [EXP-228](experiments/EXP-228-editor-review.md), KB-213, offline).
+Completed rows now retain the verified result in memory when storage fails. Dispatch stops until a
+request saves the queue. Restart recovery still checks the package against the saved intent.
+
 `BuildQueue._step` clears the handle before `_ended` saves the row. On a write failure `_transition`
 restores the row. A later Stop sees a building row and `_commit` clears the warning. No worker remains to
 finish the stop.

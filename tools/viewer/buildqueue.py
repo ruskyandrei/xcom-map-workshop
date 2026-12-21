@@ -36,7 +36,8 @@ builds.py reserve):
   4. once the attempt has ended (its processes gone, its package swap settled), the package is verified as this
      attempt's (its token, project, revision, a full build, its files) and the row is built, or failed with why.
 A project that can't be read, or whose build fails, fails alone and the queue goes on. A store that can't be written
-holds the queue (its rows as they were) and says so.
+holds the queue and says so. An ended attempt stays ended in memory until the next saved request. After a restart
+the last durable intent is reconciled against the actual package.
 
 Stop closes dispatch at once and stops the queue's own build (the row waits again, built if its package went in
 first); a build of someone else's it was waiting for is left running. Resume captures the project again: the latest
@@ -661,10 +662,10 @@ class BuildQueue:
     def _row(self, item_id):
         return next((i for i in self.q['items'] if i['itemId'] == item_id), None)
 
-    def _transition(self, change):
-        """Apply change() to the queue and save it, the lock held. Rows are found by id inside change(), since a
-        store that can't be written puts the queue back as it was (a copy): False then, and dispatch is held."""
-        before = copy.deepcopy(self.q)
+    def _transition(self, change, *, ended=False):
+        """Under the lock, roll back a failed intent. Once an attempt has ended, rolling back would leave
+        a starting or building row without a worker. Hold its outcome for the next successful save."""
+        before = None if ended else copy.deepcopy(self.q)
         change()
         self.q['revision'] += 1
         try:
@@ -672,6 +673,13 @@ class BuildQueue:
             self._settled_slot()
             return True
         except OSError as error:
+            if ended:
+                self._accumulate()
+                self.q.update(state='stopped', stopReason=None)
+                self._settle_if_done()
+                self.fault = (f'The build queue could not be saved ({error}). The result is held in memory. '
+                              'Restore write access to the builds folder before continuing.')
+                return False
             self.q = before
             self.fault = (f'The build queue could not be saved ({error}): no further build starts until it can. Stop '
                           'and Resume once the builds folder can be written.')
@@ -709,7 +717,7 @@ class BuildQueue:
                 item.update(state='waiting', attempt=None, startedAt=None, interrupted=why)
             if self.q['state'] == 'stopping':
                 self.q['state'] = 'stopped'
-        self._transition(change)
+        self._transition(change, ended=True)
         self.started_at.pop(item_id, None)
 
     def _step(self):
@@ -837,12 +845,13 @@ class BuildQueue:
     def _ended(self, item_id, attempt_id, state, result=None, error=None, interrupted=None):
         self._hook('ended', item_id)
         with self.lock:
+            item = self._row(item_id)
+            if (not item or item['state'] not in ('starting', 'building')
+                    or (item.get('attempt') or {}).get('id') != attempt_id):
+                return False
             began = self.started_at.pop(item_id, None)
 
             def change():
-                item = self._row(item_id)
-                if item is None or not item.get('attempt') or item['attempt'].get('id') != attempt_id:
-                    return
                 item.update(state=state, endedAt=utc(), result=result, error=error, interrupted=interrupted,
                             seconds=round(self.clock() - began, 1) if began is not None else None)
                 if state == 'waiting':
@@ -850,10 +859,8 @@ class BuildQueue:
                     item.update(attempt=None, startedAt=None, endedAt=None, seconds=None)
                 if self.q['state'] == 'stopping':
                     self.q['state'] = 'stopped'
-            ok = self._transition(change)
-            item = self._row(item_id)
-            if item:
-                self.builds.unclaim(item['project'], self.token)
+            ok = self._transition(change, ended=True)
+            self.builds.unclaim(item['project'], self.token)
             self.cond.notify_all()
             return ok and self.q['state'] == 'running'
 
@@ -898,7 +905,7 @@ class BuildQueue:
                 q = self.q
                 if q['state'] == 'stopped' and not any(i['state'] in ('waiting', 'starting', 'building') for i in q['items']):
                     q.update(state='finished' if q['items'] else 'idle', stopReason=None)
-            self._transition(change)
+            self._transition(change, ended=True)
             self.recovering = False
             self.waiting_for = None
             self.cond.notify_all()

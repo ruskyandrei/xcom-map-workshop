@@ -90,18 +90,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Finding.** [F-1024](research/findings-register.md#toolchain),
   [EXP-228](research/experiments/EXP-228-editor-review.md).
 
-### KB-213 · The build queue can stay on Stopping after a write failure
-
-- **What happens.** If the editor cannot save a finished attempt, it can still show the row as building.
-  After storage recovers, Stop can leave the queue on Stopping with Resume unavailable.
-- **Since.** Build queue support in November 2026. Reproduced offline on 21 December.
-- **Workaround.** Restore write access, restart the editor server and check the recovered rows and any
-  package already built before resuming.
-- **Cause.** The failed save restores the old row after its worker has finished. Stop still waits for
-  that worker.
-- **Finding.** [F-1023](research/findings-register.md#toolchain),
-  [EXP-228](research/experiments/EXP-228-editor-review.md).
-
 ### KB-212 · A tile at a made wall can look closed in the cover audit
 
 - **What happens.** The saved build can show no floor or cover at a wall where a
