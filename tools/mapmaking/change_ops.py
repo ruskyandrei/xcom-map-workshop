@@ -35,7 +35,7 @@ from change_things import ThingChanges
 from command_results import UNAVAILABLE, Stop
 import map_doc
 import patch_ops
-from patch_ops import LEVEL as PL, PatchError, member_key, short, target_key
+from patch_ops import PatchError, member_key, short, target_key
 import project_view
 
 NAMESPACE = uuid.UUID('9b8f3f2e-6a51-4c7e-8e0d-5b7f4d2a1c30')     # the ids a change list makes

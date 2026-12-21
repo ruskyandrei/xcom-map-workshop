@@ -28,8 +28,6 @@ of them only lowers the count.
     lightmap_coords(tris, island, lows, origins, rect, density, cuv)
                                     (n, 3, 2) the lightmap coordinates assemble writes, the one rule of them
 """
-import struct
-
 import numpy as np
 
 import gen_mesh

@@ -18,7 +18,6 @@ jumps also takes JumpUp and WallClimb links). Run from check.py, which reads the
 - P7 four turns: the prefab built at four quarter turns on a test server, the counts and reports the same.
 """
 import json
-import math
 from pathlib import Path
 import sys
 import time

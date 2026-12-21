@@ -96,7 +96,6 @@ passes a break on one step in the game (the damaged column's damage, up to its h
 joined made walls, a made wall against one of the map's walls, and a wall on a storey floor break together where they
 meet, as the game's do."""
 import hashlib
-import json
 import os
 import struct
 import sys

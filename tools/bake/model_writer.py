@@ -29,7 +29,6 @@ with its Materials, Meshes and Textures groups, their objects' net indices count
     names(asset, digest, slot, role)    bounded names of letters, digits and _ with the content's digest: two assets of
                                         one name or two contents of one asset never share one, any case
 """
-import hashlib
 import math
 import struct
 

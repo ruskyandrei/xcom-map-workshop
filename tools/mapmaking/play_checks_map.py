@@ -41,7 +41,6 @@ geometry is read only when the intent has doors or clearances).
 """
 import collections
 import json
-import math
 from pathlib import Path
 import sys
 import traceback

@@ -31,7 +31,6 @@ as the record places it), from a made piece's own numbers, or from a prepared ma
 a piece with none of these is counted as not checked. Coverage counts are in the answer's data.
 """
 import collections
-import json
 import math
 import sys
 import traceback
