@@ -2,6 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
+from types import SimpleNamespace
 import sys
 import tempfile
 import unittest
@@ -22,6 +23,87 @@ import labpaths  # noqa: E402
 # URB_Bar as shipped: XCOM_BAR_UPK, else the LWR install's (tools/viewer/settings.py); without it the tests skip
 BAR, NO_BAR = labpaths.test_file('XCOM_BAR_UPK', labpaths.lwr_cooked('URB_Bar.upk'), 'URB_Bar.upk')
 FLOOR = 'TheWorld.PersistentLevel.XComLevelActor_302.StaticMeshComponent_7'
+
+
+class ReceiverSafety(unittest.TestCase):
+    """A fresh wall with a single exposed inside-face texel in the first band (F-1033)."""
+
+    def setUp(self):
+        occ = SimpleNamespace(owners=np.array([], int), count=0, blocked=lambda a, b: np.zeros(len(a), bool))
+        self.after = SimpleNamespace(occluder=occ, samples=4, level_scale=1, keeps=lambda light: True,
+                                     emissive=False, bounce_rays=0, edit={}, copies=[])
+        patch = mock.patch.object(relight, 'top_mip_rect', return_value=np.zeros((2, 3, 3)))
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def work(self, p, path, *args, **kwargs):
+        if path == 'Hidden.C':
+            raise relight.Excluded('hidden')
+        geo = dict(px=np.arange(6) % 3, py=np.arange(6) // 3, rect=(0, 0, 3, 2),
+                   world=np.arange(18).reshape(6, 3), frames=np.tile(np.eye(3), (6, 1, 1)))
+        lamps = [codec('Lamp', '1234')]
+        return dict(path=path, ci=1, mode='fresh', fresh=True, source=None, checker=None, geo=geo, geo_b=geo,
+                    mesh=dict(mesh='Wall', channel=1), lm=dict(lightGuids=['1234']), textures=(1, 2),
+                    fields=dict(slots=[{}, dict(scale=[1., 1., 1.])]), size=[3, 2], tidx=np.arange(6),
+                    gidx=np.array([], int), open_inside=np.array([1]), inner=None, reached=None, whole=True,
+                    lights=lamps, active=lamps, active_before=[], unmatched=0, buried=0, opened=None)
+
+    def test_an_empty_band_does_not_ask_for_visibility(self):
+        visibility = mock.Mock(side_effect=AssertionError('no rays'))
+        result = relight.codec.coefficients([codec('Lamp', '1234')], np.empty((0, 3)), np.empty((0, 3, 3)),
+                                            visibility=visibility)
+        self.assertEqual(result.shape, (0, 3, 3))
+        visibility.assert_not_called()
+
+    def test_empty_inside_bands_give_the_same_light_and_masks_as_the_whole_surface(self):
+        work = self.work(None, 'Wall.C')
+        whole = relight.compute_component(work, after=self.after)
+        parts = [relight.compute_component(work, after=self.after, band=(i, 3)) for i in range(3)]
+        self.assertEqual([len(x['open_direct']) for x in parts], [1, 0, 0])
+        a, b = [relight.assemble_component(None, work, light, after=self.after)
+                for light in (whole, relight.join_parts(parts))]
+        self.assertEqual(a['scale'], b['scale'])
+        self.assertEqual(a['report'], b['report'])
+        for key in ('nac', 'dmc', 'nac_mask', 'dmc_mask'):
+            np.testing.assert_array_equal(a['images'][key], b['images'][key], err_msg=key)
+
+    def test_a_failed_band_or_shadow_prevents_writing_even_with_a_good_piece(self):
+        compute = relight.compute_component
+
+        def lamp(work, scene, after, band=None):
+            if work['path'] == 'Bad.C' and band == (1, 3):
+                raise RuntimeError('broken band')
+            return compute(work, scene, after, band)
+
+        for kind in ('band', 'shadow'):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as d:
+                paths = ['Good.C', 'Hidden.C'] + (['Bad.C'] if kind == 'band' else [])
+                jobs = [dict(path='Bad.C', sm=dict(path='S'))] if kind == 'shadow' else []
+                selected = list(enumerate(paths)), {}, {}, {}, False, False
+                argv = ['relight.py', 'map.upk', d, 'Test', '--cache', 'Lighting_1', '--component', paths[0]]
+                # Use the real worker loop with three bands per piece in this process.
+                def queue(pieces, shadows, *args):
+                    return shadows + [('band', path, None, True, i, 3) for path in paths for i in range(3)], 1
+
+                with mock.patch.object(sys, 'argv', argv), mock.patch.object(lighting, 'Package'), \
+                        mock.patch.object(relight, 'unlisted_casters', return_value=[]), \
+                        mock.patch.object(relight, 'edit_scenes', return_value=({}, None, {}, None, self.after, {})), \
+                        mock.patch.object(relight, 'edit_receivers', return_value=([], [], [], {}, paths)), \
+                        mock.patch.object(relight, 'select_components', return_value=selected), \
+                        mock.patch.object(relight, 'plan_jobs', queue), mock.patch.dict(relight._WORKER), \
+                        mock.patch.object(relight, 'prepare_component', self.work), \
+                        mock.patch.object(relight, 'compute_component', lamp), \
+                        mock.patch.object(relight, 'shadow_map_jobs', return_value=jobs), \
+                        mock.patch.object(relight, 'shadow_map_job', side_effect=RuntimeError('broken shadow')), \
+                        mock.patch.object(relight.lightmap_writer, 'run') as writer:
+                    with self.assertRaisesRegex(SystemExit, 'failed to relight.*Bad.C'):
+                        relight.main()
+                    writer.assert_not_called()
+                rec = json.loads((Path(d) / 'Test.relight.json').read_bytes())
+                self.assertEqual((rec['failed'], rec['excluded'], rec['fixture']), (1, 1, {}))
+                self.assertEqual([c['component'] for c in rec['components']], ['Good.C'])
+                self.assertEqual([c['component'] for c in rec['skipped'] + rec['shadowMaps'] if c.get('failed')], ['Bad.C'])
+                self.assertFalse((Path(d) / 'Test.upk').exists())
 
 
 class Dilate(unittest.TestCase):

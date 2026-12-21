@@ -108,6 +108,8 @@ def coefficients(lights, world, frames, visibility=None):
     world = np.asarray(world, float)
     frames = np.asarray(frames, float)
     total = np.zeros((len(world), 3, 3))
+    if not len(world):      # a band may contain no samples from the piece's inside faces
+        return total
     for light in lights:
         c = light_contribution(light, world, frames)
         if visibility is not None:

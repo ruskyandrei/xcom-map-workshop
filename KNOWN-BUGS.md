@@ -9,19 +9,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
-### KB-223 · A completed bake can skip lighting on large fracturing pieces
-
-- **What happens.** A full Build can publish a package after some pieces fail to relight.
-  One build skipped 13 such components and a second skipped two. The visible effect in a battle is untested.
-- **Since.** Seen on 21 December 2026. The affected inside-face pass was added on 20 December.
-- **Workaround.** No verified editor workaround. Check `failed` and the individual
-  failed rows in `<work>/lit/<variant>.relight.json`. The overall skipped count also
-  includes ordinary exclusions.
-- **Cause.** A band of a lightmap can have no exposed inside-face samples. Computing
-  visibility for this empty set raises an array shape error and drops the component.
-- **Finding.** [F-1033](research/findings-register.md#toolchain),
-  [EXP-229](research/experiments/EXP-229-editor-performance.md).
-
 ### KB-221 · A reimported map can open with its previous missions
 
 - **What happens.** Remove a prepared import and import the same package under the same name

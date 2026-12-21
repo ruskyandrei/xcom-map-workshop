@@ -2381,7 +2381,9 @@ def write_record(args, p, states, after, edit_boxes, light_boxes, natives, forei
     <out>/<variant>.relight.json, and the summary printed. `sun_made`: a turned sun's (edits, record)
     (sun_bake.level_edits), written in the same write."""
     writing_started = time.perf_counter()
-    failures = [s for s in skipped + shadow_reports if s.get('failed')]
+    omitted = skipped + [s for s in shadow_reports if 'skipped' in s]
+    failures = [s for s in omitted if s.get('failed')]
+    excluded = len(omitted) - len(failures)
     # a turned sun's map of the level and lighting samples' marks (main's sun_bake.level_edits): written with the
     # lighting, then read back
     sun_edits, sun = sun_made or ([], None)
@@ -2389,15 +2391,15 @@ def write_record(args, p, states, after, edit_boxes, light_boxes, natives, forei
         sun_edits = [*sun_edits, starter_edit]
     if sun is not None:
         import sun_bake
-    if not ops and not sun_edits:
+    if failures:
+        # Keep the report (including successful receivers), but never write a partially lit map.
+        manifest = dict(cache=None, outputs={})
+    elif not ops and not sun_edits:
         # an edit that changes no texel (a disabled or zero-brightness light added, a light reaching no receiver) is
         # a valid result: the edited map with its original lighting and no texture cache (plan 4.4). An absolute
         # relight that relit nothing, or an edit whose receivers failed to relight, is not
         if after is None:
             sys.exit('nothing to write: no component was relit or changed')
-        if failures:
-            sys.exit(f'nothing written, and {len(failures)} receivers failed to relight: '
-                     + '; '.join(f"{s['component']}: {s.get('reason') or s.get('skipped')}" for s in failures[:5]))
         print('progress: writing the map (lighting unchanged)')
         manifest = unchanged_fixture(args.src, args.out, args.variant)
     else:
@@ -2430,23 +2432,27 @@ def write_record(args, p, states, after, edit_boxes, light_boxes, natives, forei
     (args.out / f'{args.variant}.relight.json').write_text(
         json.dumps(dict(source=str(args.src), variant=args.variant, components=reports, skipped=skipped,
                         unchanged=unchanged, unreached=unreached, jobs=jobs,
-                        lightingUnchanged=not ops and not sun_edits,
+                        lightingUnchanged=not failures and not ops and not sun_edits,
                         **({'starterEnvironment': args.preview_environment} if starter_edit is not None else {}),
                         **({'sun': sun_bake.summary(sun)} if sun is not None else {}),
                         timing=timing, floor=floor, texelReach=finer,
                         otherPiecesChanged=manifest.get('otherPiecesChanged'),
-                        failed=len(failures), cache=manifest['cache'],
+                        failed=len(failures), excluded=excluded, cache=manifest['cache'],
                         edit=after.edit if after is not None else None,
                         copies=after.copies if after is not None else None,
                         editSpec=str(args.edit_spec) if args.edit_spec else None,
                         editBoxes=edit_boxes if after is not None else None,
                         lightBoxes=light_boxes if after is not None else None,
-                        lightEdits=light_edit_report(p, states, reports, meshes) if states else None,
+                        lightEdits=light_edit_report(p, states, reports, meshes) if states and not failures else None,
                         nativeCopies=[dict(copy=c, source=s) for c, s in natives],
                         foreignCopies=[dict(copy=c, staged=s) for c, s in foreign],
                         receiversNear=args.receivers_near, componentsAsked=len(components),
                         shadowMaps=shadow_reports, shadowMapsUnchanged=shadow_unchanged,
                         fixture=manifest['outputs'], tool=tool), indent=1) + '\n', encoding='utf-8', newline='\n')
+    if failures:
+        bt.count('failedReceivers', len(failures))
+        sys.exit(f'{len(failures)} receivers failed to relight, {excluded} excluded by rule. '
+                 + '; '.join(f"{s['component']}: {s.get('reason') or s.get('skipped')}" for s in failures[:5]))
     if (after is not None and not args.no_shadow_maps) or args.sun_turned:
         print(f'{len(shadow_reports)} shadow maps relit, {len(shadow_unchanged)} reached but unchanged')
     if sun is not None:
@@ -2504,7 +2510,7 @@ def nothing_to_relight(src, out, variant, why):
     as write_record writes one for an edit that changes no texel, with `nothing` saying why. Returns the record."""
     manifest = unchanged_fixture(src, out, variant)
     record = dict(source=str(src), variant=variant, components=[], skipped=[], unchanged=[], unreached=[], jobs=0,
-                  lightingUnchanged=True, failed=0, cache=None, edit=None, copies=None, editSpec=None, nativeCopies=[],
+                  lightingUnchanged=True, failed=0, excluded=0, cache=None, edit=None, copies=None, editSpec=None, nativeCopies=[],
                   foreignCopies=[], shadowMaps=[], shadowMapsUnchanged=[], nothing=why, fixture=manifest['outputs'],
                   tool=dict(path='tools/bake/relight.py', sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest()))
     (Path(out) / f'{variant}.relight.json').write_text(json.dumps(record, indent=1) + '\n', encoding='utf-8',

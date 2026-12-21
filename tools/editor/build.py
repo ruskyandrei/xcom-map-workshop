@@ -1106,6 +1106,10 @@ class Build:
         if attempt is not None:
             attempt['exitCode'] = code
             self.save_timing()
+            for tool in attempt['tools']:
+                if tool['tool'] == 'relight' and (failed := tool.get('counts', {}).get('failedReceivers')):
+                    # The child stopped before writing the map. Its report names the failed pieces.
+                    self.relight_result(failed)
         if code:
             tool = next((Path(str(x)).name for x in args if str(x).endswith(('.py', '.ps1'))), str(args[0]))
             raise BuildError('%s failed (exit %d); see %s' % (tool, code, log))
@@ -1164,7 +1168,11 @@ class Build:
         os.environ[made_store.ENV] = str(self.cache / made_store.FOLDER)
         os.environ[made_store.WORK_ENV] = str(self.unpacked_work / 'shapes')
         try:
-            decomp.keep(str(self.base), str(keep))
+            # New map can equip a landing or separate the ground lighting in its work copy.
+            expected = None if 'blankBase' in self.doc else self.sha
+            decomp.keep(str(self.base), str(keep), expected_digest=expected)
+        except decomp.SourceChanged as error:
+            raise BuildError(str(error)) from None
         except (OSError, ValueError, KeyError, struct.error):
             pass        # not a package this can read: the stages after it say so
 
@@ -2088,6 +2096,24 @@ class Build:
         self.source, self.starter_result = target, result
         self.echo('Starter ground painted on %d planes with %d drawing meshes' % (result['blocks'], result['meshes']))
 
+    def relight_result(self, failed=0):
+        """Check the child report even after a successful exit. A failed receiver cannot be retried as a bad copy."""
+        path = self.lit / ('%s.relight.json' % self.variant)
+        try:
+            rec = json.loads(path.read_text(encoding='utf-8'))
+        except (OSError, ValueError) as error:
+            raise BuildError(f'Could not read the lighting report {path}: {error}', code='relight-failed') from None
+        omitted = (rec.get('skipped') or []) + [s for s in rec.get('shadowMaps') or [] if 'skipped' in s]
+        errors = [s for s in omitted if s.get('failed')]
+        excluded = len(omitted) - len(errors)
+        failed = max(failed, rec.get('failed', 0), len(errors))
+        if failed:
+            self.stage('light', cache=None, baked=True, written=0, failed=failed, excluded=excluded)
+            examples = '; '.join(f"{s['component']}: {s.get('reason') or s.get('skipped')}" for s in errors[:5])
+            raise BuildError(f'{failed} lighting receivers failed, {excluded} excluded by rule. {examples} See {path}',
+                             code='relight-failed')
+        return rec, excluded
+
     def light(self):
         self._fixture = None       # another attempt can rewrite the same file, even within a clock tick
         self.lit = self.work / 'lit'
@@ -2151,7 +2177,7 @@ class Build:
                                      '--cache', self.cache_name, '--edit-spec', self.spec, '--receivers-near',
                                      '%g' % self.radius] + pieces,
                       self.work / 'logs' / 'relight.log')
-        rec = json.loads((self.lit / ('%s.relight.json' % self.variant)).read_text(encoding='utf-8'))
+        rec, excluded = self.relight_result()
         # a completed calculation that changes no texel (plan 4.4): the map keeps the original's lightmaps, and there
         # is no texture cache to ship
         self.unchanged = bool(rec.get('lightingUnchanged'))
@@ -2162,7 +2188,7 @@ class Build:
         self.relit_components = sorted({r['component'] for r in (rec.get('components') or []) + (rec.get('shadowMaps') or [])
                                         if isinstance(r, dict) and isinstance(r.get('component'), str) and 'skipped' not in r})
         self.relit = dict(written=len(rec['components']), unchanged=len(rec.get('unchanged') or []),
-                          skipped=len(rec.get('skipped') or []),
+                          skipped=len(rec.get('skipped') or []), failed=0, excluded=excluded,
                           shadowMaps=sum(1 for s in rec.get('shadowMaps') or [] if 'skipped' not in s),
                           copies=[(c['source'], c['triangles']) for c in rec.get('copies') or []],
                           nativeCopies=[(c['copy'], c['source']) for c in rec.get('nativeCopies') or []],
@@ -3250,7 +3276,7 @@ class Build:
                 except BuildError as error:
                     # a copy the Build has not been tried on (the compiler's `untried`) may be one it can't make: those
                     # the failure names are left out, named, and the rest is built (each try drops at least one)
-                    if not self.drop_untried(error):
+                    if error.code == 'relight-failed' or not self.drop_untried(error):
                         raise
             m = self.package()
         finally:

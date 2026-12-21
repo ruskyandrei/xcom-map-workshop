@@ -12701,12 +12701,15 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
 
 ### F-1033 · An empty inside-face subset can fail a banded lighting job
 
-**Open** (21 December 2026, [EXP-229](experiments/EXP-229-editor-performance.md), KB-223, offline).
+**Fixed** (21 December 2026, [EXP-229](experiments/EXP-229-editor-performance.md), KB-223, offline).
 All 15 failed components on two maps lit successfully as whole surfaces. In the banded
 calculation 34 intersections of the current band with `open_inside` were empty. The visibility
-branch of `lightmap_encode.coefficients` cannot infer a dimension from zero rows.
-The worker marks the component as failed. With other operations to write, the Build
-can still publish. Keep valid exclusions distinct from unexpected failures.
+branch of `lightmap_encode.coefficients` could not infer a dimension from zero rows.
+It now returns an empty array with the same three basis and colour channels.
+The [relight tests](../tools/bake/tests/test_relight.py) compare the assembled images and masks.
+An unexpected failure of any receiver stops the write, even alongside successful pieces.
+The [Build tests](../tools/editor/tests/test_build.py) verify that the prior package survives
+and the failure is reported separately from valid exclusions.
 
 ### F-1032 · A kept package can be filed under a different version's digest
 

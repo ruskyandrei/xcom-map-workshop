@@ -3445,6 +3445,52 @@ class Builds(unittest.TestCase):
             self.make('112000').run()
         self.assertEqual(json.loads((self.output / VARIANT / 'manifest.json').read_text())['buildId'], first['buildId'])
 
+    def test_a_receiver_error_stops_publication_and_never_drops_a_copy(self):
+        self.spec['objects'] = [dict(COPY, untried=[True])]
+        folder = self.output / VARIANT
+        self.shadow_reports = [dict(component='Other.Mesh', skipped='no shadow map')]
+        good = self.make().run()
+        light = next(s for s in good['stages'] if s['stage'] == 'light')
+        self.assertEqual((light['failed'], light['excluded']), (0, 1))
+
+        def package():
+            return {p.relative_to(folder): p.read_bytes() for p in folder.rglob('*') if p.is_file()}
+        previous = package()
+        for exit_code in (0, 1):
+            with self.subTest(exit_code=exit_code):
+                b = self.make('11200%d' % exit_code)
+                def tool(args, log):
+                    self.run_tool(args, log)
+                    if '--bake' not in args:
+                        return
+                    path = b.lit / (VARIANT + '.relight.json')
+                    rec = json.loads(path.read_bytes())
+                    rec['skipped'] = [dict(component='XComLevelActor_1_copy1.Mesh', reason='bad band', failed=True)]
+                    path.write_text(json.dumps(rec), encoding='utf-8')
+                    if exit_code:
+                        # A failed child hands the same report to the Build through the timing record.
+                        timing = json.dumps(dict(tool='relight', complete=False, counts=dict(failedReceivers=1)))
+                        b._run([sys.executable, '-B', '-c', f'print("build-timing: " + {timing!r})\nraise SystemExit(1)'], log)
+                b.run_tool = tool
+                with self.assertRaisesRegex(build.BuildError, 'XComLevelActor_1_copy1.*bad band') as stopped:
+                    b.run()
+                self.assertEqual(stopped.exception.code, 'relight-failed')
+                self.assertEqual((b.stages[-1]['failed'], b.stages[-1]['excluded']), (1, 1))
+                self.assertFalse(b.untried_dropped)
+                self.assertTrue((b.lit / (VARIANT + '.relight.json')).is_file())
+                self.assertEqual(package(), previous)
+
+    def test_source_replacement_during_decode_stops_the_build(self):
+        keep = build.decomp.keep
+
+        def change(path, folder, **kw):
+            Path(path).write_bytes(b'x' * len(BASE))
+            return keep(path, folder, **kw)
+        with mock.patch.object(build.decomp, 'keep', side_effect=change):
+            with self.assertRaisesRegex(build.BuildError, 'map package changed'):
+                self.make().run()
+        self.assertFalse(self.ran)
+
     def failing_once(self, tool, says='', times=1):
         """The first `times` runs of `tool` fail as Build._run says a failure ("<tool> failed (exit 1); see <log>"),
         their log ending with `says` (a str, or one per failure); later ones go through."""
