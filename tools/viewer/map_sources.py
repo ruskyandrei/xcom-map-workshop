@@ -171,19 +171,23 @@ def maps(game, imported):
     return found
 
 
-def package_of(game, imported, name):
-    """The map's package: the install's cooked folders (maplist.package_of), then the library. None where neither
-    has it."""
+def package_source(game, imported, name):
+    """The map's package and its library entry, if imported. The install takes precedence."""
     found = maplist.package_of(game, name) if game is not None else None
     if found is not None:
-        return found
+        return found, None
     entry = library_entry(imported, name)
-    return entry['package'] if entry else None
+    return (entry['package'] if entry else None), entry
+
+
+def package_of(game, imported, name):
+    """The map's package in the install or library. None where neither has it."""
+    return package_source(game, imported, name)[0]
 
 
 def is_imported(game, imported, name):
     """Whether the map `name` is the library's: the library has it and the install does not."""
-    return (game is None or maplist.package_of(game, name) is None) and library_entry(imported, name) is not None
+    return package_source(game, imported, name)[1] is not None
 
 
 def stream_file(game, imported, base, name):

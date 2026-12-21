@@ -1902,7 +1902,8 @@ def main():
             import map_sources
             try: records = map_sources.records_file(args.records)
             except (OSError, ValueError) as error: ap.error(f"--records: {error}")
-        folder, data = export_map(args.map,args.cache,args.scope,args.spec,progress=report,records=records,game=args.game)
+        folder, data = export_map(args.map,args.cache,args.scope,args.spec,progress=report,records=records,game=args.game,
+                                  records_path=args.records)
         print(json.dumps({"folder":str(folder),"counts":data["counts"],"diagnostics":len(data["diagnostics"])},indent=2))
     elif args.command == "settings":
         updates = {key: (getattr(args, key) or None) for key in KEYS if getattr(args, key) is not None}

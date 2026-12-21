@@ -1234,7 +1234,7 @@ def talk_counts(p, result, report, records=None, game=None):
             donor['talk'] = kismet_talk.counts(plan[donor['stream']])
 
 
-def export_map(source, cache_root, scope, specs=(), progress=None, records=None, game=None, *, starter=None):
+def export_map(source, cache_root, scope, specs=(), progress=None, records=None, game=None, *, starter=None, records_path=None):
     """progress(what, done, total), as each package's pieces are read. A map of the library of imported maps
     (map_sources.py) lies outside any install: `records` are its DefaultMaps.ini records (lines of text, map_records)
     and `game` the install whose cooked folders hold its streams, the game's texture caches, script packages and
@@ -1336,6 +1336,11 @@ def export_map(source, cache_root, scope, specs=(), progress=None, records=None,
         if target.exists():
             # Publish to a new generation instead of deleting an existing export.
             target = parent / (target.name + "-" + stage.name.removeprefix(".export-"))
+        if records_path is not None:
+            # The package digest alone cannot distinguish two sets of mission records at the next server start.
+            import map_sources
+            if map_sources.records_file(records_path) != records:
+                raise ValueError('The map records changed during preparation. Prepare the map again.')
         stage.rename(target)
         return target, result
     except BaseException:

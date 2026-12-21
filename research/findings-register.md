@@ -12734,7 +12734,10 @@ state only.
 
 ### F-1026 · A changed package can leave a stale export outside the refresh checks
 
-**Open** (21 December 2026, [EXP-228](experiments/EXP-228-editor-review.md), KB-216).
+**Fixed** (21 December 2026, [EXP-228](experiments/EXP-228-editor-review.md), KB-216, offline).
+The exporter now checks the package and imported records before publication. The server selects a
+matching generation or withholds the map and can retry a transient read on refresh.
+
 `ExportRunner._follow` clears the stamp on a digest mismatch but publishes the result as ready. `recheck`
 selects only stamped entries. In two refreshes the runner made no further check of the changed file.
 

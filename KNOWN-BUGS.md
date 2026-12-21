@@ -42,18 +42,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Finding.** [F-1027](research/findings-register.md#toolchain),
   [EXP-228](research/experiments/EXP-228-editor-review.md).
 
-### KB-216 · Preparing a map while its package changes can leave the old map ready
-
-- **What happens.** The map browser can keep offering the previous contents even after a refresh if the
-  source changed during preparation.
-- **Since.** Present since November 2026. Reproduced offline on 21 December.
-- **Workaround.** Once the package is stable, restart the editor server and prepare the map again. Keep
-  existing projects.
-- **Cause.** Preparation publishes the mismatched generation without a file stamp. Refresh skips entries
-  without a stamp.
-- **Finding.** [F-1026](research/findings-register.md#toolchain),
-  [EXP-228](research/experiments/EXP-228-editor-review.md).
-
 ### KB-212 · A tile at a made wall can look closed in the cover audit
 
 - **What happens.** The saved build can show no floor or cover at a wall where a
