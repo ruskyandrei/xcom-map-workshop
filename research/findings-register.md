@@ -12,8 +12,6 @@ Statuses:
 
 ## Open now
 
-- F-1024 to F-1030 (21 December, [EXP-228](experiments/EXP-228-editor-review.md)).
-  See [Toolchain](#toolchain) for the remaining recovery, cache and package checks.
 - F-986 (20 December, [EXP-207](experiments/EXP-207-the-trial-map-in-the-game.md)). The trial passed the house
   cutaway (F-984), deck picks and climb (F-985, F-986, verifying F-980) and material checks (F-987 to F-989).
   A pick from six columns over read the ground on both storeys of a deck that picked correctly from nearby.
@@ -12723,7 +12721,11 @@ and third still reached the zone endpoint. Explicit refresh for an edited mappin
 
 ### F-1028 · Finished material and look previews keep listeners for replacement cards
 
-**Open** (21 December 2026, [EXP-228](experiments/EXP-228-editor-review.md), KB-218).
+**Fixed** (21 December 2026, [EXP-228](experiments/EXP-228-editor-review.md), KB-218, offline).
+Material and saved look cards now copy finished pictures without subscribing. Pending cards are weakly
+referenced, invalidated jobs release owned geometry and the preview renderer restores its state even on
+failure.
+
 After completing one cached picture and requesting it 100 more times, the material canvas had 101
 listeners and the saved look canvas had 100. A one-shot listener added after the final event still waits
 for an event.

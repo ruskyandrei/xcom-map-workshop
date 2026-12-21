@@ -11,26 +11,28 @@ import { readMaterial } from './asset_api.js';
 import { data, pieces, roots } from './editor_state.js';
 import { assetOf, namedZones } from './made_materials.js';
 import { paintSources } from './paint_materials.js';
+import { createSamplePictures } from './sample_pictures.js';
 import { SAMPLES, sampleUvs } from './material_side.js';
 
-const el = (tag, props = {}) => Object.assign(document.createElement(tag), props);
 // a sample's box in view units (x along, y up, z out), as the picker's: a wall panel two tiles long, a patch two tiles square
 const SAMPLE_BOX = { panel: [-192, 192, -128, 128, -8, 8], patch: [-192, 192, -6, 6, -192, 192] };
 const SIDE = 256;
 
 export function createMaterialCards({ material, materialCache, materialKey, track }) {
   const pages = new Map();          // id|revision -> a promise of its page material's id (its tables registered)
-  const pictures = new Map(), waiting = [];      // id|revision -> its drawn canvas; the jobs to draw
+  const pictures = createSamplePictures({ width: SIDE, height: SIDE,
+    prepare: row => prepare('wall', { asset: row.id, revision: row.revision, repeat: row.facts?.repeat ?? null }) });
   // a material's page record into the scene's tables: its page material's id
   function pageOf(id, revision) {
     const key = `${id}|${revision}`;
     if (!pages.has(key)) {
-      pages.set(key, readMaterial(id).then(page => {
-        if (!data) return null;
+      const request = readMaterial(id).then(page => {
+        if (!data || pages.get(key) !== request) return null;
         for (const [k, t] of Object.entries(page.textures ?? {})) data.textures[k] ??= { ...t };
         for (const [k, m] of Object.entries(page.materials ?? {})) data.materials[k] ??= m;
         return page.material;
-      }).catch(() => { pages.delete(key); return null; }));
+      }).catch(() => { if (pages.get(key) === request) pages.delete(key); return null; });
+      pages.set(key, request);
     }
     return pages.get(key);
   }
@@ -59,43 +61,9 @@ export function createMaterialCards({ material, materialCache, materialKey, trac
   /** A Materials card's picture (a row of the listing: GET /assets/materials.json): a canvas, its colour picture shown
    *  until its sample is drawn. */
   function pictureOf(row) {
-    const key = `${row.id}|${row.revision}`;
-    const canvas = el('canvas', { width: SIDE, height: SIDE });
-    const copy = () => canvas.getContext('2d').drawImage(pictures.get(key), 0, 0);
-    if (!pictures.has(key)) {
-      const kept = el('canvas', { width: SIDE, height: SIDE });
-      pictures.set(key, kept);
-      if (row.sample) {
-        const img = new Image();
-        img.onload = () => { if (!kept.dataset.drawn) { kept.getContext('2d').drawImage(img, 0, 0, SIDE, SIDE); kept.dispatchEvent(new Event('drawn')); } };
-        img.src = row.sample;
-      }
-      waiting.push({ row, canvas: kept, job: null, asked: false });
-    }
-    copy();
-    pictures.get(key).addEventListener('drawn', copy);
+    const canvas = pictures.picture(`${row.id}|${row.revision}`, row, null, row.sample);
     canvas.dataset.material = row.id;
     return canvas;
-  }
-  /** Called each frame before the view is drawn: one card's sample made ready, or drawn. */
-  function drawFrame() {
-    const next = waiting[0];
-    if (!next) return;
-    if (!next.asked) {
-      next.asked = true;
-      prepare('wall', { asset: next.row.id, revision: next.row.revision, repeat: next.row.facts?.repeat ?? null })
-        .then(job => { next.job = job ?? 'none'; }, () => { next.job = 'none'; });
-      return;
-    }
-    if (!next.job) return;
-    if (next.job === 'none') { waiting.shift(); return; }
-    let ok = false;
-    try { ok = next.job.paint(next.canvas); } catch { ok = false; }
-    if (!ok) return;           // (the view too small this frame: the next)
-    next.job.dispose();
-    waiting.shift();
-    next.canvas.dataset.drawn = '1';
-    next.canvas.dispatchEvent(new Event('drawn'));
   }
   /** Count pieces of the open map or prefab naming the material on a zone. For Replace, also count placements of
    *  models using it directly or on their wreck (the import plan's uses.models, even for wrecks never drawn). */
@@ -112,8 +80,8 @@ export function createMaterialCards({ material, materialCache, materialKey, trac
   }
   /** A material saved again: its pictures and page asked for anew. */
   function changed(id) {
-    for (const k of [...pictures.keys()]) if (!id || k.startsWith(`${id}|`)) pictures.delete(k);
+    pictures.changed(id);
     for (const k of [...pages.keys()]) if (!id || k.startsWith(`${id}|`)) pages.delete(k);
   }
-  return { pictureOf, prepare, drawFrame, named, changed, get busy() { return waiting.length > 0; } };
+  return { pictureOf, prepare, drawFrame: pictures.drawFrame, named, changed, get busy() { return pictures.busy; } };
 }

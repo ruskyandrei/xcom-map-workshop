@@ -23,15 +23,15 @@ import { freeRequest, isFree } from './made_free.js';
 import { madeRequest, plainLook } from './made_requests.js';
 import { fromOf } from './piece_records.js';
 import { faceLooks } from './wall_faces.js';
+import { createSamplePictures } from './sample_pictures.js';
 import { WALL_LOOKS } from './walls.js';
 
 const SIDE = { width: 512, height: 384 };
-const el = (tag, props = {}) => Object.assign(document.createElement(tag), props);
 
 export function createSavedLooks({ assetUrl, boundsOf, faceTemplate, flashHint, gltfLoader, lookTargets, madeShape, material,
                                    materialCache, materialKey, prepareZones, previewGroup, setMadeLook, track, wallTemplate }) {
   let listing = null, reading = null;
-  const pictures = new Map(), waiting = [];      // id|revision|side -> its drawn canvas; the jobs to draw
+  const pictures = createSamplePictures({ ...SIDE, prepare });
 
   /** The listing (GET /assets/looks.json): { looks, left }, read once until changed. */
   function list() {
@@ -53,7 +53,7 @@ export function createSavedLooks({ assetUrl, boundsOf, faceTemplate, flashHint, 
    *  drawn again. */
   function changed(id = null) {
     listing = reading = null;
-    for (const k of [...pictures.keys()]) if (!id || k.startsWith(`${id}|`)) pictures.delete(k);
+    pictures.changed(id);
   }
   /** A material from pictures saved: the listing read again, whose `drawn` is new for the looks that name it. */
   function materialSaved() { listing = reading = null; }
@@ -108,36 +108,9 @@ export function createSavedLooks({ assetUrl, boundsOf, faceTemplate, flashHint, 
    *  ready. */
   function pictureOf(row, side = 'A') {
     // (kept by what it shows: the listing's `drawn`, its content and each material from pictures it names)
-    const key = `${row.id}|${row.drawn ?? row.revision}|${side}`;
-    const canvas = el('canvas', { width: SIDE.width, height: SIDE.height });
-    const copy = () => { const kept = pictures.get(key); if (kept?.dataset.drawn) canvas.getContext('2d').drawImage(kept, 0, 0); canvas.dataset.drawn = kept?.dataset.drawn ?? ''; };
-    if (!pictures.has(key)) {
-      const kept = el('canvas', { width: SIDE.width, height: SIDE.height });
-      pictures.set(key, kept);
-      waiting.push({ row, side, canvas: kept, job: null, asked: false });
-    }
-    copy();
-    pictures.get(key).addEventListener('drawn', copy, { once: true });
+    const canvas = pictures.picture(`${row.id}|${row.drawn ?? row.revision}|${side}`, row, side);
     canvas.dataset.look = row.id;
     return canvas;
-  }
-  /** Called each frame before the view is drawn: one card's sample made ready, or drawn. */
-  function drawFrame() {
-    const next = waiting[0];
-    if (!next) return;
-    if (!next.asked) {
-      next.asked = true;
-      prepare(next.row, next.side).then(job => { next.job = job ?? 'none'; }, () => { next.job = 'none'; });
-      return;
-    }
-    if (!next.job) return;
-    if (next.job === 'none') { waiting.shift(); return; }
-    let ok = false;
-    try { ok = next.job.paint(next.canvas); } catch { ok = false; }
-    if (!ok) return;           // (the view too small this frame: the next)
-    waiting.shift();
-    next.canvas.dataset.drawn = '1';
-    next.canvas.dispatchEvent(new Event('drawn'));
   }
 
   /** The look `row` given to the made wall `root` and the walls a look change takes with it, one undo step: the
@@ -188,5 +161,6 @@ export function createSavedLooks({ assetUrl, boundsOf, faceTemplate, flashHint, 
     }
     return n;
   }
-  return { apply, baseLook, changed, drawFrame, here, list, materialSaved, pickerSide, pictureOf, prepare, get busy() { return waiting.length > 0; } };
+  return { apply, baseLook, changed, drawFrame: pictures.drawFrame, here, list, materialSaved, pickerSide, pictureOf, prepare,
+           get busy() { return pictures.busy; } };
 }

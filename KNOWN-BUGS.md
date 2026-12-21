@@ -9,17 +9,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
-### KB-218 · Repeatedly showing material and saved look cards retains old previews
-
-- **What happens.** Reopening or filtering Assets can keep previous card canvases in memory for as long
-  as the cached preview remains. The effect on memory use in a live browser has not been measured.
-- **Since.** Material and saved look cards in December 2026. Observed offline on 21 December.
-- **Workaround.** Save work and reload the page to release that page’s cached previews.
-- **Cause.** Cards subscribe to a cached canvas even after the final drawing event. The listener keeps
-  the card canvas alive.
-- **Finding.** [F-1028](research/findings-register.md#toolchain),
-  [EXP-228](research/experiments/EXP-228-editor-review.md).
-
 ### KB-212 · A tile at a made wall can look closed in the cover audit
 
 - **What happens.** The saved build can show no floor or cover at a wall where a
