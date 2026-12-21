@@ -314,6 +314,35 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(self.store.load(ID)['revision'], 1)
         self.assertIn('copy', {p['file']: p for p in self.store.list()}['Bar remix - broken.json']['error'])
 
+    def test_malformed_output_cannot_displace_a_readable_copy_or_free_a_claim(self):
+        from outputnames import Claims
+
+        self.store.save(ID, document(), 0)
+        bad = self.root / 'newer copy.json'
+        bad.write_text(json.dumps(document(revision=9, output=dict(shipAs='Reserved', patch='bad patch'))),
+                       encoding='utf8', newline='\n')
+        before = bad.read_bytes()
+        listed = {p['file']: p for p in self.store.list()}
+        self.assertEqual(listed['Bar remix.json']['revision'], 1)
+        self.assertIn('copy', listed[bad.name]['error'])
+        self.assertEqual(self.store.load(ID)['revision'], 1)
+        self.assertEqual(self.store.capture(ID)[0]['revision'], 1)
+        self.assertTrue(Claims(self.store).taken(['Reserved']))
+        self.assertEqual(bad.read_bytes(), before)
+
+    def test_output_names_on_read_do_not_need_new_project_allocation(self):
+        from projects import READ_VERSIONS, valid_output
+
+        for version in READ_VERSIONS:
+            with self.subTest(version=version):
+                self.store.check(document(schemaVersion=version))
+        legacy = dict(shipAs='URB_Bar_UnusuallyLongProjectName_0f8b', patch='OlderPatch')
+        for output in (legacy, dict(shipAs='Bridge'), dict(legacy, extra=True)):
+            self.store.check(document(schemaVersion=1, output=output))
+        self.assertTrue(valid_output(legacy))
+        self.assertFalse(valid_output(dict(shipAs='Bridge')))
+        self.assertFalse(valid_output(dict(legacy, extra=True)))
+
     def test_each_project_file_is_read_once_until_it_changes(self):
         """Review finding 20: a listing reads each project file once; the next reads only what changed; the polled
         lookups (the build status, the queue view, the map names) read nothing new; the project manager's listing

@@ -12736,7 +12736,11 @@ selects only stamped entries. In two refreshes the runner made no further check 
 
 ### F-1025 · The project list accepts malformed output fields that break the manager
 
-**Open** (21 December 2026, [EXP-228](experiments/EXP-228-editor-review.md), KB-215).
+**Fixed** (21 December 2026, [EXP-228](experiments/EXP-228-editor-review.md), KB-215, offline).
+The project reader now checks each output name supplied by the document. A damaged file is listed with
+its own error while earlier schemas without output names still open. The save path still requires the
+complete pair.
+
 `ProjectStore.check` accepts a text `output` or a list in `output.shipAs`. The manager reads the first as
 a mapping and checks the second with a regular expression. The error escapes the per-project handling. The
 normal save path already checks output names.

@@ -207,13 +207,14 @@ def identity_problem(document):
 
 def shape_problem(document):
     """What keeps a project of a schema this editor reads from being listed, opened or built (review finding 9), in
-    words, or None: the least the listing, the page and the Build read, the same for schema 1 to 4. Its name is text;
-    it names its base map and that map's SHA-256; its edits, when it has them, are lists of records; its revision is a
-    whole number. Edits that name pieces a map lacks are the page's to judge, and carried."""
+    words, or None. Edits that name pieces a map lacks are the page's to judge, and carried."""
     if not isinstance(document.get('name', ''), str): return 'its name is not text'
     source = document.get('source')
     if not isinstance(source, dict) or not isinstance(source.get('map'), str) or not isinstance(source.get('sha256'), str):
         return 'it does not name its base map and that map\'s SHA-256 (source.map and source.sha256)'
+    if 'output' in document:
+        if issue := output_problem(document['output']):
+            return issue
     for key in ('overrides', 'added', 'groups', 'areaLightBindings', 'buildings'):
         if key in document and not (isinstance(document[key], list) and all(isinstance(r, dict) for r in document[key])):
             return f'its "{key}" is not a list of records'
@@ -387,11 +388,20 @@ def validate(document, project_id):
 OUTPUT_NAME = re.compile(r'[A-Za-z][A-Za-z0-9_]{0,62}')
 
 
+def output_problem(output):
+    """Older projects can lack output names. Check each name given before the manager or the queue uses it."""
+    if not isinstance(output, dict):
+        return 'its "output" is not a record of package names'
+    for key in ('shipAs', 'patch'):
+        if key in output and not (isinstance(output[key], str) and OUTPUT_NAME.fullmatch(output[key])):
+            return f'its "output.{key}" is not a package name'
+    return None
+
+
 def valid_output(output):
     """Output names as a project saves them: {shipAs, patch}, package names (outputnames.py says which are free and
     gives a new project's, at most 24 characters)."""
-    return (isinstance(output, dict) and set(output) == {'shipAs', 'patch'}
-            and all(isinstance(output[k], str) and OUTPUT_NAME.fullmatch(output[k]) for k in output))
+    return output_problem(output) is None and set(output) == {'shipAs', 'patch'}
 
 
 def file_stem(name):

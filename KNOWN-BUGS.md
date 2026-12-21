@@ -67,17 +67,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Finding.** [F-1026](research/findings-register.md#toolchain),
   [EXP-228](research/experiments/EXP-228-editor-review.md).
 
-### KB-215 · One damaged project can prevent Project Manager from listing the others
-
-- **What happens.** A project file with malformed output names can stop the whole Project Manager
-  listing.
-- **Since.** Present in the first public source in November 2026. Reproduced offline on 21 December.
-- **Workaround.** Preserve the damaged file outside the projects folder and refresh the list. Restore a
-  good copy if available.
-- **Cause.** The project reader accepts values that the manager treats as a record and a package name.
-- **Finding.** [F-1025](research/findings-register.md#toolchain),
-  [EXP-228](research/experiments/EXP-228-editor-review.md).
-
 ### KB-212 · A tile at a made wall can look closed in the cover audit
 
 - **What happens.** The saved build can show no floor or cover at a wall where a

@@ -425,6 +425,32 @@ class Manager(ManagerInstalls, unittest.TestCase):
         bad = next(p for p in listed['projects'] if p['file'] == 'from a friend.json')
         self.assertIn('base map', bad['error'])
 
+    def test_malformed_output_is_reported_per_file_after_a_rename(self):
+        from buildqueue import BuildQueue
+
+        queue = BuildQueue(self.store, self.builds, lambda: {})
+        self.store.list()
+        self.store.path(ID).rename(self.store.root / 'Renamed.json')
+        broken = [('output', 'bad'), ('output.shipAs', dict(shipAs=[1], patch='patch_old')),
+                  ('output.patch', dict(shipAs='Old', patch='bad patch')), ('output.patch', dict(patch=False))]
+        for index, (field, output) in enumerate(broken):
+            with self.subTest(output=output):
+                pid = f'00000000-0000-4000-8000-0000000000{index:02d}'
+                path = self.store.root / 'Broken.json'
+                path.write_text(json.dumps(document(pid, output=output)), encoding='utf8', newline='\n')
+                before = path.read_bytes()
+                listed = manager.listing(self.store, self.builds, self.player())
+                row = self.row(listed)
+                self.assertEqual((row['file'], row['variant']), ('Renamed.json', VARIANT))
+                problem = next(p for p in listed['projects'] if p['file'] == path.name)
+                self.assertIn(field, problem['error'])
+                self.assertIsNone(queue._estimate(dict(project=pid)))
+                for read in (self.store.cached, self.store.load, self.store.capture):
+                    with self.assertRaises(ProjectError) as error:
+                        read(pid)
+                    self.assertEqual(error.exception.status, 422)
+                self.assertEqual(path.read_bytes(), before)
+
     def test_a_campaign_install_follows_the_builds_records_for_the_projects_missions(self):
         # mission types plan, D4: the Build's own records, in rotation as the base map's (an added terror in, a bomb out)
         terror, council = self.more_missions(self.lwr)

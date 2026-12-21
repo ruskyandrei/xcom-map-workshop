@@ -21,6 +21,27 @@ PL = pf.PL
 
 
 class Transfers(pf.Steps, pf.TwoEditors):
+    def test_malformed_output_is_listed_apart_in_projects_and_the_manager(self):
+        good, bad = str(uuid.uuid4()), str(uuid.uuid4())
+        folder = self.user_ws.projects
+        folder.mkdir(parents=True, exist_ok=True)
+        for pid, doc in ((good, pf.project(good)), (bad, pf.project(bad, output=dict(shipAs=[1])))):
+            path = folder / f'{pid}.json'
+            path.write_text(json.dumps(doc), encoding='utf-8', newline='\n')
+            self.addCleanup(path.unlink)
+        before = self.editor_files()
+        code, result = self.mm('projects', '--editor', self.editor_url)
+        self.assertEqual(code, 0, result)
+        data = result['data']
+        self.assertIn(good, [p['id'] for p in data['projects']])
+        self.assertNotIn(bad, [p['id'] for p in data['projects']])
+        unreadable = next(p for p in data['unreadable'] if p['file'] == f'{bad}.json')
+        self.assertIn('output.shipAs', unreadable['error'])
+        rows = self.editor.get('/manager.json')['projects']
+        self.assertIn(good, [p['id'] for p in rows])
+        self.assertEqual(next(p['error'] for p in rows if p['file'] == f'{bad}.json'), unreadable['error'])
+        self.assertEqual(self.editor_files(), before)
+
     # ---- publish ------------------------------------------------------------------------------------------------------
     def test_publish_preview_explains_workspace_prefabs(self):
         key, pid = self.made_here('Guide ' + uuid.uuid4().hex[:6])
