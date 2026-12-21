@@ -9,17 +9,15 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
-### KB-211 · Cover can disappear inside a building on a raised floor
+### KB-212 · A tile at a made wall can look closed in the cover audit
 
-- **What happens.** A soldier can walk across a made floor and lose cover beside interior
-  objects while the same floor gives cover where it overlaps pavement. The saved build
-  can still show cover in both places.
-- **Since.** Reported on a New map built with Workshop 0.11.1 on 20 December 2026.
-- **Workaround.** Extending a lower road patch under the room restored cover in the report.
-  A lower floor top also worked offline. Check the joins and cover in battle.
-- **Cause.** Likely a downward cover check starting below the fractured floor surface.
-  Workshop counts a hit inside its simplified collision solid. The battle check is pending.
-- **Finding.** [F-1020](research/findings-register.md#tiles-cover-and-placement),
+- **What happens.** The saved build can show no floor or cover at a wall where a
+  battle save has a floor and cover. Whether a soldier can stop there is untested.
+- **Since.** Seen on 21 December 2026 in both the original and corrected builds of a New map.
+- **Workaround.** Check the proposed stop in battle before changing the wall.
+- **Cause.** Workshop counts the wall as filling the small occupancy box. The game
+  marks only partial occupancy. The reason for the difference is open.
+- **Finding.** [F-1021](research/findings-register.md#tiles-cover-and-placement),
   [EXP-226](research/experiments/EXP-226-interior-cover.md).
 
 ### KB-210 · Dark bars outside a raised patch on flat starter ground

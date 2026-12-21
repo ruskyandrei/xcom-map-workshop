@@ -5013,15 +5013,27 @@ What was read afterwards:
 
 ## Tiles, cover and placement
 
+### F-1021 · One wall tile differs before and after the battle rebuild
+
+**Open** (21 December 2026, [EXP-226](experiments/EXP-226-interior-cover.md), KB-212).
+At (19, 25, 0), the small occupancy box meets a made decorative fractured wall
+in Workshop. The stored tile is fully occupied. All four battle saves mark it
+partly occupied with floor and cover in four directions. The difference predates
+the floor fix. A legal stop there has not been established.
+
 ### F-1020 · A raised fractured floor can put the cover check below its surface
 
-**Open** (20 December 2026, [EXP-226](experiments/EXP-226-interior-cover.md), KB-211).
+**Verified** (21 December 2026, [EXP-226](experiments/EXP-226-interior-cover.md), formerly KB-211).
 The stock floor's 95 floor records and 71 cover points match its triangle surface at
 Z 258. The simplified hull ends at 256. On a made slab with that look, the walk check
 starts at Z 61 and the cover check at 31, below the top at 35.5. Testing the surface
 for downward lines left 50 of the 99 covered tiles in the footprint. A lower road
-or a top at Z 30 restored all 99 offline. Confirm the line choice in battle before
-changing the collision rule. F-382 concerns a different kind of solid.
+or a top at Z 30 restored all 99 offline. The original battle kept 57 covered tiles.
+The [writer](../tools/bake/frac_walls.py) now explicitly enables simple line checks
+on intact, fixed horizontal slabs spanning the probe and brings the collision top
+to the visible surface below the full occupancy threshold. The corrected battle
+had 100 covered tiles including the 57 originals and the same walking heights.
+A soldier walked to a recovered tile and received cover value 30.
 
 ### F-990 · Mirrored shots can cross a roof edge at different levels
 

@@ -33,6 +33,29 @@ SIDED = dict(kind='fracWall', version=4, wall=dict(free=1, x0=0.0, x1=384.0, see
 
 
 class FreeChecks(unittest.TestCase):
+    def test_cover_collision_follows_the_game_grid_and_keeps_the_hole(self):
+        import frac_slab
+        for look in ('roof', 'floor'):
+            slab = dict(SLAB['slab'], look=look, z0=-21.69, z1=35.5)
+            built = frac_slab.build(slab, hold=True)
+            matrix = np.eye(4)
+            for z in (0, 192):
+                matrix[2, 3] = z
+                fixed = frac_walls.slab_cover_collision(built, matrix, -1.00003)
+                self.assertTrue(fixed['simpleLine'])
+                self.assertIs(fixed['mesh'], built['mesh'])
+                self.assertEqual(fixed['solids'], [(lo, (*hi[:2], 35.5)) for lo, hi in built['solids']])
+                self.assertFalse(any(lo[0] < 75 < hi[0] and lo[1] < 45 < hi[1] for lo, hi in fixed['solids']))
+            # The same slab lower down, tilted, or wholly above the line must keep its old collision.
+            matrix[2, 3] = -6
+            self.assertIs(frac_walls.slab_cover_collision(built, matrix, -1), built)
+            matrix[2, 3], matrix[2, 0] = 0, 0.1
+            self.assertIs(frac_walls.slab_cover_collision(built, matrix, -1), built)
+            thin = frac_slab.build(dict(slab, z0=32), hold=True)
+            self.assertIs(frac_walls.slab_cover_collision(thin, np.eye(4), -1), thin)
+            high = frac_slab.build(dict(slab, z1=60), hold=True)
+            self.assertIs(frac_walls.slab_cover_collision(high, np.eye(4), -1), high)
+
     def test_the_build_takes_the_free_versions(self):
         self.assertEqual(frac_walls.FREE_VERSION, {'fracWall': 4, 'fracSlab': 3, 'ground': 3})
         frac_walls.check(SLAB)
@@ -60,6 +83,18 @@ class FreeBuild(unittest.TestCase):
                        generated=WALL),
                   dict(actor='XComDecoFracLevelActor_17', label='Sided', location=[-1500.0, -2300.0, 16.0], rotation=[0, 0, 0],
                        generated=SIDED)]
+        # Same floor at two heights in both orders. Only the raised placement encloses
+        # the start of the game's cover check. A missing line flag fails in battle (KB-211).
+        for seed, order in ((6, (0, 6)), (7, (6, 0))):
+            for lower in order:
+                copies.append(dict(actor='XComFracLevelActor_3', label='Raised%d_%d' % (seed, lower),
+                                   location=[-1700 + 192 * (seed - 6), -600 + 32 * lower, 384 - lower], rotation=[0, 0, 0],
+                                   generated=dict(SLAB, slab=dict(SLAB['slab'], z0=-21.69, z1=35.5, seed=seed))))
+        plate = dict(SLAB['slab'], z0=-21.69, z1=35.5, x1=384, y1=288, holes=[])
+        for x, label, options in [(-1200, 'Breakable', dict(breaksInBattle=True)),
+                                  (-720, 'Cut', dict(blasts=[dict(at=[192, 144, 7], radius=96)]))]:
+            copies.append(dict(actor='XComFracLevelActor_3', label=label, location=[x, -600, 384],
+                               rotation=[0, 0, 0], generated=dict(SLAB, slab=plate, **options)))
         cls.m = native_copy.build(native_copy.BuildState(BAR, out, 'Free', copies))
         cls.q = Package(out / 'Free.upk')
         cls.sec = {c['label']: c['export'] for c in cls.m['nativeCopies']['copies']}
@@ -67,6 +102,23 @@ class FreeBuild(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.tmp.cleanup()
+
+    def test_raised_and_ordinary_copies_do_not_share_the_line_setting(self):
+        q = self.q
+        def mesh(label):
+            return q.own(q.own(self.sec[label], 'FracturedStaticMeshComponent'), 'StaticMesh')
+
+        for seed in (6, 7):
+            raised, ordinary = mesh('Raised%d_0' % seed), mesh('Raised%d_6' % seed)
+            self.assertNotEqual(raised, ordinary)
+            self.assertIs(q.own(raised, 'UseSimpleLineCollision'), True)
+            self.assertIsNone(q.own(ordinary, 'UseSimpleLineCollision'))
+            for flag in ('UseSimpleBoxCollision', 'UseSimpleRigidBodyCollision'):
+                self.assertEqual(q.own(raised, flag), q.own(ordinary, flag))
+            self.assertEqual(gen_mesh.read(q, raised)['lods'], gen_mesh.read(q, ordinary)['lods'])
+        self.assertIn('_Cut_', q.name(mesh('Cut')))
+        for label in ('Breakable', 'Cut'):
+            self.assertIsNone(q.own(mesh(label), 'UseSimpleLineCollision'))
 
     def test_the_slab_is_a_mesh_of_its_own_and_its_collision_is_round_its_hole(self):
         q = self.q

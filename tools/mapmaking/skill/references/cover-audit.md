@@ -36,6 +36,20 @@ across the edge. Substitute the actual tiles and repeat in reverse along the ful
 Look for low cover facing the barrier and one direct ClimbOver step. A path around an end
 does not count. Keep the block if the visible mesh alone fails to provide the intended cover.
 
+## Cover inside a raised room
+
+Rebuild older projects before diagnosing missing interior cover. On a flat, intact
+made floor that holds in battle, Build can use the slab's solid thickness for the
+cover check while keeping the walking surface at the drawn height. It preserves
+openings. A second road under the room is unnecessary for this case.
+
+Compare opposing faces of the same obstacle. Pick an interior tile and one over
+pavement, substituting their indices in `mapmaker cover why <key> 25 20 0 28 20 0 --hits --json`.
+Check the floor height and both `stored` and `rule` for the face toward the obstacle.
+A saved shield alone cannot prove that a soldier gains cover after the game's tile
+rebuild. Ask for a battle check where the two disagree or a player reports a loss.
+Breakable and blast-cut floors still use their fragments so a hole can stay open.
+
 ## Cover on a slope
 
 1. **Check every adjacent tile.** On a fresh build, trace both flanks of each rock and both sides

@@ -1294,10 +1294,33 @@ def body_setup_boxes(g, boxes, spec):
 SIMPLE_COLLISION = ('UseSimpleRigidBodyCollision', 'UseSimpleLineCollision', 'UseSimpleBoxCollision')
 
 
-def mesh_properties(g, p, donor_mesh, body, simple=False):
+def slab_cover_collision(out, matrix, grid_z):
+    """For an intact fixed slab, support a cover line starting inside its thickness (EXP-226).
+
+    A fractured mesh defaults to its triangles for lines. The walking line starts 30 units above
+    the tile centre, but the cover line starts at the centre and misses the top above it. Use
+    the slab's cut-out solids there, up to the drawn top so walking stays at the authored height.
+    """
+    import tile_build
+    import tile_rule
+    if not np.allclose(matrix[2, :3], (0, 0, 1), atol=1e-7, rtol=0):
+        return out
+    top = max(f['box'][5] for f in out['fragments'])
+    level = tile_rule.TILE[2]
+    above = (matrix[2, 3] + top - grid_z) % level - level / 2
+    # Do not lift an inset hull into the small occupancy box and close the tile.
+    # The slab's rectangular runs all have the same bottom, including around holes.
+    if not 0 < above < tile_build.LIFT or out['solids'][0][0][2] > top - above:
+        return out
+    solids = [(lo, (hi[0], hi[1], top)) for lo, hi in out['solids']]
+    return dict(out, solids=solids, simpleLine=True)
+
+
+def mesh_properties(g, p, donor_mesh, body, simple=False, simple_line=False):
     """The generated mesh's tagged properties: the donor mesh's, its BodySetup the new one. `simple` (a made shape's,
     made shells plan 6.3): the three simple-collision flags saved true whatever the donor mesh saves, so every trace
-    meets the shape's own collision and none its drawn triangles."""
+    meets the shape's own collision and none its drawn triangles. A raised slab's
+    `simple_line` selects just line checks, leaving the box and rigid body flags alone."""
     out = _tag(g, 'BodySetup', 'ObjectProperty', 4) + struct.pack('<i', body)
     for name in ('LightMapCoordinateIndex', 'LightMapResolution'):
         value = p.own(donor_mesh, name)
@@ -1306,7 +1329,7 @@ def mesh_properties(g, p, donor_mesh, body, simple=False):
         if value is not None:
             out += _tag(g, name, 'IntProperty', 4) + struct.pack('<i', int(value))
     for name in SIMPLE_COLLISION:
-        value = True if simple else p.own(donor_mesh, name)
+        value = True if simple or (simple_line and name == 'UseSimpleLineCollision') else p.own(donor_mesh, name)
         if value is not None:
             out += _tag(g, name, 'BoolProperty', 0) + bytes([1 if value else 0])
     return out + _none(g)
@@ -1772,9 +1795,9 @@ def add_walls(g, p, items, grid, bake=True, assets=None, cache=None, report=None
             item['skinMaterials'] = shell_materials(p, gen['shell'])
             built.append((item, comp_old, donor_mesh, template, None, made_shell.mesh_name(gen['shell'])))
             continue
+        hold = gen['kind'] == 'fracSlab' and holds_in_battle(item)
         if gen['kind'] == 'fracSlab':
             # (one that holds in battle saves its fragments not destroyable, a mesh of its own name: B1's L2)
-            hold = holds_in_battle(item)
             out, name = frac_slab.build(gen['slab'], template, hold=hold), frac_slab.mesh_name(gen['slab'], hold=hold)
             lod = out['mesh']['lods'][0]
             out['cleanWood'] = wood_vertices(p, comp_old, lod)
@@ -1785,7 +1808,15 @@ def add_walls(g, p, items, grid, bake=True, assets=None, cache=None, report=None
                 slab_wear.apply(out, gen['slab'], placement)
         else:
             out, name = frac_wall.build(gen['wall'], template), frac_wall.mesh_name(gen['wall'])
-        built.append((item, comp_old, donor_mesh, template, *broken_made(item, p, comp_old, out, name)))
+        out, name = broken_made(item, p, comp_old, out, name)
+        # A blast hole can still be spanned by the original solids. Keep fragment checks for
+        # those and for slabs that can break in play. Identical slabs can sit at different heights.
+        if hold and not item['gone']:
+            matrix = piece_matrix(p, comp_old, item['location'], item['rotation'], gen['kind'])
+            out = slab_cover_collision(out, matrix, grid['tz'])
+            if out.get('simpleLine'):
+                name += '_Cover'
+        built.append((item, comp_old, donor_mesh, template, out, name))
     if templates:
         _assemble_shells(built)
     if items:
@@ -1808,7 +1839,8 @@ def add_walls(g, p, items, grid, bake=True, assets=None, cache=None, report=None
         mesh = dict(out['mesh'], bodySetup=index + 1)
         simple = ((item['generated'].get('kind') == 'shell' and made_shell.collision_mode(item['generated']['shell']) != 'none')
                   or (item['generated'].get('kind') == 'model' and item['generated']['build']['collides']))
-        head = struct.pack('<i', net) + mesh_properties(g, p, donor_mesh, index + 1, simple=simple)
+        head = struct.pack('<i', net) + mesh_properties(g, p, donor_mesh, index + 1, simple=simple,
+                                                       simple_line=out.get('simpleLine', False))
         # (its fragments as the map's own cook saves them: an imported map of Enemy Unknown's format is licensee 59)
         data = head + gen_mesh.write(mesh, g.next_offset() + len(head), licensee=g.h['lic'])
         if g.add_export(donor_mesh, data, number=0, name_index=g.name(name)) != index:

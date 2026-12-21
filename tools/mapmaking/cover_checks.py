@@ -957,7 +957,9 @@ def add_commands(commands):
                           'project names them where the build\'s piece is one of its records. --hits lists what each way\'s '
                           'sweep meets; --diagonal adds the diagonals. With --prefab <name> it reads the prefab\'s newest '
                           'ready test build, tiles counted on the test stage (check cover --prefab lists them).'))
-    p.epilog = 'Use mapmaker tactical --help for built tile, pair, route and area queries.'
+    p.epilog = ('For raised floors, rebuild first and compare a tile inside the room with one over pavement. '
+                'These results describe the stored build. Check the same positions after the battle rebuild. '
+                'Use mapmaker tactical --help for built tile, pair, route and area queries.')
     p.add_argument('key', nargs='?', help='the map\'s key')
     p.add_argument('tile', type=int, nargs='+', metavar='i j level', help='a tile\'s numbers (several tiles: three numbers each)')
     p.add_argument('--prefab', metavar='<name>', help='a prefab\'s newest ready test build instead of a map\'s')
