@@ -669,7 +669,8 @@ def _shared_intros(parts, files, work, record, cooked):
             if maps:
                 report = intro_copy.pack_copy(src, work / f'{name}.upk', maps)
                 # its blocks the copy wrote compressed, as a build's are (F-266)
-                if package_edit.compress_package(path, work / f'{name}.packed.upk')['written']:
+                compact = any((part.get('packageOptions') or {}).get('compact') for part, _ in members)
+                if package_edit.compress_package(path, work / f'{name}.packed.upk', compact=compact)['written']:
                     path = work / f'{name}.packed.upk'
         except Exception as error:
             report = dict(cases=[], left=[])
@@ -809,7 +810,7 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
             part = dict(id=project_id, name=name, variant=variant, base=base, mode=its, quick=bool(m.get('quick')),
                         requiresLwr='loadoutArea' in m or bool(paired and lwr)
                         or bool(m.get('mapIdentity') and any(x.get('bomb') for x in plan['missions'])),
-                        **{k: m[k] for k in ('mapIdentity', 'loadoutArea') if k in m},
+                        **{k: m[k] for k in ('mapIdentity', 'loadoutArea', 'packageOptions') if k in m},
                         pairedSources=paired, intros=_intros_of(m), introActions=_intro_actions(m), introEnds=_intro_ends(m),
                         revision=(m.get('project') or {}).get('revision'), buildId=m.get('buildId'), folder=folder,
                         files=sorted(src.name for src, _, _ in package_files),

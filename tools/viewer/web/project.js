@@ -542,7 +542,7 @@ export const api = {
   dropRecovery: (id, owner, savedAt = null) => call('DELETE', `${at(id)}/recovery.json?${draftQuery(owner, savedAt)}`),
   // Build (tools/viewer/builds.py): the saved project into a variant package; build.json follows it. quick: the
   // edit made in the map without baking its lighting.
-  build: (id, quick = false) => call('POST', `${at(id)}/build`, quick ? { quick: true } : {}),
+  build: (id, quick = false, packageOptions) => call('POST', `${at(id)}/build`, { ...(quick ? { quick: true } : {}), ...(packageOptions ? { packageOptions } : {}) }),
   buildStatus: id => call('GET', `${at(id)}/build.json`),
   // the last package's own light, a baked Build's (tools/viewer/build_light.py: exported into the cache when first
   // asked for): { buildId, builtAt, map, actors, project, pieces, textures, base }

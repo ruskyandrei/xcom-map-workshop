@@ -3391,6 +3391,7 @@ class BuildState:
     # viewer cache their geometry and textures' mips are kept in (--asset-cache); None: the edit places no model
     assets: object = None
     asset_cache: object = None
+    paint256: bool = False
     paint_inputs: object = None     # game and index roots of this Build, including game-only brushes
     preview_environment: object = None   # private Bake preview only, the open map's static sky (F-895)
     new_map: bool = False              # generated starter: link new floors for startup without a Pieces clear
@@ -4077,7 +4078,7 @@ def fracturing_copies(st):
         with bt.measure('generatedMeshes'):
             generated_records = frac_walls.add_walls(g, p, generated, level_grid(p), bake=bake, assets=st.pins(),
                                                      cache=st.asset_cache, report=st.model_report,
-                                                     paint_inputs=st.paint_inputs)
+                                                     paint_inputs=st.paint_inputs, paint256=st.paint256)
         for r in generated_records:
             light = r.get('light') or {}
             lit = ('%d x %d texels of its own' % tuple(light['rect']) if light.get('kind') == 'rect'
@@ -5067,6 +5068,7 @@ def main():
                    help="with --bake: the map's sun points another way than it was baked for: the relight traces its "
                         'shadows again for the whole map (relight.py --sun-turned)')
     a.add_argument('--preview-environment', nargs=4, help=argparse.SUPPRESS)
+    a.add_argument('--paint-256', action='store_true', help='Limit baked ground pages to 256 pixels per side.')
     a.add_argument('--paint-game', type=Path, help='Read ground brush pictures from this install.')
     a.add_argument('--paint-cache', type=Path, help='Material index for ground brush pictures.')
     a.add_argument('--paint-imported', type=Path, help='Imported maps holding ground brush pictures.')
@@ -5078,7 +5080,7 @@ def main():
                     receivers_near=args.receivers_near, jobs=args.jobs, tiles=not args.no_tiles,
                     edit_spec=args.edit_spec, piece_cache=args.piece_cache, base=args.base,
                     sun_turned=args.sun_turned, assets=args.assets, asset_cache=args.asset_cache,
-                    paint_inputs=dict(game=args.paint_game, cache=args.paint_cache, imported=args.paint_imported),
+                    paint256=args.paint_256, paint_inputs=dict(game=args.paint_game, cache=args.paint_cache, imported=args.paint_imported),
                     preview_environment=args.preview_environment, new_map=args.new_map)
     for item in args.copy:
         if len(item) not in (4, 5):

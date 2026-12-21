@@ -28,6 +28,24 @@ def scene():
 
 
 class Reuse(unittest.TestCase):
+    def test_optional_paint_limit_keeps_exact_linked_mips_and_distinct_keys(self):
+        from custom_materials import CustomMaterials
+        levels = [(n, n, bytes([i, 3, 4, 5, 1, 2, 3, 4]) * max(1, n*n//16))
+                  for i, n in enumerate((512, 256, 128, 64, 32, 16, 8, 4, 2, 1))]
+
+        def packed(custom):
+            rows = [dict(Diffuse=levels, Normal=levels[2:]), None]
+            first, second = baked_writer._maps(custom, None, None, rows)
+            self.assertIsNone(second)
+            return first
+        default = packed(CustomMaterials(None))
+        limit = packed(CustomMaterials(None, paint256=True))
+        self.assertEqual(default['Diffuse']['mips'], levels)
+        self.assertEqual(limit['Diffuse']['mips'], levels[1:])
+        self.assertNotEqual(limit['Diffuse']['key'], default['Diffuse']['key'])
+        self.assertEqual(limit['Normal'], default['Normal'])
+        self.assertEqual(packed(CustomMaterials(None)), default)
+
     def test_only_a_solid_across_all_mips_reuses_the_minimum_size(self):
         block = bytes.fromhex('1234567855555555')
         mips = [(n, n, block * (n*n//16)) for n in (128, 64, 32, 16, 8, 4)]

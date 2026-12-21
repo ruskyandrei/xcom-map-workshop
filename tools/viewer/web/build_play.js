@@ -91,17 +91,17 @@ export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNo
         },
       },
       times: lastBuild?.package?.times ?? {}, bakeNote: bakeNote(), weight: weightForecast(project.doc.id),
-      ok: 'Build', onBuild: ({ quick }) => buildProject(quick),
+      ok: 'Build', onBuild: ({ quick, packageOptions }) => buildProject(quick, packageOptions),
     });
   }
   // quick: the edit made in the map without baking its lighting (build.py --quick): seconds, not minutes.
-  async function buildProject(quick = false) {
+  async function buildProject(quick = false, packageOptions) {
     const pending = pendingPaint?.();
     if (pending && !await pending) return;
     if (!canBuild()) return;
     if (dirty() && !(await saveProject())) return;
     try {
-      const id = project.doc.id, status = await projectApi.build(id, quick);
+      const id = project.doc.id, status = await projectApi.build(id, quick, packageOptions);
       // Play in game asked for this very build: its attempt, so no other build of the project (the queue's) plays
       if (playAfterBuild && !playAfterBuild.attempt && status.job?.project === playAfterBuild.project) playAfterBuild.attempt = status.job.attempt;
       followBuild(status, id);
@@ -194,6 +194,13 @@ export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNo
       : built ? `Revision ${job.revision}, in ${clock(elapsed)}.${quick ? ' Its lighting is not baked: in the game the edit\'s lighting is wrong, while pathing, cover and line of sight are as a full build makes them. Build with Bake the lighting ticked for the proper lighting.' : ''}${buildView.thenInstall || install ? ''
         : playable ? ' Nothing is installed yet: Play in game installs it and starts the game in a battle on it.' : ' Nothing is installed: the package\'s README says how.'}`
       : `Revision ${job.revision}, stopped after ${clock(elapsed)}.`;
+    if (built && status.package?.packageBytes) {
+      const pkg = status.package;
+      const details = [(pkg.packageBytes / 1e6).toFixed(2) + ' MB of package files'];
+      if (pkg.packageOptions?.compact) details.push('lossless compression saved ' + (pkg.savedBytes / 1e6).toFixed(2) + ' MB');
+      if (pkg.packageOptions?.paint256) details.push('paint limited to 256 px');
+      $('buildNote').textContent += ' ' + details.join(' · ') + '.';
+    }
     // the steps: done with their times, the one running with its progress (build_window.js buildSteps)
     const stages = Object.fromEntries((job.stages || []).map(s => [s.stage, s]));
     const list = $('buildSteps');
@@ -496,11 +503,11 @@ export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNo
       times: lastBuild?.package?.times ?? {}, bakeNote: bakeNote(), weight: weightForecast(project.doc.id),
       missions, mission: missionPickValue, missionNote: playMissionNote, saving: savingOption(missionPickValue),
       squad: squadLine(playStatus.squad),
-      ok: 'Build and play', onBuild: ({ quick, mission, saving }) => playChosen(quick ? 'quick' : 'full', mission, saving),
+      ok: 'Build and play', onBuild: ({ quick, mission, saving, packageOptions }) => playChosen(quick ? 'quick' : 'full', mission, saving, packageOptions),
       last: current ? 'Play last build' : null, onLast: ({ mission, saving }) => playChosen('last', mission, saving),
     });
   }
-  async function playChosen(kind, mission = null, saving = false) {
+  async function playChosen(kind, mission = null, saving = false, packageOptions) {
     if (!project || lastBuild?.state === 'running') return;
     playMission = mission === null || mission === undefined ? missionPickValue : String(mission);
     playSaving = Boolean(saving);
@@ -509,7 +516,7 @@ export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNo
     if (kind === 'last') { if (builtAsShown()) sendPlay(withZone({ project: project.doc.id, buildId: lastBuild.package.buildId }), project.doc.name); return; }
     // save and build it, and play it when that build ends (followBuild)
     playAfterBuild = { project: project.doc.id, attempt: null };
-    await buildProject(kind === 'quick');
+    await buildProject(kind === 'quick', packageOptions);
     // the build didn't start (not saved, or refused: the build queue holds the slot): no later build plays
     if (!playAfterBuild?.attempt) playAfterBuild = null;
   }
@@ -550,6 +557,7 @@ export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNo
   // Build's panel: whether to bake the lighting, for Build (openBuild) and Play in game (playInGame).
   const buildOptions = createBuildOptions({
     els: { root: $('buildOptions'), form: $('buildForm'), title: $('buildOptionsTitle'), note: $('buildOptionsNote'),
+           compact: $('buildCompact'), compactRow: $('buildCompactRow'), paint256: $('buildPaint256'), paintRow: $('buildPaintRow'),
            bake: $('buildBake'), bakeRow: $('buildBakeRow'), bakeNote: $('buildBakeNote'), estimate: $('buildEstimate'), ok: $('buildOptionsOk'), last: $('buildOptionsLast'),
            missionRow: $('buildMissionRow'), mission: $('buildMission'), missionNote: $('buildMissionNote'),
            mapBakeHelp: $('buildMapBakeHelp'), testBakeHelp: $('buildTestBakeHelp'),

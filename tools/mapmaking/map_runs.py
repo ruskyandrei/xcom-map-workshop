@@ -305,11 +305,11 @@ def generator_file(run, name):
 IDENTITY = (('project', 'the project\'s id'), ('revision', 'the project\'s revision'),
             ('sha256', 'the SHA-256 of the project file\'s bytes the build read'), ('map', 'the base map'),
             ('sourceSha256', 'the base map\'s SHA-256'), ('variant', 'the variant'), ('attempt', 'the attempt'),
-            ('mode', 'quick or baked'), ('buildId', 'the build\'s id'), ('picture', 'the map picture\'s SHA-256'))
+            ('mode', 'quick or baked'), ('packageOptions', 'the chosen package options'), ('buildId', 'the build\'s id'), ('picture', 'the map picture\'s SHA-256'))
 REQUIRED = ('project', 'revision', 'sha256', 'map', 'sourceSha256', 'variant', 'attempt')   # none of these may be missing
 
 
-def expected_identity(data, attempt, quick, build_id=None):
+def expected_identity(data, attempt, quick, build_id=None, options=None):
     """What the package of the attempt `attempt` (quick or baked) of the saved bytes `data` must name; `build_id`: the
     build's id as the editor named it to the attempt (its job or queue row), else None (not compared)."""
     import pictures
@@ -317,7 +317,8 @@ def expected_identity(data, attempt, quick, build_id=None):
     source, output = document.get('source') or {}, document.get('output') or {}
     return dict(project=document.get('id'), revision=document.get('revision'), sha256=sha256(data), map=source.get('map'),
                 sourceSha256=source.get('sha256'), variant=output.get('shipAs'), attempt=attempt,
-                mode='quick' if quick else 'baked', buildId=build_id, picture=pictures.named(document))
+                mode='quick' if quick else 'baked', buildId=build_id, picture=pictures.named(document),
+                **({'packageOptions': options} if options else {}))
 
 
 def manifest_identity(manifest):
@@ -326,7 +327,7 @@ def manifest_identity(manifest):
     return dict(project=project.get('id'), revision=project.get('revision'), sha256=project.get('sha256'), map=source.get('map'),
                 sourceSha256=source.get('sha256'), variant=manifest.get('variant'), attempt=manifest.get('attempt'),
                 mode='quick' if manifest.get('quick') else 'baked', buildId=manifest.get('buildId'),
-                picture=(manifest.get('picture') or {}).get('sha256'))
+                picture=(manifest.get('picture') or {}).get('sha256'), **_package_request(manifest))
 
 
 def identity_problems(expected, manifest):
@@ -499,7 +500,8 @@ def settle(run, builds=None):
     data = run.saved_bytes()
     if build.get('state') not in PENDING or not build.get('attempt') or not run.is_attempt() or data is None:
         return False
-    expected = expected_identity(data, build['attempt'], build.get('mode') == 'quick', build.get('buildId'))
+    expected = expected_identity(data, build['attempt'], build.get('mode') == 'quick', build.get('buildId'),
+                                 build.get('packageOptions'))
     try:
         manifest, files, folder = read_package(builds or run.map.ws.builds, expected['variant'])
     except Stop:
@@ -634,7 +636,7 @@ def _follow_quick(client, run, project_id, key, wait):
     from editor_client import EditorError
     build = run.record['build']
     try:
-        started = client.post('/projects/%s/build' % project_id, {'quick': True})
+        started = client.post('/projects/%s/build' % project_id, dict(quick=True, **_package_request(build)))
     except EditorError as error:
         build.update(state='refused' if error.conflict else 'requested', error=error.message)
         run.save()
@@ -690,6 +692,7 @@ def _follow_queue(client, view, run, project_id, key, wait):
     import uuid
     build = run.record['build']
     request = dict(projects=[project_id], queueId=view.get('queueId'), expectedRevision=view.get('revision'), requestId=str(uuid.uuid4()))
+    request.update(_package_request(build))
     build['request'] = {k: request[k] for k in ('requestId', 'queueId', 'expectedRevision')}
     run.save()      # (kept before it is sent: a lost answer leaves the request it asked)
     try:
@@ -773,7 +776,11 @@ def _follow_queue(client, view, run, project_id, key, wait):
     return row.get('state'), row.get('error'), row.get('attempt'), (row.get('result') or {}).get('buildId'), None, []
 
 
-def build_saved(ws, key, client, quick=True, wait=None):
+def _package_request(build):
+    return {'packageOptions': build['packageOptions']} if build.get('packageOptions') else {}
+
+
+def build_saved(ws, key, client, quick=True, wait=None, *, compact=False, paint256=False):
     """`mapmaker build`: a quick Build through the project's own Build route, or a baked one through the build queue.
     The saved file's bytes are read and hashed before the build is asked for, and every attempt gets a run of its own
     (attempt_run). It waits for the build (always a bounded wait), then reads the package under its guard and records
@@ -785,6 +792,10 @@ def build_saved(ws, key, client, quick=True, wait=None):
     view = None if quick else queue_ready(client, key)
     run = attempt_run(folder, run_for(folder, document, data), data, quick)
     build = run.record['build']
+    options = {k: True for k, v in [('compact', compact), ('paint256', paint256)] if v}
+    if options:
+        build['packageOptions'] = options
+        run.save()
     result = Result('build', key)
     result.revision, result.run = document.get('revision'), run.name
     wait = wait or (1800 if quick else 4 * 3600)
@@ -802,7 +813,7 @@ def build_saved(ws, key, client, quick=True, wait=None):
         result.keep(log, 'what the build printed last')
         raise Stop(FAILED, 'the %s build %s: %s' % ('quick' if quick else 'full', state, error or (tail[-1] if tail else 'no reason given')),
                    next='mapmaker compile %s shows a project\'s own errors' % key)
-    expected = expected_identity(data, attempt, quick, build_id)
+    expected = expected_identity(data, attempt, quick, build_id, options)
     if digest and digest != expected['sha256']:
         build.update(state='mismatch', error='the editor built other bytes of the project (SHA-256 %s, not %s): it was saved '
                      'again after this command read it' % (digest[:12], expected['sha256'][:12]))
@@ -828,6 +839,11 @@ def build_saved(ws, key, client, quick=True, wait=None):
     result.data.update(mode=run.record['build']['mode'], attempt=attempt, variant=expected['variant'], folder=str(package),
                        input=run.record['input'], buildId=manifest.get('buildId'), sha256=expected['sha256'],
                        megabytes=round(sum(f.stat().st_size for f in package.rglob('*') if f.is_file()) / 1e6, 1))
+    compressed = manifest.get('compressed') or {}
+    light = next((s for s in manifest.get('stages') or [] if s.get('stage') == 'light'), {})
+    result.data.update(packageOptions=options, packageBytes=compressed.get('after'),
+                       savedBytes=compressed.get('savedBytes', 0),
+                       receivers={k: light[k] for k in ('failed', 'excluded') if k in light})
     if 'mapIdentity' in document or 'blankBase' in document or 'loadoutArea' in document:
         result.data.update(mapIdentity=document.get('mapIdentity'), identity=(manifest.get('config') or {}).get('identity'),
                            blankBase=document.get('blankBase'))
@@ -854,6 +870,10 @@ def build_saved(ws, key, client, quick=True, wait=None):
     result.summary = 'A %s build of revision %s (attempt %s, run %s): %s, %.1f MB%s.' % (
         'quick' if quick else 'full (lit)', document.get('revision'), attempt, run.name, expected['variant'], result.data['megabytes'],
         ' (unlit: its lighting is the base map\'s; a full build bakes its own)' if quick else '')
+    if compact:
+        result.summary += ' Compact compression saved %.2f MB.' % (result.data['savedBytes'] / 1e6)
+    if paint256:
+        result.summary += ' Painted pages limited to 256 pixels.'
     result.next = 'mapmaker check build %s, then mapmaker check cover %s' % (key, key)
     return result
 
@@ -871,7 +891,8 @@ def run_build(args):
     import workspace_server
     ws = workspace.current(args)
     with workspace_server.session(ws, timeout=600) as client:
-        return build_saved(ws, args.key, client, quick=args.quick, wait=args.wait)
+        return build_saved(ws, args.key, client, quick=args.quick, wait=args.wait, compact=args.compact,
+                           paint256=args.paint256)
 
 
 # ---- mapmaker runs -----------------------------------------------------------------------------------------------------
@@ -999,6 +1020,9 @@ def add_commands(commands):
                       'digest, the variant, the attempt, quick or baked, the build\'s id and the map picture.')
     p.add_argument('key', help='the map\'s key')
     p.add_argument('--quick', action='store_true', help='without baking the lighting')
+    p.add_argument('--compact', action='store_true', help='spend more time on lossless final package compression')
+    p.add_argument('--paint-256', dest='paint256', action='store_true',
+                   help='limit baked paint pages to 256 pixels per side for this build, losing fine detail')
     p.add_argument('--wait', type=int, metavar='<seconds>', help='how long to wait for it (default: 1800 quick, 14400 full)')
     p = commands.leaf('runs', run_runs, 'List a map\'s runs: each save\'s, and each build attempt\'s with its own checks',
                       description='List a map\'s runs, newest first: each save\'s run (its revision, its compile, its project '

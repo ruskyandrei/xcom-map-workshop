@@ -128,6 +128,17 @@ class Builds(unittest.TestCase):
         self.assertEqual(self.runner.start(OTHER)['state'], 'running')
         self.wait(OTHER, 'built')
 
+    def test_packaging_options_are_per_attempt_and_ignore_unchecked_choices(self):
+        self.go.touch()
+        self.runner.start(ID, quick=True, options=dict(compact=True, paint256=False))
+        status = self.wait(ID, 'built')
+        self.assertEqual(status['package']['packageOptions'], dict(compact=True))
+        self.assertEqual(status['package']['savedBytes'], 567)
+        self.runner.start(ID, quick=True)
+        status = self.wait(ID, 'built')
+        self.assertEqual(status['package']['packageOptions'], {})
+        self.assertEqual(status['package']['savedBytes'], 0)
+
     def test_a_quick_build_runs_build_py_quick(self):
         started = self.runner.start(ID, quick=True)
         self.assertTrue(started['job']['quick'])

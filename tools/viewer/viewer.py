@@ -580,7 +580,9 @@ class Handler(SimpleHTTPRequestHandler):
             elif kind == 'build' and method == 'POST':
                 # {"quick": true}: a quick build (the edit without its lighting baked); no body or {}: a full one
                 request = self.body_json() if self.body_length() else None
-                self.send_json(202, self.builds.start(project_id, quick=isinstance(request, dict) and request.get('quick') is True))
+                body = request if isinstance(request, dict) else {}
+                self.send_json(202, self.builds.start(project_id, quick=body.get('quick') is True,
+                                                      options=body.get('packageOptions', {})))
             elif kind == 'build-status' and method == 'GET':
                 self.send_json(200, self.builds.status(project_id))
             elif kind == 'build-cancel' and method == 'POST':

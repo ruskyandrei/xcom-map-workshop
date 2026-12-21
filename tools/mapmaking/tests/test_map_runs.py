@@ -407,6 +407,35 @@ class Building(fx.Computer):
     def idle(self):
         return dict(available=True, state='idle', queueId=None, revision=4, items=[])
 
+    def test_packaging_choices_are_bound_to_the_saved_run_and_verified_on_read(self):
+        options = dict(compact=True, paint256=True)
+
+        def add(body):
+            self.assertEqual(body['packageOptions'], options)
+            sf.write_package(self.ws.builds, self.id, 1, 'att-q', quick=False, project_sha=sf.sha256(self.project_bytes()),
+                             edit=lambda m: m.update(packageOptions=options, compressed=dict(after=1234, savedBytes=222)))
+            return 202, dict(appended=body['projects'], alreadyQueued=[], reset=[])
+
+        self.queue([self.idle(), dict(state='finished', queueId='q-1', revision=5,
+                                      items=[self.row('built', attempt='att-q', revision=1)])], post=add)
+        result = self.build(quick=False, **options)
+        self.assertEqual(result.data['savedBytes'], 222)
+        run = self.folder.run(result.run)
+        self.assertEqual(run.record['build']['identity']['packageOptions'], options)
+        map_runs.package_of(run)
+        self.package(1, 'att-q', quick=False)
+        with self.assertRaises(Stop) as stop:
+            map_runs.package_of(run)
+        self.assertEqual(stop.exception.code, 'stale-build')
+
+    def test_quick_build_cannot_silently_ignore_the_paint_option(self):
+        self.quick([dict(state='built')])
+        with self.assertRaises(Stop) as stop:
+            self.build(paint256=True)
+        self.assertEqual(stop.exception.code, 'stale-build')
+        request = self.stand.asked('POST', '/projects/%s/build' % self.id)[0][2]
+        self.assertEqual(request, dict(quick=True, packageOptions=dict(paint256=True)))
+
     def test_a_full_build_through_the_queue(self):
         self.queue([self.idle(), dict(state='running', queueId='q-1', revision=5, items=[self.row('waiting')]),
                     dict(state='running', queueId='q-1', revision=6, items=[self.row('building', attempt='att-q', revision=1)]),

@@ -807,7 +807,7 @@ class Builds(unittest.TestCase):
         if self.texels_fail: raise ValueError(self.texels_fail)
         return [(100, b'\0' * 8)], dict(textures=2, whole={'no record reads it': 1}, bytes=8)
 
-    def compress_package(self, src, dst, texels=()):
+    def compress_package(self, src, dst, texels=(), *, compact=False):
         self.texels_given[Path(src).name] = list(texels)
         self.compressed_calls.append(Path(src).name)
         if self.pack_fails: raise ValueError(self.pack_fails)
@@ -815,6 +815,7 @@ class Builds(unittest.TestCase):
         if self.packed:
             Path(dst).write_bytes(b'packed ' + Path(src).read_bytes())
         return dict(blocks=2, compressed=1, before=size, after=size * 9 // 10, written=self.packed, seconds=0.25,
+                    **(dict(savedBytes=2, compactBlocks=1) if compact else {}),
                     unread=5, zeroable=5, **({'unreadNote': self.pack_note} if getattr(self, 'pack_note', None) else {}))
 
     def inline_map(self, src, dst, cache, tfc):
@@ -954,13 +955,13 @@ class Builds(unittest.TestCase):
         dst.with_name(dst.name + '.seeded.txt').write_text("the seeder's note")     # as seed_map.apply writes
         return 'seeded 3 tiles'
 
-    def make(self, stamp='110000', udk=True, quick=False, compress=True):
+    def make(self, stamp='110000', udk=True, quick=False, compress=True, **options):
         import datetime
         now = datetime.datetime(2026, 11, 7, int(stamp[:2]), int(stamp[2:4]), int(stamp[4:]))
         return build.Build(build.BuildInputs(
             self.project, self.tmp.name, self.output, self.lwr, self.udk if udk else None, patch_work=self.work,
             now=now, run=self.run_tool, seed=self.seed, echo=self.said.append, quick=quick, named=self.name_copy,
-            picture=self.picture_copy, compress=compress))
+            picture=self.picture_copy, compress=compress, **options))
 
     def picture_copy(self, src, dst, png):
         """The map picture's writer (Build._picture), as a stand-in: the map's bytes and the picture file's hash."""
@@ -2800,6 +2801,21 @@ class Builds(unittest.TestCase):
         self.assertEqual(built.read_bytes(), b'inside relit map 1 seeded +picture ' + digest.encode() + b' with lightmaps')
         self.assertEqual((m['picture'], m['lightingInside']['cache']), (dict(sha256=digest, format='DXT1'), VARIANT + '_Lighting'))
         self.assertEqual(m['files']['CookedPCConsole/%s.upk' % VARIANT], build.sha256(built))
+
+    def test_compact_and_paint_choices_are_independent_and_recorded(self):
+        self.packed = True
+        builder = self.make(compact=True, paint256=True)
+        manifest = builder.run()
+        self.assertEqual(manifest['packageOptions'], dict(compact=True, paint256=True))
+        self.assertIn('--paint-256', builder.copy_args())
+        report = manifest['compressed']
+        self.assertEqual(report['savedBytes'], 6)
+        self.assertEqual(sum(p['bytes'] for p in report['packages']), report['after'])
+        self.assertEqual(len(report['packages']), 3)
+        self.assertEqual(self.make(compact=True).package_options, {'compact': True})
+        self.assertEqual(self.make(paint256=True).package_options, {'paint256': True})
+        with self.assertRaises(build.BuildError):
+            self.make(compact=True, compress=False)
 
     def test_every_package_is_compressed_last_and_hashed_as_compressed(self):
         """The compressed builds plan, S3 (F-266): the last stage compresses every package of the folder (the map, its

@@ -12,6 +12,7 @@
 // after another on the server, each of the project as saved when its turn comes. The rows say where each is in the
 // queue, and a strip above the footer follows the whole queue with its buttons (Stop, Resume, Clear). The manager can
 // be closed meanwhile: the queue goes on, and the editor's chip follows it.
+import { packageChoices } from './build_options.js';
 import { savedWhen } from './project_files.js';
 import { clock, needsFullBuild, requestOrder, rowLine, stripWords } from './build_queue.js';
 import { nextStop, tabOrder } from './modal.js';
@@ -511,7 +512,8 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
     queueBusy = true; update(); say('Queuing…');
     try {
       if (ensureSaved && !(await ensureSaved(ids))) { say('Not queued: the open project was not saved.', true); return; }
-      const r = await queue.send('add', { projects: ids });
+      const r = await queue.send('add', { projects: ids, ...packageChoices(els.compact, els.paint256) });
+      if (els.compact) els.compact.checked = els.paint256.checked = false;
       const added = r.appended.length + r.reset.length, names = id => projects.find(p => p.id === id)?.name ?? id;
       const lines = [];
       if (added) lines.push(`${plural(added, 'project')} queued for a full build${r.queue.state === 'stopped' ? '. The queue is stopped: Resume builds them.' : ': built one after another, each as it is saved when its turn comes. The manager can be closed meanwhile.'}`);
@@ -571,6 +573,7 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
     if (!els.root.hidden) return;
     lastFocus = document.activeElement;
     say(null); busy = false;
+    if (els.compact) els.compact.checked = els.paint256.checked = false;
     els.root.hidden = false;
     els.search.focus();
     queue?.setOpen(true);

@@ -337,6 +337,25 @@ class Attempt:
         self.began = time.monotonic()       # (the editor log's line at its end: _follow)
 
 
+PACKAGE_FLAGS = {'compact': '--compact', 'paint256': '--paint-256'}
+
+
+def package_options(raw):
+    """Normalize per-attempt choices. Never turn request text into command-line arguments."""
+    if not isinstance(raw, dict) or any(k not in PACKAGE_FLAGS or not isinstance(v, bool) for k, v in raw.items()):
+        raise ProjectError(400, 'Package options must be compact and paint256 booleans.', code='package-options')
+    return {k: True for k in PACKAGE_FLAGS if raw.get(k)}
+
+
+def package_summary(manifest):
+    """The same package details in foreground, queued and recovered results."""
+    compressed = manifest.get('compressed') or {}
+    light = next((s for s in manifest.get('stages') or [] if s.get('stage') == 'light'), {})
+    return dict(packageOptions=manifest.get('packageOptions') or {}, packageBytes=compressed.get('after'),
+                savedBytes=compressed.get('savedBytes', 0),
+                receivers={k: light[k] for k in ('failed', 'excluded') if k in light})
+
+
 class BuildRunner:
     def __init__(self, projects, cache, output, command=None, reveal_with=None, launch=procs.launch, enable=(),
                  orphans=True, imported=None, assets=None):
@@ -375,9 +394,10 @@ class BuildRunner:
         """The folder of the attempts' snapshots (capture), shared with the build queue."""
         return self.output / '.work' / 'queue-attempts'
 
-    def start(self, project_id, quick=False):
+    def start(self, project_id, quick=False, *, options=None):
         """Start building the saved project; `quick`: build.py --quick, the edit without its lighting baked. The
         project is captured first (capture), and build.py builds that snapshot."""
+        options = package_options({} if options is None else options)
         attempt_id = str(uuid4())
         folder = self.attempts() / attempt_id
         try:
@@ -393,7 +413,7 @@ class BuildRunner:
         command = self.command(snapshot) + ['--saved-file', str(path), '--projects', str(self.projects.root),
                                             '--assets', str(pinned)]
         try:
-            self._start(document, command, quick, attempt_id=attempt_id, snapshot=str(snapshot), digest=sha, picture=picture,
+            self._start(document, command, quick, options=options, attempt_id=attempt_id, snapshot=str(snapshot), digest=sha, picture=picture,
                         assets=pins.digest() if pins.rows else None)
         except BaseException:
             shutil.rmtree(folder, ignore_errors=True)       # nothing was launched from it
@@ -442,14 +462,16 @@ class BuildRunner:
         return command
 
     def start_queued(self, document, *, snapshot, context, saved_file, owner, attempt_id, log, digest=None, picture=None,
-                     assets=None):
+                     assets=None, options=None):
         """A full build of the queue's snapshot (buildqueue.py): its Attempt. The queue holds the reservation."""
-        return self._start(document, self.queue_command(snapshot, context, saved_file), False, log=log, origin='queue',
+        return self._start(document, self.queue_command(snapshot, context, saved_file), False, log=log, origin='queue', options=options,
                            owner=owner, attempt_id=attempt_id, snapshot=str(snapshot), digest=digest, picture=picture,
                            assets=assets)
 
     def _start(self, document, command, quick, *, log=None, started=None, origin='foreground', owner=None, attempt_id=None,
-               output=None, snapshot=None, digest=None, picture=None, assets=None):
+               output=None, snapshot=None, digest=None, picture=None, assets=None, options=None):
+        options = package_options({} if options is None else options)
+        command = command + [PACKAGE_FLAGS[k] for k in options]
         attempt_id = attempt_id or str(uuid4())
         variant = (document.get('output') or {}).get('shipAs')
         output = Path(output) if output else self.output
@@ -462,7 +484,7 @@ class BuildRunner:
                 raise ProjectError(409, 'Not built: the project\'s last package is being installed or zipped. Try again '
                                         'in a moment.', code='package-in-use')
             job = dict(project=document['id'], name=document.get('name'), revision=document.get('revision'),
-                       variant=variant, quick=bool(quick), state='running', attempt=attempt_id, origin=origin,
+                       variant=variant, quick=bool(quick), packageOptions=options, state='running', attempt=attempt_id, origin=origin,
                        stage=None, stages=[], lines=[], startedAt=now(), finishedAt=None, error=None, errorCode=None, running=None,
                        progress=None, **({'snapshot': snapshot} if snapshot else {}),
                        # the captured bytes' SHA-256 and the picture's (capture): the manifest names the same
@@ -893,7 +915,8 @@ class BuildRunner:
             return None
         project = m.get('project') or {}
         if (m.get('attempt') != attempt.id or project.get('id') != attempt.job['project']
-                or project.get('revision') != revision or bool(m.get('quick')) == full):
+                or project.get('revision') != revision or bool(m.get('quick')) == full
+                or (m.get('packageOptions') or {}) != (attempt.job.get('packageOptions') or {})):
             return None
         return m
 
@@ -952,7 +975,7 @@ class BuildRunner:
         times = m.get('times') if isinstance(m.get('times'), dict) else (
             {'full': m['seconds']} if m.get('seconds') is not None and not m.get('quick') else {})
         return dict(folder=str(folder), buildId=m.get('buildId'), builtAt=m.get('builtAt'), seconds=m.get('seconds'),
-                    quick=bool(m.get('quick')), times=times,
+                    quick=bool(m.get('quick')), times=times, **package_summary(m),
                     missionNames=mission_names(m.get('config')),
                     # its pieces, effects and sounds of other maps, and the maps they were brought from (build.py
                     # transplant; effects and sounds since the effects and sounds plan's FX4)

@@ -119,6 +119,28 @@ class Queue(unittest.TestCase):
 
     # ------------------------------------------------------------------ building
 
+    def test_package_options_follow_queued_snapshot_and_reject_a_conflicting_request(self):
+        options = dict(compact=True, paint256=True)
+        self.call('add', projects=[ID], packageOptions=options)
+        self.assertEqual(self.row(ID)['packageOptions'], options)
+        with self.assertRaises(ProjectError) as error:
+            self.call('add', projects=[ID])
+        self.assertEqual(error.exception.status, 409)
+        self.go.touch()
+        self.settled()
+        result = self.row(ID)['result']
+        self.assertEqual(result['packageOptions'], options)
+        self.assertEqual(result['savedBytes'], 567)
+        self.call('add', projects=[ID])
+        self.settled()
+        self.assertEqual(self.row(ID)['result']['packageOptions'], {})
+
+    def test_invalid_package_options_never_reach_the_writer(self):
+        for invalid in (None, [], {'compact': 1}, {'paint256': 'true'}, {'unknown': True}):
+            with self.assertRaises(ProjectError):
+                self.call('add', projects=[ID], packageOptions=invalid)
+        self.assertEqual(self.queue.view()['items'], [])
+
     def test_rows_build_in_order_each_as_saved_when_its_turn_comes(self):
         hold = Hold()
         self.queue.hooks['intent'] = lambda item_id: hold(item_id) if self.queue._row(item_id)['project'] == OTHER else None

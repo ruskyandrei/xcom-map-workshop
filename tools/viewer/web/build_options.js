@@ -63,6 +63,13 @@ function showIdentity(note, identity, hide) {
   return box;
 }
 
+export function packageChoices(compact, paint256) {
+  const options = {};
+  if (compact?.checked) options.compact = true;
+  if (paint256?.checked) options.paint256 = true;
+  return Object.keys(options).length ? { packageOptions: options } : {};
+}
+
 /** els: root, form, title, note, bake (the checkbox), estimate, ok (the submit button), last, close, cancel, the
  *  mission row: missionRow, mission (the select), missionNote, the saving row: savingRow, saving (the checkbox),
  *  savingHelp, and the squad's line: squadRow, squad (its button). onSquad(): the squad's line was clicked. */
@@ -145,6 +152,10 @@ export function createBuildOptions({ els, onSquad = null, onAsset = null }) {
     els.last.classList.toggle('primary', Boolean(last));
     els.ok.classList.toggle('primary', !last);
     els.bake.checked = bake;
+    if (els.compactRow) {
+      els.compactRow.hidden = els.paintRow.hidden = !build || prefabTest;
+      els.compact.checked = els.paint256.checked = false;
+    }
     els.bakeRow.hidden = !build;
     els.mapBakeHelp.hidden = prefabTest;
     els.testBakeHelp.hidden = !prefabTest;
@@ -175,7 +186,7 @@ export function createBuildOptions({ els, onSquad = null, onAsset = null }) {
     e.preventDefault();
     const quick = !els.bake.checked, buildIt = onBuild, mission = chosenMission(), saving = chosenSaving();
     hide();
-    buildIt?.({ quick, mission, saving });
+    buildIt?.({ quick, mission, saving, ...packageChoices(els.compact, els.paint256) });
   };
   els.last.onclick = () => {
     const skip = onLast, mission = chosenMission(), saving = chosenSaving();

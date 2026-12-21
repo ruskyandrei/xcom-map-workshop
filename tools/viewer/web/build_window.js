@@ -61,6 +61,8 @@ export function stepDetail(key, stage, job, running) {
       .filter(Boolean).join(' and ') || plural(stage.foreignPieces, 'piece');
     return `${what} from ${stage.donors.map(d => d.map).join(', ')}: ${kilobytes(sum('bytes'))} more in the map`;
   }
+  if (key === 'light' && stage?.failed)
+    return `${stage.failed} failed to relight, ${stage.excluded ?? 0} excluded`;
   if (key === 'light' && stage?.baked === false)    // a quick build's: the edit made, nothing relit
     return [stage.nativeCopies && `${copyCount(stage.nativeCopies)} made`, stage.hidden && `${stage.hidden} taken out`,
             stage.lights && 'light edits made', flagWords(stage.pieceFlags), diagonalWords(stage.diagonalCover),
@@ -69,6 +71,7 @@ export function stepDetail(key, stage, job, running) {
   if (key === 'light' && stage?.lightingUnchanged) return ['lighting unchanged: no texel to relight', flagWords(stage.pieceFlags),
                                                            diagonalWords(stage.diagonalCover)].filter(Boolean).join('; ');
   if (key === 'light' && stage) return [`${plural(stage.written, 'piece')} relit`, `${stage.unchanged} unchanged`,
+                                        stage.excluded && `${stage.excluded} excluded`,
                                         stage.hidden && `${stage.hidden} taken out`, flagWords(stage.pieceFlags),
                                         diagonalWords(stage.diagonalCover),
                                         stage.otherPiecesChanged && `${plural(stage.otherPiecesChanged.count, 'piece')} not relit changed too (below)`]

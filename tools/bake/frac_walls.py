@@ -1692,7 +1692,8 @@ def _assemble_shells(built):
         built[k] = (*built[k][:4], meshes[index], built[k][5])
 
 
-def add_walls(g, p, items, grid, bake=True, assets=None, cache=None, report=None, paint_inputs=None):
+def add_walls(g, p, items, grid, bake=True, assets=None, cache=None, report=None, paint_inputs=None,
+              paint256=False):
     """The generated copies `items` ([dict(original: the donor actor's export, info: clone_assembly's dict for the
     copy, generated, location, rotation, label)]) made in the map being grown: returns a record for each (dict(kind,
     copy, mesh, bodySetup, fragments, columns, vertices, triangles, box, light)). `bake`: the Build bakes the lighting
@@ -1762,7 +1763,7 @@ def add_walls(g, p, items, grid, bake=True, assets=None, cache=None, report=None
             if baked_paint.is_texture(gen['ground'].get('surfacePaint')):
                 import baked_writer
                 if custom is None:
-                    custom = custom_materials.CustomMaterials(assets, cache, _pool(), paint_inputs)
+                    custom = custom_materials.CustomMaterials(assets, cache, _pool(), paint_inputs, paint256=paint256)
                 sections = baked_writer.prepare(custom, p, item, gen['ground'])
             soil = ground.soil_top(item)
             out = ground.build(gen['ground'], template, paint_sections=sections, soil=soil,
@@ -1835,7 +1836,7 @@ def add_walls(g, p, items, grid, bake=True, assets=None, cache=None, report=None
     # (the materials made from the user's pictures that made pieces' zones and models' slots name: custom_materials.py)
     pictured = custom_materials.wanted([b[0] for b in built])
     if custom is None and (models is not None or pictured):
-        custom = custom_materials.CustomMaterials(assets, cache, _pool(), paint_inputs)
+        custom = custom_materials.CustomMaterials(assets, cache, _pool(), paint_inputs, paint256=paint256)
     if models is not None:
         # the placed models' materials and textures, in the package's group (model_writer.py): their net indices after
         # the meshes' and body setups', the package's count raised to take them

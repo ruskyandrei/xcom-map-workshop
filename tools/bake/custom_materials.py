@@ -119,7 +119,8 @@ def phys_of(g, p, path):
 
 
 class CustomMaterials:
-    def __init__(self, assets, cache=None, pool=None, paint_inputs=None):
+    def __init__(self, assets, cache=None, pool=None, paint_inputs=None, *, paint256=False):
+        self.paint256 = paint256
         self.paint_inputs = paint_inputs or {}
         self.paint_pages = {}       # ground mesh name -> matching layout and encoded pages
         self.assets = assets

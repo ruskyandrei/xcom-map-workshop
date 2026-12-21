@@ -68,7 +68,7 @@ import time
 import uuid
 
 import atomic_files
-from builds import capture as capture_project
+from builds import capture as capture_project, package_options, package_summary
 import publication
 from projects import ID, ProjectError
 
@@ -158,6 +158,11 @@ def valid(data):
                 or (item.get('requestId') is not None and not _id(item['requestId']))
                 or item.get('state') not in ('waiting', 'starting', 'building', 'built', 'failed')):
             raise ValueError('a row is malformed')
+        try:
+            if package_options(item.get('packageOptions', {})) != item.get('packageOptions', {}):
+                raise ValueError('a row has invalid package options')
+        except ProjectError as error:
+            raise ValueError('a row has invalid package options') from error
         if item['project'] in projects or item['itemId'] in rows:
             raise ValueError('a project or row id occurs twice')
         projects.add(item['project'])
@@ -404,7 +409,7 @@ class BuildQueue:
     def _request(self, action, request, keys, act):
         """A change to the queue (see the module notes): (HTTP status, answer)."""
         queue_id, revision, request_id = self._envelope(request, keys)
-        payload = {k: request.get(k) for k in keys}
+        payload = {k: request.get(k) for k in keys if k in request or k != 'packageOptions'}
         fingerprint = digest([action, payload, queue_id, revision])
         starts = False
         with self.lock:
@@ -450,6 +455,7 @@ class BuildQueue:
     def add(self, request):
         def act(payload):
             ids = self._ids(payload['projects'], 'projects')
+            options = package_options(payload.get('packageOptions', {}))
             q = self.q
             if q['state'] == 'stopping':
                 raise problem(409, 'The queue is stopping; add the projects once it has stopped.', 'queue-stopping', queue=self._view())
@@ -466,6 +472,8 @@ class BuildQueue:
             for project_id in ids:
                 item = rows.get(project_id)
                 if item and item['state'] in ('waiting', 'starting', 'building'):
+                    if item.get('packageOptions', {}) != options:
+                        raise problem(409, 'This project is already queued with different package options.', 'queue-options')
                     already.append(project_id)
                 elif item:
                     self._remember(item)
@@ -482,6 +490,7 @@ class BuildQueue:
                     rows[project_id] = item
                     appended.append(project_id)
                 if project_id not in already:
+                    item['packageOptions'] = options
                     item['requestId'] = request['requestId']
                 self.estimates[item['itemId']] = self._estimate(item)
             if len(q['items']) > MAX_ROWS:
@@ -489,7 +498,7 @@ class BuildQueue:
             if q['state'] == 'running' and fresh:
                 self.ran_since = self.clock()
             return 202, dict(appended=appended, alreadyQueued=already, reset=reset), True, q['state'] == 'running'
-        return self._request('add', request, ('projects',), act)
+        return self._request('add', request, ('projects', 'packageOptions'), act)
 
     def stop(self, request):
         def act(payload):
@@ -679,7 +688,7 @@ class BuildQueue:
         """An ended row's attempt kept in its diagnostics (the last DIAGNOSTICS) before the row goes again."""
         if item.get('attempt') or item.get('result') or item.get('error'):
             kept = self.q['diagnostics'].setdefault(item['itemId'], [])
-            kept.append({k: item.get(k) for k in ('state', 'attempt', 'startedAt', 'endedAt', 'seconds', 'result',
+            kept.append({k: item.get(k) for k in ('state', 'attempt', 'packageOptions', 'startedAt', 'endedAt', 'seconds', 'result',
                                                   'error', 'interrupted')})
             del kept[:-DIAGNOSTICS]
 
@@ -870,7 +879,7 @@ class BuildQueue:
         try:
             handle = self.builds.start_queued(document, snapshot=snapshot, context=context, saved_file=path, owner=self.token,
                                               attempt_id=attempt_id, log=folder / 'build.log', digest=sha, picture=picture,
-                                              assets=pins.digest() if pins.rows else None)
+                                              assets=pins.digest() if pins.rows else None, options=item.get('packageOptions'))
         except ProjectError as error:
             self.builds.unclaim(project_id, self.token)
             if error.extra.get('code') == 'build-slot':
@@ -896,7 +905,7 @@ class BuildQueue:
         if manifest:
             result = dict(buildId=manifest.get('buildId'), revision=revision, seconds=manifest.get('seconds'),
                           warnings=list(handle.job.get('warnings') or []), leftOut=len(manifest.get('leftOut') or []),
-                          lightingUnchanged=bool(manifest.get('lightingUnchanged')))
+                          lightingUnchanged=bool(manifest.get('lightingUnchanged')), **package_summary(manifest))
             return self._ended(item_id, attempt_id, 'built', result=result)
         if handle.cancelled:
             return self._ended(item_id, attempt_id, 'waiting', interrupted='Stopped: it starts again on Resume, from the '
@@ -947,6 +956,7 @@ class BuildQueue:
             attempt = item.get('attempt') or {}
             if attempt.get('id') and item.get('variant') and isinstance(attempt.get('revision'), int):
                 ref = AttemptRef(attempt['id'], item['project'], item['variant'], self.builds.output)
+                ref.job['packageOptions'] = item.get('packageOptions', {})
                 results[item['itemId']] = self.builds.verify(ref, attempt['revision'], full=True)
         with self.lock:
             def change():
@@ -959,7 +969,7 @@ class BuildQueue:
                         item.update(state='built', endedAt=utc(), result=dict(
                             buildId=m.get('buildId'), revision=item['attempt'].get('revision'), seconds=m.get('seconds'),
                             warnings=[], leftOut=len(m.get('leftOut') or []),
-                            lightingUnchanged=bool(m.get('lightingUnchanged')), recovered=True))
+                            lightingUnchanged=bool(m.get('lightingUnchanged')), recovered=True, **package_summary(m)))
                     else:
                         self._remember(dict(item, state='failed', interrupted='The editor stopped during its build.'))
                         item.update(state='waiting', attempt=None, startedAt=None, endedAt=None, seconds=None,
@@ -1005,7 +1015,7 @@ class BuildQueue:
         running_id, job = (self.active[0], self.builds.pinned_status(self.active[1].job)) if self.active else (None, None)
         items, position = [], 0
         for item in q['items']:
-            row = {k: item.get(k) for k in ('itemId', 'requestId', 'project', 'name', 'variant', 'state', 'attempts', 'queuedAt', 'startedAt',
+            row = {k: item.get(k) for k in ('itemId', 'requestId', 'project', 'name', 'variant', 'packageOptions', 'state', 'attempts', 'queuedAt', 'startedAt',
                                             'endedAt', 'seconds', 'result', 'error', 'interrupted')}
             row['revision'] = (item.get('attempt') or {}).get('revision')
             row['attempt'] = (item.get('attempt') or {}).get('id')

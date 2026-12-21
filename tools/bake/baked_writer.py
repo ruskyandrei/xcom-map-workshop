@@ -78,6 +78,12 @@ def _maps(custom, p, shape, maps=None):
             continue
         for role, mips in dest.items():
             mips = _compact(mips)
+            # The linked mip writer already matched the gutters. Keep its bytes, including the
+            # smallest levels, and derive material and texture keys only after selecting the chain.
+            if custom.paint256:
+                mips = [level for level in mips if max(level[:2]) <= 256]
+                if not mips:
+                    raise ValueError('Paint has no mip at 256 pixels or smaller.')
             digest = hashlib.sha256(role.encode())
             for w, h, data in mips:
                 digest.update(w.to_bytes(4, 'little') + h.to_bytes(4, 'little'))

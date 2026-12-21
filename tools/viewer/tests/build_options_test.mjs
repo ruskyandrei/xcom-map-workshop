@@ -1,6 +1,12 @@
 // Build compares the editable identity with the last written mission names.
 import assert from 'node:assert/strict';
-import { identitySummary } from '../web/build_options.js';
+import { identitySummary, packageChoices } from '../web/build_options.js';
+
+const off = { checked: false }, on = { checked: true };
+assert.deepEqual(packageChoices(off, off), {});
+assert.deepEqual(packageChoices(on, off), { packageOptions: { compact: true } });
+assert.deepEqual(packageChoices(off, on), { packageOptions: { paint256: true } });
+assert.deepEqual(packageChoices(on, on), { packageOptions: { compact: true, paint256: true } });
 
 const plain = { id: 0, display: 'Quay (Bar) |0', family: 'URB_Bar' };
 const added = { id: 'TerrorSite', display: 'Quay (Terror) |0', family: 'URB_Bar' };

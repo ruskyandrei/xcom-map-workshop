@@ -6,7 +6,7 @@ has it: what the editor installed into it is taken out (installs.maps_text).
 
   python -B tools/editor/build.py <project file | project id or name> [--cache <viewer cache>] [--output <builds folder>]
       [--radius 1024] [--lwr <install>] [--udk <UDK 2011-09>] [--family other ...] [--quick] [--work <folder>]
-      [--no-compress]
+      [--compact | --no-compress] [--paint-256]
 
 --quick is the editor's Build with Bake the lighting off (its default): the edit made in the map exactly as a full
 build makes it, but its lighting not baked (stage 4 without the relight), in seconds instead of minutes. Pathing, cover
@@ -348,13 +348,13 @@ def unread_texels(path):
     return texels.plan_file(path)
 
 
-def compress_package(src, dst, texels=()):
+def compress_package(src, dst, texels=(), *, compact=False):
     """dst: the package `src` with the bytes nothing reads at zero (no export or table covers them; and `texels`, the
     lighting texels no record reads: unread_texels.plan) and every literal block compressed
     (package_edit.compress_package; F-266, F-274): {blocks, compressed, unread, zeroable, before, after, written,
     seconds, unreadNote where the unread bytes were left}. Nothing is written when nothing would change."""
     import package_edit
-    return package_edit.compress_package(str(src), str(dst), texels, parallel=True)
+    return package_edit.compress_package(str(src), str(dst), texels, parallel=True, compact=compact)
 
 
 class NotNamed(Exception):
@@ -971,6 +971,8 @@ class BuildInputs:
     assets: object = None
     # Only a private Bake preview on the blank stage can borrow another map's static sky (F-895).
     preview_environment: object = None
+    compact: bool = False     # denser LZO on final outputs only
+    paint256: bool = False    # drop fine levels only from baked paint pages
 
 
 class Build:
@@ -987,6 +989,9 @@ class Build:
         self.games = tuple(Path(g) for g in inputs.games if g)
         self.quick = bool(inputs.quick)
         self.compress_packages = bool(inputs.compress)
+        if inputs.compact and not inputs.compress:
+            raise BuildError('Compact packages require compression.')
+        self.package_options = {k: True for k in ('compact', 'paint256') if getattr(inputs, k)}
         self.enable = tuple(inputs.enable)
         self.foreign = tuple(inputs.foreign)
         self.cache, self.output, self.lwr = Path(inputs.cache), Path(inputs.output), Path(inputs.lwr)
@@ -1320,6 +1325,8 @@ class Build:
         """Base and captured asset options common to every native_copy.py invocation."""
         # snapshot checked the starter recipe against the source before any donor staging.
         args = ['--new-map'] if self.doc.get('blankBase') else []
+        if self.package_options.get('paint256'):
+            args.append('--paint-256')
         if any(s.get('palette', {}).get('recipe', {}).get('id') == 'texture-ground'
                for r in self.doc.get('added', []) for s in r.get('surfacePaint', {}).get('surfaces', [])):
             args += ['--paint-game', str(self.lwr), '--paint-cache', str(self.cache)]
@@ -2980,12 +2987,15 @@ class Build:
         self.stage_started = time.monotonic()
         self.echo('running: compressing the packages')      # (what the server's build step shows meanwhile)
         files, before, after, seconds, unread = 0, 0, 0, 0.0, 0
+        compact = self.package_options.get('compact', False)
+        saved, parts = 0, []
         out = self.work / 'compressed'
         out.mkdir(parents=True, exist_ok=True)
         texels, texel_report = self.texels(cooked_dir / ('%s.upk' % self.variant))
         for path in sorted(cooked_dir.glob('*.upk')):
             try:
-                done = compress_package(path, out / path.name, texels if path.stem == self.variant else ())
+                done = compress_package(path, out / path.name, texels if path.stem == self.variant else (),
+                                        compact=compact)
             except Exception as error:      # any failure fails the build (see above)
                 raise BuildError('%s could not be compressed (%s)' % (path.name, error)) from None
             if done['written']:
@@ -2995,10 +3005,17 @@ class Build:
             files += 1
             before, after, seconds = before + done['before'], after + done['after'], seconds + done['seconds']
             unread += done.get('unread', 0)
+            if compact:
+                saved += done['savedBytes']
+                parts.append(dict(name=path.name, bytes=done['after'], savedBytes=done['savedBytes'],
+                                  blocks=done['compactBlocks']))
         # unread: the bytes written with what nothing reads at zero (F-274): those no export or table covers, and the
         # mips holding lighting texels no record reads; texels: unread_texels' report
         self.compressed = dict(files=files, before=before, after=after, seconds=round(seconds, 1), unread=unread,
                                **({'texels': texel_report} if texel_report else {}))
+        if compact:
+            self.compressed.update(compact=True, savedBytes=saved, packages=parts)
+            self.echo('Compact LZO saved %.2f MB beyond standard compression' % (saved / 1e6))
         self.echo('compressed: %.1f MB to %.1f MB in %.1f s (%.1f MB nothing reads set to zero%s)'
                   % (before / 1e6, after / 1e6, seconds, unread / 1e6,
                      ', lighting texels no record reads among them in %d textures' % texel_report['textures']
@@ -3102,6 +3119,7 @@ class Build:
             self.echo(build_materials.line(named))
         m = dict(schema=SCHEMA, schemaVersion=SCHEMA_VERSION, editorVersion=VERSION, buildId='%s-%s' % (self.variant, self.stamp),
                  builtAt=self.now.isoformat(timespec='seconds'), quick=self.quick,
+                 **({'packageOptions': self.package_options} if self.package_options else {}),
                  **({'attempt': self.attempt} if self.attempt else {}),
                  project=dict(id=self.doc.get('id'), name=self.doc.get('name'), revision=self.doc.get('revision'),
                               savedAt=self.doc.get('savedAt'), file=str(self.saved_file or self.project_path),
@@ -3323,7 +3341,11 @@ def main(argv=None):
                    help='take nothing from the settings: every folder comes from the arguments (no --udk: no UDK)')
     a.add_argument('--work', type=Path, help='the build\'s work folder (default: <output>/.work/<Variant>-<stamp>; a '
                                               'prefab test\'s, w beside its project file)')
-    a.add_argument('--no-compress', dest='compress', action='store_false',
+    compression = a.add_mutually_exclusive_group()
+    compression.add_argument('--compact', action='store_true', help='spend extra time on lossless package compression')
+    a.add_argument('--paint-256', dest='paint256', action='store_true',
+                   help='limit baked paint pages to 256 pixels per side for this build, losing close-up detail')
+    compression.add_argument('--no-compress', dest='compress', action='store_false',
                    help='leave the packages\' literal blocks uncompressed (every build compresses them as its last '
                         'stage): a larger package, the same content')
     a.add_argument('--imported', type=Path, help='the library of imported maps (default: the settings\' imported '
@@ -3362,7 +3384,8 @@ def main(argv=None):
         Build(BuildInputs(project, args.cache or s['cache'], args.output or s['output'], lwr, udk, radius=args.radius,
                           enable=args.family, quick=args.quick, foreign=args.foreign_family, games=games,
                           projects=args.projects, attempt=args.attempt, saved_file=args.saved_file,
-                          work=args.work, compress=args.compress, imported=imported, assets=assets,
+                          work=args.work, compress=args.compress, compact=args.compact, paint256=args.paint256,
+                          imported=imported, assets=assets,
                           preview_environment=args.preview_environment)).run()
     except BuildError as error:
         if error.code:
