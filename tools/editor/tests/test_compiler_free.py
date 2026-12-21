@@ -342,6 +342,10 @@ class FreeJoinTests(unittest.TestCase):
                 self.assertEqual(wall_posts.held_strips(posts[key], by_key[key], found[key]['ends']), held, (c['case'], key))
 
     def test_a_mitre_by_hand(self):
+        # Lines closer to parallel than the join tolerance have no single intersection.
+        p, d, q = (0.5, -1.0), (1.0, 0.0), (3.0, -1.0)
+        self.assertIsNone(wall_posts.meet(p, d, q, (1.0, 0.5e-9)))
+        self.assertEqual(wall_posts.meet(p, d, q, (1.0, 1e-9)), q)
         # a right angle: each end's plane leans one unit along per unit across, through the corner; 60 degrees: cot 30
         free = lambda key, at, yaw: dict(key=key, location=at, rotation=[0, yaw, 0],  # noqa: E731
                                          wall=dict(free=1, x0=0.0, x1=384.0, y0=-8.0, y1=8.0, z0=-16.0, z1=384.0))

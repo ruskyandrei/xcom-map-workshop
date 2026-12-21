@@ -86,7 +86,7 @@ def _middle(w):
     return _face(w, (w['y0'] + w['y1']) / 2)
 
 
-def _meet(p, u, q, v):
+def meet(p, u, q, v):
     """Where the lines p + s u and q + t v cross (None when they run alongside)."""
     det = u[0] * -v[1] - u[1] * -v[0]
     if abs(det) < 1e-9:
@@ -122,7 +122,7 @@ def _corner(a, k, b):
     u, v = _away(a, k), _away(b, m)
     out_a = a['y0'] if _dot(v, a['n']) > 0 else a['y1']
     out_b = b['y0'] if _dot(u, b['n']) > 0 else b['y1']
-    corner = _meet(*_face(a, out_a), *_face(b, out_b))
+    corner = meet(*_face(a, out_a), *_face(b, out_b))
     return None if corner is None else _end_strip(k, _along(a, corner))
 
 
@@ -130,15 +130,15 @@ def _stem(s, k, t):
     """The stem s's strip at its end k against wall t: POST along s from where its line crosses t's far face."""
     u = _away(s, k)
     far = t['y0'] if _dot(u, t['n']) > 0 else t['y1']
-    x = _meet(s['o'], s['d'], *_face(t, far))
+    x = meet(s['o'], s['d'], *_face(t, far))
     return None if x is None else _end_strip(k, _along(s, x))
 
 
 def _footprint(w, s):
     """Wall w's strip round wall s's footprint on w's middle line (where s's faces cross it), POST wide, or the
     footprint where that is wider."""
-    a = _meet(*_face(s, s['y0']), *_middle(w))
-    b = _meet(*_face(s, s['y1']), *_middle(w))
+    a = meet(*_face(s, s['y0']), *_middle(w))
+    b = meet(*_face(s, s['y1']), *_middle(w))
     if a is None or b is None:
         return None
     lo, hi = sorted((_along(w, a), _along(w, b)))
@@ -190,7 +190,7 @@ def made_wall_posts(walls, joins):
             # (a joint the joins have, or ends at one point: the joins' or the point's below)
             if frozenset((a['key'], b['key'])) in paired or any(math.dist(p, q) <= REACH for p in a['p'] for q in b['p']):
                 continue
-            cross = _meet(*_middle(a), *_middle(b))
+            cross = meet(*_middle(a), *_middle(b))
             if cross is None or not (a['x0'] < _along(a, cross) < a['x1'] and b['x0'] < _along(b, cross) < b['x1']):
                 continue
             put(a, _footprint(a, b))

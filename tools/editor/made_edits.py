@@ -496,22 +496,12 @@ def _free_frame(w):
     return (float(w['location'][0]), float(w['location'][1])), d, (-d[1], d[0])
 
 
-def _meet(p, u, q, v):
-    """Where the lines p + s u and q + t v cross (None when they run alongside)."""
-    det = u[0] * -v[1] - u[1] * -v[0]
-    if abs(det) < 1e-9:
-        return None
-    rx, ry = q[0] - p[0], q[1] - p[1]
-    s = (rx * -v[1] - ry * -v[0]) / det
-    return (p[0] + s * u[0], p[1] + s * u[1])
-
-
 def _end_on(a, k, point_line, least=MITRE_LEAST):
     """Wall a's end k ({inset, lean}) on the plane through the line `point_line` ((point, direction) in plan); 'free'
     where the plane meets the wall at under `least` degrees (a stem's least is the walls' own, a mitre's half the
     corner's)."""
     (o, d, n), (q, v) = a['frame'], point_line
-    cx = _meet(o, d, q, v)
+    cx = wall_posts.meet(o, d, q, v)
     if cx is None:
         return 'free'
     across = v[0] * n[0] + v[1] * n[1]
@@ -614,8 +604,8 @@ def free_wall_joins(walls):
             nA, nB = A['frame'][2], B['frame'][2]
             inA, outA = (A['y1'], A['y0']) if v[0] * nA[0] + v[1] * nA[1] > 0 else (A['y0'], A['y1'])
             inB, outB = (B['y1'], B['y0']) if u[0] * nB[0] + u[1] * nB[1] > 0 else (B['y0'], B['y1'])
-            inner = _meet(*_face(A, inA), *_face(B, inB))
-            outer = _meet(*_face(A, outA), *_face(B, outB))
+            inner = wall_posts.meet(*_face(A, inA), *_face(B, inB))
+            outer = wall_posts.meet(*_face(A, outA), *_face(B, outB))
             if inner is None or outer is None:
                 continue
             plane = (inner, (outer[0] - inner[0], outer[1] - inner[1]))
