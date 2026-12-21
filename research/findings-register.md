@@ -12699,6 +12699,31 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
 
 ## Toolchain
 
+### F-1033 · An empty inside-face subset can fail a banded lighting job
+
+**Open** (21 December 2026, [EXP-229](experiments/EXP-229-editor-performance.md), KB-223, offline).
+All 15 failed components on two maps lit successfully as whole surfaces. In the banded
+calculation 34 intersections of the current band with `open_inside` were empty. The visibility
+branch of `lightmap_encode.coefficients` cannot infer a dimension from zero rows.
+The worker marks the component as failed. With other operations to write, the Build
+can still publish. Keep valid exclusions distinct from unexpected failures.
+
+### F-1032 · A kept package can be filed under a different version's digest
+
+**Open** (21 December 2026, [EXP-229](experiments/EXP-229-editor-performance.md), KB-222, offline).
+Replace the source after `decomp.keep` decodes it and before its second read. A normal disk hit
+for the replacement returned the older decoded image. A pristine decode returned the replacement.
+Key and decode the same byte snapshot, check it against the expected Build input and retire
+unverifiable old hints. Keep the writer's independent read-back.
+
+### F-1031 · Reimport can reuse a scene made with different mission records
+
+**Open** (21 December 2026, [EXP-229](experiments/EXP-229-editor-performance.md), KB-221, offline).
+With the same file and name, changing only an adjacent mission line on reimport produced a ready
+Terror entry pointing to an Abduction scene. Rebuilding the catalogue preserved it. Re-exporting
+with the new records corrected the scene. The existing checks cover a change during export.
+Selection of an already published generation also needs its effective records checked.
+
 ### F-1030 · The package decoder requests its output buffer before checking chunk headers
 
 **Fixed** (21 December 2026, [EXP-228](experiments/EXP-228-editor-review.md), KB-220, offline).

@@ -9,6 +9,44 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-223 · A completed bake can skip lighting on large fracturing pieces
+
+- **What happens.** A full Build can publish a package after some pieces fail to relight.
+  One build skipped 13 such components and a second skipped two. The visible effect in a battle is untested.
+- **Since.** Seen on 21 December 2026. The affected inside-face pass was added on 20 December.
+- **Workaround.** No verified editor workaround. Check `failed` and the individual
+  failed rows in `<work>/lit/<variant>.relight.json`. The overall skipped count also
+  includes ordinary exclusions.
+- **Cause.** A band of a lightmap can have no exposed inside-face samples. Computing
+  visibility for this empty set raises an array shape error and drops the component.
+- **Finding.** [F-1033](research/findings-register.md#toolchain),
+  [EXP-229](research/experiments/EXP-229-editor-performance.md).
+
+### KB-222 · Replacing a map during a Build can leave an older decoded copy under the new file's key
+
+- **What happens.** A later Build can read old map data after a package changes during decoding.
+  Reproduced with a controlled replacement of two equal-length fixtures. No affected live map
+  or incorrect published package has been observed.
+- **Since.** The two reads are present in the public source from 15 November 2026.
+- **Workaround.** Let builds finish before updating map files. After a suspected replacement,
+  close the editor and move the affected decoded file out of `<cache>/.unpacked` before rebuilding.
+- **Cause.** `decomp.keep` decodes one read and hashes another. An ordinary cache hit checks
+  the decoded length, which can match both versions.
+- **Finding.** [F-1032](research/findings-register.md#toolchain),
+  [EXP-229](research/experiments/EXP-229-editor-performance.md).
+
+### KB-221 · A reimported map can open with its previous missions
+
+- **What happens.** Remove a prepared import and import the same package under the same name
+  with different mission records. The list shows the new missions, but the scene can still offer
+  the old ones. Restarting with that import present can keep the mismatch.
+- **Since.** Reproduced on 21 December 2026. Reuse after removal dates to 8 December.
+- **Workaround.** Force a fresh export with the current imported records and reload the catalogue.
+  The [reproduction](research/experiments/EXP-229-editor-performance.md) gives the command.
+- **Cause.** The catalogue selects a prepared generation by package digest without checking
+  which imported mission records produced it.
+- **Finding.** [F-1031](research/findings-register.md#toolchain).
+
 ### KB-212 · A tile at a made wall can look closed in the cover audit
 
 - **What happens.** The saved build can show no floor or cover at a wall where a
