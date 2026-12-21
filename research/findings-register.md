@@ -12,6 +12,10 @@ Statuses:
 
 ## Open now
 
+- F-1023 to F-1030 (21 December, [EXP-228](experiments/EXP-228-editor-review.md)). Offline editor checks
+  found two build queue recovery failures, a project that breaks the manager listing, a stale map export,
+  older asset replies replacing newer data, retained card previews, repeated material requests and an
+  unchecked package allocation. [Toolchain](#toolchain) records the individual findings.
 - F-986 (20 December, [EXP-207](experiments/EXP-207-the-trial-map-in-the-game.md)). The trial passed the house
   cutaway (F-984), deck picks and climb (F-985, F-986, verifying F-980) and material checks (F-987 to F-989).
   A pick from six columns over read the ground on both storeys of a deck that picked correctly from nearby.
@@ -12698,6 +12702,60 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
   enemies the squad sees (if nothing reads an unseen alien's flankers); a list of units for the loops.
 
 ## Toolchain
+
+### F-1030 · The package decoder requests its output buffer before checking chunk headers
+
+**Open** (21 December 2026, [EXP-228](experiments/EXP-228-editor-review.md), KB-220).
+A small allocation probe reached the output allocation in `decomp._decode` before a missing chunk header
+was rejected. The second decoder for written packages uses the same order. No large buffer was allocated
+and no out-of-memory failure was attempted.
+
+### F-1029 · Loading cached material zones treats an array index as a refresh request
+
+**Open** (21 December 2026, [EXP-228](experiments/EXP-228-editor-review.md), KB-219).
+`loadZoneMaterials` hands `answerOf` to `Array.map` directly. With three distinct cached keys the second
+and third still reached the zone endpoint. Explicit refresh for an edited mapping is a separate path.
+
+### F-1028 · Finished material and look previews keep listeners for replacement cards
+
+**Open** (21 December 2026, [EXP-228](experiments/EXP-228-editor-review.md), KB-218).
+After completing one cached picture and requesting it 100 more times, the material canvas had 101
+listeners and the saved look canvas had 100. A one-shot listener added after the final event still waits
+for an event.
+
+### F-1027 · Out-of-order asset replies can restore an earlier revision and list
+
+**Open** (21 December 2026, [EXP-228](experiments/EXP-228-editor-review.md), KB-217).
+`createModelWiring` stored revision 1 after a refresh stored revision 2. Two calls of the Assets window’s
+`refresh` reduced the count from two to one when the first reply arrived last. The checks observed page
+state only.
+
+### F-1026 · A changed package can leave a stale export outside the refresh checks
+
+**Open** (21 December 2026, [EXP-228](experiments/EXP-228-editor-review.md), KB-216).
+`ExportRunner._follow` clears the stamp on a digest mismatch but publishes the result as ready. `recheck`
+selects only stamped entries. In two refreshes the runner made no further check of the changed file.
+
+### F-1025 · The project list accepts malformed output fields that break the manager
+
+**Open** (21 December 2026, [EXP-228](experiments/EXP-228-editor-review.md), KB-215).
+`ProjectStore.check` accepts a text `output` or a list in `output.shipAs`. The manager reads the first as
+a mapping and checks the second with a regular expression. The error escapes the per-project handling. The
+normal save path already checks output names.
+
+### F-1024 · Queue records reach cleanup and display without the fields they need
+
+**Open** (21 December 2026, [EXP-228](experiments/EXP-228-editor-review.md), KB-214).
+`buildqueue.valid` accepts missing context or queue id and malformed attempts and diagnostic entries. The
+view can raise `KeyError` and snapshot cleanup can raise `AttributeError`. The record has already passed
+the point where the loader considers a backup.
+
+### F-1023 · A failed final save restores a building row with no worker
+
+**Open** (21 December 2026, [EXP-228](experiments/EXP-228-editor-review.md), KB-213).
+`BuildQueue._step` clears the handle before `_ended` saves the row. On a write failure `_transition`
+restores the row. A later Stop sees a building row and `_commit` clears the warning. No worker remains to
+finish the stop.
 
 ### F-450 · A made shape's cached facts did not name the DXT1 encoder, and the test meant to catch it checked nothing
 

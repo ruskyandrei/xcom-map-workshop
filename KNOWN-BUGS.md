@@ -9,6 +9,99 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-220 · A damaged package can demand excessive memory before the editor rejects it
+
+- **What happens.** Opening a damaged map can use excessive memory or fail before the editor explains
+  the bad chunk.
+- **Since.** Present in the first public source in November 2026. Allocation order checked on 21
+  December.
+- **Workaround.** Use a known good source package. Avoid repeatedly preparing a file suspected of being
+  damaged.
+- **Cause.** The decoder sizes its output from the package table before checking the corresponding chunk
+  headers.
+- **Finding.** [F-1030](research/findings-register.md#toolchain),
+  [EXP-228](research/experiments/EXP-228-editor-review.md).
+
+### KB-219 · Opening pieces with cached material zones repeats requests
+
+- **What happens.** Reapplying a project or prefab with several cached surface choices can ask the
+  server for the same materials again, adding work to the load.
+- **Since.** Named zone materials in December 2026. Reproduced offline on 21 December.
+- **Workaround.** No action is needed to preserve the document. There is no known way to avoid the extra
+  requests in the editor.
+- **Cause.** The list index becomes the force-refresh argument for every entry after the first.
+- **Finding.** [F-1029](research/findings-register.md#toolchain),
+  [EXP-228](research/experiments/EXP-228-editor-review.md).
+
+### KB-218 · Repeatedly showing material and saved look cards retains old previews
+
+- **What happens.** Reopening or filtering Assets can keep previous card canvases in memory for as long
+  as the cached preview remains. The effect on memory use in a live browser has not been measured.
+- **Since.** Material and saved look cards in December 2026. Observed offline on 21 December.
+- **Workaround.** Save work and reload the page to release that page’s cached previews.
+- **Cause.** Cards subscribe to a cached canvas even after the final drawing event. The listener keeps
+  the card canvas alive.
+- **Finding.** [F-1028](research/findings-register.md#toolchain),
+  [EXP-228](research/experiments/EXP-228-editor-review.md).
+
+### KB-217 · An earlier asset request can replace a newer result
+
+- **What happens.** If two reads overlap, the Assets list or a model used by the editor can show older
+  data after the newer data arrived.
+- **Since.** Asset views introduced in December 2026. Reproduced with delayed replies on 21 December.
+- **Workaround.** Wait for pending requests to finish and refresh the list. Save open work before
+  reloading the page for a stale model.
+- **Cause.** The model and list callbacks store results even when another request has taken their place.
+- **Finding.** [F-1027](research/findings-register.md#toolchain),
+  [EXP-228](research/experiments/EXP-228-editor-review.md).
+
+### KB-216 · Preparing a map while its package changes can leave the old map ready
+
+- **What happens.** The map browser can keep offering the previous contents even after a refresh if the
+  source changed during preparation.
+- **Since.** Present since November 2026. Reproduced offline on 21 December.
+- **Workaround.** Once the package is stable, restart the editor server and prepare the map again. Keep
+  existing projects.
+- **Cause.** Preparation publishes the mismatched generation without a file stamp. Refresh skips entries
+  without a stamp.
+- **Finding.** [F-1026](research/findings-register.md#toolchain),
+  [EXP-228](research/experiments/EXP-228-editor-review.md).
+
+### KB-215 · One damaged project can prevent Project Manager from listing the others
+
+- **What happens.** A project file with malformed output names can stop the whole Project Manager
+  listing.
+- **Since.** Present in the first public source in November 2026. Reproduced offline on 21 December.
+- **Workaround.** Preserve the damaged file outside the projects folder and refresh the list. Restore a
+  good copy if available.
+- **Cause.** The project reader accepts values that the manager treats as a record and a package name.
+- **Finding.** [F-1025](research/findings-register.md#toolchain),
+  [EXP-228](research/experiments/EXP-228-editor-review.md).
+
+### KB-214 · A damaged build queue can prevent the editor from showing it
+
+- **What happens.** The queue can fail to open or the editor server can fail during startup instead of
+  offering recovery from a damaged queue file.
+- **Since.** Build queue support in November 2026. Reproduced offline on 21 December.
+- **Workaround.** With the server stopped, preserve the queue file and its backup. Restore a known good
+  copy if available and check the rows before resuming.
+- **Cause.** Load checks miss fields that the queue view and snapshot cleanup assume are present and
+  well formed.
+- **Finding.** [F-1024](research/findings-register.md#toolchain),
+  [EXP-228](research/experiments/EXP-228-editor-review.md).
+
+### KB-213 · The build queue can stay on Stopping after a write failure
+
+- **What happens.** If the editor cannot save a finished attempt, it can still show the row as building.
+  After storage recovers, Stop can leave the queue on Stopping with Resume unavailable.
+- **Since.** Build queue support in November 2026. Reproduced offline on 21 December.
+- **Workaround.** Restore write access, restart the editor server and check the recovered rows and any
+  package already built before resuming.
+- **Cause.** The failed save restores the old row after its worker has finished. Stop still waits for
+  that worker.
+- **Finding.** [F-1023](research/findings-register.md#toolchain),
+  [EXP-228](research/experiments/EXP-228-editor-review.md).
+
 ### KB-212 · A tile at a made wall can look closed in the cover audit
 
 - **What happens.** The saved build can show no floor or cover at a wall where a
