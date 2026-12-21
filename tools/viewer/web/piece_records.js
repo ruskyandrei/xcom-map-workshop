@@ -80,11 +80,13 @@ export function pieceState({ tinted = false, flags = null, generated = null, bla
 /** The state of a piece the page draws, from its root's userData ({ source, flags, blasts, breaksFurther,
  * hidesWithFloor, propState, sizeBy }): a map's own piece is tinted where it is a spawned preview piece, a copy where it
  * was made tinted. Where userData has no size of its own (a source as the Add panel holds it), its source's. */
-export const stateOfRoot = ({ source, flags = null, blasts = null, breaksFurther = false, hidesWithFloor = false, propState = null,
-                              sizeBy = source?.sizeBy ?? null, durability = null }) => pieceState({
+// This intermediate borrows the root's arrays. Only pieceState and recordFields consume it, each making one copy.
+const rootValues = ({ source, flags = null, blasts = null, breaksFurther = false, hidesWithFloor = false, propState = null,
+                      sizeBy = source?.sizeBy ?? null, durability = null }) => ({
   tinted: Boolean(source?.added?.tinted || source?.provenance?.type === 'spawn'), flags,
   generated: source?.added?.generated ?? null, surfacePaint: source?.added?.surfacePaint,
   blasts, breaksFurther, hidesWithFloor, state: propState, sizeBy, durability });
+export const stateOfRoot = data => pieceState(rootValues(data));
 
 /** A record's state: what a piece made from it holds (addedObject's options). A field it lacks gives the piece none. */
 export const stateOf = record => pieceState({ tinted: record?.tinted === true, flags: record?.flags ?? null,
@@ -108,7 +110,7 @@ export function recordFields(state) {
  * builder's document keep. The unit's `form` says what it is:
  * - 'piece' (the default): a copy of a piece { id, actor, from, components (each of its components once, in any
  *   order: the record lists them sorted), location, rotation, prefab, partner (its link tag and its partner's name;
- *   none: null), state (pieceState's), recipe (the library's { key, name }, or none) };
+ *   none: null), state (pieceState's) or rootData (a live root's userData), recipe (the library's { key, name }, or none) };
  * - 'cover': a cover block { id, actor, template (its recipe, { kind, version }), cover, location, rotation };
  * - 'ladder': an invisible ladder { id, actor, template (its recipe, { kind, version }), ladder ({ type, height }),
  *   location, rotation };
@@ -118,8 +120,8 @@ export function recordFields(state) {
  *   effects_rules.js savedValues; none: null) }.
  * `id` (the project's entity id) is written only when the unit has one: a prefab's records have none. `path` is the
  * writer's: 'project' (a project, and the builder's document) or 'prefab' (a prefab saved from a selection), which has
- * always put a recipe light's values before its pose. Only `cover`, `ladder` and the components are copied: the unit's
- * other values go into the record as they are. */
+ * always put a recipe light's values before its pose. The writer copies the state, `cover`, `ladder` and components.
+ * The unit's other values go into the record as they are. */
 export function recordOf(unit, path = 'project') {
   const { form = 'piece', actor, location, rotation } = unit, id = 'id' in unit ? { id: unit.id } : {};
   if (form === 'cover') return { ...id, actor, template: unit.template, cover: { ...unit.cover }, location, rotation };
@@ -132,7 +134,8 @@ export function recordOf(unit, path = 'project') {
              ...(unit.light && Object.keys(unit.light).length ? { light: unit.light } : {}) };
   }
   return { ...id, actor, from: unit.from, components: [...unit.components].sort(), location, rotation, prefab: unit.prefab ?? null,
-           partner: unit.partner ?? null, ...recordFields(unit.state), ...(unit.recipe ? { recipe: unit.recipe } : {}) };
+           partner: unit.partner ?? null, ...recordFields(unit.rootData ? rootValues(unit.rootData) : unit.state),
+           ...(unit.recipe ? { recipe: unit.recipe } : {}) };
 }
 
 /** A record as what makes its root again, by its `form` (recordOf's; the page tells a copy of a map's light from a copy

@@ -25,7 +25,7 @@ import { areaBindings, builder, builderMode, clearedParts, copySerial, data, eff
          setProjectSkyranger, setProjectDiagonal, setProjectMapInfo, setProjectRain,
          setProjectMissions, setProjectPicture, setProjectSpawnRules, stage, starterSurface, setStarterSurface, volumeRoots } from './editor_state.js';
 import { handFromSaved, savedDiagonal } from './diagonal_marks.js';
-import { cloneBlasts, isStream, optionsOf, recordOf, sourceKey, stateOfRoot } from './piece_records.js';
+import { cloneBlasts, isStream, optionsOf, recordOf, sourceKey } from './piece_records.js';
 import { offered } from './prop_breaking.js';
 import { deletedPart } from './project_open.js';
 import { memberKey, pruneGroups, sizeOrNull, sortState, targetKey, tidyArea, tidyLandingZone, tidyPatches, validArea, validBuilding, validLandingZone,
@@ -60,7 +60,7 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
           // (its tint, made numbers, flags and a broken copy's blasts: its state)
           // (its pose with its size divided out, the size in its state: the size tool plan)
           unit = { id: o.added.entity, actor: o.actor, from: o.added.from, components: [], ...actorPose(o, root.matrix, root.userData.sizeBy ?? null),
-                   prefab: o.prefab, partner: o.partner, state: stateOfRoot(root.userData) };
+                   prefab: o.prefab, partner: o.partner, rootData: root.userData };
           if (builderMode && builder.metadata.get(o.actor)?.recipe) unit.recipe = builder.metadata.get(o.actor).recipe;
           else if (builderMode && !builder.metadata.has(o.actor) && o.foreign?.key)
             unit.recipe = { key: o.foreign.key, name: library?.entry(o.foreign.key)?.name ?? short(data.meshes[o.mesh].name) };
