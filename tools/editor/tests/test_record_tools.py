@@ -168,12 +168,12 @@ class BuildOutputsTests(unittest.TestCase):
 
     def test_time_domes_have_manifest_actors(self):
         import build
-        from types import SimpleNamespace
         with tempfile.TemporaryDirectory() as home:
-            b = SimpleNamespace(lit=Path(home), variant='Bar', doc={})
+            b = build.Build(build.BuildInputs(Path(home) / 'test.json', home, home, home, None))
+            b.lit, b.variant, b.doc = Path(home), 'Bar', {}
             rows = [dict(label='SkyDome_time1', copy='Dome_7'), dict(label='unrelated', copy='Unknown_8')]
             bo.write_json(b.lit / 'Bar.fixture.json', dict(nativeCopies=dict(copies=rows)))
-            self.assertEqual(build.Build.built_actors(b), {'TheWorld.PersistentLevel.SkyDome_time1': 'Dome_7'})
+            self.assertEqual(b.built_actors(), {'TheWorld.PersistentLevel.SkyDome_time1': 'Dome_7'})
 
     def test_a_baked_builds_map_names_every_copy(self):
         """A baked Build's manifest names a built actor for each copy of its native edit (B4): a moved original by its

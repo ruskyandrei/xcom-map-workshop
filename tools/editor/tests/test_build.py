@@ -541,10 +541,35 @@ class LightCounts(unittest.TestCase):
             self.assertNotIn(doubt, build.QUICK_LIGHTS)
 
 
+class FixtureReads(unittest.TestCase):
+    def test_optional_and_required_reads_recover_after_missing_or_bad_json(self):
+        with tempfile.TemporaryDirectory() as home:
+            lit = Path(home)
+            b = build.Build(build.BuildInputs(lit / 'test.json', lit, lit, lit, None))
+            b.lit, b.variant, b.doc = lit, 'V', {}
+            b.any_buildings = b.flags_edit = True
+            b.compile_report = dict(models=[dict(placement='test', actor='test')])
+            path = lit / 'V.fixture.json'
+            for missing in (True, False):
+                if not missing:
+                    path.write_bytes(b'{')
+                for project in (b.flag_record, b.building_record, b.size_record, b.diagonal_record,
+                                b.light_record, b.built_actors):
+                    self.assertEqual(project(), {})
+                self.assertIsNone(b.model_light({}))
+                self.assertIsNone(b.weigh_assets(None))
+                if missing:
+                    self.assertEqual(b.wall_debris_record(), {})
+                else:
+                    with self.assertRaises(json.JSONDecodeError):
+                        b.wall_debris_record()
+            path.write_bytes(b'{"nativeCopies":{"generatedWalls":[{"copy":"C","brickChunks":2}]}}')
+            self.assertEqual(b.wall_debris_record()['wallDebris'][0]['brickChunks'], 2)
+
+
 class SizeRecord(unittest.TestCase):
     def test_a_copy_sized_unevenly_whose_collision_is_lost_is_said_as_a_warning(self):
         import tempfile
-        from types import SimpleNamespace
         with tempfile.TemporaryDirectory() as folder:
             lit = Path(folder)
             copies = [dict(actor='XComLevelActor_350', label='XComLevelActor_350_copy5', sizeBy=[2.0, 1.0, 0.5],
@@ -553,8 +578,9 @@ class SizeRecord(unittest.TestCase):
                       dict(actor='XComLevelActor_2', label='move:XComLevelActor_2')]
             (lit / 'V.fixture.json').write_text(json.dumps(dict(nativeCopies=dict(copies=copies))), encoding='utf-8')
             said = []
-            b = SimpleNamespace(lit=lit, variant='V', echo=said.append)
-            record = build.Build.size_record(b)
+            b = build.Build(build.BuildInputs(lit / 'test.json', lit, lit, lit, None, echo=said.append))
+            b.lit, b.variant = lit, 'V'
+            record = b.size_record()
             self.assertEqual(record['sizes']['copies'], 2)
             self.assertEqual([r['copy'] for r in record['sizes']['collisionLost']], ['XComLevelActor_350_copy5'])
             (line,) = said
@@ -563,7 +589,7 @@ class SizeRecord(unittest.TestCase):
             self.assertIn('collides with nothing in the battle', line)
             # no sized copies: nothing
             (lit / 'V.fixture.json').write_text(json.dumps(dict(nativeCopies=dict(copies=copies[2:]))), encoding='utf-8')
-            self.assertEqual(build.Build.size_record(b), {})
+            self.assertEqual(b.size_record(), {})
 
 
 class DeletedArrays(unittest.TestCase):
@@ -1221,10 +1247,30 @@ class Builds(unittest.TestCase):
         """A project whose only change is pieces' flags (piece flags plan, 6.3): flags are settings the game reads, not
         light, so a full build makes the map as a quick build does (native_copy.py without --bake) and keeps its
         lighting; the writer's record of them is in the light stage and the manifest. The mouse alone is an edit too."""
+        # Keep the project scan for name conflicts out of the writer's work folder.
+        project = self.project.parent / 'projects' / self.project.name
+        project.parent.mkdir()
+        project.write_bytes(self.project.read_bytes())
+        self.project = project
+
+        def counted_run(b):
+            reads = []
+            original = Path.read_text
+
+            def counted(path, *args, **kwargs):
+                if path.name.endswith('.fixture.json'):
+                    reads.append(path)
+                return original(path, *args, **kwargs)
+
+            with mock.patch.object(Path, 'read_text', counted):
+                result = b.run()
+            self.assertEqual(len(reads), 1, reads)
+            return result
+
         mouse = dict(name='XComLevelActor_9', target='TheWorld.PersistentLevel.XComLevelActor_9', flags=dict(mouse=False),
                      box=[0, 96, 0, 96, 0, 64], tiles=False, actorClass='XComLevelActor')
         self.spec['objects'] = [dict(type='pieceFlags', pieces=[mouse])]
-        m = self.make().run()
+        m = counted_run(self.make())
         light, = self.tool('native_copy.py')
         for flag in ('--bake', '--cache', '--receivers-near'):
             self.assertNotIn(flag, light)
@@ -1239,14 +1285,14 @@ class Builds(unittest.TestCase):
         self.assertEqual((m['cache'], m['lightingUnchanged'], m['pieceFlags']), (None, True, 1))
         # a quick build makes them the same way
         self.ran.clear()
-        m = self.make(stamp='110100', quick=True).run()
+        m = counted_run(self.make(stamp='110100', quick=True))
         light, = self.tool('native_copy.py')
         self.assertNotIn('--bake', light)
         self.assertEqual(next(s for s in m['stages'] if s['stage'] == 'light')['pieceFlags']['inPlace'], 1)
         # with a copy: the baking writer makes both, and the copy carries its own flags
         self.ran.clear()
         self.spec['objects'] = [dict(COPY, flags=[dict(cover=False)]), dict(type='pieceFlags', pieces=[mouse])]
-        m = self.make(stamp='110200').run()
+        m = counted_run(self.make(stamp='110200'))
         light, = self.tool('native_copy.py')
         self.assertIn('--bake', light)
         edit = json.loads(Path(light[light.index('--copies') + 1]).read_text(encoding='utf-8'))
@@ -3651,7 +3697,6 @@ class ModelLight(unittest.TestCase):
         return dict(key='k' * 64 if tag != 'big' else 'b' * 64, layout=tag * (64 // len(tag)), rect=list(rect), triangles=triangles)
 
     def setUp(self):
-        from types import SimpleNamespace
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         pl = self.PL
@@ -3671,13 +3716,14 @@ class ModelLight(unittest.TestCase):
                  dict(kind='shell', placement=None, copy='XComLevelActor_480')]
         self.lit = Path(self.tmp.name)
         (self.lit / 'V.fixture.json').write_text(json.dumps(dict(nativeCopies=dict(generatedWalls=walls))), encoding='utf-8')
-        self.b = SimpleNamespace(lit=self.lit, variant='V', doc=self.doc, compile_report=report)
+        self.b = build.Build(build.BuildInputs(self.lit / 'test.json', self.lit, self.lit, self.lit, None))
+        self.b.lit, self.b.variant, self.b.doc, self.b.compile_report = self.lit, 'V', self.doc, report
         self.actors = {pl + 'XComLevelActor_131_copy1': pl + 'XComLevelActor_469', pl + 'XComLevelActor_131_copy2': pl + 'XComLevelActor_470',
                        pl + 'XComLevelActor_131_copy3': [pl + 'XComLevelActor_471', pl + 'XComLevelActor_472']}
 
     def test_each_placements_meshes_and_their_layouts(self):
         pl = self.PL
-        m = build.Build.model_light(self.b, self.actors)
+        m = self.b.model_light(self.actors)
         self.assertEqual(m['version'], build.MODEL_LIGHT_VERSION)
         rows = {r['placement']: r for r in m['placements']}
         # ('late' has no mesh in the record: left out)
@@ -3696,13 +3742,13 @@ class ModelLight(unittest.TestCase):
         # (one part's actor missing, the actors in another order than the record's copies, or no model at all)
         for actors in (dict(self.actors, **{pl + 'XComLevelActor_131_copy3': [pl + 'XComLevelActor_471']}),
                        dict(self.actors, **{pl + 'XComLevelActor_131_copy3': [pl + 'XComLevelActor_472', pl + 'XComLevelActor_471']})):
-            m = build.Build.model_light(self.b, actors)
+            m = self.b.model_light(actors)
             self.assertNotIn('big', [r['placement'] for r in m['placements']])
         self.b.compile_report = dict(models=[])
-        self.assertIsNone(build.Build.model_light(self.b, self.actors))
+        self.assertIsNone(self.b.model_light(self.actors))
         (self.lit / 'V.fixture.json').unlink()
         self.b.compile_report = dict(models=[dict(placement='crate-1', actor='XComLevelActor_131_copy1', cuts=['x'])])
-        self.assertIsNone(build.Build.model_light(self.b, self.actors))
+        self.assertIsNone(self.b.model_light(self.actors))
 
 
 if __name__ == '__main__':

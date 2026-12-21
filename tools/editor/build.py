@@ -1056,6 +1056,7 @@ class Build:
         # light: the folder of the edited map, its texture cache's name, whether its lighting is unchanged, the
         # relight's record, and the components whose lightmap or sun shadow map the relight wrote (a baked Build's)
         self.lit = self.cache_name = self.relit = self.relit_components = None
+        self._fixture = None       # one successful read of the writer's record for light and package
         self.unchanged = False
         # the map's own landings the project moves, read once, when the intro copies (package) first ask (landing_moves)
         self._landing_moves = None
@@ -1293,7 +1294,7 @@ class Build:
                                                 for r in report.get('namedMaterials') or []):
             return None
         try:
-            fixture = json.loads((self.lit / ('%s.fixture.json' % self.variant)).read_text(encoding='utf-8'))
+            fixture = self.fixture()
         except (OSError, ValueError):
             return None
         import model_weight
@@ -2088,6 +2089,7 @@ class Build:
         self.echo('Starter ground painted on %d planes with %d drawing meshes' % (result['blocks'], result['meshes']))
 
     def light(self):
+        self._fixture = None       # another attempt can rewrite the same file, even within a clock tick
         self.lit = self.work / 'lit'
         if self.quick:
             return self.edit_unbaked()
@@ -2177,7 +2179,7 @@ class Build:
             # and the pieces wholly in its old shadow given shadow maps of the new one (the writer's record)
             sun = rec['sun']
             try:
-                fixture = json.loads((self.lit / ('%s.fixture.json' % self.variant)).read_text(encoding='utf-8'))
+                fixture = self.fixture()
                 given = len(((fixture.get('nativeCopies') or {}).get('sunShadowMaps') or {}).get('given') or [])
             except (OSError, ValueError, AttributeError):
                 given = 0
@@ -2222,12 +2224,21 @@ class Build:
         return bool(self.buildings) or any(v is None for e in self.building_edits if not e.get('deleted')
                                            for f in e['floors'] for v in f['volumes'])
 
+    def fixture(self):
+        """The native writer's finished JSON, read only. Each projection keeps its own failure policy."""
+        path = self.lit / ('%s.fixture.json' % self.variant)
+        stamp = path.stat()
+        key = (path, stamp.st_ino, stamp.st_size, stamp.st_mtime_ns)
+        if self._fixture is None or self._fixture[0] != key:
+            self._fixture = key, json.loads(path.read_text(encoding='utf-8'))
+        return self._fixture[1]
+
     def wall_debris_record(self):
         """Native generated walls that acquired brick decorations, in both quick and baked builds."""
         path = self.lit / ('%s.fixture.json' % self.variant)
         if not path.is_file():
             return {}
-        fixture = json.loads(path.read_text(encoding='utf-8'))
+        fixture = self.fixture()
         rows = [dict(actor=w['copy'], brickChunks=w['brickChunks'], rubblePiles=w.get('rubblePiles', 0))
                 for w in (fixture.get('nativeCopies') or {}).get('generatedWalls', []) if w.get('brickChunks')]
         return {'wallDebris': rows} if rows else {}
@@ -2239,7 +2250,7 @@ class Build:
         if not self.any_buildings:
             return {}
         try:
-            m = json.loads((self.lit / ('%s.fixture.json' % self.variant)).read_text(encoding='utf-8'))
+            m = self.fixture()
             made = m['nativeCopies']['buildings']
             edited = m['nativeCopies'].get('buildingEdits') or []
         except (OSError, ValueError, KeyError):
@@ -2261,7 +2272,7 @@ class Build:
         if not (self.flags_edit or any(c.get('flags') or c.get('hidesWithFloor') for c in self.natives)):
             return {}
         try:
-            m = json.loads((self.lit / ('%s.fixture.json' % self.variant)).read_text(encoding='utf-8'))
+            m = self.fixture()
             f = m['nativeCopies'].get('pieceFlags')
             listed = m['nativeCopies'].get('forcedListings') or []
         except (OSError, ValueError, KeyError, AttributeError):
@@ -2283,7 +2294,7 @@ class Build:
         (`collisionLost`, native_copy.collision_lost), each said in the log as a warning: the game cannot size those
         shapes unevenly, so such a piece collides with nothing in the battle (EXP-117, F-319). {} without any."""
         try:
-            m = json.loads((self.lit / ('%s.fixture.json' % self.variant)).read_text(encoding='utf-8'))
+            m = self.fixture()
             copies = [c for c in m['nativeCopies'].get('copies') or [] if c.get('sizeBy')]
         except (OSError, ValueError, KeyError, AttributeError):
             return {}
@@ -2307,7 +2318,7 @@ class Build:
         cover. Kept for the manifest (self.diagonal), where the Diagonal cover view's panel reads it (builds.py's
         package summary). {} without any."""
         try:
-            m = json.loads((self.lit / ('%s.fixture.json' % self.variant)).read_text(encoding='utf-8'))
+            m = self.fixture()
             d = m['nativeCopies'].get('diagonalCover') or {}
         except (OSError, ValueError, KeyError, AttributeError):
             return {}
@@ -2343,7 +2354,7 @@ class Build:
         project as built (asBuilt): the editor lights each piece that is as built by the Build's own lightmaps
         (tools/viewer/build_light.py; the game-likeness plan's B4)."""
         try:
-            m = json.loads((self.lit / ('%s.fixture.json' % self.variant)).read_text(encoding='utf-8'))
+            m = self.fixture()
             copies = (m.get('nativeCopies') or {}).get('copies') or []
         except (OSError, ValueError, AttributeError):
             return {}
@@ -2377,7 +2388,7 @@ class Build:
         if not rows:
             return None
         try:
-            m = json.loads((self.lit / ('%s.fixture.json' % self.variant)).read_text(encoding='utf-8'))
+            m = self.fixture()
             walls = [w for w in (m.get('nativeCopies') or {}).get('generatedWalls') or [] if w.get('kind') == 'model']
         except (OSError, ValueError, AttributeError):
             return None
@@ -2406,7 +2417,7 @@ class Build:
         """What the writer's record says of the light edits (the fixture manifest's `lights`): the receivers each
         light was listed in, those in reach without a texture lightmap, and the imports recipe spots made."""
         try:
-            m = json.loads((self.lit / ('%s.fixture.json' % self.variant)).read_text(encoding='utf-8'))
+            m = self.fixture()
         except (OSError, ValueError):
             return {}
         lights = m.get('lights') or {}
@@ -3223,6 +3234,7 @@ class Build:
                         raise
             m = self.package()
         finally:
+            self._fixture = None
             if self.unpacked_work:
                 shutil.rmtree(self.unpacked_work, ignore_errors=True)
             self.prune_work()
