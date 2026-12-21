@@ -423,7 +423,8 @@ def add_commands(commands):
     p = commands.leaf('prepare', run_prepare, 'Prepare missing maps and changed imports, then read the piece library',
                       description='Make sure each named map is exported into this workspace\'s cache by the current exporter '
                       'and that the library of pieces across the game\'s maps is read. Both are slow the first time and '
-                      'quick afterwards. A map the install does not have is named, and nothing is prepared in its place. '
+                      'quick afterwards. A scan in progress includes pending imports. A map the install does not have '
+                      'is named, and nothing is prepared in its place. '
                       'Check the warnings if Import could not verify which objects are active.')
     p.add_argument('map', nargs='*', help='map ids as mapmaker maps lists them (the base map, and maps to study or copy from)')
     p.add_argument('--blank', metavar='KEY', help='restore the local New map package and export from this project recipe')

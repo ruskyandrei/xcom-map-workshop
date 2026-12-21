@@ -12699,6 +12699,13 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
 
 ## Toolchain
 
+### F-1034 · A running piece scan could miss later imports
+
+**Fixed** (21 December 2026, [EXP-229](experiments/EXP-229-editor-performance.md), KB-68, offline).
+The first scan took its donor list before two further imports. The editor now queues their
+names, checks their current files and continues with one batch before reporting completion.
+Three synthetic imports produced the same donors, counts and exemplars as a fresh full scan.
+
 ### F-1033 · An empty inside-face subset can fail a banded lighting job
 
 **Fixed** (21 December 2026, [EXP-229](experiments/EXP-229-editor-performance.md), KB-223, offline).

@@ -60,6 +60,8 @@ changed or a name is taken, inspect the list again before doing anything else. N
 - A prepared import must match the local package, ordered mission records, streams and companion
   texture caches. If the import changed or was prepared by an older editor without that check,
   use `mapmaker prepare <map>` before opening it. A project still needs its original package hash.
+- `mapmaker prepare <map>` waits for a running piece scan and any imports queued behind it.
+  Use `mapmaker prepare <map> --no-library` when you need only the map scene.
 - **For an imported build**, run `mapmaker prepare <map>` after an editor update, then check
   `mapmaker scene pieces <map> --each` and `mapmaker scene buildings <map>`. Check a known removal and a
   replacement by actor name. A package can retain both, but only actors still in the level belong in the scene.

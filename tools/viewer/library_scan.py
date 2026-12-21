@@ -275,9 +275,11 @@ def scan(game, cache, jobs=None, progress=None, only=None, imported=None, merge=
         if r['package'].lower() in lent:
             r['imported'] = True
     if merge:
-        earlier = kept_scans(cache)         # (read before the new scans are kept over them)
+        earlier = None
         for r in sorted(results, key=lambda r: r['package'].lower()):
             if any(d['package'].lower() == r['package'].lower() for d in index['donors']):
+                if earlier is None:
+                    earlier = kept_scans(cache)  # a pure addition needs none of the other maps' scans
                 drop_donor(index, r['package'], earlier)
             merge_donor(index, r)
         index['scannedAt'] = now()

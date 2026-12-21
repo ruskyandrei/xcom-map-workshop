@@ -207,13 +207,24 @@ class LibraryRunner:
         self.command = command or (lambda game, *extra: [sys.executable, '-B', '-u', str(HERE / 'viewer.py'), 'library',
                                                          'scan', '--cache', str(self.cache), '--game', str(game)]
                                    + more + list(extra))
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()   # keep a handoff to start() atomic with the previous scan's completion
         self.piece_lock = threading.Lock()
         self.job = None
         self._index = None          # (mtime, index, its JSON bytes)
         # the game's materials by name (material_index.py): made again with this runner when the install changes
         from material_index import MaterialIndexRunner
         self.material_index = MaterialIndexRunner(self.cache, game, self.imported, resolve_game=self.install)
+        self.pending = set()
+        self.pending_path = index_path(self.cache).with_name('pending-imports.json')
+        if self.imported and self.game and self.pending_path.is_file():
+            try:
+                names = json.loads(self.pending_path.read_text(encoding='utf-8'))
+                if isinstance(names, list):
+                    self.pending.update(n.lower() for n in names if isinstance(n, str) and NAME.fullmatch(n))
+                with self.lock:
+                    self._drain()
+            except (OSError, ValueError, ProjectError):
+                pass   # the index still reports missing donors, and the next scan can retry
 
     def install(self):
         if self.game is None:
@@ -286,20 +297,63 @@ class LibraryRunner:
     def merge(self, name):
         """A map just imported into the library scanned alone and merged into the index in the background (scan's
         merge), with the scan's own progress; nothing where the library was never scanned (its first scan takes
-        it). A scan running already is left to end: the map is then merged by the next (the index says it is
-        missing). Returns the job, or None."""
+        it). A running scan takes the queued names together when it ends. Returns the job started now, or None."""
+        if self.imported is None:
+            return None
+        with self.lock:
+            if self.running():
+                self.pending.add(name.lower())
+                self._remember()
+                return None
+            if self.index()[0] is None:
+                return None
+            self._remember([name])
+            return self.start('--only', name, '--merge')
+
+    def _remember(self, starting=()):
+        """An interrupted scan needs only names. Resolve them against the current library on restart."""
+        active = (self.job.get('merge') or [])[1:-1] if self.running() else []
+        names = self.pending.union(n.lower() for n in list(starting) + active)
+        with contextlib.suppress(OSError):
+            if names:
+                self.pending_path.parent.mkdir(parents=True, exist_ok=True)
+                atomic_files.write_text(self.pending_path, json.dumps(sorted(names)))
+            else:
+                self.pending_path.unlink(missing_ok=True)
+
+    def _drain(self):
+        """After a scan, reconcile only names imported or removed while its donor list was frozen."""
+        if not self.pending:
+            self._remember()
+            return
         index, _ = self.index()
-        if index is None or self.imported is None:
-            return None
-        if self.running():
-            return None
-        return self.start('--only', name, '--merge')
+        if index is None:
+            return   # no successful first scan yet
+        current = {n.lower(): (n, path) for n, path, _ in imported_donors(self.imported)}
+        scanned = {d['package'].lower(): d for d in index['donors'] if d.get('imported')}
+        batch = []
+        for key in sorted(self.pending):
+            if key not in current:
+                if key in scanned:
+                    self.drop(scanned[key]['package'])
+                continue
+            name, path = current[key]
+            if key not in scanned or scanned[key]['sha256'] != sha256(path):
+                batch.append(name)
+        if batch:
+            self.start('--only', *batch, '--merge')
+        self.pending.clear()
+        self._remember()
 
     def drop(self, name):
         """A map taken out of the library taken out of the index at once (drop_donor): its own entries gone, the rest
         as they were. Where that can't be done exactly (no kept scan of it), the index is left to say it is out of
         date (stale). Returns True when the index changed."""
         with self.lock:
+            if self.running():
+                # Its child may still publish an older index, even after this immediate removal.
+                self.pending.add(name.lower())
+                self._remember()
             index = load_index(self.cache)
             if index is None or not any(d['package'].lower() == name.lower() for d in index['donors']):
                 return False
@@ -308,8 +362,9 @@ class LibraryRunner:
             except ValueError:
                 return False
             write_index(self.cache, index)
-            with contextlib.suppress(OSError):
-                (kept_scans_path(self.cache) / (name + '.json')).unlink()
+            if not self.running():
+                with contextlib.suppress(OSError):
+                    (kept_scans_path(self.cache) / (name + '.json')).unlink()
             return True
 
     def labels(self):
@@ -356,6 +411,12 @@ class LibraryRunner:
             if code:
                 job['error'] = next((l for l in reversed(lines) if l.strip()), 'the scan stopped (exit %d)' % code)
             job['state'] = 'failed' if code else 'ready'
+            if self.job is job and not code:
+                self._index = None
+                try:
+                    self._drain()
+                except (OSError, ValueError, ProjectError) as error:
+                    job.update(state='failed', error=str(error))
         editor_log.write('job', job='library scan', state=job['state'], seconds=job['seconds'],
                          **({'error': job['error'], 'exitCode': code} if code else {}))
 

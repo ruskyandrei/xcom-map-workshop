@@ -71,6 +71,33 @@ class SceneMaths(unittest.TestCase):
 
 
 class OpenScene(fx.Computer):
+    def test_prepare_follows_queued_imports_unless_the_library_was_excluded(self):
+        from contextlib import nullcontext
+        from types import SimpleNamespace
+        from unittest.mock import patch, Mock
+        ws = self.workspace()
+        sf.write_scene(ws.cache)
+        for skip in (True, False):
+            client = Mock()
+            states = iter(('running', 'ready'))
+            def get(path):
+                if path == '/maps.json':
+                    return dict(maps=[dict(id=sf.MAP, ready=True)])
+                self.assertEqual(path, '/library.json')
+                return dict(status=dict(ready=True, scan=dict(state=next(states)), summary=dict(entries=4, donors=3)))
+            def follow(path, done, wait, **kwargs):
+                self.assertEqual(path, '/library/scan.json')
+                self.assertFalse(done(dict(state='running', merge='First')))
+                self.assertFalse(done(dict(state='running', merge='Second')))
+                self.assertTrue(done(dict(state='ready')))
+            client.get.side_effect = get
+            client.follow.side_effect = follow
+            with patch.object(game_scene.workspace, 'current', return_value=ws), \
+                    patch.object(game_scene.workspace_server, 'session', return_value=nullcontext(client)):
+                game_scene.run_prepare(SimpleNamespace(blank=None, map=[sf.MAP], no_library=skip))
+            self.assertEqual(client.follow.call_count, int(not skip))
+            client.post.assert_not_called()
+
     def test_an_import_needs_its_current_records_for_both_scene_readers(self):
         import catalogue
         import json

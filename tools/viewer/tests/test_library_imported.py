@@ -2,6 +2,7 @@
 imported maps are donors after the install's (one of Enemy Unknown's format when it was converted), a game map's copy of a piece is always its exemplar, an imported map is merged
 into the index or taken out of it alone (as a scan of every donor would make it), and every reader of a donor's file
 finds an imported map's in its folder. On scratch installs and libraries, with made-up scans."""
+import io
 import json
 from pathlib import Path
 import struct
@@ -189,7 +190,8 @@ class ScanTests(unittest.TestCase):
         # an import: the new map scanned alone and merged
         self.lent.append('Imp_B')
         self.asked.clear()
-        merged = library.scan(self.game, self.cache, jobs=1, only=['Imp_B'], imported=self.imported, merge=True)
+        with mock.patch('library_scan.kept_scans', side_effect=AssertionError('pure addition')):
+            merged = library.scan(self.game, self.cache, jobs=1, only=['Imp_B'], imported=self.imported, merge=True)
         self.assertEqual(self.asked, [('Imp_B', True)])
         self.assertEqual(same(merged), same(library.build_index(game_maps() + [map_a(), map_b()])))
         self.assertEqual(library.load_index(self.cache), merged)
@@ -204,6 +206,77 @@ class ScanTests(unittest.TestCase):
         self.assertEqual(same(library.load_index(self.cache)), same(alone))
         self.assertEqual(sorted(library.kept_scans(self.cache)), ['imp_a'])
         self.assertFalse(runner.drop('Imp_B'))                 # (not in the index any more)
+
+    def controlled(self):
+        for patch in (mock.patch('library.threading.Thread'), mock.patch('procs.launch'),
+                      mock.patch.object(library.LibraryRunner, 'install', return_value=self.game)):
+            patch.start()
+            self.addCleanup(patch.stop)
+        return library.LibraryRunner(self.cache, self.game, imported=self.imported)
+
+    def finish(self, runner, code=0):
+        tree = mock.Mock()
+        tree.proc.stdout = io.StringIO()
+        tree.proc.wait.return_value = code
+        runner._follow(runner.job, tree)
+
+    def test_three_imports_finish_in_one_scan_and_one_batch(self):
+        import map_import
+        from viewer import Handler, Live
+        from viewer_fixtures import made_up_map
+        self.lent.clear()
+        library.scan(self.game, self.cache, jobs=1, imported=self.imported)
+        runner = self.controlled()
+        handler = mock.Mock(path='/maps/import')
+        handler.same_origin.return_value = True
+        handler.imports = map_import.Imports(Live(dict(maps={}, defaultMap=None), library=runner), self.imported)
+        self.scans['Imp_C'] = imported(donor('Imp_C', [piece('E_1', mesh='Kit.Meshes.Only')]), 'c')
+        for n in ('Imp_A', 'Imp_B', 'Imp_C'):
+            source = self.root / f'{n}.upk'
+            source.write_bytes(made_up_map()[0])
+            handler.body_json.return_value = dict(file=str(source))
+            self.assertTrue(Handler.handle_imports(handler, 'POST'))
+            status, result = handler.send_json.call_args.args
+            self.assertEqual((status, result['map']['id']), (200, n))
+            self.lent.append(n)
+        runner.merge('imp_b')
+        self.assertEqual(runner.job['merge'], ['--only', 'Imp_A', '--merge'])
+        library.scan(self.game, self.cache, jobs=1, only=['Imp_A'], imported=self.imported, merge=True)
+        self.finish(runner)
+        self.assertTrue(runner.running())
+        self.assertEqual(runner.job['merge'], ['--only', 'Imp_B', 'Imp_C', '--merge'])
+        library.scan(self.game, self.cache, jobs=1, only=['Imp_B', 'Imp_C'], imported=self.imported, merge=True)
+        self.finish(runner)
+        self.assertFalse(runner.running())
+        self.assertFalse(runner.pending_path.exists())
+        self.assertEqual(same(runner.index()[0]), same(library.build_index(list(self.scans.values()))))
+
+    def test_imports_during_a_first_scan_follow_replacement_and_removal(self):
+        import map_import
+        runner = self.controlled()
+        runner.start()
+        library_map(self.imported, 'Imp_A')
+        library_map(self.imported, 'Imp_B')
+        runner.merge('Imp_A')
+        runner.merge('Imp_B')
+        map_import.remove(self.imported, 'Imp_B')
+        runner.drop('Imp_B')
+        library.scan(self.game, self.cache, jobs=1, imported=self.imported)
+        library_map(self.imported, 'Imp_A', data=b'replaced')
+        self.finish(runner)
+        self.assertEqual(runner.job['merge'], ['--only', 'Imp_A', '--merge'])
+
+    def test_interrupted_batch_resumes_without_retrying_the_failed_worker_in_a_loop(self):
+        library.scan(self.game, self.cache, jobs=1, imported=self.imported)
+        runner = self.controlled()
+        library_map(self.imported, 'Imp_B')
+        runner.merge('Imp_B')
+        self.finish(runner, code=1)
+        self.assertEqual(runner.job['state'], 'failed')
+        restarted = library.LibraryRunner(self.cache, self.game, imported=self.imported)
+        self.assertEqual(restarted.job['merge'], ['--only', 'Imp_B', '--merge'])
+        self.finish(restarted)
+        self.assertFalse(restarted.pending_path.exists())
 
     def test_each_map_is_read_with_its_cooks_scripts(self):
         # a game map with its own folder's; an imported map of Enemy Within's format with the install's; one of Enemy
