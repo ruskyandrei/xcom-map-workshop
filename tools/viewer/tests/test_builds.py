@@ -95,6 +95,7 @@ class Builds(unittest.TestCase):
         self.assertIsNone(self.runner.status(ID)['package'])
         started = self.runner.start(ID)
         self.assertEqual((started['state'], started['job']['revision']), ('running', 1))
+        self.assertEqual(started['job']['packageOptions'], dict(compact=True))
         s = self.wait_stage(ID, 'compile')
         end = time.time() + 20
         while not s['job']['progress'] and time.time() < end:
@@ -138,6 +139,37 @@ class Builds(unittest.TestCase):
         status = self.wait(ID, 'built')
         self.assertEqual(status['package']['packageOptions'], {})
         self.assertEqual(status['package']['savedBytes'], 0)
+
+    def test_package_options_on_project_build_resolve_once_and_keep_unchecked_choices(self):
+        self.go.touch()
+        for body, expected in [({}, dict(compact=True)),
+                               (dict(packageOptions=dict(paint256=True)), dict(compact=True, paint256=True)),
+                               (dict(packageOptions=dict(compact=False, paint256=True)), dict(paint256=True)),
+                               (dict(quick=True), {})]:
+            with self.subTest(body=body):
+                handler = mock.Mock(projects=self.store, builds=self.runner)
+                handler.project_route.return_value = 'build', ID
+                handler.body_json.return_value = body
+                Handler.handle_project(handler, 'POST')
+                code, start = handler.send_json.call_args.args
+                self.assertEqual(code, 202)
+                self.assertEqual(start['job']['packageOptions'], expected)
+                self.assertEqual(self.wait(ID, 'built')['package']['packageOptions'], expected)
+        for invalid in (None, [], {'compact': 1}, {'paint256': 'false'}):
+            with self.assertRaises(ProjectError):
+                self.runner.start(ID, options=invalid)
+
+    def test_private_baked_previews_and_prefab_tests_keep_standard_compression(self):
+        self.go.touch()
+        self.runner.pinned_command = lambda document, output, game, udk: self.runner.command(document)
+        private = Path(self.temp.name) / 'private.json'
+        private.write_text(json.dumps(self.store.load(ID)), encoding='utf-8')
+        for origin in ('prefab', 'bake'):
+            job = self.runner.start_pinned(private, self.output, 'game', None, False, None, origin=origin)
+            self.assertEqual(job['packageOptions'], {})
+            self.assertTrue(self.runner.attempt.done.wait(30))
+            self.assertEqual(job['state'], 'built')
+            self.assertEqual(self.runner.package(ID, job['variant'])['packageOptions'], {})
 
     def test_a_quick_build_runs_build_py_quick(self):
         started = self.runner.start(ID, quick=True)

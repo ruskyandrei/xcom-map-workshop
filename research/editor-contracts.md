@@ -1600,6 +1600,17 @@ them is seen as a change to it.
   `fetch-map`, `projects`, `needs --editor`, `prefab list --editor`, `prefab fetch`, `asset list --editor` and
   `asset fetch` only read there, copying what they take into the workspace (`needs` takes nothing: it says what a
   map's working copy needs of the maps and models it is made of). The asset commands' routes are section 27c's.
+- **Map package choices** apply to one build. `POST /projects/<id>/build` takes `quick` (default false)
+  and an optional `packageOptions` object. The queue's `POST /manager/queue` takes the same options
+  and always builds full maps. Both accept only boolean `compact` and `paint256` keys. Full builds use
+  denser lossless compression by default. Quick builds use faster standard compression. An explicit
+  `compact: false` requests standard compression on a full build. The command equivalents are
+  `--compact` and `--no-compact`. Only `paint256: true` (`--paint-256`) drops fine painted-ground detail.
+  Private bake previews and prefab tests keep standard compression.
+  A queue row, attempt and published manifest identify only enabled choices. Omitted manifest choices
+  are off. Resume and recovery honor saved rows, including older full builds without `compact`.
+  Resubmitting a request ID with an identical body returns the original receipt. Adding an already
+  waiting or running project with different effective options returns a conflict.
 - **What it reads of the user's library** it copies, never moves or changes. `GET /prefabs.json` gives each prefab's
   id, exact name, revision, tiles and whether a preview is kept, and a file the server can't read as an entry with
   `error`, named by its file; `GET /prefabs/<id>/recovery.json` says whether a page keeps unsaved changes of it.

@@ -2812,17 +2812,37 @@ class Builds(unittest.TestCase):
         self.assertEqual(report['savedBytes'], 6)
         self.assertEqual(sum(p['bytes'] for p in report['packages']), report['after'])
         self.assertEqual(len(report['packages']), 3)
-        self.assertEqual(self.make(compact=True).package_options, {'compact': True})
-        self.assertEqual(self.make(paint256=True).package_options, {'paint256': True})
+        self.assertEqual(self.make().package_options, dict(compact=True))
+        self.assertEqual(self.make(quick=True).package_options, {})
+        self.assertEqual(self.make(quick=True, compact=True).package_options, dict(compact=True))
+        self.assertEqual(self.make(paint256=True).package_options, dict(compact=True, paint256=True))
+        self.assertEqual(self.make(compact=False, paint256=True).package_options, dict(paint256=True))
+        self.assertEqual(self.make(compress=False).package_options, {})
         with self.assertRaises(build.BuildError):
             self.make(compact=True, compress=False)
+
+    def test_the_command_selects_the_same_compression_as_a_direct_build(self):
+        args = [str(self.project), '--pinned', '--game', str(self.lwr), '--cache', self.tmp.name,
+                '--output', str(self.output)]
+        for flags, expected in [([], dict(compact=True)), (['--quick'], {}), (['--no-compress'], {}),
+                                (['--quick', '--compact'], dict(compact=True)),
+                                (['--no-compact', '--paint-256'], dict(paint256=True)),
+                                (['--paint-256'], dict(compact=True, paint256=True))]:
+            with self.subTest(flags=flags), mock.patch.object(build.Build, 'run', autospec=True) as run:
+                self.assertEqual(build.main(args + flags), 0)
+                builder = run.call_args.args[0]
+                self.assertEqual(builder.package_options, expected)
+                self.assertEqual(builder.compress_packages, '--no-compress' not in flags)
+        for flag in ('--no-compact', '--no-compress'):
+            with self.assertRaises(SystemExit), mock.patch.object(sys, 'stderr'):
+                build.main(args + ['--compact', flag])
 
     def test_every_package_is_compressed_last_and_hashed_as_compressed(self):
         """The compressed builds plan, S3 (F-266): the last stage compresses every package of the folder (the map, its
         intro copy, the cooked patch), after the lightmaps go inside the map and the copies are made; the manifest's
         hashes are of the compressed files, and it says what the pass did, as the log does."""
         self.packed = True
-        m = self.make().run()
+        m = self.make(compact=False).run()
         cooked = self.output / VARIANT / 'CookedPCConsole'
         names = sorted(p.name for p in cooked.iterdir())
         self.assertEqual(sorted(self.compressed_calls), names)

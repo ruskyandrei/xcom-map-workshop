@@ -6,7 +6,7 @@ has it: what the editor installed into it is taken out (installs.maps_text).
 
   python -B tools/editor/build.py <project file | project id or name> [--cache <viewer cache>] [--output <builds folder>]
       [--radius 1024] [--lwr <install>] [--udk <UDK 2011-09>] [--family other ...] [--quick] [--work <folder>]
-      [--compact | --no-compress] [--paint-256]
+      [--compact | --no-compact | --no-compress] [--paint-256]
 
 --quick is the editor's Build with Bake the lighting off (its default): the edit made in the map exactly as a full
 build makes it, but its lighting not baked (stage 4 without the relight), in seconds instead of minutes. Pathing, cover
@@ -971,7 +971,7 @@ class BuildInputs:
     assets: object = None
     # Only a private Bake preview on the blank stage can borrow another map's static sky (F-895).
     preview_environment: object = None
-    compact: bool = False     # denser LZO on final outputs only
+    compact: bool | None = None    # denser LZO by default for compressed full builds
     paint256: bool = False    # drop fine levels only from baked paint pages
 
 
@@ -991,7 +991,10 @@ class Build:
         self.compress_packages = bool(inputs.compress)
         if inputs.compact and not inputs.compress:
             raise BuildError('Compact packages require compression.')
-        self.package_options = {k: True for k in ('compact', 'paint256') if getattr(inputs, k)}
+        options = dict(paint256=inputs.paint256)
+        if inputs.compact is not None:
+            options['compact'] = inputs.compact
+        self.package_options = build_runs.package_options(options, default_compact=self.compress_packages and not self.quick)
         self.enable = tuple(inputs.enable)
         self.foreign = tuple(inputs.foreign)
         self.cache, self.output, self.lwr = Path(inputs.cache), Path(inputs.output), Path(inputs.lwr)
@@ -3342,7 +3345,10 @@ def main(argv=None):
     a.add_argument('--work', type=Path, help='the build\'s work folder (default: <output>/.work/<Variant>-<stamp>; a '
                                               'prefab test\'s, w beside its project file)')
     compression = a.add_mutually_exclusive_group()
-    compression.add_argument('--compact', action='store_true', help='spend extra time on lossless package compression')
+    compression.add_argument('--compact', action='store_true', default=None,
+                             help='spend extra time on denser lossless compression (default for full builds)')
+    compression.add_argument('--no-compact', dest='compact', action='store_false', default=None,
+                             help='use faster standard compression (default for Quick builds)')
     a.add_argument('--paint-256', dest='paint256', action='store_true',
                    help='limit baked paint pages to 256 pixels per side for this build, losing close-up detail')
     compression.add_argument('--no-compress', dest='compress', action='store_false',

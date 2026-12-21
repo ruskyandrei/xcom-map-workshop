@@ -20,7 +20,7 @@ from catalogue import PackageDigests, load_catalogue, public_catalogue, with_ins
 from projects import CONDITIONS, ProjectError, ProjectStore, draft_query
 from prefabs import MAX_PICTURE, PrefabStore
 from prefab_tests import PrefabTests
-from builds import BuildRunner, package_options
+from builds import BuildRunner
 import editor_log
 from bug_report import BugReports, default_folder as reports_folder
 import build_light
@@ -585,7 +585,7 @@ class Handler(SimpleHTTPRequestHandler):
                 request = self.body_json() if self.body_length() else None
                 body = request if isinstance(request, dict) else {}
                 self.send_json(202, self.builds.start(project_id, quick=body.get('quick') is True,
-                                                      options=package_options(body.get('packageOptions', {}))))
+                                                      options=body.get('packageOptions', {})))
             elif kind == 'build-status' and method == 'GET':
                 self.send_json(200, self.builds.status(project_id))
             elif kind == 'build-cancel' and method == 'POST':

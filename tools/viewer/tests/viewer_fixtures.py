@@ -318,7 +318,10 @@ m = dict(schema='xcom-map-workshop/variant-package', schemaVersion=1, buildId=bu
          seconds=241, project=dict(id=doc['id'], revision=doc['revision']), variant=variant,
          files={'CookedPCConsole/%%s.upk' %% variant: hashlib.sha256(content).hexdigest()},
          **({'attempt': attempt} if attempt else {}))
-options = {k: True for k, flag in [('compact', '--compact'), ('paint256', '--paint-256')] if flag in rest}
+assert not ('--compact' in rest and '--no-compact' in rest)
+options = {'paint256': True} if '--paint-256' in rest else {}
+if '--compact' in rest or (not quick and '--no-compact' not in rest):
+    options['compact'] = True
 if options:
     m.update(packageOptions=options, compressed=dict(after=1234, savedBytes=567 if 'compact' in options else 0))
 if quick:       # a full build's manifest is written as before quick builds: no times, no quick

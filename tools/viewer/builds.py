@@ -338,13 +338,14 @@ class Attempt:
 
 
 PACKAGE_FLAGS = {'compact': '--compact', 'paint256': '--paint-256'}
+_DEFAULT_OPTIONS = object()
 
 
-def package_options(raw):
-    """Normalize per-attempt choices. Never turn request text into command-line arguments."""
+def package_options(raw, *, default_compact=False):
+    """Resolve new requests once. A saved row or manifest already names every enabled option."""
     if not isinstance(raw, dict) or any(k not in PACKAGE_FLAGS or not isinstance(v, bool) for k, v in raw.items()):
         raise ProjectError(400, 'Package options must be compact and paint256 booleans.', code='package-options')
-    return {k: True for k in PACKAGE_FLAGS if raw.get(k)}
+    return {k: True for k in PACKAGE_FLAGS if raw.get(k, k == 'compact' and default_compact)}
 
 
 def package_summary(manifest):
@@ -394,9 +395,10 @@ class BuildRunner:
         """The folder of the attempts' snapshots (capture), shared with the build queue."""
         return self.output / '.work' / 'queue-attempts'
 
-    def start(self, project_id, quick=False, *, options=None):
+    def start(self, project_id, quick=False, *, options=_DEFAULT_OPTIONS):
         """Start building the saved project; `quick`: build.py --quick, the edit without its lighting baked. The
         project is captured first (capture), and build.py builds that snapshot."""
+        options = package_options({} if options is _DEFAULT_OPTIONS else options, default_compact=not quick)
         attempt_id = str(uuid4())
         folder = self.attempts() / attempt_id
         try:
@@ -471,6 +473,9 @@ class BuildRunner:
                output=None, snapshot=None, digest=None, picture=None, assets=None, options=None):
         options = package_options({} if options is None else options)
         command = command + [PACKAGE_FLAGS[k] for k in options]
+        # Preserve older queued rows and private preview or prefab builds through the CLI's full-build default.
+        if not quick and 'compact' not in options:
+            command.append('--no-compact')
         attempt_id = attempt_id or str(uuid4())
         variant = (document.get('output') or {}).get('shipAs')
         output = Path(output) if output else self.output
