@@ -146,6 +146,14 @@ class Lines(unittest.TestCase):
 
 
 class Reading(Scratch):
+    def test_many_taken_names_read_the_library_once_for_a_suggestion(self):
+        path = self.put(self.root / 'incoming', 'Place')
+        for n in range(1, 65):
+            library_map(self.library, 'Place' if n == 1 else f'Place_{n}')
+        with mock.patch.object(map_sources, 'library_names', wraps=map_sources.library_names) as names:
+            self.assertEqual(map_import.read(path, self.game, self.library)['name']['suggestion'], 'Place_65')
+            names.assert_called_once_with(self.library)
+
     def test_actor_list_warning_distinguishes_unreadable_from_empty(self):
         for name, owner in [('Empty', 2), ('Damaged', 0)]:
             path = self.put(self.root / 'loose', name, actor_owner=owner)
@@ -283,6 +291,36 @@ class Reading(Scratch):
 
 
 class Importing(Scratch):
+    def test_import_rejects_a_changed_preview_and_a_bad_copy(self):
+        import shutil
+        path = self.pack()
+        request = dict(preview=map_import.read(path, self.game, self.library)['preview'])
+        (path.parent / 'XComLWRMapPacks.ini').write_bytes(b'')
+        with self.assertRaises(map_import.ImportRefused) as stale:
+            map_import.import_map(path, request, self.game, self.library)
+        self.assertEqual(stale.exception.status, 409)
+        request = dict(preview=map_import.read(path, self.game, self.library)['preview'])
+        path.write_bytes(made_up_map()[0])
+        with self.assertRaises(map_import.ImportRefused):
+            map_import.import_map(path, request, self.game, self.library)
+        with mock.patch.object(shutil, 'copyfile', side_effect=lambda src, dst: Path(dst).write_bytes(b'wrong')):
+            with self.assertRaises(map_import.ImportRefused):
+                map_import.import_map(path, {}, self.game, self.library)
+        self.assertEqual(list(self.library.iterdir()), [])
+
+    def test_submission_reads_one_package_and_one_set_of_records(self):
+        import package_edit
+        import upkinfo
+        path = self.put(self.root / 'loose', 'Plain')
+        path.write_bytes(package_edit.compressed_layout(path.read_bytes()))
+        with mock.patch.object(upkinfo, 'load', wraps=upkinfo.load) as load, \
+                mock.patch.object(map_import, 'records_beside', wraps=map_import.records_beside) as records:
+            entry = map_import.import_map(path, {}, self.game, self.library)
+        self.assertEqual(load.call_count, 1)
+        self.assertIsInstance(load.call_args.kwargs['snapshot'], bytes)
+        records.assert_called_once()
+        self.assertEqual(entry['source']['sha256'], entry['sha256'])
+
     def test_only_an_explicit_independent_build_renames_its_own_family(self):
         path = self.put(self.root / 'published', 'NorthQuay')
         line = map_record('NorthQuay', (), display='NorthQuay (Pier 7, Abduction) |0')

@@ -118,7 +118,6 @@ def package_facts(path):
     is refused with a sentence (ImportRefused 422)."""
     from package import FormatError, Package      # (it puts tools/upk on the path)
     from scene_metadata import level_list
-    import upkinfo
     path = Path(path)
     try:
         with path.open('rb') as stream:
@@ -133,7 +132,10 @@ def package_facts(path):
                     'editor imports maps of Enemy Within (licensee 64) and of Enemy Unknown (59), version 845.',
                'import-format')
     try:
-        p = Package(path)
+        snapshot = path.read_bytes()
+        if snapshot[:12] != head:
+            refuse(409, 'The package changed while being read. Choose it again.', 'import-changed')
+        p = Package(path, snapshot=snapshot)
     except (OSError, ValueError, FormatError, struct.error, IndexError, KeyError) as error:
         refuse(422, f'{path.name} can\'t be read as a package: {error}', 'import-format')
     if 'TheWorld.PersistentLevel' not in p.by_name:
@@ -155,12 +157,8 @@ def package_facts(path):
                     empty.append(p.name(k))
             except (ValueError, struct.error, IndexError, KeyError):
                 pass
-    try:
-        _, raw = upkinfo.load(path, raw=True)
-        compressed = bool(raw.get('chunks'))
-    except (OSError, ValueError, struct.error, IndexError, KeyError):
-        compressed = None
-    return dict(size=path.stat().st_size, licensee=licensee, compressed=compressed, caches=caches, emptyTop=empty,
+    return dict(size=len(snapshot), licensee=licensee, compressed=bool(p.header.get('chunks')),
+                sha256=hashlib.sha256(snapshot).hexdigest(), caches=caches, emptyTop=empty,
                 floorsUnlisted=licensee == 59 and _floors_unlisted(p), actorListUnreadable=level_list(p) is None)
 
 
@@ -325,7 +323,18 @@ def label_of(name):
     return ' '.join(w for w in words if w) or name
 
 
-def name_taken(name, game, imported, taken=None, copies=()):
+def _occupied(game, imported):
+    """Snapshot for one name search. The writer takes a fresh one under the import lock."""
+    installed = set()
+    for folder in settings.cooked_folders(game) if game is not None else ():
+        try:
+            installed.update(p.name.casefold() for p in folder.iterdir())
+        except OSError:
+            continue
+    return installed, {n.casefold() for n in map_sources.library_names(imported)}
+
+
+def name_taken(name, game, imported, taken=None, copies=(), *, occupied=None):
     """Why the map name `name` can't be the library's, or None: not a map name, too long, a package of the game's of
     that name (either cooked folder, any case), a name the library holds (a map, a stream it keeps), or what
     `taken(names)` says (outputnames.Claims: a project's output names, a build, a file of the install). `copies`: the
@@ -336,30 +345,25 @@ def name_taken(name, game, imported, taken=None, copies=()):
     if len(name) > NAME_LIMIT:
         return f'a map name has at most {NAME_LIMIT} characters'
     names = [name] + [head + name for head in copies]
-    wanted = {f'{n}.upk'.casefold(): n for n in names}
-    if game is not None:
-        for folder in settings.cooked_folders(game):
-            try:
-                hit = next((wanted[p.name.casefold()] for p in folder.iterdir() if p.name.casefold() in wanted), None)
-            except OSError:
-                continue
-            if hit:
-                return 'the game has a package of that name' if hit == name else f'the game has a package {hit}'
-    held = {n.casefold() for n in map_sources.library_names(imported)}
+    installed, held = occupied or _occupied(game, imported)
+    hit = next((n for n in names if f'{n}.upk'.casefold() in installed), None)
+    if hit:
+        return 'the game has a package of that name' if hit == name else f'the game has a package {hit}'
     hit = next((n for n in names if n.casefold() in held), None)
     if hit:
         return 'your imported maps have a map of that name' if hit == name else f'your imported maps hold {hit}'
     return taken(names) if taken else None
 
 
-def free_name(stem, game, imported, taken=None, copies=()):
+def free_name(stem, game, imported, taken=None, copies=(), *, occupied=None):
     """The first free name from `stem` (cut to NAME_LIMIT, then numbered as a new project's map name is), or None."""
     stem = re.sub(r'[^A-Za-z0-9_-]', '_', stem) or 'Map'
     stem = stem if re.match(r'[A-Za-z_]', stem) else 'Map_' + stem
+    occupied = occupied or _occupied(game, imported)
     for n in range(1, 1000):
         tail = '' if n == 1 else f'_{n}'
         candidate = stem[:NAME_LIMIT - len(tail)] + tail
-        if name_taken(candidate, game, imported, taken, copies) is None:
+        if name_taken(candidate, game, imported, taken, copies, occupied=occupied) is None:
             return candidate
     return None
 
@@ -406,9 +410,30 @@ def game_caches(game):
 def read(file, game, imported, taken=None):
     """What the import step shows for the package `file` (see the module notes); nothing is changed. Refused (an
     ImportRefused) only for a file that is not a map package of a game the editor reads."""
+    return _inspect(file, game, imported, taken, suggest=True)[0]
+
+
+def _stamp(files):
+    out = []
+    for path in sorted(files):
+        stat = path.stat()
+        out.append((str(path), stat.st_size, stat.st_mtime_ns))
+    return out
+
+
+def _config_stamp(path):
+    """Only the map and possible record sources. Other packages beside them can number in the thousands."""
+    files = [path] + [p for p in path.parent.iterdir() if p.suffix.casefold() in ('.ini', '.txt')]
+    files.extend(folder / 'manifest.json' for folder in (path.parent, path.parent.parent)
+                 if (folder / 'manifest.json').is_file())
+    return _stamp(files)
+
+
+def _inspect(file, game, imported, taken, *, suggest=False):
     path = Path(str(file or '')).expanduser()
     if not str(file or '').strip() or path.suffix.lower() != '.upk' or not path.is_file():
         refuse(404, 'Choose a map package (a .upk file).', 'import-file')
+    stamp = _config_stamp(path)
     facts = package_facts(path)
     stem = path.stem
     found = records_beside(path, stem, game)
@@ -430,7 +455,8 @@ def read(file, game, imported, taken=None):
             row['landing'] = True
         streams.append(row)
     heads = copy_heads([s['name'] for s in streams if s['state'] == 'beside'], stem)
-    why = name_taken(stem, game, imported, taken, heads)
+    occupied = _occupied(game, imported) if suggest else None
+    why = name_taken(stem, game, imported, taken, heads, occupied=occupied) if suggest else None
     have = game_caches(game)
     # (inside: whether the import can put a cache beside it inside the map: not where an unconverted Enemy Unknown
     # map's textures keep empty mip entries, which can't be written inline)
@@ -468,11 +494,15 @@ def read(file, game, imported, taken=None):
     if not found['records']:
         notes.append('No record of it was found beside the file: tick the missions it serves, and its records are '
                      'made from the game\'s own (landing with the game\'s intro, which has no case for it: no fly-in).')
-    return dict(file=str(path), fileName=path.name, size=facts['size'], licensee=facts['licensee'],
+    sidecars = [path.parent / (row['name'] + suffix) for rows, suffix in ((streams, '.upk'), (caches, '.tfc'))
+                for row in rows if row['state'] == 'beside']
+    stamp += _stamp(sidecars)
+    preview = hashlib.sha256(json.dumps([facts['sha256'], stamp, found, streams, caches], sort_keys=True).encode()).hexdigest()
+    shown = dict(file=str(path), fileName=path.name, size=facts['size'], licensee=facts['licensee'], preview=preview,
                 actorListUnreadable=facts['actorListUnreadable'],
                 format='eu' if facts['licensee'] == 59 else 'ew', unconverted=unconverted,
                 name=dict(value=stem, free=why is None, why=why,
-                          suggestion=None if why is None else free_name(stem, game, imported, taken, heads)),
+                          suggestion=None if why is None else free_name(stem, game, imported, taken, heads, occupied=occupied)),
                 label=label_of(stem),
                 records=dict(source=found['source'], count=len(found['records']),
                              missions=[dict(group=g, type=t, label=l) for g, t, l in kinds],
@@ -483,6 +513,7 @@ def read(file, game, imported, taken=None):
                                                 ship=bool(v.get('ufo')), needs=v.get('needs'))
                                            for k, v in missions.ADDED_KINDS.items()],
                 library=str(imported) if imported else None)
+    return shown, found, stamp, sidecars, facts['sha256']
 
 
 # ------------------------------------------------------------------------------------------------- the import
@@ -564,14 +595,16 @@ def _move_inside(src, dst, caches, folder, work, keep=False):
     return dict(moved=moved, kept=kept)
 
 
-def import_map(file, request, game, imported, taken=None):
+def import_map(file, request, game, imported, taken=None, *, refresh_taken=None):
     """The map `file` copied into the library `imported` (see the module notes). `request`: {name, label, missions}:
     the name (the package's, or another where it is taken), the label, and the mission kinds ticked where no record
     was found. The new entry (map_sources.read_entry), with `notes`."""
     if imported is None:
         refuse(409, 'This editor has no folder for imported maps.', 'import-library')
     request = request if isinstance(request, dict) else {}
-    found = read(file, game, imported, taken)
+    found, beside, stamp, sidecars, source_digest = _inspect(file, game, imported, taken)
+    if 'preview' in request and request['preview'] != found['preview']:
+        refuse(409, 'The map or its companion files changed. Choose it again to review them.', 'import-changed')
     path = Path(found['file'])
     old = path.stem
     name = request.get('name') or found['name']['value']
@@ -579,13 +612,9 @@ def import_map(file, request, game, imported, taken=None):
         refuse(400, 'Send the map\'s name.', 'import-request')
     copies = [s for s in found['streams'] if s['state'] == 'beside']
     heads = copy_heads([s['name'] for s in copies], old)
-    why = name_taken(name, game, imported, taken, heads)
-    if why:
-        refuse(409, f'The name {name} can\'t be used: {why}.', 'import-name')
     own = {s['name']: s['name'][:-len(old)] + name if copy_heads([s['name']], old) else s['name'] for s in copies}
     label = request.get('label') if isinstance(request.get('label'), str) and request['label'].strip() else found['label']
     label = re.sub(r'\s+', ' ', label).strip()[:80]
-    beside = records_beside(path, old, game)
     notes = list(found['notes'])
     if beside['records']:
         records = [renamed(r, old, name, own, independent=beside.get('independent', False)) for r in beside['records']]
@@ -603,8 +632,9 @@ def import_map(file, request, game, imported, taken=None):
     rules = [renamed(m, old, name) for m in beside['miniMods']]
     library = Path(imported)
     with LOCK:
-        if map_sources.library_entry(library, name) is not None:
-            refuse(409, f'Your imported maps have {name} already.', 'import-name')
+        why = name_taken(name, game, imported, refresh_taken() if refresh_taken else taken, heads)
+        if why:
+            refuse(409, f'The name {name} can\'t be used: {why}.', 'import-name')
         library.mkdir(parents=True, exist_ok=True)
         scratch = library / f'.import-{uuid.uuid4().hex[:12]}'
         scratch.mkdir()
@@ -635,8 +665,9 @@ def import_map(file, request, game, imported, taken=None):
                     shutil.copyfile(src, scratch / src.name)
                     streams.append(src.name)
             shutil.rmtree(work, ignore_errors=True)
-            digest = hashlib.sha256(target.read_bytes()).hexdigest()
-            source_digest = hashlib.sha256(path.read_bytes()).hexdigest() if path.stat().st_size < (1 << 31) else None
+            digest = _file_digest(target)
+            if (not moved and digest != source_digest) or _config_stamp(path) + _stamp(sidecars) != stamp:
+                refuse(409, 'The map or its companion files changed during import. Choose it again.', 'import-changed')
             doc = dict(schema=map_sources.SCHEMA, schemaVersion=map_sources.SCHEMA_VERSION, name=name, label=label,
                        records=records, landingZones=zones, miniMods=rules,
                        source=dict(file=path.name, size=found['size'], sha256=source_digest,
@@ -850,7 +881,7 @@ class Imports:
         if not isinstance(request, dict):
             raise ProjectError(400, 'Send {file, name, label, missions}.')
         game = self.game()
-        entry = import_map(request.get('file'), request, game, self.imported, self.taken())
+        entry = import_map(request.get('file'), request, game, self.imported, refresh_taken=self.taken)
         import catalogue
         fresh = self.listed(entry)
         shown = catalogue.public_catalogue(dict(defaultMap=None, maps={entry['name']: fresh}))['maps'][0]

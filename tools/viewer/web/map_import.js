@@ -180,7 +180,7 @@ export function createMapImport({ els, onImported, say }) {
     setBusy(true);
     message(`Copying ${read.fileName} into your library…`, false);
     let done;
-    try { done = await call('POST', '/maps/import', { file: read.file, name: read.name.free ? read.name.value : name, label, missions }); }
+    try { done = await call('POST', '/maps/import', { file: read.file, preview: read.preview, name: read.name.free ? read.name.value : name, label, missions }); }
     catch (error) { setBusy(false); message(`Not imported: ${error.message}`); return; }
     setBusy(false);
     shut({ done, read });
@@ -227,7 +227,7 @@ export function createMapImport({ els, onImported, say }) {
           if (many && !asks(read)) {
             say(`Copying ${fileName} into your library${of}…`);
             const missions = [...new Set(read.records.missions.map(m => m.type))];
-            answer = { done: await call('POST', '/maps/import', { file: read.file, name: read.name.value, label: read.label, missions }), read };
+            answer = { done: await call('POST', '/maps/import', { file: read.file, preview: read.preview, name: read.name.value, label: read.label, missions }), read };
           } else {
             say(many ? `${fileName}${of}: the import step asks for its ${read.name.free ? 'missions' : 'name'}.` : null);
             answer = await ask(of);

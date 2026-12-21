@@ -183,11 +183,14 @@ def clsname(idx,imps,exps):
     if idx>len(exps): raise _out_of_range('class', idx, imps, exps)
     return exps[idx-1]['name']
 
-def load(path, raw=False):
+def load(path, raw=False, *, snapshot=None):
     """(the package's bytes, decoded when compressed, and its summary). `raw`: the bytes as they are in the file (the
     command line's --raw). A library function: it reads no command line and adds to sys.path once, when the module
     loads, not at every package (review finding 50). A damaged package is a ValueError (KB-9)."""
-    with open(path,'rb') as f: b=f.read()
+    if snapshot is None:
+        with open(path,'rb') as f: b=f.read()
+    else:
+        b=bytes(snapshot)
     if len(b)<8: raise ValueError('%s: %d bytes, too few for a package' % (path, len(b)))
     tag,block=struct.unpack_from('<II',b,0)
     if tag==0x9E2A83C1 and block==131072 and not raw:
@@ -201,7 +204,7 @@ def load(path, raw=False):
     h=summary(b)
     if h['chunks'] and not raw:
         import decomp
-        b,h=decomp.decompress_pkg(path)
+        b,h=decomp.decompress_bytes(b)
     return b,h
 
 if __name__=='__main__':

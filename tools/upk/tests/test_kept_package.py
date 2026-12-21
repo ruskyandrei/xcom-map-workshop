@@ -51,6 +51,14 @@ class KeptPackage(unittest.TestCase):
             self.assertTrue(decomp.decompress_bytes(self.a)[0].endswith(b'first'))
         self.assertTrue(decomp.decompress_pkg(self.path)[0].endswith(b'other'))
 
+    def test_loading_the_package_decodes_the_bytes_already_inspected(self):
+        import upkinfo
+        self.path.write_bytes(self.b)
+        with mock.patch.object(decomp, 'decompress_pkg', side_effect=AssertionError('reopened the package')):
+            self.assertTrue(upkinfo.load(self.path, snapshot=self.a)[0].endswith(b'first'))
+            self.assertTrue(upkinfo.load(self.path)[0].endswith(b'other'))
+            self.assertEqual(upkinfo.load(self.path, raw=True, snapshot=self.a)[0], self.a)
+
     def test_expected_input_is_checked_before_cache_use_even_for_raw_packages(self):
         for data in (self.b, package(b'other')):
             self.path.write_bytes(data)

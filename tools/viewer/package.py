@@ -100,11 +100,11 @@ class Reader:
 
 
 class Package:
-    def __init__(self, path, caches=None):
+    def __init__(self, path, caches=None, *, snapshot=None):
         """`caches`: the folder its texture caches are in where none is beside it (cache_file), or None."""
         self.path = Path(path).resolve()
         self.caches = caches
-        self.data, self.header = upkinfo.load(self.path)
+        self.data, self.header = upkinfo.load(self.path, snapshot=snapshot)
         # licensee 59 is Enemy Unknown's own cook: read as EW's but for a fractured mesh's fragments (native_fields)
         if self.header["ver"] != 845 or self.header["lic"] not in (0,59,64):
             raise FormatError("This importer supports v845 packages of EW (licensee 64), Enemy Unknown (59) and the UDK (0) only")
