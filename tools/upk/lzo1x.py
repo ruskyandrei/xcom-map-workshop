@@ -135,7 +135,7 @@ def decompress(src, out_len=None):
     given `out_len`, for output of another length: a damaged package fails as the readers' guards expect (review
     finding 50)."""
     try:
-        out = _decompress(src)
+        out = _decompress(src, out_len)
     except IndexError:
         raise ValueError('LZO block cut short (%d bytes)' % len(src)) from None
     if out_len is not None and len(out) != out_len:
@@ -143,15 +143,20 @@ def decompress(src, out_len=None):
     return out
 
 
-def _decompress(src):
+def _overrun(end, expected):
+    return ValueError('LZO block gives at least %d bytes, not %d' % (end, expected))
+
+
+def _decompress(src, expected):
     dst = bytearray()
     ip = 0
-    n = len(src)
     t = src[ip]
     state = 0
     if t > 17:
         ip += 1
         t -= 17
+        if expected is not None and t > expected:
+            raise _overrun(t, expected)
         dst += src[ip:ip+t]; ip += t
         state = 4 if t >= 4 else t
         # fall into main loop with the state set
@@ -167,6 +172,8 @@ def _decompress(src):
                         t += 255; ip += 1
                     t += 15 + src[ip]; ip += 1
                 t += 3
+                if expected is not None and len(dst) + t > expected:
+                    raise _overrun(len(dst) + t, expected)
                 dst += src[ip:ip+t]; ip += t
                 state = 4
                 continue
@@ -208,9 +215,14 @@ def _decompress(src):
             s = v & 3
         # All match instructions end here. Copy one slice, repeating
         # the last dist bytes when the match overlaps its own output.
-        start = len(dst) - dist
+        pos = len(dst)
+        start = pos - dist
         if start < 0:
             raise ValueError('lookbehind overrun')
+        # Check the entire instruction, including its trailing literals, before multiplying
+        # a byte string by a match length supplied by the stream.
+        if expected is not None and pos + length + s > expected:
+            raise _overrun(pos + length + s, expected)
         if dist >= length:
             dst += dst[start:start + length]
         elif dist == 1:

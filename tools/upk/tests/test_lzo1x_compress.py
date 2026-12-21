@@ -4,6 +4,7 @@ from pathlib import Path
 import random
 import sys
 import unittest
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -94,6 +95,29 @@ def planted(dist, length, seed=1):
 
 def matches(ops):
     return [o for o in ops if o[0] in ('M2', 'M3', 'M4')]
+
+
+class Expansion(unittest.TestCase):
+    def test_expansion_stops_before_writing_past_the_block(self):
+        class Guarded(bytearray):
+            def __iadd__(self, part):
+                if len(self) + len(part) > 7:
+                    raise AssertionError('wrote beyond the declared block')
+                return super().__iadd__(part)
+
+        # Four literals then a repeat at distance one. One extension byte can add 255 bytes.
+        start = bytes([21]) + b'abcd'
+        end = b'\x11\0\0'
+        long_match = start + bytes([32, 0, 1, 0, 0]) + end
+        self.assertEqual(len(lzo1x.decompress(long_match)), 293)
+        cases = {'short match': start + bytes([96, 0]) + end, 'long match': long_match,
+                 'trailing literal': start + bytes([65, 0]) + b'x' + end,
+                 'initial literals': bytes([25]) + b'abcdefgh' + end,
+                 'literal run': bytes([5]) + b'abcdefgh' + end}
+        with mock.patch.object(lzo1x, 'bytearray', Guarded, create=True):
+            for name, data in cases.items():
+                with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'not 7'):
+                    lzo1x.decompress(data, 7)
 
 
 class RoundTrips(unittest.TestCase):
