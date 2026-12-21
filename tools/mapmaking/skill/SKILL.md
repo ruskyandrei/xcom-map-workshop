@@ -160,10 +160,11 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
    user-controlled game test.
 8. **Baked build**: `mapmaker build <key>` (minutes; lit as the game will show it). It starts unchecked: run the
    checks again on it, as the quick build's do not carry over.
-   For a smaller package use `mapmaker build <key> --compact`. This spends more time on lossless
-   compression. Only with the author's agreement, `mapmaker build <key> --compact --paint-256`
-   also limits painted ground pages to 256 pixels per side and loses fine detail. Each build starts
-   with full paint detail unless requested. Check `mapmaker check size <key>` for actual bytes and
+   Full builds use smaller lossless packages by default. For standard compression use
+   `mapmaker build <key> --no-compact`. Quick builds use standard compression unless you run
+   `mapmaker build <key> --quick --compact`. Both modes keep full paint detail by default.
+   Only with the author's agreement, `mapmaker build <key> --paint-256` limits painted
+   ground pages to 256 pixels per side and loses fine detail. Check `mapmaker check size <key>` for actual bytes and
    compare the same lighting mode. The size forecast cannot predict exact compressed savings.
 9. **Report** (below) with pictures, and the short list of what to look at in the game
    ([in-the-game.md](references/in-the-game.md)). Run [checklist.md](references/checklist.md) before calling it done.

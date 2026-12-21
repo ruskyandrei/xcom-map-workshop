@@ -392,9 +392,14 @@ def package_of(run, builds=None):
 def build_again(key, build):
     """Keep the verified build's choices in retry instructions, including after a stale check."""
     from builds import PACKAGE_FLAGS
-    options = build.get('packageOptions') or {}
-    flags = ['--quick'] if build.get('mode', 'quick') == 'quick' else []
-    flags.extend(flag for name, flag in PACKAGE_FLAGS.items() if isinstance(options, dict) and options.get(name) is True)
+    options = build.get('packageOptions')
+    if not isinstance(options, dict):
+        options = {}
+    quick = build.get('mode', 'quick') == 'quick'
+    flags = ['--quick'] if quick else []
+    if not quick and options.get('compact') is not True:
+        flags.append('--no-compact')  # older full builds and explicit standard compression
+    flags.extend(flag for name, flag in PACKAGE_FLAGS.items() if options.get(name) is True)
     return ' '.join(['mapmaker', 'build', key, *flags])
 
 
@@ -701,7 +706,9 @@ def _follow_queue(client, view, run, project_id, key, wait):
     import uuid
     build = run.record['build']
     request = dict(projects=[project_id], queueId=view.get('queueId'), expectedRevision=view.get('revision'), requestId=str(uuid.uuid4()))
-    request.update(_package_request(build))
+    # A full request must distinguish an explicit opt-out from an omitted preference.
+    # Attempt and manifest identities continue to store only the enabled options.
+    request['packageOptions'] = {'compact': False, **build.get('packageOptions', {})}
     build['request'] = {k: request[k] for k in ('requestId', 'queueId', 'expectedRevision')}
     run.save()      # (kept before it is sent: a lost answer leaves the request it asked)
     try:
@@ -794,7 +801,7 @@ def _package_request(build):
     return {'packageOptions': build['packageOptions']} if build.get('packageOptions') else {}
 
 
-def build_saved(ws, key, client, quick=True, wait=None, *, compact=False, paint256=False):
+def build_saved(ws, key, client, quick=True, wait=None, *, compact=None, paint256=False):
     """`mapmaker build`: a quick Build through the project's own Build route, or a baked one through the build queue.
     The saved file's bytes are read and hashed before the build is asked for, and every attempt gets a run of its own
     (attempt_run). It waits for the build (always a bounded wait), then reads the package under its guard and records
@@ -806,7 +813,11 @@ def build_saved(ws, key, client, quick=True, wait=None, *, compact=False, paint2
     view = None if quick else queue_ready(client, key)
     run = attempt_run(folder, run_for(folder, document, data), data, quick)
     build = run.record['build']
-    options = {k: True for k, v in [('compact', compact), ('paint256', paint256)] if v}
+    from builds import package_options
+    choices = {'paint256': paint256}
+    if compact is not None:
+        choices['compact'] = compact
+    options = package_options(choices, default_compact=not quick)
     if options:
         build['packageOptions'] = options
         run.save()
@@ -885,7 +896,7 @@ def build_saved(ws, key, client, quick=True, wait=None, *, compact=False, paint2
     result.summary = 'A %s build of revision %s (attempt %s, run %s): %s, %.1f MB%s.' % (
         'quick' if quick else 'full (lit)', document.get('revision'), attempt, run.name, expected['variant'], result.data['megabytes'],
         ' (unlit: its lighting is the base map\'s; a full build bakes its own)' if quick else '')
-    if compact:
+    if options.get('compact'):
         result.summary += ' Compact compression saved %.2f MB.' % (result.data['savedBytes'] / 1e6)
     if paint256:
         result.summary += ' Painted pages limited to 256 pixels.'
@@ -1035,7 +1046,11 @@ def add_commands(commands):
                       'digest, the variant, the attempt, quick or baked, the build\'s id and the map picture.')
     p.add_argument('key', help='the map\'s key')
     p.add_argument('--quick', action='store_true', help='without baking the lighting')
-    p.add_argument('--compact', action='store_true', help='spend more time on lossless final package compression')
+    compression = p.add_mutually_exclusive_group()
+    compression.add_argument('--compact', action='store_true', default=None,
+                             help='use smaller lossless packages (default for full builds)')
+    compression.add_argument('--no-compact', dest='compact', action='store_false',
+                             help='use standard compression (default for Quick builds)')
     p.add_argument('--paint-256', dest='paint256', action='store_true',
                    help='limit baked paint pages to 256 pixels per side for this build, losing fine detail')
     p.add_argument('--wait', type=int, metavar='<seconds>', help='how long to wait for it (default: 1800 quick, 14400 full)')

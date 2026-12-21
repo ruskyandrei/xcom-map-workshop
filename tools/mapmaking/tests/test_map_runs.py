@@ -182,7 +182,7 @@ class Packages(fx.Computer):
             map_runs.package_of(self.run)
         self.assertEqual((stop.exception.status, stop.exception.code), (CONFLICT, 'stale-build'))
         quick = self.run.record['build']['mode'] == 'quick'
-        self.assertEqual(stop.exception.next, 'mapmaker build yard%s, then the checks again' % (' --quick' if quick else ''))
+        self.assertEqual(stop.exception.next, 'mapmaker build yard%s, then the checks again' % (' --quick' if quick else ' --no-compact'))
 
     def test_a_package_is_read_and_recorded(self):
         manifest, files = self.built()
@@ -242,7 +242,7 @@ class Packages(fx.Computer):
         sf.write_package(self.ws.builds, self.base['id'], 1, 'a-1', quick=False, project_sha=self.sha, data=b'baked again')
         with self.assertRaises(Stop) as stop:
             map_runs.package_of(self.run)
-        self.assertEqual((stop.exception.code, stop.exception.next), ('stale-build', 'mapmaker build yard, then the checks again'))
+        self.assertEqual((stop.exception.code, stop.exception.next), ('stale-build', 'mapmaker build yard --no-compact, then the checks again'))
 
     def test_a_timed_out_attempt_is_settled_from_its_package(self):
         self.run.record['build'].update(state='timed-out', attempt='a-7')
@@ -396,7 +396,9 @@ class Building(fx.Computer):
     # ---- baked, through the queue ---------------------------------------------------------------------------------
     def queue(self, views, attempt='att-q', revision=1, post=None):
         def add(body):
-            self.package(revision, attempt, quick=False)
+            options = {k: v for k, v in body['packageOptions'].items() if v}
+            sf.write_package(self.ws.builds, self.id, revision, attempt, quick=False, project_sha=sf.sha256(self.project_bytes()),
+                             edit=lambda m: m.update(packageOptions=options) if options else None)
             return 202, dict(appended=body['projects'], alreadyQueued=[], reset=[])
         self.routes[('POST', '/manager/queue')] = post or add
         self.routes[('GET', '/manager/queue.json')] = sf.scripted(views)
@@ -440,12 +442,27 @@ class Building(fx.Computer):
         request = self.stand.asked('POST', '/projects/%s/build' % self.id)[0][2]
         self.assertEqual(request, dict(quick=True, packageOptions=dict(paint256=True)))
 
+    def test_full_build_can_opt_out_without_changing_paint_or_retry(self):
+        for paint in (False, True):
+            self.queue([self.idle(), dict(state='finished', queueId='q', revision=5,
+                                          items=[self.row('built', attempt='att-q', revision=1)])])
+            result = self.build(quick=False, compact=False, paint256=paint)
+            self.assertEqual(result.data['packageOptions'], {'paint256': True} if paint else {})
+            wire = self.stand.asked('POST', '/manager/queue')[-1][2]['packageOptions']
+            self.assertIs(wire['compact'], False)
+            run = self.folder.run(result.run)
+            map_runs.package_of(run)
+            self.assertEqual(map_runs.build_again('yard', run.record['build']),
+                             'mapmaker build yard --no-compact' + (' --paint-256' if paint else ''))
+
     def test_a_full_build_through_the_queue(self):
         self.queue([self.idle(), dict(state='running', queueId='q-1', revision=5, items=[self.row('waiting')]),
                     dict(state='running', queueId='q-1', revision=6, items=[self.row('building', attempt='att-q', revision=1)]),
                     dict(state='finished', queueId='q-1', revision=7, items=[self.row('built', attempt='att-q', revision=1)])])
         result = self.build(quick=False)
         self.assertEqual((result.outcome(), result.data['mode'], result.data['attempt']), (OK, 'baked', 'att-q'))
+        self.assertEqual(result.data['packageOptions'], {'compact': True})
+        self.assertIn('Compact compression', result.summary)
         [request] = [c[2] for c in self.stand.asked('POST', '/manager/queue')]
         self.assertEqual({k: request[k] for k in ('projects', 'queueId', 'expectedRevision')}, dict(projects=[self.id], queueId=None, expectedRevision=4))
         self.assertTrue(re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}', request['requestId']))

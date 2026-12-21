@@ -55,7 +55,13 @@ class Evidence(fx.Computer):
         rows = []
 
         def add(body):
-            revision, sha, attempt, build_id = self.captured(False, edit)
+            def choices(m):
+                enabled = {k: v for k, v in body['packageOptions'].items() if v}
+                if enabled:
+                    m.update(packageOptions=enabled)
+                if edit:
+                    edit(m)
+            revision, sha, attempt, build_id = self.captured(False, choices)
             rows[:] = [dict(itemId='item-%d' % self.attempts, project=self.id, name='Spine Yard', state='built', attempt=attempt,
                             revision=revision, result=dict(buildId=build_id, revision=revision))]
             return 202, dict(appended=[self.id], alreadyQueued=[], reset=[])
@@ -74,6 +80,25 @@ class Evidence(fx.Computer):
         return self.store.save(self.id, document, document['revision'])
 
     # ---- the three failures -------------------------------------------------------------------------------------
+    def test_build_commands_and_validate_resolve_defaults_by_mode(self):
+        import map_validation as mv
+        self.queue_route()
+        self.quick_route()
+        for args, options in [([], {'compact': True}), (['--quick'], {}), (['--no-compact'], {}),
+                              (['--paint-256'], {'compact': True, 'paint256': True})]:
+            code, result = self.mapmaker('build', 'yard', *args)
+            self.assertEqual(code, 0, result)
+            self.assertEqual(result['data']['packageOptions'], options)
+        with contextlib.ExitStack() as stack:
+            for module, func in [(mv.map_runs, 'run_compile'), (mv.project_checks, 'run_check_project'),
+                                 (mv.build_checks, 'run_check_build'), (mv.cover_checks, 'run_check_cover'),
+                                 (mv.play_checks_map, 'run_check_play'), (mv.weight_checks, 'run_check_size')]:
+                stack.enter_context(mock.patch.object(module, func, return_value=Result(func)))
+            for mode, options in [('--quick', {}), ('--baked', {'compact': True})]:
+                code, result = self.mapmaker('validate', 'yard', mode)
+                self.assertEqual(code, 0, result)
+                self.assertEqual(result['data']['steps']['make']['data']['packageOptions'], options)
+
     def test_validate_retains_failures_skips_and_attempt(self):
         import map_validation as mv
         self.quick_route()
@@ -146,6 +171,7 @@ class Evidence(fx.Computer):
                        sourceSha256=lambda m: m['source'].update(sha256=sf.OTHER_SHA),
                        variant=lambda m: m.update(variant='Other_Yard'),
                        attempt=lambda m: m.update(attempt='att-other'),
+                       packageOptions=lambda m: m.update(packageOptions={'compact': True}),
                        mode=lambda m: m.update(quick=not m['quick']),
                        buildId=lambda m: m.update(buildId='Spine_Yard-other'),
                        picture=lambda m: m.update(picture=dict(sha256=other, format='DXT1')))
@@ -260,7 +286,8 @@ class Evidence(fx.Computer):
         import cover_checks
         self.read_from = []
 
-        def built(upk):
+        def built(upk, *, ws):
+            self.assertEqual(ws.root, self.ws.root)
             self.read_from.append(Path(upk))
             return object()
 
