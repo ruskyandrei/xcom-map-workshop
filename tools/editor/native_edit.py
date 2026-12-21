@@ -166,6 +166,7 @@ def native_split(spec):
         walled = {w for w in walls if w}
         members = obj.get('assemblies') or [''] * n
         families = obj.get('families') or [''] * n
+        ladders = obj.get('ladders') or [None] * n
         donors = obj.get('donors') or [None] * n
         untried = obj.get('untried') or [False] * n
         flags = obj.get('flags') or [None] * n
@@ -190,8 +191,14 @@ def native_split(spec):
                   or bool(generated[k]) or bool(blasts[k]) or bool(listed[k]) or bool(states[k]) or bool(sizes[k])
                   or durability[k] is not None or groups[k] in walled for k in range(n)]
         copier_groups = {groups[k] for k in range(n) if groups[k] and not in_map[k]}
-        native = [k for k in range(n) if in_map[k] and groups[k] not in copier_groups]
-        for k in native:
+        # Group membership is settled before partitioning. Preserve source order on both sides.
+        keep, made = [], set()
+        for k in range(n):
+            if not in_map[k] or groups[k] in copier_groups:
+                keep.append(k)
+                continue
+            if members[k]:
+                made.add(members[k])
             natives.append(dict(actor=obj['from'][k], location=obj['poses'][k]['location'],
                                 rotation=obj['poses'][k]['rotation'], label=obj['labels'][k], box=obj['boxes'][k],
                                 **({'breakGroup': groups[k]} if groups[k] else {}),
@@ -209,12 +216,10 @@ def native_split(spec):
                                 **({'durability': durability[k]} if durability[k] is not None else {}),
                                 **({'sizeBy': sizes[k]} if sizes[k] else {}),
                                 **({'family': families[k], 'assembly': members[k]} if members[k] else {}),
-                                **({'ladder': obj['ladders'][k]} if (obj.get('ladders') or [None] * n)[k] else {})))
-        made = {members[k] for k in native if members[k]}
+                                **({'ladder': ladders[k]} if ladders[k] else {})))
         moves += [m for m in obj.get('assemblyMoves') or [] if m['id'] in made]
         stay = [o for o in obj.get('breakOriginals') or [] if o['group'] in copier_groups]
         originals += [o for o in obj.get('breakOriginals') or [] if o['group'] not in copier_groups]
-        keep = [k for k in range(n) if k not in native]
         if keep:
             rest = dict(obj)
             for f in ('from', 'poses', 'labels', 'boxes', 'classes', 'breakGroups', 'wallGroups', 'families', 'assemblies',
