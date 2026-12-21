@@ -31,7 +31,7 @@ import { exportWords } from './asset_exchange_words.js';
 import { CHIPS, assetRows, cardLines, chipCounts, deletedWhen, emptyWords, placeWords, shownAssets, weightWords } from './asset_words.js';
 import { plural } from './dom_words.js';
 import { lastBuild, roots } from './editor_state.js';
-import { nextStop, tabOrder } from './modal.js';
+import { createCardDialog } from './modal.js';
 
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
 const IMPORT = '+import';
@@ -47,7 +47,7 @@ export async function exportAsset(kind, id, models = true) {
 
 export function createAssetLibraryWindow({ els, importer, pictureOf, placements, projectId, onOpen, opensWhy = () => null, hint, onCounts = () => {},
                                            onChanged = () => {}, materials: mats = null, looks: lk = null }) {
-  let models = [], materials = [], deleted = [], loaded = false, error = null, chosen = null, chip = 'all', order = 'saved', busy = null, lastFocus = null;
+  let models = [], materials = [], deleted = [], loaded = false, error = null, chosen = null, chip = 'all', order = 'saved', busy = null;
   // (the saved looks, stage M6, and the fields each wall keeps of its own, the listing's `left`: In this map's)
   let looks = [], left = null;
   // (the calls of each kind's file actions: a model's, a material's, a saved look's)
@@ -57,7 +57,6 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
   const listOf = kind => (kind === 'material' ? materials : kind === 'look' ? looks : models);
   let reading = null, weightProject = null, weightBuild = null;
   const weights = new Map();      // id|revision -> one request shared by every redraw in this project and build
-  const cards = () => [...els.cards.querySelectorAll('.card')];
   // (a card's key: a model's id, a material's 'material:<id>', a deleted one's entry)
   const keyOf = a => (a === IMPORT ? IMPORT : a.deleted ? a.entry : a.kind === 'material' || a.kind === 'look' ? `${a.kind}:${a.id}` : a.id);
   // (a deleted one marked as the Deleted chip's cards are: its actions are Restore's)
@@ -180,10 +179,7 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
     paintChosen(false, assets.here);
   }
   function paintChosen(focus, usedHere) {
-    for (const c of cards()) { const on = c.dataset.id === chosen; c.classList.toggle('on', on); c.setAttribute('aria-selected', on); }
-    const at = cards().find(c => c.dataset.id === chosen);
-    at?.scrollIntoView({ block: 'nearest' });
-    if (focus) at?.focus();
+    markCard(focus);
     acts(usedHere);
     const m = rowOf(chosen);
     els.ok.textContent = chosen === IMPORT ? 'Import…' : m?.deleted ? 'Restore' : 'Open';
@@ -348,15 +344,6 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
     if (list.some(isPicture) && mats) { close(); void mats.pictures(list); return; }
     if (list[0]) importer.start(list[0]);
   }
-  function move(key) {
-    const all = cards();
-    if (!all.length) return;
-    const across = Math.max(1, Math.round(els.cards.clientWidth / (all[0].getBoundingClientRect().width || 1)));
-    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -across, ArrowDown: across }[key];
-    const at = all.findIndex(c => c.dataset.id === chosen);
-    const next = all[Math.max(0, Math.min(all.length - 1, (at < 0 ? 0 : at) + step))];
-    choose(next.dataset.id, Boolean(document.activeElement?.closest?.('.card')));
-  }
   // ---- a file dropped on the window: the drop zone while it is dragged over, the Import window once dropped
   const files = e => [...(e.dataTransfer?.items ?? [])].some(i => i.kind === 'file');
   let depth = 0;
@@ -376,37 +363,16 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
   }
   els.importButton.onclick = pickFile;
   els.file.onchange = () => take(els.file.files);
-  els.cancel.onclick = () => close();
-  els.close.onclick = () => close();
-  els.root.addEventListener('keydown', e => {
-    const key = e.key, inText = e.target.matches?.('input[type=text]');
-    if ((e.ctrlKey || e.metaKey) && ['s', 'o', 'f', 'b'].includes(key.toLowerCase())) { e.preventDefault(); if (key.toLowerCase() === 'f') els.filter.focus(); }
-    else if (key === 'Escape') {
-      e.preventDefault();
-      if (e.target === els.filter && els.filter.value) { els.filter.value = ''; render(); } else close();
-    } else if (['ArrowDown', 'ArrowUp'].includes(key) && !inText) { e.preventDefault(); move(key); }
-    else if (['ArrowLeft', 'ArrowRight'].includes(key) && e.target.closest('.card')) { e.preventDefault(); move(key); }
-    else if (key === 'Enter' && e.target.closest('.card')) { e.preventDefault(); submit(); }
-    e.stopPropagation();
+  const { cards, markCard, enter, close } = createCardDialog(els, {
+    selected: () => chosen, choose, clearAction: () => { busy = null; }, render, submit,
   });
-  tabOrder(els.root, (e, stops) => nextStop(e, stops.filter(c => !c.classList.contains('card'))));
 
   function show(pick = null) {
-    lastFocus = document.activeElement;
-    els.root.hidden = false;
-    busy = null; note('');
+    enter(); note('');
     if (pick) { chosen = pick; chip = 'all'; }
     render();
     void refresh(pick);
     els.filter.focus(); els.filter.select();
-  }
-  function close(restore = true) {
-    if (els.root.hidden) return;
-    els.root.hidden = true;
-    busy = null;
-    if (!restore) return;
-    if (lastFocus?.isConnected && lastFocus !== document.body) lastFocus.focus({ preventScroll: true });
-    else document.activeElement?.blur?.();
   }
   /** A model imported or saved elsewhere: its weight asked again, the listing read again (and that one chosen). */
   function changed(id = null) {

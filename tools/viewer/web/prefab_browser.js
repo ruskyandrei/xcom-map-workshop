@@ -10,7 +10,7 @@
 // keeps the keyboard as the other dialogs do (modal.js holds Tab; the arrows move between cards; Esc closes).
 import { plural } from './dom_words.js';
 import { builder, builderMode, data, prefabLibrary } from './editor_state.js';
-import { nextStop, tabOrder } from './modal.js';
+import { createCardDialog } from './modal.js';
 import { prefabChips, prefabMaps, prefabWords } from './prefabs.js';
 import { exportSummary } from './asset_api.js';
 import { exportAsset } from './asset_library.js';
@@ -60,10 +60,9 @@ export function openSwitch(head, lit, onSide) {
  */
 export function createPrefabBrowserWindow({ els, onOpen, onNew, hint, importer = null }) {
   // busy: { id, mode: 'rename' | 'delete' | 'export', choice?, bundle? }
-  let chosen = null, order = 'saved', lastFocus = null, busy = null, listening = false;
+  let chosen = null, order = 'saved', busy = null, listening = false;
   const library = () => prefabLibrary;
   const openId = () => (builderMode ? builder.doc?.id ?? null : null);
-  const cards = () => [...els.cards.querySelectorAll('.card')];
 
   function note(message, ...actions) {
     els.note.hidden = !message;
@@ -114,10 +113,7 @@ export function createPrefabBrowserWindow({ els, onOpen, onNew, hint, importer =
   }
   // The chosen card marked, its actions under the cards, Open's words.
   function paintChosen(focus) {
-    for (const c of cards()) { const on = c.dataset.id === chosen; c.classList.toggle('on', on); c.setAttribute('aria-selected', on); }
-    const at = cards().find(c => c.dataset.id === chosen);
-    at?.scrollIntoView({ block: 'nearest' });
-    if (focus) at?.focus();
+    markCard(focus);
     acts();
     const p = chosen === NEW ? null : library().byId(chosen);
     els.ok.textContent = chosen === NEW ? 'New prefab' : 'Open';
@@ -245,16 +241,6 @@ export function createPrefabBrowserWindow({ els, onOpen, onNew, hint, importer =
     close();
     onOpen(chosen);
   }
-  // The arrows: left and right one card, up and down a row; from the filter they move the choice, from a card the focus.
-  function move(key) {
-    const all = cards();
-    if (!all.length) return;
-    const across = Math.max(1, Math.round(els.cards.clientWidth / (all[0].getBoundingClientRect().width || 1)));
-    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -across, ArrowDown: across }[key];
-    const at = all.findIndex(c => c.dataset.id === chosen);
-    const next = all[Math.max(0, Math.min(all.length - 1, (at < 0 ? 0 : at) + step))];
-    choose(next.dataset.id, Boolean(document.activeElement?.closest?.('.card')));
-  }
 
   els.form.addEventListener('submit', e => { e.preventDefault(); submit(); });
   els.filter.addEventListener('input', () => { busy = null; render(); });
@@ -267,41 +253,18 @@ export function createPrefabBrowserWindow({ els, onOpen, onNew, hint, importer =
   }
   els.importButton.onclick = () => { els.file.value = ''; els.file.click(); };
   els.file.onchange = () => importFile(els.file.files[0]);
-  els.cancel.onclick = () => close();
-  els.close.onclick = () => close();
-  // The dialog keeps its keys: nothing reaches the editor's shortcuts behind it while it is open.
-  els.root.addEventListener('keydown', e => {
-    const key = e.key, inText = e.target.matches?.('input[type=text]');
-    if ((e.ctrlKey || e.metaKey) && ['s', 'o', 'f', 'b'].includes(key.toLowerCase())) { e.preventDefault(); if (key.toLowerCase() === 'f') els.filter.focus(); }
-    else if (key === 'Escape') {
-      e.preventDefault();
-      if (e.target === els.filter && els.filter.value) { els.filter.value = ''; render(); } else close();
-    } else if (['ArrowDown', 'ArrowUp'].includes(key) && !inText) { e.preventDefault(); move(key); }
-    else if (['ArrowLeft', 'ArrowRight'].includes(key) && e.target.closest('.card')) { e.preventDefault(); move(key); }
-    else if (key === 'Enter' && e.target.closest('.card')) { e.preventDefault(); submit(); }
-    e.stopPropagation();
+  const { markCard, enter, close } = createCardDialog(els, {
+    selected: () => chosen, choose, clearAction: () => { busy = null; }, render, submit,
   });
-  // Tab (modal.js) goes round the dialog's controls but the cards, which the arrow keys move between
-  tabOrder(els.root, (e, stops) => nextStop(e, stops.filter(c => !c.classList.contains('card'))));
 
   function show() {
     if (!listening && library()) { library().onChange(render); listening = true; }
-    lastFocus = document.activeElement;
-    els.root.hidden = false;
-    busy = null; note('');
+    enter(); note('');
     chosen = openId() ?? null;
     els.place.hidden = builderMode || !data;
     render();
     library()?.refresh();
     els.filter.focus(); els.filter.select();
-  }
-  function close(restore = true) {
-    if (els.root.hidden) return;
-    els.root.hidden = true;
-    busy = null;
-    if (!restore) return;
-    if (lastFocus?.isConnected && lastFocus !== document.body) lastFocus.focus({ preventScroll: true });
-    else document.activeElement?.blur?.();
   }
   return { show, close, render, get open() { return !els.root.hidden; } };
 }

@@ -1,7 +1,7 @@
 // Every dialog of the page (a `.modal`) holds the keyboard while it is open (review finding 11): Tab and Shift+Tab go
 // round its own controls, from the last back to the first; a dialog that opens without taking the focus is given it;
-// and when it closes the focus goes back to where it was. Each dialog keeps its own keys (its module's listener, for
-// Escape and its shortcuts); one with an order of its own for Tab gives it here (tabOrder). The editor's shortcuts
+// and when it closes the focus goes back to where it was. Each dialog keeps its own keys. The Open window's two
+// card grids share theirs here. A dialog with its own Tab order gives it here (tabOrder). The editor's shortcuts
 // ask modalOpen() (a dialog open, or the made pieces' look picker) and take no keys while one is.
 import { lookPicker } from './editor_state.js';
 import { logEvent } from './editor_log.js';
@@ -42,6 +42,58 @@ export function askLeave($, message) {
     modal.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') done('cancel'); };
     $('leaveCancel').focus();
   });
+}
+
+/** The Assets and Prefabs sides of Open. Each side owns its current choice and the actions below its cards.
+ *  The arrows move the choice from the search field and the focus from a card. Tab skips the grid. */
+export function createCardDialog(els, { selected, choose, clearAction, render, submit }) {
+  let lastFocus = null;
+  const cards = () => [...els.cards.querySelectorAll('.card')];
+  function markCard(focus) {
+    const chosen = selected();
+    for (const c of cards()) { const on = c.dataset.id === chosen; c.classList.toggle('on', on); c.setAttribute('aria-selected', on); }
+    const at = cards().find(c => c.dataset.id === chosen);
+    at?.scrollIntoView({ block: 'nearest' });
+    if (focus) at?.focus();
+  }
+  function move(key) {
+    const chosen = selected();
+    const all = cards();
+    if (!all.length) return;
+    const across = Math.max(1, Math.round(els.cards.clientWidth / (all[0].getBoundingClientRect().width || 1)));
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -across, ArrowDown: across }[key];
+    const at = all.findIndex(c => c.dataset.id === chosen);
+    const next = all[Math.max(0, Math.min(all.length - 1, (at < 0 ? 0 : at) + step))];
+    choose(next.dataset.id, Boolean(document.activeElement?.closest?.('.card')));
+  }
+  function enter() {
+    lastFocus = document.activeElement;
+    els.root.hidden = false;
+    clearAction();
+  }
+  function close(restore = true) {
+    if (els.root.hidden) return;
+    els.root.hidden = true;
+    clearAction();
+    if (!restore) return;
+    if (lastFocus?.isConnected && lastFocus !== document.body) lastFocus.focus({ preventScroll: true });
+    else document.activeElement?.blur?.();
+  }
+  els.cancel.onclick = () => close();
+  els.close.onclick = () => close();
+  els.root.addEventListener('keydown', e => {
+    const key = e.key, inText = e.target.matches?.('input[type=text]');
+    if ((e.ctrlKey || e.metaKey) && ['s', 'o', 'f', 'b'].includes(key.toLowerCase())) { e.preventDefault(); if (key.toLowerCase() === 'f') els.filter.focus(); }
+    else if (key === 'Escape') {
+      e.preventDefault();
+      if (e.target === els.filter && els.filter.value) { els.filter.value = ''; render(); } else close();
+    } else if (['ArrowDown', 'ArrowUp'].includes(key) && !inText) { e.preventDefault(); move(key); }
+    else if (['ArrowLeft', 'ArrowRight'].includes(key) && e.target.closest('.card')) { e.preventDefault(); move(key); }
+    else if (key === 'Enter' && e.target.closest('.card')) { e.preventDefault(); submit(); }
+    e.stopPropagation();
+  });
+  tabOrder(els.root, (e, stops) => nextStop(e, stops.filter(c => !c.classList.contains('card'))));
+  return { cards, markCard, enter, close };
 }
 
 const shown = el => Boolean(el?.isConnected) && el.getClientRects().length > 0 && !el.closest('[hidden]');
