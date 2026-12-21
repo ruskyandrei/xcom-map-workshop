@@ -488,12 +488,14 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
     const show = el('button', { type: 'button', textContent: 'Show in folder' });
     show.onclick = () => reveal(r.zip).catch(e => say(e.message, true));
     const notes = r.notes ?? [], skipped = r.skipped, count = r.packed.length, projects = r.projects?.length ?? 0;
-    const totals = [plural(count, 'map'), projects && plural(projects, 'editor project'), `${(r.size / 1048576).toFixed(1)} MB`];
+    const totals = [plural(count, 'map'), projects && plural(projects, 'editor project'), `${(r.size / 1e6).toFixed(1)} MB`];
     const head = el('div', { className: 'pmresult' }, `Exported ${r.name} v${r.version} · ${totals.filter(Boolean).join(' · ')}`, show);
     const caption = ['Export details', skipped.length && `${skipped.length} left out`, notes.length && plural(notes.length, 'note')];
     const summary = el('summary', { tabIndex: 0, textContent: caption.filter(Boolean).join(' · ') });
     const replaced = r.packed.filter(x => (x.mode ?? r.mode) === 'replace').length;
     const report = el('div', { className: 'pmnotes', tabIndex: 0 },
+      ...(r.packageFiles ? [el('div', { textContent: 'Map packages · ' + (r.packageBytes / 1e6).toFixed(2)
+        + ' MB installed · ' + (r.zipPackageBytes / 1e6).toFixed(2) + ' MB in the ZIP' })] : []),
       ...skipped.map(s => el('div', { className: 'warn', textContent: `Left out ${s.name} — ${s.error}` })),
       ...notes.map(textContent => el('div', { textContent })),
       el('div', { textContent: r.zip }),

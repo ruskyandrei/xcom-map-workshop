@@ -515,7 +515,7 @@ PUBLIC_MANIFEST = ('schema', 'schemaVersion', 'editorVersion', 'buildId', 'built
                    'lightingInside', 'compressed', 'files', 'streams', 'config', 'intros', 'replaceStreams', 'streamCopies', 'dropPatches', 'dropStreams', 'families',
                    'nativeCopies', 'nativeHides', 'coverBlocks', 'pieceFlags', 'pieceDurability', 'spawnEdits', 'buildings', 'buildingEdits',
                    'foreignPieces', 'foreignEffects', 'lights', 'lightingUnchanged', 'picture', 'pictureNote', 'leftOut',
-                   'shell', 'tools', 'mapIdentity', 'blankBase', 'loadoutArea')
+                   'shell', 'tools', 'mapIdentity', 'blankBase', 'loadoutArea', 'packageOptions')
 PUBLIC_PROJECT = ('id', 'name', 'revision', 'savedAt')
 PUBLIC_SOURCE = ('map', 'sha256', 'exporterVersion')
 PUBLIC_DONOR = ('map', 'sha256', 'pieces', 'effects', 'flares', 'objectsBrought', 'objectsReused', 'cut', 'sizes', 'bytes')
@@ -714,7 +714,7 @@ def _pack_record(projects, builds, request, parts, now, rng=None):
     if isinstance(author, str): record['author'] = _safe(author)
     record.update(version=int(record.get('version') or 0) + 1, projectFiles=request.get('projectFiles') is True,
                   maps=[dict(project=p['id'], name=p['name'], variant=p['variant'], mode=p['mode'],
-                             **{k: p[k] for k in ('mapIdentity', 'loadoutArea') if k in p}) for p in parts],
+                             **{k: p[k] for k in ('mapIdentity', 'loadoutArea', 'packageOptions') if k in p}) for p in parts],
                   exportedAt=now.isoformat(timespec='seconds'))
     record['zip'] = f'{record["folder"]} v{record["version"]}.zip'
     return record
@@ -868,7 +868,7 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
                                               'ownPicture', 'pictureFrom')},
                            **({'pairedSources': p['pairedSources']} if p.get('pairedSources') else {}),
                            **({'ownZones': True} if p.get('ownZones') else {}),
-                           **{k: p[k] for k in ('mapIdentity', 'loadoutArea') if k in p},
+                           **{k: p[k] for k in ('mapIdentity', 'loadoutArea', 'packageOptions') if k in p},
                            **({'imported': True} if p.get('imported') else {}),
                            **({'mapInfo': p['mapInfo']} if p.get('mapInfo') else {}),
                            **({'introShared': p['introShared']} if p.get('introShared') else {}),
@@ -884,13 +884,14 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
     # asked for, go byte for byte as saved
     scrub = scrubber(dict(builds=builds.output, projects=projects.root, cache=getattr(builds, 'cache', None), game=game,
                           install=_targets(player)[0], temp=tempfile.gettempdir(), home=Path.home()))
-    _write_zip(target, described, parts, files, ini_data, project_data, scrub)
+    members = _write_zip(target, described, parts, files, ini_data, project_data, scrub)
     if scrub.unknown:
         notes.append(f'{scrub.unknown} text{"s" if scrub.unknown > 1 else ""} of the pack named a folder of this computer '
                      'that the editor was not told of: <folder> or <user> stands in its place in the zip.')
     packs.save(projects.root, record)
     return dict(zip=str(target), name=name, mode=mode, size=target.stat().st_size, folder=pack_folder, card=record['card'],
-                version=record['version'], notes=notes,
+                version=record['version'], notes=notes, packageFiles=members,
+                packageBytes=sum(row['bytes'] for row in members), zipPackageBytes=sum(row['packed'] for row in members),
                 packed=[dict(id=p['id'], name=p['name'], variant=p['variant'], mode=p['mode'], warnings=p['warnings']) for p in parts],
                 skipped=skipped, projects=[s['file'] for s in shared])
 
@@ -991,8 +992,11 @@ def _write_zip(target, described, parts, files, ini_data, project_data, scrub):
             z.writestr('pack-tools/pack.ps1', pack_scripts.PS1)
             z.writestr(f'{there}/{pack_lines.INI_FILE}', ini_data)
             z.writestr(f'{there}/README.txt', scrub(folder_readme(described, parts)).encode('latin-1', 'replace'))
+            members = []
             for n, (src, _) in sorted(files.items()):
                 z.write(src, f'{there}/{n}')
+                info = z.getinfo(f'{there}/{n}')
+                members.append(dict(file=n, bytes=info.file_size, packed=info.compress_size))
             for p in parts:
                 readme, manifest = p['folder'] / 'README.txt', p['folder'] / 'manifest.json'
                 if readme.is_file():
@@ -1003,6 +1007,7 @@ def _write_zip(target, described, parts, files, ini_data, project_data, scrub):
             for n, data in sorted(project_data.items()):
                 z.writestr(f'projects/{n}', data)
         atomic_files.replace(temp, target)
+        return members
     except OSError as error:
         raise ProjectError(500, f'Not made: the zip could not be written ({error}).')
     finally:

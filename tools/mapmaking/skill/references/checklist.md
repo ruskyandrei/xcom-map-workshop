@@ -53,7 +53,10 @@ or the picture that shows it. The pages beside this one say why each matters ([b
 - **Weight** - Before building, use `mapmaker check size <key> --forecast` for the saved map's models and picture
   materials. The estimate excludes lighting for placements without a matching previous build. Check missing assets
   and use `mapmaker sources lightest <key>` for copied pieces. After building, `mapmaker check size <key>` measures
-  the package including its lightmaps.
+  the package including its lightmaps. Compare `packageBytes` for the actual install and `savedBytes`
+  for the extra compression saving. In `packedGroups`, `estimate` splits mixed blocks by overlap.
+  `exclusive` counts whole blocks of one kind. `inclusive` counts every block touching it, so those
+  columns overlap. Lightmap memory and uncompressed export bytes are separate from installed size.
 - **Theme:** every prop, vehicle, light and sound kept or copied belongs to the place; a roof that looks worth a fight
   has ways up; nothing of the base is heard or said that does not belong.
 - **After anything added past the grid:** read `landing-blocked`, `spawn-pod-places` and `spawn-meld-group` together.

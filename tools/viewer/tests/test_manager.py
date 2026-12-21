@@ -800,6 +800,10 @@ class Manager(ManagerInstalls, unittest.TestCase):
             names = set(z.namelist())
             readme = z.read('README.txt').decode('latin-1')
             described = json.loads(z.read('pack.json'))
+            members = [i for i in z.infolist() if i.filename.endswith('.upk')]
+            self.assertEqual(len(r['packageFiles']), len(members))
+            self.assertEqual(r['packageBytes'], sum(i.file_size for i in members))
+            self.assertEqual(r['zipPackageBytes'], sum(i.compress_size for i in members))
             self.assertEqual(z.read(f'CookedPCConsole/LWRMapPacks/My_pack/{OTHER}.upk'), b'second map')
             held = pack_ini(z, described)
             inside = z.read('CookedPCConsole/LWRMapPacks/My_pack/README.txt').decode('latin-1')

@@ -47,6 +47,20 @@ class Size(unittest.TestCase):
     def survey(self, inside, box, held=None):
         return dict(summary=dict(inside=inside, boxBytes=box, insideTextures=40, whole=3, cached=0, unread=0), textures=[])
 
+    def test_shared_blocks_have_bounds_and_estimates_add_up(self):
+        spans = [(0, 10, 'tables'), (10, 15, 'paint'), (15, 26, 'shells')]
+        rows = wc._shares({0: (10, 80, 4), 10: (10, 84, 7), 20: (10, 91, 5)}, spans, 100)
+        self.assertEqual(rows['paint'], dict(logical=5, exclusive=0, inclusive=7, estimate=4))
+        self.assertEqual(rows['tables']['exclusive'], 4)
+        self.assertEqual(rows['shells']['inclusive'], 12)
+        self.assertEqual(rows['unassigned']['estimate'], 2)
+        self.assertEqual(rows['headers']['estimate'], 84)
+        self.assertEqual(sum(row['estimate'] for row in rows.values()), 100)
+        self.assertIsNone(wc._shares({}, spans + [(1, 15, 'overlap')], 0))
+        self.assertEqual(wc._group('Texture2D', 'XMW_M_paint_a'), 'paint')
+        self.assertEqual(wc._group('StaticMesh', 'Shell_2'), 'shells')
+        self.assertEqual(wc._group('LightMapTexture2D', 'Map'), 'lighting')
+
     def test_findings(self):
         result = Result('check size')
         wc.size_findings(result, self.survey(150e6, 20e6), dict(lightingInside=dict(held=dict(bytes=120e6, textures=38))), 100e6)

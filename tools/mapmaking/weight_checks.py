@@ -14,7 +14,7 @@ light: its pieces carry their sources' lighting, so the comparison is for a full
 
 `check size --forecast` estimates models and picture materials and counts painted ground geometry. It needs no
 build. A previous build supplies lighting only for unchanged placements. Without --forecast, `check size` reads the
-built package: its files, the lightmaps held inside the map (and what they would weigh at the
+installed package files, estimated compressed shares of the main file and lightmaps held inside the map (and what they would weigh at the
 size of what their pieces read), the meshes, textures and sounds held inside it, the largest by piece, and exports
 whose bytes are another's; against what the Build itself reported (its manifest: the lightmaps it put inside, the
 compression). Your assets: what each placed model adds, as the Build measured it (its manifest's assetWeight, never
@@ -269,6 +269,70 @@ def check_light(ws, run, args):
 
 # ---- check size ----------------------------------------------------------------------------------------------------------
 
+def _group(cls, name):
+    if cls in ('LightMapTexture2D', 'ShadowMapTexture2D'):
+        return 'lighting'
+    if cls in ('Texture2D', 'TextureCube', 'TextureFlipBook'):
+        for prefix, label in (('XMW_M_paint_', 'paint'), ('XMW_M_', 'picture textures'), ('XMW_', 'model textures')):
+            if name.startswith(prefix):
+                return label
+        return 'other textures'
+    if cls in ('StaticMesh', 'FracturedStaticMesh', 'SkeletalMesh'):
+        if name.startswith('Shell_'):
+            return 'shells'
+        return 'model geometry' if name.startswith('Model_') else 'other meshes'
+    return 'sounds' if cls == 'SoundNodeWave' else 'other exports'
+
+
+def _shares(blocks, spans, total):
+    """Allocate each block once by logical overlap. Only the exclusive bytes are a lower bound."""
+    spans = sorted((a, b, group) for a, b, group in spans if b > a)
+    if any(prev[1] > cur[0] for prev, cur in zip(spans, spans[1:])):
+        return None   # aliased exports cannot be assigned independently
+    overhead, start = total, 0
+    rows = collections.defaultdict(lambda: dict(logical=0, exclusive=0, estimate=0, inclusive=0))
+    for pos, (size, _, packed) in blocks.items():
+        overhead -= packed
+        while start < len(spans) and spans[start][1] <= pos:
+            start += 1
+        hits = collections.Counter()
+        for j in range(start, len(spans)):
+            a, b, group = spans[j]
+            if a >= pos + size:
+                break
+            hits[group] += min(pos + size, b) - max(pos, a)
+        rest = size - sum(hits.values())
+        if rest:
+            hits['unassigned'] = rest
+        # Round cumulative shares so each block's estimates sum to its exact stored size.
+        covered = allocated = 0
+        for group, count in hits.items():
+            row = rows[group]
+            covered += count
+            end = round(packed * covered / size)
+            row['estimate'] += end - allocated
+            allocated = end
+            row['inclusive'] += packed
+            row['logical'] += count
+            if count == size:
+                row['exclusive'] += packed
+    rows['headers'] = dict(logical=None, exclusive=overhead, estimate=overhead, inclusive=overhead)
+    return dict(sorted(rows.items(), key=lambda kv: -kv[1]['estimate']))
+
+
+def packed_groups(package):
+    """Main-file bytes by category, independent of the lightmap and asset memory estimates."""
+    import decomp
+    import upkinfo
+    if not package.header.get('chunks'):
+        return None
+    spans = [(e['off'], e['off'] + e['size'], _group(package.cls(k), e['name']))
+             for k, e in enumerate(package.exports, 1) if e['size']]
+    spans.extend((a, b, 'tables') for a, b in upkinfo.table_spans(package.data, package.header).values())
+    raw = package.path.read_bytes()
+    return _shares(decomp.blocks_of(raw, package.header), spans, len(raw))
+
+
 def heavy_exports(p, classes=HEAVY_CLASSES, top=TOP):
     """What the map holds inside of each class: {class: dict(count, bytes, largest [[bytes, name]], sameBytes (bytes of
     exports whose bytes are another's))}."""
@@ -475,11 +539,10 @@ def check_size(run, args):
     result = Result('check size', args.key)
     run.label(result)
     m = run.manifest
-    files = sorted(((f.stat().st_size, str(f.relative_to(run.package)).replace('\\', '/')) for f in run.package.rglob('*') if f.is_file()),
-                   reverse=True)
+    files = map_runs.installed_files(run.package, m)
     progress('reading the lightmaps of %s' % run.upk.name)
-    survey = lighting_size.survey(run.upk)
     p = Package(str(run.upk))
+    survey = lighting_size.survey(run.upk, package=p)
     items = project_checks.Pieces(run.document, run.scene, run.sources, run.tags).items
     import native_copy
     live = [a for a in native_copy.level_actors(p) if a > 0]
@@ -502,6 +565,9 @@ def check_size(run, args):
                              if compressed else None, donors=[dict(map=d.get('map'), pieces=d.get('pieces'), bytes=d.get('bytes'))
                                                               for d in m.get('donors') or []]))
     total = sum(size for size, _ in files)
+    groups = packed_groups(p)
+    report.update(packageBytes=total, mainBytes=run.upk.stat().st_size, packageOptions=m.get('packageOptions', {}),
+                  savedBytes=compressed.get('savedBytes', 0), packedGroups=groups)
     report['assets'] = asset_part(m, total)
     report['namedMaterials'] = named_part(m, total)
     if report['assets'] and report['assets'].get('unweighed'):
@@ -510,12 +576,19 @@ def check_size(run, args):
     lines = ['The package: %s in %d file(s)%s' % (mb(total), len(files), ' (compressed from %s)' % mb(compressed['before'])
                                                    if compressed.get('before') else '')]
     lines += ['  %-10s %s' % (mb(size), name) for size, name in files[:4]]
-    lines.append('Lightmaps inside the map: %s in %d texture(s), %d of them whole 1,024-texel atlases; at the size of what '
+    if compressed.get('compact'):
+        lines.append('Extra lossless compression saved %.2f MB.' % (report['savedBytes'] / 1e6))
+    if report['packageOptions'].get('paint256'):
+        lines.append('Paint pages limited to 256 pixels per side.')
+    if groups:
+        lines.append('Estimated shares of the compressed main map, with mixed blocks split by overlap')
+        lines += ['  %-18s %s' % (name, mb(values['estimate'])) for name, values in groups.items()]
+    lines.append('Lightmap payload before package compression: %s in %d texture(s), %d of them whole 1,024-texel atlases; at the size of what '
                  'their pieces read: %s' % (mb(s['inside']), s['insideTextures'], s['whole'], mb(s['boxBytes'])))
     if by_piece:
         lines.append('  the most by piece: ' + ', '.join('%s %s' % (k, mb(v)) for v, k in by_piece[:5]))
     for cls, h in heavy.items():
-        lines.append('%s held inside: %d, %s; the largest: %s' % (cls, h['count'], mb(h['bytes']),
+        lines.append('%s before package compression: %d, %s; the largest: %s' % (cls, h['count'], mb(h['bytes']),
                                                                   ', '.join('%s %s' % (n, mb(b)) for b, n in h['largest'][:4])))
     lines += asset_lines(report['assets'])
     lines += named_lines(report['namedMaterials'])

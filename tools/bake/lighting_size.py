@@ -124,12 +124,12 @@ def boxed_bytes(fmt, box, width, height):
     return sum(lightmap_textures.mip_bytes(fmt, sw, sh) for sw, sh, _, _ in lightmap_textures.mip_sizes(fmt, w, h))
 
 
-def survey(path):
+def survey(path, *, package=None):
     """Every lighting texture of the map at `path`: dict(textures [dict(name, cls, size, inside, cached, cache,
     readers, box, boxBytes)], summary dict(textures, inside (bytes inside the map), cached, insideTextures (those
     whose top mip is inside), whole (of them, 1,024 by 1,024), unread, boxBytes (they at their box's size), boxable
     (how many of them a box makes smaller)))."""
-    p = lighting.Package(Path(path))
+    p = package if package is not None else lighting.Package(Path(path))
     who = readers(p)
     rows, s = [], dict(textures=0, inside=0, cached=0, insideTextures=0, whole=0, unread=0, boxBytes=0, boxable=0)
     for k in range(1, len(p.exports) + 1):

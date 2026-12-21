@@ -776,6 +776,11 @@ def _follow_queue(client, view, run, project_id, key, wait):
     return row.get('state'), row.get('error'), row.get('attempt'), (row.get('result') or {}).get('buildId'), None, []
 
 
+def installed_files(folder, manifest):
+    """Sizes of the already verified install set only. Exclude local reports and README files."""
+    return sorted((((folder / name).stat().st_size, name) for name in manifest['files']), reverse=True)
+
+
 def _package_request(build):
     return {'packageOptions': build['packageOptions']} if build.get('packageOptions') else {}
 
@@ -836,12 +841,13 @@ def build_saved(ws, key, client, quick=True, wait=None, *, compact=False, paint2
     run.record['build'] = dict(build, state='built', **build_record(manifest, files, package, expected['sha256'], expected))
     kept = run.keep_json('manifest.json', manifest)
     run.save()
+    installed = sum(n for n, _ in installed_files(package, manifest))
     result.data.update(mode=run.record['build']['mode'], attempt=attempt, variant=expected['variant'], folder=str(package),
                        input=run.record['input'], buildId=manifest.get('buildId'), sha256=expected['sha256'],
-                       megabytes=round(sum(f.stat().st_size for f in package.rglob('*') if f.is_file()) / 1e6, 1))
+                       megabytes=round(installed / 1e6, 1))
     compressed = manifest.get('compressed') or {}
     light = next((s for s in manifest.get('stages') or [] if s.get('stage') == 'light'), {})
-    result.data.update(packageOptions=options, packageBytes=compressed.get('after'),
+    result.data.update(packageOptions=options, packageBytes=installed,
                        savedBytes=compressed.get('savedBytes', 0),
                        receivers={k: light[k] for k in ('failed', 'excluded') if k in light})
     if 'mapIdentity' in document or 'blankBase' in document or 'loadoutArea' in document:

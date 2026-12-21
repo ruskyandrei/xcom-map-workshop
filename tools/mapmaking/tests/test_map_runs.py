@@ -420,6 +420,8 @@ class Building(fx.Computer):
                                       items=[self.row('built', attempt='att-q', revision=1)])], post=add)
         result = self.build(quick=False, **options)
         self.assertEqual(result.data['savedBytes'], 222)
+        self.assertEqual(result.data['packageBytes'], len(b'a full build of revision 1, attempt att-q'))
+        self.assertEqual(result.data['megabytes'], 0.0)
         run = self.folder.run(result.run)
         self.assertEqual(run.record['build']['identity']['packageOptions'], options)
         map_runs.package_of(run)
