@@ -1804,7 +1804,8 @@ class Builds(unittest.TestCase):
         table = dict(version=1, indexed=True, stale=False, install='lwr', notes=[], entries={brick: {}}, twins={})
         how = ['holder']
 
-        def choose(natives, table, base, cooked, game, imported=None):
+        def choose(natives, table, base, cooked, game, imported=None, *, starter=None):
+            self.assertIsNone(starter)
             source = dict(how=how[0], package='CB2_MP_Blank' if how[0] == 'holder' else 'URB_Bar', sha256='e' * 64, file='y',
                           cls='MaterialInstanceConstant', bytes=500 if how[0] == 'holder' else 0, objects=4 if how[0] == 'holder' else 0)
             for c in natives:
