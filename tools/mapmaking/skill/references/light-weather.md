@@ -133,8 +133,13 @@ Tactical fog of war and the atmosphere's height fog are separate.
   blue moon that shows most.
 - **Snowy pines** show their crowns in both editor looks. The game can switch to a bare trunk up close.
   See [tree clearance](pieces.md#pieces-that-are-cheap-and-telling).
-- **Rain is wet dressing, a sound bed and the light: no effect the game's maps place makes falling rain** (the piece
-  library lists none). What the game has, from `FX_Water` (`mapmaker library puddle`, `mapmaker library drip`):
+- **The intro uses continuous rain.** In `Act1_IntroLevel`, the live `XComWeatherControl` and `XComRainVolume`
+  work with a `ModerateStorm` setting on `WorldInfo`. The controller creates `RainDirectional` and `P_Splashes`
+  at runtime. Searching the placeable effects alone misses this weather system. When checking another map,
+  look for the controller, volume and storm setting together. Check falling drops outdoors and shelter under a
+  solid roof in the game. A wet surface, a storm sound or a still editor picture cannot confirm either behaviour.
+- **For wet surfaces and local splashes**, search `FX_Water` with `mapmaker library puddle` and `mapmaker library drip`.
+  The placeable pieces include
   - standing and running water as flat meshes: `ASE_Puddle_Simple`, `ASE_Puddle_Simple_B`, `ASE_Puddle_Rivulets`
     (and `_Half`), `ASE_Flow_Wandering`, the gutter runs `ASE_Gutter_Long`, `_Short` and `_Corner`, and the
     `ASE_Water_Stream_` and `ASE_Water_Flow_Hump` pieces;
