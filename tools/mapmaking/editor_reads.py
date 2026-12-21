@@ -365,7 +365,8 @@ def run_editor_prefab_list(args, result):
     for p in readable:
         rows.append(dict(id=p['id'], name=p.get('name'), revision=p.get('revision'), savedAt=p.get('savedAt'),
                          tiles=p.get('tiles'), pieces=p.get('pieces'), lights=p.get('lights'), buildings=p.get('buildings'),
-                         maps=p.get('maps'), preview=bool(p.get('picture')), drafts=_prefab_drafts(client, p['id']),
+                         maps=p.get('maps'), missingMaps=p.get('missingMaps'), preview=bool(p.get('picture')),
+                         drafts=_prefab_drafts(client, p['id']),
                          sameName=names[str(p.get('name')).casefold()], here=_here(ws, p['id'])))
     for row in rows:
         result.note('prefab', '%s  %r  revision %s, %s tiles%s%s%s' % (
@@ -373,6 +374,8 @@ def run_editor_prefab_list(args, result):
             ', unsaved changes kept' if row['drafts'] else '',
             ', %d prefabs of this name (any case)' % row['sameName'] if row['sameName'] > 1 else '',
             ', in this workspace: %s' % row['here'] if row['here'] else ''))
+        if row['missingMaps']:
+            result.note('missing-maps', '%s lacks a source for pieces from %s.' % (row['name'], ', '.join(row['missingMaps'])))
     # (a file the editor lists but can't read names its file, never a prefab: said apart)
     gone = [dict(file=p.get('file'), error=p.get('error')) for p in unreadable]
     for entry in gone:

@@ -33,7 +33,7 @@ import { createAssetImport } from './asset_import.js';
 import { modalOpen } from './modal.js';
 import { importedWords as bundleWords } from './asset_exchange_words.js';
 
-export function createMapMenu({ $, assets, dirty, flashHint, goTo, haveMap, recoverPrefabSources, saveProject, showPop,
+export function createMapMenu({ $, assets, dirty, flashHint, goTo, recoverPrefabSources, saveProject, showPop,
                                 showPrefabDialog, stopPlacing }) {
   // the Open window's Prefabs side and the switch in each side's head, made with the map browser (makeMapBrowser)
   let prefabWindow = null, mapSwitch = null, prefabSwitch = null, assetSwitch = null;
@@ -125,6 +125,7 @@ export function createMapMenu({ $, assets, dirty, flashHint, goTo, haveMap, reco
           const at = mapCatalogue.maps.findIndex(m => m.id === entry.id);
           if (at >= 0) mapCatalogue.maps.splice(at, 1, entry); else mapCatalogue.maps.push(entry);
           mapBrowser.add({ ...entry }, importedWords(entry, done));
+          prefabLibrary.mapsChanged();
           counts();
         } });
       setMapBrowser(createMapBrowser({ els: { root: $('mapDialog'), form: $('mapForm'), search: $('mapSearch'), prepared: $('mapPrepared'),
@@ -134,6 +135,7 @@ export function createMapMenu({ $, assets, dirty, flashHint, goTo, haveMap, reco
         onRemoved: id => {
           const at = mapCatalogue.maps.findIndex(m => m.id === id);
           if (at >= 0) mapCatalogue.maps.splice(at, 1);
+          prefabLibrary.mapsChanged();
           counts();
         },
         // The map asked for but not prepared yet opens as asked once it is ready: the address as it was, its project,
@@ -151,7 +153,7 @@ export function createMapMenu({ $, assets, dirty, flashHint, goTo, haveMap, reco
                place: $('openPrefabPlace'), note: $('openPrefabNote'), cards: $('openPrefabCards'), acts: $('openPrefabActs'),
                importButton: $('openPrefabImport'), file: $('openPrefabFile'), count: $('openPrefabCount'), ok: $('openPrefabOk'),
                cancel: $('openPrefabCancel'), close: $('openPrefabClose') },
-        haveMap, hint: flashHint, onOpen: id => goTo({ prefab: id }), onNew: () => goTo({ prefab: 'new' }), importer: assetImport });
+        hint: flashHint, onOpen: id => goTo({ prefab: id }), onNew: () => goTo({ prefab: 'new' }), importer: assetImport });
       mapSwitch = openSwitch($('mapForm').querySelector('.dialoghead'), 'maps', switchTo);
       prefabSwitch = openSwitch($('openPrefabForm').querySelector('.dialoghead'), 'prefabs', switchTo);
       prefabLibrary.onChange(counts);

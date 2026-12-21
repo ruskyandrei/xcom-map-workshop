@@ -150,6 +150,27 @@ class UsersLibrary(pf.Steps, pf.TwoEditors):
         return self.files_of(self.user_ws, prefab_id)[0]
 
     # ---- prefab list --editor -------------------------------------------------------------------------------------------
+    def test_prefab_list_tracks_a_reimport_without_a_piece_scan(self):
+        records = self.game / 'XEW/XComGame/Config/DefaultMaps.ini'
+        records.write_bytes(b'[XComGame.XComMapManager]\r\n')
+        self.addCleanup(records.unlink)
+        name = 'EU_Place_' + uuid.uuid4().hex[:6]
+        digest = self.users_import(name)
+        kit = self.users_prefab('Pumps ' + name, {name.lower(): digest, 'Imp_Absent': None})
+
+        def missing():
+            code, answer = self.mm('prefab', 'list', '--editor', self.editor_url)
+            self.assertEqual(code, 0, answer)
+            row = next(p for p in answer['data']['prefabs'] if p['id'] == kit['id'])
+            self.assertEqual(row['revision'], kit['revision'])
+            return row['missingMaps']
+
+        self.assertEqual(missing(), ['Imp_Absent'])
+        self.editor.post('/maps/%s/remove' % name, {})
+        self.assertCountEqual(missing(), ['Imp_Absent', name.lower()])
+        self.users_import(name)
+        self.assertEqual(missing(), ['Imp_Absent'])
+
     def test_the_users_library_is_listed_and_nothing_is_written(self):
         tag = uuid.uuid4().hex[:6]
         dock = self.users_prefab('Dock %s' % tag)

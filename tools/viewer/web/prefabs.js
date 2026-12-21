@@ -59,19 +59,18 @@ export function prefabWords(p) {
 }
 
 /**
- * The chips a prefab's card or row shows: very large, a newer editor's fields, maps this install lacks. haveMap(package):
- * whether this install has that map (null: not known yet). Each chip: { text, title }.
+ * The chips a prefab's card or row shows. The open map supplies its own pieces even on a cached export.
  */
-export function prefabChips(p, haveMap) {
+export function prefabChips(p, currentMap) {
   const chips = [];
   // (the size limits warn and refuse nothing: plan "sturdier prefabs", R7)
   if (p.largeSize?.length) chips.push({ text: 'Very large', title: `${p.largeSize.join('; ')}. It can be placed all the same.` });
   if (p.unknownFields?.length) chips.push({ text: 'Newer fields',
     title: `This prefab has ${p.unknownFields.length === 1 ? 'a field' : `${p.unknownFields.length} fields`} a newer editor wrote (${p.unknownFields.join(', ')}). `
       + 'This editor keeps them as they are and doesn\'t use them.' });
-  const missing = (p.maps ?? []).filter(m => haveMap(m) === false);
+  const missing = (p.missingMaps ?? []).filter(m => m.toLowerCase() !== currentMap?.toLowerCase());
   if (missing.length) chips.push({ text: 'Maps missing',
-    title: `This game install has no ${missing.join(', ')}. The editor looks for matching recipes when you open or place the prefab.` });
+    title: `The game and your imported maps can't supply pieces from ${missing.join(', ')}. The editor looks for matching recipes when you open or place the prefab.` });
   return chips;
 }
 /** "URB_Bar, URB_Boulevard and 2 more": the maps a prefab's pieces come from, shortened. */
@@ -87,9 +86,9 @@ const el = (tag, props = {}, ...children) => { const e = Object.assign(document.
  * opens it in the builder; the library's files are managed in the Open window's Prefabs side (prefab_browser.js), which
  * All prefabs… opens (decision P9). els: box, filter, list, foot, note, all (the All prefabs… button). library: the
  * store (prefab_library.js). onChoose(summary or null): place it (or stop); onEdit(id): open it in the builder;
- * onAll(): the Open window's Prefabs side; haveMap(package): whether this install has that map (null: not known).
+ * onAll(): the Open window's Prefabs side; currentMap(): the open map's package name.
  */
-export function createPrefabTab({ els, library, onChoose, onEdit, onAll, haveMap }) {
+export function createPrefabTab({ els, library, onChoose, onEdit, onAll, currentMap }) {
   let chosen = null;
   library.onChange(() => {
     // (a prefab chosen to place and deleted meanwhile, in the Open window: placing stops)
@@ -119,7 +118,7 @@ export function createPrefabTab({ els, library, onChoose, onEdit, onAll, haveMap
       return item;
     }
     const tags = el('span', { className: 'tags' });
-    for (const chip of prefabChips(p, haveMap)) tags.append(el('span', { className: 'tag later', textContent: chip.text, title: chip.title }));
+    for (const chip of prefabChips(p, currentMap())) tags.append(el('span', { className: 'tag later', textContent: chip.text, title: chip.title }));
     const text = el('span');
     const edit = el('button', { type: 'button', className: 'textbutton', textContent: 'Edit', title: 'Open this prefab in the builder' });
     edit.onclick = e => { e.stopPropagation(); onEdit(p.id); };

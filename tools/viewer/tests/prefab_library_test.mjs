@@ -3,6 +3,7 @@
 // of each change. Run: node tools/viewer/tests/prefab_library_test.mjs
 import assert from 'node:assert/strict';
 import { createPrefabLibrary } from '../web/prefab_library.js';
+import { prefabChips } from '../web/prefabs.js';
 
 // A stand-in for the server's routes (prefabs.js `api`): documents by id, a picture per id, a list of summaries.
 function server() {
@@ -123,5 +124,32 @@ stop();
 told = 0;
 await library.refresh();
 assert.equal(told, 0);
+
+// Both prefab views get the current source check, including when the pre-import request answers late.
+const maps = ['EU_GasStation', 'URB_Bar'];
+let missingMaps = maps, finish;
+const sources = createPrefabLibrary({ api: { list: () => {
+  const answer = { prefabs: [{ maps, missingMaps }] };
+  return new Promise(resolve => { finish = () => resolve(answer); });
+} } });
+const chips = () => prefabChips(sources.list()[0], 'urb_bar');
+const changes = [];
+sources.onChange(() => changes.push(chips()));
+const removed = sources.mapsChanged();
+finish();
+await removed;
+assert.equal(chips()[0].text, 'Maps missing');
+assert.match(chips()[0].title, /EU_GasStation/);
+assert.doesNotMatch(chips()[0].title, /URB_Bar/);
+const beforeImport = sources.refresh();
+missingMaps = [];
+const imported = sources.mapsChanged();
+finish();
+await new Promise(resolve => setImmediate(resolve));
+finish();
+await Promise.all([beforeImport, imported]);
+assert.deepEqual(chips(), []);
+assert.equal(changes.length, 2, 'the stale response never repaints either view');
+assert.deepEqual(prefabChips({ maps }), [], 'an unreadable install is unknown');
 
 console.log('prefab library store: ok');

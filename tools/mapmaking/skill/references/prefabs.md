@@ -200,6 +200,11 @@ invisible ladder is a piece of the prefab like any other; group it with what it 
 
 ## A prefab of the user's library, and putting one into it
 
+After reimporting a source map, run `mapmaker prefab list --editor --json` for the editor or
+`mapmaker prefab list --json` for the workspace. Each prefab's `missingMaps` lists source packages unavailable
+from that game and its imports. An empty list means all named packages are present. A missing or null field
+means availability is unknown. This check works before the All maps scan finishes and does not check individual pieces.
+
 The two go opposite ways. `mapmaker prefab fetch <id> --editor <url>` takes one of the user's prefabs into the
 workspace (it only reads their editor; `mapmaker prefab list --editor <url>` lists their library), after which it is
 pasted by its name like any prefab of the workspace: by a generator (`ctx.paste`) on a map made here, by a change

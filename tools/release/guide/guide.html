@@ -2401,8 +2401,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>In another map,</b> its pieces are brought from their home maps, as <a href="#add-all">pieces from other
     maps</a> are. The first time, the editor reads them from the game, which takes a moment for a large prefab.
     A piece that can't be brought into another map is left out, and the message says which.</li>
-  <li><b>Maps missing</b> on a row or a card means this game install lacks a source map. The editor looks for matching
-    recipes when you place the prefab and warns about any pieces it leaves out.</li>
+  <li><b>Maps missing</b> on a row or a card means a source map is unavailable from the game and your imported maps.
+    Reimporting the map under the same package name clears its warning without waiting for an All maps scan.
+    The editor looks for matching recipes when you place the prefab and warns about any pieces it leaves out.</li>
   <li><b>A building in a prefab</b> placed where it overlaps another building builds, with a warning: a piece in
     both is listed by both.</li>
   <li><b>Lighting</b> is as for pieces from other maps: build with <b class="ui">Bake the lighting</b> to light the

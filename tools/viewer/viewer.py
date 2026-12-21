@@ -613,7 +613,8 @@ class Handler(SimpleHTTPRequestHandler):
             if self.prefabs is None: raise ProjectError(404, 'This server has no prefab library.')
             if method != 'GET' and not self.same_origin(): raise ProjectError(403, 'Changes are only accepted from the viewer itself.')
             if parts == ['prefabs.json'] and method == 'GET':
-                self.send_json(200, dict(folder=str(self.prefabs.root), prefabs=self.prefabs.list(), conditions=list(CONDITIONS)))
+                rows = self.prefabs.list_with_sources(self.library)
+                self.send_json(200, dict(folder=str(self.prefabs.root), prefabs=rows, conditions=list(CONDITIONS)))
             elif parts == ['prefabs', 'import'] and method == 'POST':
                 request = self.body_json()
                 if not isinstance(request, dict): raise ProjectError(400, 'Send {document, clash}.')

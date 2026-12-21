@@ -598,8 +598,6 @@ const { assetImport, assetWindow, makeMapBrowser, mapLabel, refreshMapList, rend
             // (the saved looks: saved_look_wiring.js and look_window.js, made further down)
             lookPicture: row => savedLooks.pictureOf(row), openLook: id => lookWindow.open(id),
             looksHere: (row, left) => savedLooks.here(row, left), looksChanged: id => savedLooks.changed(id) },
-  // (made with the prefab library, further down: called through, since it is not made yet while this runs)
-  haveMap: name => haveMap(name),
   // (made further down: called through, since it is not made yet while this runs)
   stopPlacing: () => stopPlacing() });
 // Build and Play in game (build_play.js): Build's panel and the window that follows a build, Play in game with its
@@ -1517,13 +1515,11 @@ setPrefabLibrary(createPrefabLibrary({
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   },
 }));
-// whether this install has a map a prefab's pieces come from: by the library's list of maps, once it is read
-const haveMap = name => (name.toLowerCase() === data?.name?.toLowerCase() ? true
-  : library.ready() ? library.maps().has(name.toLowerCase()) : null);
 setPrefabTab(createPrefabTab({
   els: { box: $('libPrefabs'), filter: $('prefabFilter'), list: $('prefabList'), foot: $('prefabFoot'), note: $('prefabNote'),
          all: $('prefabAll') },
-  library: prefabLibrary, onChoose: choosePrefab, onEdit: id => goTo({ prefab: id }), onAll: () => showOpen('prefabs'), haveMap,
+  library: prefabLibrary, onChoose: choosePrefab, onEdit: id => goTo({ prefab: id }), onAll: () => showOpen('prefabs'),
+  currentMap: () => data?.name,
 }));
 // The Add panel's Models tab (models_tab.js): the user's models, each placed as a piece of the panel is; its pictures
 // drawn a frame at a time and what they loaded let go after, as Cache everything's are

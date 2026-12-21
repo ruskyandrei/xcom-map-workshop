@@ -17,7 +17,9 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from viewer_fixtures import SLOT, dep, game_folder, library_map, made_up_map, record, tiny_package  # noqa: E402
+from viewer_fixtures import SLOT, dep, game_folder, library_map, made_up_map, prefab, record, tiny_package  # noqa: E402
+from library import LibraryRunner  # noqa: E402
+from prefabs import PrefabStore  # noqa: E402
 import map_import  # noqa: E402
 import map_sources  # noqa: E402
 import mapsini  # noqa: E402
@@ -469,7 +471,8 @@ class RouteServer(Scratch):
         prefabs = SimpleNamespace(list=lambda: [dict(id='f1', name='Its pumps'), dict(id='f2', name='Bar stools')],
                                   load=lambda pid: documents[pid])
         imports = map_import.Imports(self.live, self.library, projects, pick=lambda: str(self.file), prefabs=prefabs)
-        self.server = LocalServer(('127.0.0.1', 0), partial(Handler, live=self.live, imported=self.library, imports=imports))
+        self.server = LocalServer(('127.0.0.1', 0), partial(Handler, live=self.live, imported=self.library, imports=imports,
+                                                            prefabs=PrefabStore(self.root / 'prefabs')))
         thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         thread.start()
         self.addCleanup(lambda: (self.server.shutdown(), self.server.server_close(), thread.join(timeout=5)))
@@ -486,6 +489,29 @@ class RouteServer(Scratch):
 
 class Routes(RouteServer):
     """The import's routes through that server."""
+
+    def test_prefab_warning_follows_a_moved_pack_during_another_scan(self):
+        runner = self.live.library = LibraryRunner(self.root / 'cache', self.game, imported=self.library)
+        runner.index = lambda: (dict(donors=[]), None)
+        runner.job = dict(state='running')
+        doc = prefab(donors=[dict(package='EU_Place')])
+        for piece in doc['pieces']:
+            if 'from' in piece:
+                piece['from']['package'] = 'EU_Place'
+        self.assertEqual(self.call('/prefabs/import', dict(document=doc))[0], 200)
+
+        def missing():
+            row, = self.call('/prefabs.json', method='GET')[1]['prefabs']
+            return row['missingMaps']
+
+        self.assertEqual(self.call('/maps/import', dict(file=str(self.file)))[0], 200)
+        self.assertEqual(missing(), [])
+        self.assertEqual(self.call('/maps/EU_Place/remove', {})[0], 200)
+        self.assertEqual(missing(), ['EU_Place'])
+        moved = self.file.parent.rename(self.root / 'elsewhere') / self.file.name
+        status, done = self.call('/maps/import', dict(file=str(moved)))
+        self.assertEqual((status, done['library']['merging']), (200, False))
+        self.assertEqual(missing(), [])
 
     def test_the_file_dialog_gives_several_files(self):
         # the dialog writes a file a line; a pick may also give a list, one path or nothing

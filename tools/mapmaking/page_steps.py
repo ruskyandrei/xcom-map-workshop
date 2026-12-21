@@ -612,6 +612,9 @@ def run_prefab_list(args):
     result.summary = '\n'.join('%-40s %3s x %-3s tiles  %-38s %d building(s)  revision %-3s %s' % (
         (p.get('name') or '')[:40], *(p.get('tiles') or ['?', '?']), counts_words(p), p.get('buildings') or 0, p.get('revision'), p['id'])
         for p in prefabs) or 'The workspace\'s prefab library is empty.'
+    for p in prefabs:
+        if p.get('missingMaps'):
+            result.note('missing-maps', '%s lacks a source for pieces from %s.' % (p['name'], ', '.join(p['missingMaps'])))
     return result
 
 
@@ -670,6 +673,7 @@ def add_commands(commands):
                       'copying nothing (prefab fetch copies one from it into the workspace; prefab import sends one of the '
                       'workspace\'s to it): each prefab\'s id, exact name, revision, tiles, whether a page keeps unsaved '
                       'changes of it, how many share its name (any case) and what the workspace holds of it; a file the '
-                      'editor lists but can\'t read is said apart, by its file name.')
+                      'editor lists but can\'t read is said apart, by its file name. Both lists report missing source maps '
+                      '(missingMaps in JSON) using the current game and imports when available.')
     p.add_argument('--editor', nargs='?', const=MAIN, metavar='<url>',
                    help='list the user\'s editor\'s library, on this computer (alone: %s, the editor the user keeps open)' % MAIN)

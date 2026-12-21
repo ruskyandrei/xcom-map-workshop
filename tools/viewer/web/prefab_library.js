@@ -18,11 +18,21 @@ export function createPrefabLibrary({ api, download }) {
   const usable = () => prefabs.filter(p => !p.error);
 
   // The list asked of the server again (one request at a time: a second call while one runs waits for it).
+  let mapsChangedDuringRead = false;
   function refresh() {
     loading ??= api.list().then(answer => { prefabs = answer.prefabs ?? []; folder = answer.folder ?? ''; loaded = true; error = null; })
       .catch(failure => { prefabs = []; loaded = false; error = failure; })
-      .finally(() => { loading = null; tell(); });
+      .finally(() => {
+        loading = null;
+        if (mapsChangedDuringRead) { mapsChangedDuringRead = false; return refresh(); }
+        tell();
+      });
     return loading;
+  }
+  // A list requested before an import or removal can still be on its way. Read again before drawing either view.
+  function mapsChanged() {
+    if (loading) mapsChangedDuringRead = true;
+    return refresh();
   }
   // A change on the server, then the list read again whatever came of it.
   async function changing(work) {
@@ -73,7 +83,7 @@ export function createPrefabLibrary({ api, download }) {
   }
 
   return {
-    refresh, rename, duplicate, exportFile, remove, importDocument, byName, byId, freeName,
+    refresh, mapsChanged, rename, duplicate, exportFile, remove, importDocument, byName, byId, freeName,
     list: () => prefabs,
     usable,
     folder: () => folder,

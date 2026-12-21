@@ -660,6 +660,24 @@ class PrefabStore(ProjectStore):
         """A cached summary with whether the prefab's picture is kept brought up to date."""
         return dict(summary, picture=self.picture_path(summary['id']).is_file())
 
+    def list_with_sources(self, library):
+        """Check saved package names once per listing against the sources placement can read. The All maps
+        index can lag behind an import or removal. Leave availability unknown if the install cannot be read."""
+        from library_donors import donors
+        rows = self.list()
+        if library is None:
+            return rows
+        available = set()
+        if any(row.get('maps') for row in rows):
+            try:
+                available = {name.lower() for name, _, _ in donors(library.install(), library.imported)}
+            except (ProjectError, OSError, ValueError):
+                return rows
+        for row in rows:
+            if 'maps' in row:
+                row['missingMaps'] = [name for name in row['maps'] if name.lower() not in available]
+        return rows
+
     def _pictures(self, prefab_id, document, current, current_path, picture_from):
         return {}       # (a prefab's picture is the page's drawing: save_picture)
 

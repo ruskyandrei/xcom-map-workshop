@@ -55,10 +55,10 @@ export function openSwitch(head, lit, onSide) {
 
 /**
  * els: root, form, filter, order, place, note, cards, acts, importButton, file, count, ok, cancel, close.
- * haveMap(package): whether this install has that map (null: not known). onOpen(id): open that prefab in the builder;
+ * onOpen(id): open that prefab in the builder;
  * onNew(): an empty builder; hint(message).
  */
-export function createPrefabBrowserWindow({ els, haveMap, onOpen, onNew, hint, importer = null }) {
+export function createPrefabBrowserWindow({ els, onOpen, onNew, hint, importer = null }) {
   // busy: { id, mode: 'rename' | 'delete' | 'export', choice?, bundle? }
   let chosen = null, order = 'saved', lastFocus = null, busy = null, listening = false;
   const library = () => prefabLibrary;
@@ -91,7 +91,7 @@ export function createPrefabBrowserWindow({ els, haveMap, onOpen, onNew, hint, i
       if (p.picture) picture.src = library().picture(p);
       const tags = el('span', { className: 'tags' });
       if (p.id === openId()) tags.append(el('span', { className: 'tag open', textContent: 'open', title: 'The prefab open in the builder' }));
-      for (const chip of prefabChips(p, haveMap)) tags.append(el('span', { className: 'tag later', textContent: chip.text, title: chip.title }));
+      for (const chip of prefabChips(p, data?.name)) tags.append(el('span', { className: 'tag later', textContent: chip.text, title: chip.title }));
       item.append(picture, el('strong', { textContent: p.name }), el('small', { textContent: prefabWords(p) }),
                   el('small', { textContent: prefabMaps(p) }), el('small', { textContent: `Revision ${p.revision} · ${when(p.savedAt)}` }), tags);
       item.title = [p.name, prefabWords(p), p.maps?.length ? `Pieces of ${p.maps.join(', ')}` : '', `Revision ${p.revision} · ${p.file}`].filter(Boolean).join('\n');
