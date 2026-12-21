@@ -402,7 +402,7 @@ class BuildRunner:
         """Start building the saved project; `quick`: build.py --quick, the edit without its lighting baked. The
         project is captured first (capture), and build.py builds that snapshot."""
         options = package_options({} if options is _DEFAULT_OPTIONS else options,
-                                  default_compact=not quick, default_paint256=not quick)
+                                  default_compact=True, default_paint256=not quick)
         attempt_id = str(uuid4())
         folder = self.attempts() / attempt_id
         try:
@@ -476,10 +476,8 @@ class BuildRunner:
     def _start(self, document, command, quick, *, log=None, started=None, origin='foreground', owner=None, attempt_id=None,
                output=None, snapshot=None, digest=None, picture=None, assets=None, options=None):
         options = package_options({} if options is None else options)
-        command = command + [PACKAGE_FLAGS[k] for k in options]
-        # Saved rows and private previews already have their choices, even when both options are off.
-        if not quick:
-            command += ['--no-' + flag[2:] for k, flag in PACKAGE_FLAGS.items() if k not in options]
+        # Pass every resolved choice. Saved rows and private previews can differ from the CLI defaults.
+        command = command + [flag if k in options else '--no-' + flag[2:] for k, flag in PACKAGE_FLAGS.items()]
         attempt_id = attempt_id or str(uuid4())
         variant = (document.get('output') or {}).get('shipAs')
         output = Path(output) if output else self.output

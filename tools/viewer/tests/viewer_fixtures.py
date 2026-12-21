@@ -323,7 +323,7 @@ assert not ('--paint-256' in rest and '--no-paint-256' in rest)
 options = {}
 if '--paint-256' in rest or (not quick and '--no-paint-256' not in rest):
     options['paint256'] = True
-if '--compact' in rest or (not quick and '--no-compact' not in rest):
+if '--no-compact' not in rest:
     options['compact'] = True
 if options:
     m.update(packageOptions=options, compressed=dict(after=1234, savedBytes=567 if 'compact' in options else 0))

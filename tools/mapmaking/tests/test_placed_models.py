@@ -846,6 +846,7 @@ class BuiltEndToEnd(unittest.TestCase):
         disk = sum(p.stat().st_size for p in published.rglob('*') if p.is_file())
         installed = sum(s for s, _ in size['data']['files'])
         for report in (built, size):
+            self.assertEqual(report['data']['packageOptions'], dict(compact=True))
             self.assertEqual(report['data']['folderBytes'], disk)
             self.assertEqual(report['data']['packageBytes'], installed)
             self.assertEqual(report['data']['metadataBytes'], disk - installed)

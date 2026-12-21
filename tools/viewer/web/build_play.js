@@ -570,7 +570,7 @@ export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNo
   // Build's panel: whether to bake the lighting, for Build (openBuild) and Play in game (playInGame).
   const buildOptions = createBuildOptions({
     els: { root: $('buildOptions'), form: $('buildForm'), title: $('buildOptionsTitle'), note: $('buildOptionsNote'),
-           compact: $('buildCompact'), compactRow: $('buildCompactRow'), paint256: $('buildPaint256'), paintRow: $('buildPaintRow'),
+           paint256: $('buildPaint256'), paintRow: $('buildPaintRow'),
            bake: $('buildBake'), bakeRow: $('buildBakeRow'), bakeNote: $('buildBakeNote'), estimate: $('buildEstimate'), ok: $('buildOptionsOk'), last: $('buildOptionsLast'),
            missionRow: $('buildMissionRow'), mission: $('buildMission'), missionNote: $('buildMissionNote'),
            mapBakeHelp: $('buildMapBakeHelp'), testBakeHelp: $('buildTestBakeHelp'),

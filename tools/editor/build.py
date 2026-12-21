@@ -974,7 +974,7 @@ class BuildInputs:
     assets: object = None
     # Only a private Bake preview on the blank stage can borrow another map's static sky (F-895).
     preview_environment: object = None
-    compact: bool | None = None    # denser LZO by default for compressed full builds
+    compact: bool | None = None    # denser LZO by default for all compressed maps
     paint256: bool | None = None   # limit baked paint pages to 256 pixels by default on full builds
 
 
@@ -995,7 +995,7 @@ class Build:
         if inputs.compact and not inputs.compress:
             raise BuildError('Compact packages require compression.')
         options = {k: getattr(inputs, k) for k in build_runs.PACKAGE_FLAGS if getattr(inputs, k) is not None}
-        self.package_options = build_runs.package_options(options, default_compact=self.compress_packages and not self.quick,
+        self.package_options = build_runs.package_options(options, default_compact=self.compress_packages,
                                                           default_paint256=not self.quick)
         self.enable = tuple(inputs.enable)
         self.foreign = tuple(inputs.foreign)
@@ -3352,9 +3352,9 @@ def main(argv=None):
                                               'prefab test\'s, w beside its project file)')
     compression = a.add_mutually_exclusive_group()
     compression.add_argument('--compact', action='store_true', default=None,
-                             help='spend extra time on denser lossless compression (default for full builds)')
+                             help='use denser lossless compression (default for all maps)')
     compression.add_argument('--no-compact', dest='compact', action='store_false', default=None,
-                             help='use faster standard compression (default for Quick builds)')
+                             help='use standard compression for comparison or historical builds')
     paint = a.add_mutually_exclusive_group()
     paint.add_argument('--paint-256', dest='paint256', action='store_true', default=None,
                        help='limit painted ground to 256 pixels per page, losing close-up detail (default for full builds)')

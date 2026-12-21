@@ -156,11 +156,11 @@ class Builds(unittest.TestCase):
 
     def test_packaging_options_are_per_attempt_and_ignore_unchecked_choices(self):
         self.go.touch()
-        self.runner.start(ID, quick=True, options=dict(compact=True, paint256=False))
+        self.runner.start(ID, quick=True)
         status = self.wait(ID, 'built')
         self.assertEqual(status['package']['packageOptions'], dict(compact=True))
         self.assertEqual(status['package']['savedBytes'], 567)
-        self.runner.start(ID, quick=True)
+        self.runner.start(ID, quick=True, options=dict(compact=False))
         status = self.wait(ID, 'built')
         self.assertEqual(status['package']['packageOptions'], {})
         self.assertEqual(status['package']['savedBytes'], 0)
@@ -171,8 +171,8 @@ class Builds(unittest.TestCase):
                                (dict(packageOptions=dict(paint256=False)), dict(compact=True)),
                                (dict(packageOptions=dict(compact=False)), dict(paint256=True)),
                                (dict(packageOptions=dict(compact=False, paint256=False)), {}),
-                               (dict(quick=True), {}),
-                               (dict(quick=True, packageOptions=dict(paint256=True)), dict(paint256=True))]:
+                               (dict(quick=True), dict(compact=True)),
+                               (dict(quick=True, packageOptions=dict(paint256=True)), dict(compact=True, paint256=True))]:
             with self.subTest(body=body):
                 handler = mock.Mock(projects=self.store, builds=self.runner)
                 handler.project_route.return_value = 'build', ID
@@ -191,8 +191,8 @@ class Builds(unittest.TestCase):
         self.runner.pinned_command = lambda document, output, game, udk: self.runner.command(document)
         private = Path(self.temp.name) / 'private.json'
         private.write_text(json.dumps(self.store.load(ID)), encoding='utf-8')
-        for origin in ('prefab', 'bake'):
-            job = self.runner.start_pinned(private, self.output, 'game', None, False, None, origin=origin)
+        for origin, quick in (('prefab', True), ('prefab', False), ('bake', False)):
+            job = self.runner.start_pinned(private, self.output, 'game', None, quick, None, origin=origin)
             self.assertEqual(job['packageOptions'], {})
             self.assertTrue(self.runner.attempt.done.wait(30))
             self.assertEqual(job['state'], 'built')

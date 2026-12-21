@@ -1602,10 +1602,11 @@ them is seen as a change to it.
   map's working copy needs of the maps and models it is made of). The asset commands' routes are section 27c's.
 - **Map package choices** apply to one build. `POST /projects/<id>/build` takes `quick` (default false)
   and an optional `packageOptions` object. The queue's `POST /manager/queue` takes the same options
-  and always builds full maps. Both accept only boolean `compact` and `paint256` keys. Each choice
-  has its own default. Full builds enable both. Quick builds, private bake previews and prefab
+  and always builds full maps. Both accept only boolean `compact` and `paint256` keys.
+  The editor automatically uses denser lossless compression for Quick, full and queued map builds.
+  The API keeps `compact: false` for compatibility with earlier requests and diagnostic runs.
+  Full builds default to 256 px paint and Quick builds to 512 px. Private bake previews and prefab
   tests keep standard compression and full paint detail.
-  `compact` selects denser lossless compression (`--compact`) or standard compression (`--no-compact`).
   `paint256` limits painted ground pages to 256 pixels per side (`--paint-256`), which loses close-up
   detail. Use `paint256: false` (`--no-paint-256`) for full detail up to 512 pixels per side.
   Neither option changes the saved strokes. The direct builder's `--no-compress` leaves the paint

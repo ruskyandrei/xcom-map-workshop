@@ -4434,20 +4434,15 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
       is on screen.</li>
   </ol>
 </div>
-<p>Two independent size options apply only to the new build.</p>
-<ul>
-  <li><b class="ui">Smaller packages</b> spends extra time on lossless compression and keeps all map detail.
-    It starts on for a baked build and off for a quick build. Once you change it yourself,
-    your choice holds for the rest of this dialog, even if you switch the lighting again.
-    Turn it off for faster standard compression.
-    Compare the installed file sizes in the build result. A ZIP can save a different amount.</li>
-  <li><b class="ui">Reduce painted ground to 256 px per page</b> starts on for a baked build
-    and off for a quick build. Turn it off for full detail up to 512 px. Smaller paint pages can
-    soften fine marks up close. The saved paint and source pictures stay at their original resolution.
-    Changing either size option keeps that choice for the rest of the dialog.</li>
-</ul>
-<p>These options work with or without baked lighting. <b class="ui">Play last build</b> uses the files
-  already built. Choose <b class="ui">Build and play</b> to apply new options.</p>
+<p>Quick and baked map builds automatically use lossless compression. This preserves map detail.
+  The amount saved appears in the build result. A ZIP can save a different amount.</p>
+<p><b class="ui">Reduce painted ground to 256 px per page</b> starts on for a baked build
+  and off for a quick build. Turn it off for detail up to 512 px. Smaller paint pages can
+  soften fine marks up close. The saved paint and source pictures stay at their original resolution.
+  Once you change the paint setting, your choice holds for the rest of this dialog, even if you
+  switch the lighting again.</p>
+<p><b class="ui">Play last build</b> uses the files already built. Choose
+  <b class="ui">Build and play</b> to apply the new settings.</p>
 <p><b>Build folder on disk</b> counts the finished map, intro, other packages, manifest and
   README. <b>Install size</b> counts just the files the player needs. Both exclude temporary work
   files and ZIP archives. Hover over the totals for exact bytes.</p>
@@ -4701,10 +4696,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li data-n="11"><b>Export map pack</b> zips the ticked projects' builds.</li>
 </ol>
 <h4 id="build-queue">Building several: the queue</h4>
-<p><b class="ui">Smaller packages (lossless)</b> and <b class="ui">Reduce painted ground to 256 px</b>
-  both start on for queued builds. Turn off the paint option to keep 512 px. Your choices apply to the projects
-  you queue together. The controls reset for the next batch. Projects already waiting keep
-  their own settings when you resume the queue.</p>
+<p>Queued maps use automatic lossless compression. <b class="ui">Reduce painted ground to 256 px</b>
+  starts on for each batch. Turn it off to keep 512 px for the projects you queue together.
+  Projects already waiting keep their saved settings when you resume the queue.</p>
 <p><b class="ui">Build</b>, in the project manager, builds the ticked projects one after another
   while you go on editing. Each is a full build, its lighting baked, as the editor's own Build makes it with
   <b class="ui">Bake the lighting</b> ticked. A project is built as it is saved when its turn comes: one saved again

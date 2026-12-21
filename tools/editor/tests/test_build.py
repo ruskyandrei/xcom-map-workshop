@@ -2835,9 +2835,9 @@ class Builds(unittest.TestCase):
         detailed = self.make('111500', paint256=False)
         self.assertEqual(detailed.run()['packageOptions'], dict(compact=True))
         self.assertNotIn('--paint-256', detailed.copy_args())
-        self.assertEqual(self.make(quick=True).package_options, {})
-        self.assertEqual(self.make(quick=True, compact=True).package_options, dict(compact=True))
-        self.assertEqual(self.make(quick=True, paint256=True).package_options, dict(paint256=True))
+        self.assertEqual(self.make(quick=True).package_options, dict(compact=True))
+        self.assertEqual(self.make(quick=True, compact=False).package_options, {})
+        self.assertEqual(self.make(quick=True, paint256=True).package_options, dict(compact=True, paint256=True))
         self.assertEqual(self.make(compact=False).package_options, dict(paint256=True))
         self.assertEqual(self.make(compress=False).package_options, dict(paint256=True))
         with self.assertRaises(build.BuildError):
@@ -2846,10 +2846,11 @@ class Builds(unittest.TestCase):
     def test_the_command_selects_the_same_compression_as_a_direct_build(self):
         args = [str(self.project), '--pinned', '--game', str(self.lwr), '--cache', self.tmp.name,
                 '--output', str(self.output)]
-        for flags, expected in [([], dict(compact=True, paint256=True)), (['--quick'], {}),
+        for flags, expected in [([], dict(compact=True, paint256=True)), (['--quick'], dict(compact=True)),
                                 (['--no-compress'], dict(paint256=True)),
                                 (['--quick', '--compact'], dict(compact=True)),
-                                (['--quick', '--paint-256'], dict(paint256=True)),
+                                (['--quick', '--paint-256'], dict(compact=True, paint256=True)),
+                                (['--quick', '--no-compact'], {}),
                                 (['--no-compact'], dict(paint256=True)),
                                 (['--no-paint-256'], dict(compact=True)),
                                 (['--no-compact', '--no-paint-256'], {})]:
