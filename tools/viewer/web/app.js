@@ -1033,7 +1033,7 @@ const zones = createZoneWiring({ applyWall: (root, state) => applyWall(root, sta
 // The made pieces' looks (made_looks_wiring.js): the look each tool draws in, the look picker's samples and choice,
 // the eyedropper, a made piece's look changed and its Look row.
 const { changeWallFaces, closeLookPicker, faceTemplate, loadFaceTemplates, lookPickAt, lookRow, lookTargets, matchFace, openLookPicker, prepareSample,
-        setMadeLook, setWallFace, startLookPick, stopLookPick, storedLook, wantFaceTemplate } = createMadeLooksWiring({
+        samplePainter, setMadeLook, setWallFace, startLookPick, stopLookPick, storedLook, wantFaceTemplate } = createMadeLooksWiring({
   $, applyWall, assetUrl, boundsOf, camera, changeGroups, flashHint, gizmo, gltfLoader, isMadeGround, isMadeSlab, isMadeWall, isPlain,
   madeRequest, madeRoot, madeShape, material, materialCache, materialKey, memberOf, memberRecord, movedMatrix,
   pasteSnapshot, pick, plainLook, previewGroup, renderer, setWall, showPieces, stopPlacing, track, wallState, wallTemplate,
@@ -1050,9 +1050,8 @@ const zoneRows = createZoneRows({ $, changeWallFaces, flashHint, gizmo, lookTarg
 // Saved looks (saved_look_wiring.js, look_window.js; stage M6): a made wall's look kept as the user's own, its samples,
 // the look given to walls in one undo step, the picker's Yours, and the Save as look window (its Wall section's Save as
 // look…; the Assets side's Open shows one read-only).
-const savedLooks = createSavedLooks({ assetUrl, boundsOf, faceTemplate, flashHint, gltfLoader, lookTargets, madeShape, material,
-                                      materialCache, materialKey, prepareZones: entries => zones.prepareZones(entries), previewGroup,
-                                      setMadeLook, track, wallTemplate });
+const savedLooks = createSavedLooks({ faceTemplate, flashHint, lookTargets, prepareZones: entries => zones.prepareZones(entries),
+                                      samplePainter, setMadeLook, wallTemplate });
 const lookWindow = createLookWindow({ $, flashHint, pictureOf: (row, side) => savedLooks.pictureOf(row, side),
   settings: () => loadLooks('wall').then(l => [...new Set((l.looks ?? []).map(e => e.setting).filter(Boolean))]),
   onSaved: answer => { savedLooks.changed(); assetWindow.changed(answer.id); } });

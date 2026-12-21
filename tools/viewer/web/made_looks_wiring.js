@@ -80,10 +80,13 @@ export function createMadeLooksWiring({ $, applyWall, assetUrl, boundsOf, camera
   async function prepareSample(kind, entry, sample) {
     const look = lookFromEntry(kind, entry);
     const template = await wallTemplate(look);
-    const generated = sampleRequest(kind, look, sample);
+    return samplePainter(template, sampleRequest(kind, look, sample), `sample:${kind}:${entry.mesh}`, String(sample).endsWith(':B'));
+  }
+  /** Both the picker and saved looks use the same material loading, framing and turn around the centre. */
+  async function samplePainter(template, generated, id, reverse) {
     const shape = madeShape(template, generated);
     if (!shape.mesh) return null;
-    const source = { ...template, ...shape, id: `sample:${kind}:${entry.mesh}`, matrix: new THREE.Matrix4().toArray(), hidden: false,
+    const source = { ...template, ...shape, id, matrix: new THREE.Matrix4().toArray(), hidden: false,
                      added: { from: fromOf(template), generated } };
     track(geometryCache, source.mesh, () => gltfLoader.loadAsync(assetUrl(data.meshes[source.mesh].url)));
     await geometryCache.get(source.mesh);     // (one the server can't make throws: no picture, not its donor's)
@@ -94,9 +97,8 @@ export function createMadeLooksWiring({ $, applyWall, assetUrl, boundsOf, camera
     }
     const frame = new THREE.Matrix4(), box = boundsOf([source], frame);
     if (box.isEmpty()) return null;
-    // (a face B card, the picker in face mode: the sample turned round about its middle, its face B toward the view)
     const c = box.getCenter(new THREE.Vector3());
-    const matrix = String(sample).endsWith(':B')
+    const matrix = reverse
       ? new THREE.Matrix4().makeTranslation(c.x, c.y, c.z).multiply(new THREE.Matrix4().makeRotationY(Math.PI)).multiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z))
       : new THREE.Matrix4();
     return { paint: canvas => pieces.paintPicture(previewGroup([{ source, matrix }], null, frame), box, canvas) };
@@ -454,5 +456,5 @@ export function createMadeLooksWiring({ $, applyWall, assetUrl, boundsOf, camera
   };
 
   return { changeWallFaces: changeFaces, closeLookPicker, faceTemplate, loadFaceTemplates, lookPickAt, lookRow, lookTargets, matchFace,
-           openLookPicker, prepareSample, setMadeLook, setWallFace, startLookPick, stopLookPick, storedLook, wantFaceTemplate };
+           openLookPicker, prepareSample, samplePainter, setMadeLook, setWallFace, startLookPick, stopLookPick, storedLook, wantFaceTemplate };
 }

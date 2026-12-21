@@ -13,24 +13,21 @@
 //
 // createSavedLooks takes what it needs of app.js as one argument object, when app.js makes it. Its own state is the
 // listing and the cards' pictures.
-import * as THREE from 'three';
 import { call } from './api.js';
 import { listLooks } from './asset_api.js';
 import { assetRows } from './asset_words.js';
-import { data, geometryCache, pieces, roots } from './editor_state.js';
+import { roots } from './editor_state.js';
 import { catalogued, loadLooks, lookFromEntry } from './looks.js';
 import { appliedWords, sameData, showsLook } from './look_words.js';
 import { freeRequest, isFree } from './made_free.js';
 import { madeRequest, plainLook } from './made_requests.js';
-import { fromOf } from './piece_records.js';
 import { faceLooks } from './wall_faces.js';
 import { createSamplePictures } from './sample_pictures.js';
 import { WALL_LOOKS } from './walls.js';
 
 const SIDE = { width: 512, height: 384 };
 
-export function createSavedLooks({ assetUrl, boundsOf, faceTemplate, flashHint, gltfLoader, lookTargets, madeShape, material,
-                                   materialCache, materialKey, prepareZones, previewGroup, setMadeLook, track, wallTemplate }) {
+export function createSavedLooks({ faceTemplate, flashHint, lookTargets, prepareZones, samplePainter, setMadeLook, wallTemplate }) {
   let listing = null, reading = null;
   const pictures = createSamplePictures({ ...SIDE, prepare });
 
@@ -85,25 +82,7 @@ export function createSavedLooks({ assetUrl, boundsOf, faceTemplate, flashHint, 
     if (!generated) return null;
     await Promise.all(faceLooks(generated.wall).map(f => faceTemplate(f.look)));
     await prepareZones([{ source: template, state: { generated } }]);
-    const shape = madeShape(template, generated);
-    if (!shape.mesh) return null;
-    const source = { ...template, ...shape, id: `sample:look:${row.id}`, matrix: new THREE.Matrix4().toArray(), hidden: false,
-                     added: { from: fromOf(template), generated } };
-    track(geometryCache, source.mesh, () => gltfLoader.loadAsync(assetUrl(data.meshes[source.mesh].url)));
-    await geometryCache.get(source.mesh);
-    for (const m of source.materials) {
-      const [key, tint] = materialKey(source, m);
-      track(materialCache, key, () => material(m, tint));
-      await materialCache.get(key);
-    }
-    const frame = new THREE.Matrix4(), box = boundsOf([source], frame);
-    if (box.isEmpty()) return null;
-    // (face 2: the sample turned round about its middle, as the picker's face B cards)
-    const c = box.getCenter(new THREE.Vector3());
-    const matrix = side === 'B'
-      ? new THREE.Matrix4().makeTranslation(c.x, c.y, c.z).multiply(new THREE.Matrix4().makeRotationY(Math.PI)).multiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z))
-      : new THREE.Matrix4();
-    return { paint: canvas => pieces.paintPicture(previewGroup([{ source, matrix }], null, frame), box, canvas) };
+    return samplePainter(template, generated, `sample:look:${row.id}`, side === 'B');
   }
   /** A look's card picture (the Assets side's, the window's Open): a canvas, drawn by drawFrame when its sample is
    *  ready. */

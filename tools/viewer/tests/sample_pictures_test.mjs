@@ -11,6 +11,7 @@ registerHooks({ resolve(name, context, next) {
 } });
 const THREE = await import('three');
 const { createMaterialCards } = await import('../web/material_cards.js');
+const { createMadeLooksWiring } = await import('../web/made_looks_wiring.js');
 const { createSavedLooks } = await import('../web/saved_look_wiring.js');
 const { createPieceBrowser } = await import('../web/pieces.js');
 const { setData, setPieces } = await import('../web/editor_state.js');
@@ -115,6 +116,31 @@ test('a deferred preparation invalidated during a save releases only its own geo
     assert.equal(disposed, 0);    // invalidated while awaiting the record, before geometry creation
     assert.equal(canvases.flatMap(c => getEventListeners(c, 'drawn')).length, 0);
   } finally { THREE.BufferGeometry.prototype.dispose = listener; }
+});
+
+test('picker and saved wall cards share material loads and rotate only the back face around its centre', async () => {
+  const centre = new THREE.Vector3(5, 6, 7), box = new THREE.Box3(new THREE.Vector3(3, 4, 5), new THREE.Vector3(7, 8, 9));
+  const loads = [], drawn = [], wallTemplate = async () => ({ actor: 'wall' });
+  setup(([piece]) => drawn.push(piece));
+  setData({ meshes: { card: { url: 'model' } } });
+  const made = createMadeLooksWiring({
+    $: () => ({}), wallTemplate, madeRequest: () => ({ wall: {} }), madeShape: () => ({ mesh: 'card', materials: ['stone'] }),
+    boundsOf: () => box, previewGroup: entries => entries, materialCache: new Map(), assetUrl: x => x,
+    gltfLoader: { loadAsync: async url => loads.push(url) }, materialKey: (_, m) => [m], material: m => loads.push(m),
+    track: (cache, key, make) => { if (!cache.has(key)) cache.set(key, Promise.resolve(make())); },
+  });
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ applied: [{ generated: { wall: {} } }] }) });
+  const saved = createSavedLooks({ wallTemplate, prepareZones: async () => {}, samplePainter: made.samplePainter });
+  for (const side of ['A', 'B']) {
+    (await made.prepareSample('wall', { mesh: 'test' }, 'face:' + side)).paint(new Canvas());
+    (await saved.prepare({ ...row, choices: {} }, side)).paint(new Canvas());
+  }
+  assert.deepEqual(loads, ['model', 'stone']);
+  assert.deepEqual(drawn.map(p => p.source.id), ['sample:wall:test', 'sample:look:clay', 'sample:wall:test', 'sample:look:clay']);
+  for (const [i, { matrix }] of drawn.entries()) {
+    assert.ok(centre.clone().applyMatrix4(matrix).distanceTo(centre) < 1e-8);
+    assert.ok(Math.abs(new THREE.Vector3(6, 6, 7).applyMatrix4(matrix).x - (i < 2 ? 6 : 4)) < 1e-8);
+  }
 });
 
 test('an unavailable saved look settles without keeping card listeners', async () => {
