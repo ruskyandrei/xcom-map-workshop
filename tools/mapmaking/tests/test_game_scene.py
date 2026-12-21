@@ -300,6 +300,16 @@ class Commands(fx.Computer):
         self.assertEqual([r['matches'] for r in answer['data']['maps']], [['Loading Dock']] * 2)
         self.assertFalse(self.maps[0]['ready'])
 
+    def test_prepare_reports_the_package_problem_and_stops_before_the_library(self):
+        error = 'Invalid chunk extent in the source package'
+        self.stand.editor.routes[('GET', '/maps/%s/export.json' % sf.MAP)] = sf.scripted([
+            dict(state='failed', error=error)])
+        with self.stand.serving():
+            code, answer, _ = sf.run_main('prepare', sf.MAP, '--workspace', self.ws.root)
+        self.assertEqual((code, answer['status']), (1, FAILED))
+        self.assertIn(error, answer['summary'])
+        self.assertFalse(self.stand.asked('POST', '/library/scan'))
+
     def test_prepare_repeats_an_imports_actor_list_warning(self):
         from unittest.mock import patch
         import map_sources

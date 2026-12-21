@@ -87,6 +87,62 @@ class Chunks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'bad chunk header'):       # before, read on as a chunk
             decomp._decode(b'\0' * 4 + b, dict(chunks=[(0, 8, 0, len(b))]))
 
+    def test_a_bad_layout_is_refused_before_an_output_allocation(self):
+        body = self.chunk()
+        n = len(body)
+        first = (0, 8, 0, n)
+        ok = dict(chunks=[first])
+        cases = {
+            'no header': (b'', [(32, 32, 0, 24)]),
+            'physical end past file': (body, [(0, 8, 0, n + 1)]),
+            'physical size too small': (body, [(0, 8, 0, n - 1)]),
+            'logical size': (body, [(0, 9, 0, n)]),
+            'later chunk cut short': (body + body[:-1], [first, (8, 8, n, n - 1)]),
+            'later table wrong': (body + self.chunk(table=[(len(GOOD), 6)]), [first, (8, 8, n, n)]),
+            'offset into prefix': (body, [(1, 8, 0, n)]),
+            'logical overlap': (body * 2, [first, (7, 8, n, n)]),
+            'physical overlap': (body, [first, (8, 8, 0, n)]),
+            'impossible logical end': (body * 2, [first, (2 ** 31 - 4, 8, n, n)]),
+            'unbacked gap': (body * 2, [first, (1000000, 8, n, n)]),
+            'impossible expansion': (self.chunk(total=4096, table=[(len(GOOD), 4096)]), [(0, 4096, 0, n)]),
+        }
+        for name, (data, rows) in cases.items():
+            h = dict(chunks=rows)
+            with self.subTest(name=name), mock.patch.object(decomp, 'bytearray', create=True,
+                                                            side_effect=AssertionError('allocated before validation')):
+                with self.assertRaisesRegex(ValueError, 'chunk'):
+                    decomp._decode(data, h)
+                with self.assertRaisesRegex(ValueError, 'chunk'):
+                    decomp.decode_written(data, h, body, ok, b'abcddddd')
+                with self.assertRaisesRegex(ValueError, 'chunk'):
+                    decomp.blocks_of(data, h)
+                with self.assertRaisesRegex(ValueError, 'chunk'):
+                    decomp.decode_written(body, ok, data, h, b'abcddddd')
+
+    def test_the_reader_allows_padding_and_a_trailer_that_a_writer_cannot_move(self):
+        body = self.chunk()
+        n = len(body)
+        data = b'head' + body + b'pad' + body + b'tail'
+        h = dict(chunks=[(4, 8, 4, n), (15, 8, 7 + n, n)])
+        image = b'headabcddddd' + bytes(3) + b'abcddddd'
+        self.assertEqual(decomp._decode(data, h), image)
+        self.assertEqual(decomp.decode_written(data, h, data, h, image), (image, 2, 0))
+        self.assertEqual(decomp.blocks_of(data, h), {4: (8, 28, len(GOOD)), 15: (8, 31 + n, len(GOOD))})
+
+    def test_chunk_and_block_counts_are_bounded_even_when_the_table_fits(self):
+        with mock.patch.object(decomp, 'MAX_BLOCKS', 1):
+            two = self.chunk(block=4, table=[(5, 4), (len(GOOD) - 5, 4)])
+            with self.assertRaisesRegex(ValueError, 'block'):
+                decomp.read_chunk(two, 0)
+            body = self.chunk()
+            with self.assertRaisesRegex(ValueError, 'block'):
+                decomp._decode(body * 2, dict(chunks=[(0, 8, 0, len(body)), (8, 8, len(body), len(body))]))
+
+    def test_a_block_size_claim_cannot_hide_another_block_over_the_limit(self):
+        shifted = self.chunk(block=4, table=[(5, 3), (len(GOOD) - 5, 5)])
+        with self.assertRaisesRegex(ValueError, 'block'):
+            decomp.blocks_of(shifted, dict(chunks=[(0, 8, 0, len(shifted))]))
+
 
 OBJECTS = (('Package', 'Group', 0, b''), ('Texture2D', 'URB_Bar', 1, b'\0' * 8), ('StaticMesh', 'Rock', 1, b'\0' * 4))
 

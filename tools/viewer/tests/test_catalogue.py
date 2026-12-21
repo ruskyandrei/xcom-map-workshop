@@ -164,6 +164,37 @@ class CatalogueTests(unittest.TestCase):
         finally:
             server.shutdown();server.server_close();thread.join(timeout=5)
 
+    def test_bad_chunk_extent_cannot_replace_a_prepared_generation(self):
+        import struct
+        from viewer_fixtures import tiny_package
+        import package_edit
+        import upkinfo
+
+        old = self.export('Cut', 'previous')
+        catalogue = load_catalogue(self.root)
+        package = self.root / 'Cut.upk'
+        raw = bytearray(package_edit.compressed_layout(tiny_package('Cut')))
+        chunks = upkinfo.summary(raw)['chunks']
+        table = package_edit.chunk_table_offset(raw, chunks)
+        struct.pack_into('<I', raw, table + 4 + 12, chunks[0][3] + 1)
+        package.write_bytes(raw)
+        runner = ExportRunner(catalogue, self.root, None, prune=True)
+        runner.package = lambda name: package
+        runner.start('Cut', prepare=True)
+        for _ in range(300):
+            result = runner.status('Cut')
+            if result['state'] != 'running':
+                break
+            time.sleep(0.1)
+        self.assertEqual(result['state'], 'failed', result)
+        self.assertIn('chunk', result['error'].lower())
+        self.assertEqual(catalogue['maps']['Cut']['root'], old)
+        self.assertEqual(list(self.root.rglob('scene.json')), [old / 'scene.json'])
+        destination = self.root / 'output.upk'
+        with self.assertRaises(ValueError):
+            package_edit.write_edited(package, destination, [])
+        self.assertFalse(destination.exists())
+
     def test_export_on_first_open(self):
         self.export('URB_Bar','current')
         game=self.root/'install'/'game';cooked=game/'XEW'/'XComGame'/'CookedPCConsole';cooked.mkdir(parents=True)

@@ -279,6 +279,35 @@ class Imported(Install):
 
 
 class Reads(Install):
+    def test_export_lookup_checks_chunk_spans_before_reading_and_decodes_only_tables(self):
+        import decomp
+        import package_edit
+        import upkinfo
+        path = self.cooked / 'URB_A.upk'
+        expected = material_scan.exports_of(path)
+        packed = bytearray(package_edit.compressed_layout(path.read_bytes()))
+        chunks = upkinfo.summary(packed)['chunks']
+        self.assertGreater(len(chunks), 1)
+        path.write_bytes(packed)
+        with mock.patch.object(decomp, 'decode_blocks', wraps=decomp.decode_blocks) as decode:
+            self.assertEqual(material_scan.exports_of(path), expected)
+            self.assertEqual(decode.call_count, 1)
+
+        # The first chunk claims an end beyond EOF. Never request its advertised length.
+        table = package_edit.chunk_table_offset(packed, chunks)
+        packed[table + 16:table + 20] = (1000000).to_bytes(4, 'little')
+        path.write_bytes(packed)
+        with path.open('rb') as f, mock.patch.object(material_scan, 'open', return_value=f):
+            read = f.read
+
+            def bounded(n):
+                self.assertLessEqual(n, 1 << 16)
+                return read(n)
+
+            with mock.patch.object(f, 'read', bounded):
+                record = material_scan.locate(dict(name='URB_A', path=path))
+        self.assertIn('chunk', record['error'])
+
     def test_a_few_paths_resolve_on_a_cold_cache_without_a_scan_or_a_swatch(self):
         self.put('URB_Other', kit='Other')                  # a map that holds none of them: never opened
         mi._HOLDS.clear()

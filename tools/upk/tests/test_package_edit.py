@@ -114,6 +114,39 @@ class SyntheticPackage(unittest.TestCase):
         full, h = decomp.decompress_pkg(self.dst)
         return full, h['chunks']
 
+    def test_the_chunk_count_is_limited_before_expanding_the_table(self):
+        with mock.patch.object(upkinfo, 'MAX_CHUNKS', 2):
+            with self.assertRaisesRegex(ValueError, '3 chunks'):
+                upkinfo.summary(Path(self.src).read_bytes())
+
+    def test_a_kept_image_cannot_bypass_validation_of_the_file(self):
+        raw = Path(self.src).read_bytes()
+        h = upkinfo.summary(raw)
+        # Keep the logical length, but truncate the last block.
+        Path(self.dst).write_bytes(raw[:-1])
+        with mock.patch.object(decomp, '_read_kept', return_value=self.full) as kept:
+            with self.assertRaisesRegex(ValueError, 'chunk'):
+                decomp.decompress_pkg(self.dst)
+            with self.assertRaisesRegex(ValueError, 'chunk'):
+                decomp.decompress_written(self.dst, raw, h, self.full)
+            kept.assert_not_called()
+
+    def test_the_memo_does_not_recheck_blocks_of_the_same_file(self):
+        with mock.patch.object(decomp, 'read_chunk', side_effect=AssertionError('already checked')):
+            self.assertEqual(decomp.decompress_pkg(self.src)[0], self.full)
+
+    def test_a_kept_image_of_another_size_is_skipped_before_reading(self):
+        path = Path(self.dir.name) / 'image.unpacked'
+        with mock.patch.object(decomp, '_folders', return_value=[self.dir.name]):
+            for size in (3, 5):
+                path.write_bytes(bytes(size))
+                with path.open('rb') as f:
+                    with mock.patch.object(decomp, 'open', return_value=f), \
+                            mock.patch.object(f, 'read', side_effect=AssertionError('wrong size')):
+                        self.assertIsNone(decomp._read_kept('image', 4))
+            path.write_bytes(b'good')
+            self.assertEqual(decomp._read_kept('image', 4), b'good')
+
     def test_middle_chunk_edit_moves_later_chunks(self):
         off = self.entries[1][0] + 700
         report = write_edited(self.src, self.dst, [(off, b'\x01\x02\x03\x04')])

@@ -40,6 +40,9 @@ def _cut(r, what):
     return ValueError('the package is cut short in %s: a field at byte %d runs past its end (%d bytes)'
                       % (what, r.o, len(r.b)))
 
+# Bound the list of expanded chunk records even when the bytes for it are present.
+MAX_CHUNKS = 1 << 16
+
 def summary(b):
     r=R(b)
     h={}
@@ -60,6 +63,8 @@ def summary(b):
         h['engine']=r.u32(); h['cooker']=r.u32()
         h['compflags']=r.u32()
         cc=r.u32(); _room(r,cc,16,'chunks'); what='the chunk table'
+        if cc>MAX_CHUNKS:
+            raise ValueError('the package lists %d chunks, more than the supported %d' % (cc,MAX_CHUNKS))
         h['chunks']=[(r.u32(),r.u32(),r.u32(),r.u32()) for _ in range(cc)]
         what='the summary'
         h['pkgsource']=hex(r.u32())
@@ -190,7 +195,7 @@ def load(path, raw=False):
         # a map's are (decomp.read_chunk: its tag, block size and block table), each block of the size the table
         # gives (lzo1x raises ValueError on one cut short or of another length)
         import decomp
-        _,_,_,blocks,at=decomp.read_chunk(b,0)
+        _,blocks,at=decomp.lzo_chunk(b,0)
         b=bytes(decomp.decode_blocks(b,blocks,at))
         return b,summary(b)
     h=summary(b)

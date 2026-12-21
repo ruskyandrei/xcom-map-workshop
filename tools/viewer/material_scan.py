@@ -41,6 +41,7 @@ when a made-up package's record changes and it was not raised.
 """
 from collections import Counter
 import json
+import mmap
 import os
 from pathlib import Path
 import sys
@@ -141,8 +142,7 @@ def locate(job):
 
 def exports_of(path):
     """{path: class name} of a package's exports, from its tables alone: of a map compressed in chunks (as the cooker
-    leaves them) only its summary and the chunks that hold its tables are read and decoded (a tenth of a second for a
-    large map, against a second to open it whole). upkinfo's summary and tables, decomp's chunk reader."""
+    leaves them) check the chunk headers and decode only the chunks that hold the tables."""
     import decomp
     import upkinfo
     with open(path, 'rb') as f:
@@ -154,14 +154,9 @@ def exports_of(path):
         if h is None or not h['chunks']:
             raw, h = upkinfo.load(path)             # (whole: uncompressed, compressed whole, or a long summary)
         else:
-            need = [c for c in h['chunks'] if c[0] < h['dependsoff']]
-            f.seek(0)
-            raw = f.read(max(coff + csize for _, _, coff, csize in need))
-            data = bytearray(raw[:h['chunks'][0][0]])
-            for uoff, _, coff, _ in need:
-                _, _, _, blocks, at = decomp.read_chunk(raw, coff)
-                data[uoff:] = decomp.decode_blocks(raw, blocks, at)
-            raw = bytes(data)
+            # Bound reads by the open file. Its unchecked chunk table cannot size a read.
+            with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as package:
+                raw = decomp.decode_prefix(package, h, h['dependsoff'])
     names, imports, exports = upkinfo.tables(raw, h)
     return {upkinfo.objname(k + 1, imports, exports): upkinfo.clsname(e['cls'], imports, exports)
             for k, e in enumerate(exports)}

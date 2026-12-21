@@ -9,19 +9,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
-### KB-220 · A damaged package can demand excessive memory before the editor rejects it
-
-- **What happens.** Opening a damaged map can use excessive memory or fail before the editor explains
-  the bad chunk.
-- **Since.** Present in the first public source in November 2026. Allocation order checked on 21
-  December.
-- **Workaround.** Use a known good source package. Avoid repeatedly preparing a file suspected of being
-  damaged.
-- **Cause.** The decoder sizes its output from the package table before checking the corresponding chunk
-  headers.
-- **Finding.** [F-1030](research/findings-register.md#toolchain),
-  [EXP-228](research/experiments/EXP-228-editor-review.md).
-
 ### KB-219 · Opening pieces with cached material zones repeats requests
 
 - **What happens.** Reapplying a project or prefab with several cached surface choices can ask the

@@ -32,6 +32,10 @@ STATS = dict(decoded=0, memo=0, disk=0, written=0, seconds=0.0)
 
 
 CHUNK_TAG = 0x9E2A83C1
+# The Workshop reads absolute in-package bulk offsets as signed 32-bit values (native_fields.bulk_record).
+# Cap table expansion too: even a 2 GiB image at the cooker's 128 KiB uses only 16,384 full blocks.
+MAX_IMAGE = (1 << 31) - 1
+MAX_BLOCKS = 1 << 16
 
 
 def read_chunk(b, co):
@@ -41,12 +45,14 @@ def read_chunk(b, co):
     of `b`. The one reader of a chunk header (review finding 52): the map decode here, upkinfo.load's packages
     compressed whole, package_edit's writers (package_grow's through them) and texture.decompress_payload's bulk
     data."""
-    if co + 16 > len(b):
+    if co < 0 or co + 16 > len(b):
         raise ValueError(f'chunk header at {co} cut short')
     tag, bsz, csum, usum = struct.unpack_from('<IIII', b, co)
     if tag != CHUNK_TAG or bsz == 0:
         raise ValueError(f'bad chunk header at {co}')
     nb = (usum + bsz - 1) // bsz
+    if nb > MAX_BLOCKS:
+        raise ValueError(f'chunk at {co}: {nb} blocks exceed the supported {MAX_BLOCKS}')
     at = co + 16 + 8 * nb
     if at > len(b):
         raise ValueError(f'chunk at {co}: block table cut short')
@@ -56,6 +62,54 @@ def read_chunk(b, co):
     if at + csum > len(b):
         raise ValueError(f'chunk at {co} cut short')
     return tag, bsz, usum, blocks, at
+
+
+def lzo_chunk(b, co):
+    """A package chunk. The bulk reader also handles zlib, so LZO-specific limits belong here."""
+    _, bsz, size, blocks, at = read_chunk(b, co)
+    if not 0 < size <= MAX_IMAGE:
+        raise ValueError(f'chunk at {co}: unsupported uncompressed size {size}')
+    for k, (c, u) in enumerate(blocks):
+        # Each length extension byte in LZO1X adds at most 255 output bytes. Short instructions
+        # and literals yield less. A legitimate block of repeated data can approach this ratio.
+        if not 0 < u <= bsz or u > 255 * c:
+            raise ValueError(f'chunk at {co}: block {k} cannot expand from {c} to {u} bytes (block size {bsz})')
+    return size, blocks, at
+
+
+def _layout(b, h):
+    """Return (decoded length, chunks in logical order) only after checking both sets of spans.
+
+    A writer needs contiguous chunks ending at EOF. The reader allows padding and a trailer, but
+    the prefix must come from the file and the total padding cannot exceed the file's length.
+    """
+    rows = h['chunks']
+    if not rows:
+        raise ValueError('missing chunk table')
+    physical = 0
+    for uo, us, co, cs in sorted(rows, key=lambda row: row[2]):
+        if co < physical or cs <= 0 or co + cs > len(b):
+            raise ValueError(f'chunk at {co}: physical span of {cs} bytes overlaps or runs outside the file')
+        physical = co + cs
+    chunks = []
+    end = padding = count = 0
+    for uo, us, co, cs in sorted(rows):
+        if uo < end or us <= 0 or uo + us > MAX_IMAGE:
+            raise ValueError(f'chunk at {co}: overlapping or unsupported logical span [{uo}, {uo + us})')
+        padding += uo - end
+        if padding > len(b) or (not chunks and uo > min(row[2] for row in rows)):
+            raise ValueError(f'chunk at {co}: logical offset {uo} leaves more space than the file supplies')
+        size, blocks, at = lzo_chunk(b, co)
+        if size != us:
+            raise ValueError(f'the chunk at {co} holds {size} bytes, the chunk table says {us}')
+        if at + sum(c for c, _ in blocks) != co + cs:
+            raise ValueError(f'chunk at {co}: packed size differs from the chunk table ({cs} bytes)')
+        count += len(blocks)
+        if count > MAX_BLOCKS:
+            raise ValueError(f'chunk at {co}: package exceeds the supported {MAX_BLOCKS} blocks')
+        chunks.append((uo, us, blocks, at))
+        end = uo + us
+    return end, chunks
 
 
 def decode_blocks(b, blocks, at):
@@ -69,13 +123,26 @@ def decode_blocks(b, blocks, at):
 
 
 def _decode(b, h):
-    total = max(uo + us for uo, us, co, cs in h['chunks'])
+    return _image(b, _layout(b, h))
+
+
+def decode_prefix(b, h, end):
+    """Read through the chunk holding the last byte before `end`, checking the layout without
+    decoding the rest of a mapped file. The material index needs only the tables."""
+    total, chunks = _layout(b, h)
+    if not chunks[0][0] < end <= total:
+        raise ValueError(f'the requested table end at {end} is outside the package chunks')
+    needed = [row for row in chunks if row[0] < end]
+    start, size, _, _ = needed[-1]
+    return _image(b, (start + size, needed))
+
+
+def _image(b, layout):
+    total, chunks = layout
     out = bytearray(total)
-    out[:h['chunks'][0][0]] = b[:h['chunks'][0][0]]
-    for uo, us, co, cs in h['chunks']:
-        _, _, usum, blocks, at = read_chunk(b, co)
-        if usum != us:
-            raise ValueError(f'the chunk at {co} holds {usum} bytes, the chunk table says {us}')
+    start = chunks[0][0]
+    out[:start] = b[:start]
+    for uo, us, blocks, at in chunks:
         out[uo:uo + us] = decode_blocks(b, blocks, at)
     return bytes(out)
 
@@ -89,7 +156,11 @@ def _read_kept(key, total):
         path = os.path.join(folder, key + '.unpacked')
         try:
             with open(path, 'rb') as f:
-                data = f.read()
+                if os.fstat(f.fileno()).st_size != total:
+                    continue
+                data = f.read(total)
+                if f.read(1):
+                    continue
         except OSError:
             continue
         if len(data) == total:
@@ -117,7 +188,7 @@ def _write_kept(folder, key, data):
 
 def _decoded(path, decode, counter):
     """(the decoded image, the summary) of the package at `path`: from this process's memo, a kept image, or
-    `decode(bytes, summary)` (counted under `counter`), kept in the memo and in the work folder. A package stored
+    `decode(bytes, layout)` (counted under `counter`), kept in the memo and in the work folder. A package stored
     uncompressed is its own image."""
     import time
     with open(path, 'rb') as f:
@@ -130,13 +201,13 @@ def _decoded(path, decode, counter):
         _MEMO.move_to_end(key)
         STATS['memo'] += 1
         return _MEMO[key], h
-    total = max(uo + us for uo, us, co, cs in h['chunks'])
-    data = _read_kept(key, total)
+    layout = _layout(b, h)
+    data = _read_kept(key, layout[0])
     if data is not None:
         STATS['disk'] += 1
     else:
         t = time.perf_counter()
-        data = decode(b, h)
+        data = decode(b, layout)
         STATS[counter] += 1
         STATS['seconds'] += time.perf_counter() - t
         if os.environ.get(WORK_ENV):
@@ -148,7 +219,7 @@ def _decoded(path, decode, counter):
 
 
 def decompress_pkg(path):
-    return _decoded(path, _decode, 'decoded')
+    return _decoded(path, _image, 'decoded')
 
 
 def _warm_one(path):
@@ -198,10 +269,9 @@ def blocks_of(raw, h):
     """{logical offset: (unpacked size, physical offset, packed size)} of every block of the compressed package `raw`
     (its summary `h`), each chunk read by read_chunk."""
     out = {}
-    for uo, us, co, cs in h['chunks']:
-        _, _, usum, blocks, at = read_chunk(raw, co)
-        if usum != us:
-            raise ValueError(f'the chunk at {co} holds {usum} bytes, the chunk table says {us}')
+    if not h['chunks']:
+        return out
+    for uo, _, blocks, at in _layout(raw, h)[1]:
         for c, u in blocks:
             out[uo] = (u, at, c)
             uo += u
@@ -215,15 +285,17 @@ def decode_written(b, h, raw, src_h, full):
     of the same unpacked size is taken from `full` (the decode of the same bytes); every other block is decoded. Each
     chunk is read as _decode reads it (read_chunk; its size against the chunk table's). Returns (the image, blocks
     taken, blocks decoded)."""
+    return _written_image(b, _layout(b, h), raw, src_h, full)
+
+
+def _written_image(b, layout, raw, src_h, full):
     source = blocks_of(raw, src_h)
-    total = max(uo + us for uo, us, co, cs in h['chunks'])
+    total, chunks = layout
     out = bytearray(total)
-    out[:h['chunks'][0][0]] = b[:h['chunks'][0][0]]
+    start = chunks[0][0]
+    out[:start] = b[:start]
     taken = decoded = 0
-    for uo, us, co, cs in h['chunks']:
-        _, _, usum, blocks, at = read_chunk(b, co)
-        if usum != us:
-            raise ValueError(f'the chunk at {co} holds {usum} bytes, the chunk table says {us}')
+    for uo, _, blocks, at in chunks:
         for c, u in blocks:
             s = source.get(uo)
             if (s is not None and s[0] == u and s[2] == c and uo + u <= len(full)
@@ -244,7 +316,7 @@ def decompress_written(path, raw, src_h, full):
     from `full` and only the others are decoded (decode_written), the same bytes as a whole decode in a fraction of
     its time (a grown map keeps all but the blocks its edits touch). The image is kept in the memo and the work
     folder under the file's hash, as decompress_pkg keeps it, so the next reader of the file decodes nothing."""
-    return _decoded(path, lambda b, h: decode_written(b, h, raw, src_h, full)[0], 'written')
+    return _decoded(path, lambda b, layout: _written_image(b, layout, raw, src_h, full)[0], 'written')
 
 
 def keep(path, folder):

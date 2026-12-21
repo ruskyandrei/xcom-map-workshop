@@ -12703,7 +12703,11 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
 
 ### F-1030 · The package decoder requests its output buffer before checking chunk headers
 
-**Open** (21 December 2026, [EXP-228](experiments/EXP-228-editor-review.md), KB-220).
+**Fixed** (21 December 2026, [EXP-228](experiments/EXP-228-editor-review.md), KB-220, offline).
+The package layout now bounds logical and physical spans and validates chunk data before allocation or
+disk-cache reuse. Checked malformed inputs and valid packages, including written copies and the
+viewer's refusal to publish a generation from a bad size.
+
 A small allocation probe reached the output allocation in `decomp._decode` before a missing chunk header
 was rejected. The second decoder for written packages uses the same order. No large buffer was allocated
 and no out-of-memory failure was attempted.
