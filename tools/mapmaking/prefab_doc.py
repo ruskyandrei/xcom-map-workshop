@@ -40,27 +40,14 @@ paths.use('viewer', 'editor')
 from command_results import CONFLICT, FAILED, UNAVAILABLE, Stop
 from editor_client import EditorError
 import game_scene
-from piece_sources import P, bodied, copy_records, durability_field, yaw, zoned
+from piece_sources import (COVER_HEIGHTS, P, bodied, copy_records, durability_field, ground_record, local_box,
+                           slab_record, turned_box, yaw, zoned)
 
 TILE, LEVEL = game_scene.TILE, game_scene.LEVEL
 NAMESPACE = uuid.UUID('6f1d2c1e-0000-4000-8000-00000000fab0')
 SERVER_KEYS = ('revision', 'savedAt', 'file')       # what the server writes of a saved prefab (`created` is kept)
-# a cover block's [bottom, top] about its floor, as the editor's cover recipe has them (map_doc.py's); an invisible
-# floor ('floor') has none
-COVER_HEIGHTS = {'low': [-12.0, 84.0], 'high': [-12.0, 96.0], 'block': [-12.0, 96.0]}
 COVER_ACTORS = {'low': 'CoverBlock', 'high': 'CoverBlock', 'block': 'Blocker', 'floor': 'InvisibleFloor'}
 BUILDING_KINDS = ('building', 'ufo')
-
-
-def turned_box(box, x, y, z, deg):
-    """A box [x0, x1, y0, y1, z0, z1] about a pivot, turned `deg` about the vertical and moved to (x, y, z)."""
-    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
-    xs, ys = [], []
-    for a in box[0:2]:
-        for b in box[2:4]:
-            xs.append(x + a * c - b * s)
-            ys.append(y + a * s + b * c)
-    return [min(xs), max(xs), min(ys), max(ys), z + box[4], z + box[5]]
 
 
 def prefab_path(prefab_id):
@@ -184,8 +171,7 @@ class Prefab:
 
     def local_box(self, source, deg=0):
         """The source's measured box about its pivot at a turn: ([x0, y0, z0], [x1, y1, z1])."""
-        b = turned_box(self.sources.get(source)['box'], 0, 0, 0, deg)
-        return [b[0], b[2], b[4]], [b[1], b[3], b[5]]
+        return local_box(self.sources.get(source)['box'], deg)
 
     def durability(self, actor, value):
         """Set one prefab piece's durability, including any member returned by p.copy.
@@ -261,23 +247,19 @@ class Prefab:
         (piece_sources.zoned).
         Restaurant wood starts clean even on a single large slab.
         Copy an original piece with `copy` to keep its painted scorch marks."""
-        s = {'x0': 0, 'x1': sx, 'y0': 0, 'y1': sy, 'holes': [dict(h) for h in holes], 'seed': 200000 + self.serial + 1, 'free': 1,
-             'z0': z0, 'z1': z1, 'look': {'mesh': look['mesh'], 'measure': 1}}
-        if mapping: s['mapping'] = mapping
-        return self._made(look, zoned({'kind': 'fracSlab', 'version': 4, 'slab': s}, materials, tag), x, y, z, deg, tag, blasts=blasts,
-                          further=further, box=[0, sx, 0, sy, z0, z1], durability=durability)
+        box = [0, sx, 0, sy, z0, z1]
+        generated = slab_record(look, box, holes, self.serial, mapping, materials, tag)
+        return self._made(look, generated, x, y, z, deg, tag, blasts=blasts, further=further, box=box,
+                          durability=durability)
 
     def ground(self, look, x, y, z, sx, sy, shape='patch', z0=-5, z1=3, tag='ground', mapping=None, deg=0, extra=None, flags=None,
                materials=None):
         """Ground made from numbers in a ground look (sources.look('ground', ...)): a `shape` ('patch' is a flat one)
         sx by sy from its corner (x, y), from z + z0 to z + z1. `materials`: a game material on its 'top' (its sides
         too) by path (piece_sources.zoned)."""
-        g = {'shape': shape, 'x0': 0, 'x1': sx, 'y0': 0, 'y1': sy, 'free': 1, 'z0': z0, 'z1': z1,
-             'look': {'mesh': look['mesh'], 'material': look.get('material'), 'measure': 1}}
-        if mapping: g['mapping'] = mapping
-        if extra: g.update(extra)
-        return self._made(look, zoned({'kind': 'ground', 'version': 5, 'ground': g}, materials, tag), x, y, z, deg, tag, flags=flags,
-                          box=[0, sx, 0, sy, z0, z1])
+        box = [0, sx, 0, sy, z0, z1]
+        generated = ground_record(look, box, shape, mapping, extra, materials, tag)
+        return self._made(look, generated, x, y, z, deg, tag, flags=flags, box=box)
 
     def paint(self, actor, stroke, *, snap='off', dry_run=False, chart=None, palette=None):
         """Paint over the selected texture on one ground patch, block or ramp.

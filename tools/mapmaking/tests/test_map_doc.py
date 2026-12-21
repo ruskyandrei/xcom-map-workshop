@@ -255,6 +255,31 @@ class Placing(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn('hides=False', answer['summary'])
 
+    def test_map_and_prefab_generate_the_same_local_geometry_without_sharing_ids(self):
+        import prefab_doc
+        d = self.doc
+        p = prefab_doc.Prefab('Depot', (4, 4), d.sources)
+        slab = d.sources.get('look:slab:Concrete Floor')
+        ground = d.sources.get('look:ground:Dirt Ground')
+        for angle in (0, 37.25, -92.5):
+            self.assertEqual(d.local_box('CrateA', angle), p.local_box('CrateA', angle))
+        args = (3.5, -1.25, 9.75, 191.5, 85.25)
+        options = dict(z0=-4.25, z1=3.75, mapping=dict(mode='fit'), deg=-37.25)
+        a = d.ground(ground, 'patch', *args, **options)
+        b = p.ground(ground, *args, **options)
+        self.assertEqual(d.boxes[a], p.boxes[b])
+        hole = dict(x0=5, x1=15, y0=10, y1=20)
+        d.slab(slab, *args, holes=[hole])
+        p.slab(slab, *args, holes=[hole], deg=12.25)
+        hole['x0'] = 0
+        for made, saved in zip(d.added, p.pieces, strict=True):
+            self.assertEqual(made['generated'], saved['generated'])
+            self.assertIn('id', made)
+            self.assertNotIn('id', saved)
+        self.assertEqual(d.added[1]['generated']['slab']['holes'][0]['x0'], 5)
+        self.assertEqual(d.added[1]['rotation'][1], 0)
+        self.assertEqual(p.pieces[1]['rotation'][1], yaw(12.25))
+
     def test_made_pieces(self):
         d, sources = self.doc, self.doc.sources
         brick = sources.get('look:wall:Warehouse Brick')

@@ -32,6 +32,7 @@ can name any piece of any map of the install without preparing that map whole.
 """
 import hashlib
 import json
+import math
 import uuid
 
 import paths
@@ -47,6 +48,26 @@ import workspace_server
 VERSION = 1             # raised when what a source records, or how it is measured, changes
 P = 'TheWorld.PersistentLevel.'
 LOOK_KINDS = {'wall': 'walls', 'slab': 'slabs', 'ground': 'ground'}
+
+
+# Cover recipe 2. A floor has no authored heights.
+COVER_HEIGHTS = {'low': [-12.0, 84.0], 'high': [-12.0, 96.0], 'block': [-12.0, 96.0]}
+
+
+def turned_box(box, x, y, z, deg):
+    """A box [x0, x1, y0, y1, z0, z1] about a pivot, turned `deg` about the vertical and moved to (x, y, z)."""
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    xs, ys = [], []
+    for a in box[0:2]:
+        for b in box[2:4]:
+            xs.append(x + a * c - b * s)
+            ys.append(y + a * s + b * c)
+    return [min(xs), max(xs), min(ys), max(ys), z + box[4], z + box[5]]
+
+
+def local_box(box, deg):
+    b = turned_box(box, 0, 0, 0, deg)
+    return [b[0], b[2], b[4]], [b[1], b[3], b[5]]
 
 
 def yaw(deg):
@@ -109,6 +130,28 @@ def zoned(generated, materials, tag='piece'):
         except made_materials.ZoneError as error:
             raise ValueError('%s: its %s: %s' % (tag, key, error)) from None
     return out
+
+
+def slab_record(look, box, holes, serial, mapping, materials, tag):
+    """The slab numbers common to both documents, before the owner adds its damage settings."""
+    x0, x1, y0, y1, z0, z1 = box
+    slab = dict(x0=x0, x1=x1, y0=y0, y1=y1, holes=[dict(h) for h in holes], seed=200000 + serial + 1,
+                free=1, z0=z0, z1=z1, look=dict(mesh=look['mesh'], measure=1))
+    if mapping:
+        slab['mapping'] = mapping
+    return zoned(dict(kind='fracSlab', version=4, slab=slab), materials, tag)
+
+
+def ground_record(look, box, shape, mapping, extra, materials, tag):
+    """A made ground piece in its local frame. Shape overrides take precedence over the defaults."""
+    x0, x1, y0, y1, z0, z1 = box
+    ground = dict(shape=shape, x0=x0, x1=x1, y0=y0, y1=y1, free=1, z0=z0, z1=z1,
+                  look=dict(mesh=look['mesh'], material=look.get('material'), measure=1))
+    if mapping:
+        ground['mapping'] = mapping
+    if extra:
+        ground.update(extra)
+    return zoned(dict(kind='ground', version=5, ground=ground), materials, tag)
 
 
 def bodied(generated, trims=None, fragments=None, tag='wall', cap=None):
