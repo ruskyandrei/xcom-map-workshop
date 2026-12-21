@@ -157,12 +157,6 @@ def draft(store, body):
                 leaves=said['leaves'], notes=missing_notes(rows))
 
 
-def _words(value, most, what):
-    if not isinstance(value, str) or not value.strip():
-        raise ProjectError(400, f'Give {what}.')
-    return value.strip()[:most]
-
-
 def _common(body, current=None):
     """The fields a save or an edit sets (EDITABLE), over `current`'s."""
     out = {k: v for k, v in (current or {}).items() if k in EDITABLE}
@@ -171,7 +165,7 @@ def _common(body, current=None):
             continue
         value = body[key]
         if key == 'name':
-            out['name'] = _words(value, 120, 'a name')
+            out['name'] = asset_writes._words(value, 120, 'a name')
         elif key == 'tags':
             out['tags'] = asset_writes._tags(value)
         elif key == 'setting':
@@ -206,17 +200,11 @@ def save_new(store, body):
     return dict(answer, kind='look', name=common['name'], notes=notes)
 
 
-def _expected(value):
-    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise ProjectError(400, 'Send expectedRevision: the revision the changes were made on.')
-    return value
-
-
 def save_edit(store, aid, body):
     """A look's name, tags, setting, licence or credits saved as its next revision."""
     if not isinstance(body, dict):
         raise ProjectError(400, 'Send {expectedRevision, changes}.')
-    expected = _expected(body.get('expectedRevision'))
+    expected = asset_writes._expected(body.get('expectedRevision'))
     changes = body.get('changes') or {}
     if not isinstance(changes, dict) or set(changes) - set(EDITABLE):
         raise ProjectError(400, f'This editor saves {", ".join(EDITABLE)} of a look; its choices are saved from a wall.')
@@ -235,7 +223,7 @@ def duplicate(store, aid, body):
     """A copy of the look as a new one (its name `body.name`, else "<name> copy"), at revision 1."""
     record = store.load('look', aid)
     name = (body or {}).get('name') if isinstance(body, dict) else None
-    name = _words(name, 120, 'a name') if name else f'{record["name"]} copy'[:120]
+    name = asset_writes._words(name, 120, 'a name') if name else f'{record["name"]} copy'[:120]
     fields = {k: v for k, v in record.items() if k not in ('schema', 'schemaVersion', 'id', 'revision', 'savedAt', 'created')}
     fields['name'] = name
     with store.locked():

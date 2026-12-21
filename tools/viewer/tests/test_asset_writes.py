@@ -27,6 +27,34 @@ import shared_fixtures as sf  # noqa: E402
 from asset_store import AssetStore  # noqa: E402
 
 
+class EditFields(unittest.TestCase):
+    def test_model_material_and_look_edits_require_a_revision_and_a_nonblank_name(self):
+        import look_writes
+        import material_writes
+        from projects import ProjectError
+
+        for writer in (asset_writes, material_writes, look_writes):
+            with self.subTest(writer=writer.__name__):
+                store = mock.Mock()
+                for revision in (None, True, False, 0, -1, 1.5, '1'):
+                    body = {} if revision is None else dict(expectedRevision=revision)
+                    with self.assertRaises(ProjectError) as error:
+                        writer.save_edit(store, 'stone', body)
+                    self.assertEqual(error.exception.status, 400)
+                    self.assertIn('expectedRevision', error.exception.message)
+                store.load.assert_not_called()
+                store.load.return_value = dict(name='Stone', revision=2)
+                for name in (None, '  ', 1, ['Stone']):
+                    with self.assertRaises(ProjectError) as error:
+                        writer.save_edit(store, 'stone', dict(expectedRevision=2, changes=dict(name=name)))
+                    self.assertEqual((error.exception.status, error.exception.message), (400, 'Give a name.'))
+                store.save.assert_not_called()
+                store.save.return_value = dict(revision=3)
+                writer.save_edit(store, 'stone', dict(expectedRevision=2, changes=dict(name='  ' + 'x' * 122)))
+                self.assertEqual(store.save.call_args.args[2]['name'], 'x' * 120)
+                self.assertEqual(store.save.call_args.kwargs['expected'], 2)
+
+
 class Writes(unittest.TestCase):
     def setUp(self):
         from viewer import Handler

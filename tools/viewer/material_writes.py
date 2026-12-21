@@ -200,12 +200,6 @@ def draft(store, cache, body, control=None):
     return dict(page, notes=notes, draft=True)
 
 
-def _words(value, most, what):
-    if not isinstance(value, str) or not value.strip():
-        raise ProjectError(400, f'Give {what}.')
-    return value.strip()[:most]
-
-
 def _common(body, current=None):
     """The common fields an edit or a new material sets (name, tags, licence, credits), over `current`'s."""
     out = {k: v for k, v in (current or {}).items() if k in ('name', 'tags', 'licence', 'credits')}
@@ -214,7 +208,7 @@ def _common(body, current=None):
             continue
         value = body[key]
         if key == 'name':
-            out['name'] = _words(value, 120, 'a name')
+            out['name'] = asset_writes._words(value, 120, 'a name')
         elif key == 'tags':
             out['tags'] = asset_writes._tags(value)
         else:
@@ -249,18 +243,12 @@ def save_new(store, body):
     return dict(answer, kind='material', name=common['name'], notes=notes)
 
 
-def _expected(value):
-    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise ProjectError(400, 'Send expectedRevision: the revision the changes were made on.')
-    return value
-
-
 def save_edit(store, aid, body):
     """A saved material's edit (the module's notes): {kind, id, revision, savedAt, digest, asNew?}. Without
     `pictures` and `fields` only its name, tags, licence and credits change (a rename)."""
     if not isinstance(body, dict):
         raise ProjectError(400, 'Send {expectedRevision, changes}.')
-    expected = _expected(body.get('expectedRevision'))
+    expected = asset_writes._expected(body.get('expectedRevision'))
     changes = body.get('changes') or {}
     if not isinstance(changes, dict) or set(changes) - set(EDITABLE):
         raise ProjectError(400, f'This editor saves {", ".join(EDITABLE)}, the pictures and the fields of a material.')
@@ -276,7 +264,7 @@ def save_edit(store, aid, body):
     as_new = body.get('asNew')
     if as_new:
         if isinstance(as_new, dict) and as_new.get('name'):
-            record['name'] = _words(as_new['name'], 120, 'a name')
+            record['name'] = asset_writes._words(as_new['name'], 120, 'a name')
         if files is None:
             _, files, _ = store.capture('material', aid)
         with store.locked():
@@ -297,7 +285,7 @@ def duplicate(store, aid, body):
     """A copy of the material as a new one (its name `body.name`, else "<name> copy"), at revision 1."""
     record, files, _ = store.capture('material', aid)
     name = (body or {}).get('name') if isinstance(body, dict) else None
-    name = _words(name, 120, 'a name') if name else f'{record["name"]} copy'[:120]
+    name = asset_writes._words(name, 120, 'a name') if name else f'{record["name"]} copy'[:120]
     fields = {k: v for k, v in record.items() if k not in ('schema', 'schemaVersion', 'id', 'revision', 'savedAt',
                                                            'created', 'files')}
     fields['name'] = name
