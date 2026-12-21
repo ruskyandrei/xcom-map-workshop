@@ -591,7 +591,17 @@ def prepared_maps(ws):
         maps = catalogue.load_catalogue(ws.cache, allow_empty=True)['maps']
     except (OSError, ValueError) as error:
         raise Stop(UNAVAILABLE, 'the workspace\'s cache can\'t be read (%s)' % error)
-    return sorted((name, Path(e['root']) / 'scene.json') for name, e in maps.items() if e.get('root'))
+    prepared = []
+    folders = game_scene.source_folders(ws)
+    for name, entry in maps.items():
+        try:
+            digest, key = catalogue.local_source(ws.cache, name, **folders)
+            current = catalogue.select(entry, digest, key=key)
+        except OSError:
+            continue
+        if current.get('root'):
+            prepared.append((name, current['root'] / 'scene.json'))
+    return sorted(prepared)
 
 
 def find_in_scene(scene, words):

@@ -30,6 +30,62 @@ GENERATION = re.compile(r'^(?P<digest>[0-9a-f]{16})-v(?P<version>\d+)-(?P<scope>
 SHA256 = re.compile(r'[0-9a-f]{64}')
 _MEMO = {}          # a scene.json as it is (path, size, time) -> its entry, or the reason it is no candidate
 _MEMO_LOCK = threading.Lock()
+IMPORT_RECEIPT = 'import.sha256'
+
+
+def import_key(source, digests=None):
+    """Bind a library export to the ordered records and files the importer reads beside the map.
+
+    The package SHA and exporter version are checked separately, including for pinned projects.
+    The receipt is published with this generation. Ordinary exports and New map sources have none.
+    """
+    if not source or source[1] is None:
+        return None
+    import map_sources
+    import mapsini
+    import missions
+    import settings
+    package, records, game = source
+    folder = Path(package).parent
+    if map_sources.GENERATED_NAME.fullmatch(folder.name) and folder.parent.name == map_sources.GENERATED[-1]:
+        return None
+    digests = digests or PackageDigests()
+    folders = [folder, *(settings.cooked_folders(game) if game else ())]
+    streams = {s for line in records for s in mapsini.slot_streams(line)}
+    streams.update(missions.donor_streams().values())
+    streams.add('CIN_DropshipIntros')
+    inputs = []
+    for name in sorted(streams):
+        if not map_sources.NAME.fullmatch(name):
+            continue
+        paths = (p / f'{name}.upk' for p in folders)
+        path = next((p for p in paths if p.is_file()), None)
+        inputs.append((name, digests.digest(path)[0] if path else None))
+    for path in sorted(folder.glob('*.tfc')):
+        inputs.append((path.name, digests.digest(path)[0]))
+    return hashlib.sha256(json.dumps([records, inputs], separators=(',', ':')).encode()).hexdigest()
+
+
+def eligible(entry, name, digest, key=None, minimum=1):
+    """One check for selecting, opening and publishing a prepared map."""
+    return (entry['id'].casefold() == name.casefold() and entry['scope'] == 'map'
+            and (entry.get('priority') or (0,))[0] >= minimum and (digest is None or entry.get('sha256') == digest)
+            and entry.get('importKey') == key)
+
+
+def local_source(cache, name, imported, game=None):
+    """Expected package digest and receipt for a library map. Never follow a path supplied by a scene."""
+    import map_sources
+    if not isinstance(name, str) or not map_sources.NAME.fullmatch(name):
+        return None, ''
+    files = PackageDigests(cache)
+    package, entry = map_sources.package_source(game, imported, name)
+    if not entry or entry.get('generated'):
+        if not package and any(n.casefold() == name.casefold() for n in map_sources.removed_names(imported)):
+            return None, ''
+        return None, None
+    source = (package, entry['records'], game)
+    return files.digest(package)[0], import_key(source, files)
 
 
 def check_scene(folder, data, stat=None):
@@ -54,8 +110,14 @@ def check_scene(folder, data, stat=None):
             raise ValueError(f'{folder.name} holds an export of version {version} ({data["scope"]})')
     label=CHECKED_LABELS.get(name,name.replace('_',' '))
     mtime=(stat or (folder/'scene.json').stat()).st_mtime_ns
+    try:
+        receipt=(folder/IMPORT_RECEIPT).read_text(encoding='ascii').strip()
+    except FileNotFoundError:
+        receipt=None
+    if receipt is not None and not SHA256.fullmatch(receipt):
+        raise ValueError('Invalid imported map receipt')
     return dict(id=name,name=name,label=label,root=folder,scope=data['scope'],ready=True,checked=name in CHECKED_LABELS,
-                groups=[],missions=[],sha256=sha,priority=(version,mtime,str(folder)))
+                groups=[],missions=[],sha256=sha,priority=(version,mtime,str(folder)),importKey=receipt)
 
 
 def read_scene(folder):
@@ -74,7 +136,11 @@ def generation(folder):
     folder=Path(folder).resolve()
     manifest=folder/'scene.json'
     stat=manifest.stat()
-    key=(str(manifest),stat.st_size,stat.st_mtime_ns)
+    try:
+        receipt=(folder/IMPORT_RECEIPT).stat().st_mtime_ns
+    except FileNotFoundError:
+        receipt=None
+    key=(str(manifest),stat.st_size,stat.st_mtime_ns,receipt)
     with _MEMO_LOCK:
         known=_MEMO.get(key)
     if known is None:
@@ -126,7 +192,10 @@ def load_catalogue(folder, allow_empty=False):
             previous=maps.get(entry['id'])
             kept=dict(previous['candidates']) if previous else {}
             if newer(entry,kept.get(entry['sha256'])): kept[entry['sha256']]=entry
-            maps[entry['id']]=dict(entry if newer(entry,previous) else previous,candidates=kept)
+            variants = dict(previous['variants']) if previous else {}
+            key = (entry['sha256'], entry['importKey'])
+            if newer(entry, variants.get(key)): variants[key] = entry
+            maps[entry['id']]=dict(entry if newer(entry,previous) else previous,candidates=kept,variants=variants)
     if not maps:
         if allow_empty: return dict(defaultMap=None,maps={})
         raise ValueError('No prepared maps found. Export a map with --scope map first.')
@@ -134,21 +203,22 @@ def load_catalogue(folder, allow_empty=False):
     return dict(defaultMap=next(iter(maps)),maps=maps)
 
 
-def chosen(entry, digest):
+def chosen(entry, digest, key=None):
     """The entry's generation made from the package whose SHA-256 is `digest`: its newest candidate of that package,
     or None. `digest` None (the install's file not known): the newest of any package, as before."""
-    candidates=entry.get('candidates') or ({entry['sha256']:entry} if entry.get('root') else {})
-    if digest is None:
-        return max(candidates.values(),key=lambda e:e['priority'],default=None)
-    return candidates.get(digest)
+    candidates = entry.get('variants') or entry.get('candidates') or {}
+    choices = candidates.values() if candidates else ([entry] if entry.get('root') else [])
+    return max((e for e in choices if eligible(e, entry['id'], digest, key)
+                and (key is None or (e['root'] / IMPORT_RECEIPT).is_file())),
+               key=lambda e:e['priority'], default=None)
 
 
-def select(entry, digest, stamp=None):
+def select(entry, digest, stamp=None, key=None):
     """The entry made to serve the generation chosen() gives for `digest`, or unprepared (no root, ready False: exported
     on first open) when the cache has none of that package. `stamp`: the package file as it was hashed (path, size,
     time), kept so recheck() sees it change."""
-    pick=chosen(entry,digest)
-    out=dict(entry,packageDigest=digest,packageStamp=stamp)
+    pick=chosen(entry,digest,key)
+    out=dict(entry,packageDigest=digest,packageStamp=stamp,importKey=key)
     if pick is None:
         out.update(root=None,ready=False,priority=None,sha256=None)
     else:
@@ -156,7 +226,7 @@ def select(entry, digest, stamp=None):
     return out
 
 
-def with_install(catalogue, installed, digests=None):
+def with_install(catalogue, installed, digests=None, *, files=None):
     """The catalogue with every map the game install plays (maplist.lwr_maps): exported maps take the install's label,
     mission groups and missions; the others are listed unprepared (no root, ready False) until exports.py exports
     them. The default map stays an exported one (with none exported, there is none). Names match whatever their case (packages and records differ:
@@ -175,10 +245,19 @@ def with_install(catalogue, installed, digests=None):
         if entry is None:
             entry=maps[name]=dict(id=name,name=name,root=None,scope='map',ready=False,checked=name in CHECKED_LABELS,
                                   priority=None)
-        elif digests is not None:
-            found=digests(name)
+        elif digests is not None or info.get('importSource'):
+            try:
+                found=digests(name) if digests else PackageDigests().digest(info['package'])
+            except OSError:
+                found=None
             if found is not None:
-                entry=maps[name]=select(entry,*found)
+                try:
+                    key=import_key(info.get('importSource'), files)
+                except OSError:
+                    key=''  # no receipt can match an unreadable dependency
+                entry=maps[name]=select(entry,*found,key=key)
+            elif info.get('importSource'):
+                entry=maps[name]=select(entry,None,key='')
         # (a map of the library of imported maps is one the user can open as an install's: installed, and imported)
         entry.update(label=info['label'],groups=list(info['groups']),missions=[dict(m) for m in info['missions']],installed=True,
                      imported=bool(info.get('imported')))

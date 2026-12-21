@@ -57,6 +57,9 @@ changed or a name is taken, inspect the list again before doing anything else. N
   copied whole or not at all: a companion file gone from the user's folder, another file than the hash, or a map of
   that name here already as other files stops it, and the answer says what is missing, how the user provides it and
   what can't run until then. Never take a map that can't be copied for an empty one, and never rename one.
+- A prepared import must match the local package, ordered mission records, streams and companion
+  texture caches. If the import changed or was prepared by an older editor without that check,
+  use `mapmaker prepare <map>` before opening it. A project still needs its original package hash.
 - **For an imported build**, run `mapmaker prepare <map>` after an editor update, then check
   `mapmaker scene pieces <map> --each` and `mapmaker scene buildings <map>`. Check a known removal and a
   replacement by actor name. A package can retain both, but only actors still in the level belong in the scene.

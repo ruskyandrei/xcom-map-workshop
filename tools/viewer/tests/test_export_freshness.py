@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from catalogue import PackageDigests, load_catalogue, public_catalogue, with_install
+from catalogue import IMPORT_RECEIPT, PackageDigests, import_key, load_catalogue, public_catalogue, with_install
 from exports import ExportRunner
 from viewer_fixtures import game_folder, library_map, library_record, made_up_map
 
@@ -56,6 +56,8 @@ class ExportFreshness(unittest.TestCase):
         self.assertEqual(self.command[self.command.index('export') + 1], str(self.package))
         self.job = self.runner.job
         self.new = self.generation(initial, 2)
+        if imported:
+            (self.new / IMPORT_RECEIPT).write_text(import_key(self.job['source']), encoding='ascii')
         self.tree.proc.stdout = io.StringIO(json.dumps(dict(folder=str(self.new)), indent=2))
 
     def finish(self):
@@ -143,6 +145,76 @@ class ExportFreshness(unittest.TestCase):
         self.assertIsNone(self.entry['root'])
         self.assertTrue(self.old.is_dir())
 
+    def test_reimport_requires_current_missions_on_listing_restart_and_pinned_build(self):
+        import compiler
+        import export
+        import map_import
+        import viewer
+
+        imported = self.root / 'Imported'
+        source = self.root / 'Place.upk'
+        source.write_bytes(made_up_map()[0])
+        records = self.root / 'DefaultMaps.ini'
+        records.write_text(library_record('Place', streams=()), encoding='ascii')
+        entry = map_import.import_map(source, {}, self.game, imported)
+        binding = dict(source=dict(map='Place', sha256=entry['sha256'], exporterVersion=export.EXPORT_VERSION))
+
+        def restart():
+            catalogue, runner = viewer.install_catalogue(load_catalogue(self.cache), self.cache,
+                                                          dict(game=self.game), imported=imported)
+            service = map_import.Imports(viewer.Live(catalogue, runner), imported)
+            service.game = lambda: self.game
+            return service, catalogue['maps']['Place']
+
+        def prepare():
+            import map_sources
+            path = imported / 'Place' / 'map.json'
+            return export.export_map(entry['package'], self.cache, 'map', records=map_sources.records_file(path),
+                                     game=self.game, records_path=path)[0]
+
+        old = prepare()
+        service, row = restart()
+        self.assertEqual(row['root'], old)
+        service.remove('place')
+        self.assertTrue(service.start(dict(file=str(source)))['map']['ready'])
+        service.remove('PLACE')
+        records.write_text(library_record('Place', mission='eMission_TerrorSite', streams=()), encoding='ascii')
+        answer = service.start(dict(file=str(source)))['map']
+        self.assertEqual(answer['missions'][0]['type'], 'TerrorSite')
+        self.assertFalse(answer['ready'])
+        self.assertFalse(restart()[1]['ready'])
+        with self.assertRaises(compiler.ExportMissing):
+            compiler.find_export(self.cache, binding, game=self.game, imported=imported)
+        new = prepare()
+        service, row = restart()
+        self.assertEqual(row['root'], new)
+        selected, data = compiler.find_export(self.cache, binding, game=self.game, imported=imported)
+        self.assertEqual((selected, data['missions'][0]['type']), (new / 'scene.json', 'TerrorSite'))
+        # A legacy generation without evidence cannot be used for this import.
+        (new / IMPORT_RECEIPT).unlink()
+        self.assertFalse(restart()[1]['ready'])
+
+    def test_record_order_and_stream_and_texture_sources_belong_to_the_receipt(self):
+        imported = self.root / 'Imported'
+        records = [library_record('Place', streams=('Local',)), library_record('Place', mission='eMission_TerrorSite')]
+        folder = library_map(imported, 'Place', records=records, streams=['Local'])
+        self.package = folder / 'Place.upk'
+        self.begin(imported=imported)
+        self.assertEqual(self.finish()['state'], 'ready')
+        (folder / 'Local.upk').write_bytes(b'new stream')
+        self.runner.recheck()
+        self.assertFalse(self.entry['ready'])
+        (folder / 'Local.upk').write_bytes(b'Local')
+        self.runner.recheck()
+        self.assertTrue(self.entry['ready'])
+        (folder / 'Local.tfc').write_bytes(b'other')
+        self.runner.recheck()
+        self.assertFalse(self.entry['ready'])
+        (folder / 'Local.tfc').unlink()
+        library_map(imported, 'Place', records=records[::-1], streams=['Local'])
+        self.runner.recheck()
+        self.assertFalse(self.entry['ready'])
+
     def test_an_import_with_changed_records_cannot_publish_a_new_generation_for_a_restart(self):
         import export
         import map_sources
@@ -160,6 +232,22 @@ class ExportFreshness(unittest.TestCase):
         self.assertEqual(load_catalogue(self.cache)['maps']['Place']['root'], old)
         self.assertEqual((old / 'scene.json').read_bytes(), before)
         self.assertEqual(list(old.parent.iterdir()), [old])
+
+    def test_a_companion_changed_during_export_is_not_published(self):
+        import export
+        import map_sources
+        imported = self.root / 'Imported'
+        folder = library_map(imported, 'Place', data=made_up_map()[0], records=[library_record('Place', streams=())])
+        path = folder / 'map.json'
+        records = map_sources.records_file(path)
+        def replace_companion(*args):
+            (folder / 'Loose.tfc').write_bytes(b'changed')
+            return records
+        with patch.object(map_sources, 'records_file', side_effect=replace_companion):
+            with self.assertRaisesRegex(ValueError, 'companion'):
+                export.export_map(folder / 'Place.upk', self.cache, 'map', records=records,
+                                  records_path=path, game=self.game)
+        self.assertFalse(list((self.cache / 'Place').iterdir()))
 
     def test_a_superseded_job_cannot_publish_or_prune(self):
         self.begin()

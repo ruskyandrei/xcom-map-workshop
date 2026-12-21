@@ -9,18 +9,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
-### KB-221 · A reimported map can open with its previous missions
-
-- **What happens.** Remove a prepared import and import the same package under the same name
-  with different mission records. The list shows the new missions, but the scene can still offer
-  the old ones. Restarting with that import present can keep the mismatch.
-- **Since.** Reproduced on 21 December 2026. Reuse after removal dates to 8 December.
-- **Workaround.** Force a fresh export with the current imported records and reload the catalogue.
-  The [reproduction](research/experiments/EXP-229-editor-performance.md) gives the command.
-- **Cause.** The catalogue selects a prepared generation by package digest without checking
-  which imported mission records produced it.
-- **Finding.** [F-1031](research/findings-register.md#toolchain).
-
 ### KB-212 · A tile at a made wall can look closed in the cover audit
 
 - **What happens.** The saved build can show no floor or cover at a wall where a

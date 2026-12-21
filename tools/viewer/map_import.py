@@ -870,7 +870,7 @@ class Imports:
         """The library's new map put into the live catalogue (catalogue.with_install, as the server lists a map of the
         library), in label order: its catalogue entry."""
         import catalogue
-        info = map_sources.listing(entry)
+        info = map_sources.listing(entry, self.game())
         exports = self.live.exports
         digests = getattr(exports, 'digests', None)
         lock = self.live.player.lock if self.live.player is not None else LOCK
@@ -888,7 +888,8 @@ class Imports:
             if prepared is not None:
                 was = dict(prepared, candidates={prepared['sha256']: prepared})
             base = dict(defaultMap=None, maps={(known or was['id']): was} if was else {})
-            fresh = catalogue.with_install(base, {entry['name']: info}, digest if digests is not None else None)['maps'][entry['name']]
+            fresh = catalogue.with_install(base, {entry['name']: info}, digest if digests is not None else None,
+                                           files=digests)['maps'][entry['name']]
             if known and known != entry['name']:
                 maps.pop(known)
             maps[entry['name']] = fresh

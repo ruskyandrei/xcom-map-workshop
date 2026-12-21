@@ -140,7 +140,7 @@ def library_entry(imported, name):
     return None
 
 
-def listing(entry):
+def listing(entry, game=None):
     """A library entry as maplist.lwr_maps gives an install's map: name, family, label, groups, missions, package, and
     `imported` True. A map with no record has no missions and no groups (the map list shows it under Other)."""
     missions, groups = [], []
@@ -155,7 +155,8 @@ def listing(entry):
     family = next((mapsini.field(r, 'MapFamily') for r in entry['records'] if mapsini.field(r, 'MapFamily')), None)
     return dict(name=entry['name'], family=family or entry['name'], label=entry['label'], groups=groups,
                 missions=missions, package=entry['package'], imported=True,
-                **({'blankBase': True} if entry.get('generated') else {}))
+                **({'blankBase': True} if entry.get('generated') else
+                   {'importSource': (entry['package'], tuple(entry['records']), game)}))
 
 
 def maps(game, imported):
@@ -164,7 +165,7 @@ def maps(game, imported):
     (maplist.distinct)."""
     found = maplist.lwr_maps(game) if game is not None else {}
     taken = {_key(n) for n in found}
-    extra = {name: listing(entry) for name, entry in library(imported).items() if _key(name) not in taken}
+    extra = {name: listing(entry, game) for name, entry in library(imported).items() if _key(name) not in taken}
     if extra:
         found = dict(found, **extra)
         maplist.distinct(found)
@@ -276,14 +277,13 @@ def records_file(path):
     live `Maps=(` lines (a map pack's leading + and blanks taken off; a line commented out with ; is none). Raises
     ValueError for a map.json of another schema."""
     path = Path(path)
-    text = path.read_text(encoding='latin-1')
     if path.suffix.lower() == '.json':
-        data = json.loads(text)
+        data = json.loads(path.read_text(encoding='utf-8'))
         if not isinstance(data, dict) or data.get('schema') != SCHEMA:
             raise ValueError(f'{path} is not the map.json of an imported map')
         return [r for r in data.get('records') or [] if isinstance(r, str)]
     out = []
-    for line in text.splitlines():
+    for line in path.read_text(encoding='latin-1').splitlines():
         stripped = line.strip()
         stripped = stripped[1:].lstrip() if stripped.startswith('+') else stripped
         if stripped.startswith('Maps=('):

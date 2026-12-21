@@ -71,6 +71,34 @@ class SceneMaths(unittest.TestCase):
 
 
 class OpenScene(fx.Computer):
+    def test_an_import_needs_its_current_records_for_both_scene_readers(self):
+        import catalogue
+        import json
+        import map_sources
+        ws = self.workspace()
+        folder = ws.imported / sf.MAP
+        folder.mkdir(parents=True)
+        source = folder / (sf.MAP + '.upk')
+        source.write_bytes(sf.MAP.encode())
+        record = dict(schema=map_sources.SCHEMA, name=sf.MAP, records=[])
+        (folder / 'map.json').write_text(json.dumps(record), encoding='utf-8')
+        path = sf.write_scene(ws.cache)
+        doc = dict(source=dict(map=sf.MAP, sha256=sf.SHA))
+        readers = [lambda: game_scene.open_scene(ws, sf.MAP.lower()), lambda: game_scene.scene_of(ws, doc)]
+        for read in readers:
+            with self.assertRaises(Stop):
+                read()
+        key = catalogue.import_key((source, [], self.game))
+        (path.parent / catalogue.IMPORT_RECEIPT).write_text(key, encoding='ascii')
+        for read in readers:
+            self.assertEqual(read().path, path)
+        record['records'] = ['Maps=(Name="URB_Spine",MissionType=eMission_TerrorSite)']
+        (folder / 'map.json').write_text(json.dumps(record), encoding='utf-8')
+        for read in readers:
+            with self.assertRaises(Stop) as stopped:
+                read()
+            self.assertEqual(stopped.exception.code, 'not-prepared')
+
     def test_a_map_not_prepared_stops_with_the_prepare_command(self):
         ws = self.workspace()
         with self.assertRaises(Stop) as stop:

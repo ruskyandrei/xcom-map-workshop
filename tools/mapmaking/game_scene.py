@@ -106,6 +106,14 @@ class Scene:
         return (plain if unscaled and plain else found)[0]
 
 
+def source_folders(ws):
+    """The workspace's source folders, including the game an import reads its streams from."""
+    import settings
+    imported = getattr(ws, 'imported', None)
+    game = settings.game_install(ws.settings())[0] if imported and hasattr(ws, 'settings') else None
+    return dict(imported=imported, game=game)
+
+
 def open_scene(ws, map_id):
     """The newest usable export of a map in the workspace's cache. Stop (unavailable) when it has none."""
     import catalogue
@@ -114,6 +122,12 @@ def open_scene(ws, map_id):
     except (OSError, ValueError) as error:
         raise Stop(UNAVAILABLE, 'the workspace\'s cache can\'t be read (%s)' % error)
     entry = next((e for name, e in maps.items() if name.lower() == str(map_id).lower()), None)
+    if entry is not None:
+        try:
+            digest, key = catalogue.local_source(ws.cache, map_id, **source_folders(ws))
+            entry = catalogue.select(entry, digest, key=key)
+        except OSError:
+            entry = None
     if entry is None or not entry.get('root'):
         raise Stop(UNAVAILABLE, 'the map %s is not prepared in this workspace' % map_id, code='not-prepared',
                    next='mapmaker prepare %s' % map_id)
@@ -125,7 +139,7 @@ def scene_of(ws, document):
     """The export a project edits: its source map's, by the SHA-256 the project names (as the Build finds it)."""
     import compiler
     try:
-        path, data = compiler.find_export(ws.cache, document)
+        path, data = compiler.find_export(ws.cache, document, **source_folders(ws))
     except compiler.ExportMissing as error:
         raise Stop(UNAVAILABLE, str(error).split(': prepare')[0] + ' (this workspace\'s cache)', code='not-prepared',
                    next='mapmaker prepare --blank <key> --no-library' if 'blankBase' in document else
@@ -406,7 +420,7 @@ def add_commands(commands):
     p = commands.leaf('maps', run_maps, 'List the maps of the game install, and which are prepared here')
     p.add_argument('--contains', action='append', metavar='WORDS', help='find maps by indexed piece or mesh name without exporting them. Repeat for different pieces on the same map')
     p.add_argument('words', nargs='*', help='only maps whose id or label holds every word (any case)')
-    p = commands.leaf('prepare', run_prepare, 'Export a map into the workspace and read the piece library, if not done',
+    p = commands.leaf('prepare', run_prepare, 'Prepare missing maps and changed imports, then read the piece library',
                       description='Make sure each named map is exported into this workspace\'s cache by the current exporter '
                       'and that the library of pieces across the game\'s maps is read. Both are slow the first time and '
                       'quick afterwards. A map the install does not have is named, and nothing is prepared in its place. '

@@ -2744,7 +2744,7 @@ class ExportMissing(LookupError):
     code = 'export-missing'
 
 
-def find_export(cache, doc, minimum=EXPORT_MINIMUM):
+def find_export(cache, doc, minimum=EXPORT_MINIMUM, *, imported=None, game=None):
     """The export (scene.json) of the project's source map in a viewer cache and its data: one with the project's
     SHA-256 (the cache names folders <first 16 hex digits>-v<exporter version>-map, and a later export of the same
     version <...>-map-<suffix>: export.py publishes beside an existing one) and exporter version `minimum` or
@@ -2772,6 +2772,13 @@ def find_export(cache, doc, minimum=EXPORT_MINIMUM):
                 pass
         raise ExportMissing('The New map landing is not prepared. Open the project or run mapmaker prepare --blank <key>.')
     import council_pairs
+    name = src.get('map')
+    try:
+        current, key = catalogue.local_source(cache, name, imported, game)
+    except OSError as error:
+        raise ExportMissing('The imported map cannot be verified. Prepare it again.') from error
+    if key == '' or (current and current != sha):
+        raise ExportMissing('The imported map has changed or is missing. Restore the project source and prepare it again.')
     if council_pairs.selected(doc.get('missions')):
         minimum = max(minimum, 63)
     paired = bool(council_pairs.pair(src.get('map'))[0])
@@ -2792,8 +2799,10 @@ def find_export(cache, doc, minimum=EXPORT_MINIMUM):
             entry, data = catalogue.read_scene(scene.parent)
         except (OSError, ValueError):
             continue
-        if entry['sha256'] == sha and entry['scope'] == 'map':
+        if catalogue.eligible(entry, name, sha, key, minimum):
             return scene, data
+    if key is not None:
+        raise ExportMissing(f'No prepared export matches the current records of {name}: prepare the map again.')
     raise ExportMissing('no export of %s with SHA-256 %s at version %d or newer in %s: prepare the map (re-export it: the '
                         'map browser\'s Prepare, or python tools/viewer/viewer.py export '
                         '"<game>/XEW/XComGame/CookedPCConsole/%s.upk" --scope map) and restart the editor'
@@ -2818,6 +2827,7 @@ def main(argv=None):
     a.add_argument('--family', action='append', default=[], choices=sorted(FAMILIES), metavar='FAMILY',
                    help='build this family although it isn\'t switched on yet (an experiment); repeat for more')
     a.add_argument('--game', help='the game install, for pieces of other maps (with --cache: the library is there)')
+    a.add_argument('--imported', help='library of imported maps, to verify their prepared records with --cache')
     a.add_argument('--foreign-family', action='append', default=[], choices=sorted(FAMILIES) + ['check'], metavar='FAMILY',
                    help='build this family\'s pieces from other maps although it isn\'t switched on yet; repeat')
     args = a.parse_args(argv)
@@ -2829,11 +2839,11 @@ def main(argv=None):
             scene = json.load(f)
     else:
         try:
-            export, scene = find_export(args.cache, doc)
+            export, scene = find_export(args.cache, doc, game=args.game, imported=args.imported)
         except ExportMissing as error:
             print('not compiled: %s' % error)
             return 1
-    library = Library(args.cache, args.game) if args.cache and args.game else None
+    library = Library(args.cache, args.game, args.imported) if args.cache and args.game else None
     spec, report = compile_project(doc, scene, args.family, library, args.foreign_family)
     report['export'] = str(export)
     out = Path(args.out)

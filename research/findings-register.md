@@ -12723,11 +12723,14 @@ packages at equal length. Writer verification still requires proven blocks.
 
 ### F-1031 · Reimport can reuse a scene made with different mission records
 
-**Open** (21 December 2026, [EXP-229](experiments/EXP-229-editor-performance.md), KB-221, offline).
+**Fixed** (21 December 2026, [EXP-229](experiments/EXP-229-editor-performance.md), KB-221, offline).
 With the same file and name, changing only an adjacent mission line on reimport produced a ready
 Terror entry pointing to an Abduction scene. Rebuilding the catalogue preserved it. Re-exporting
 with the new records corrected the scene. The existing checks cover a change during export.
-Selection of an already published generation also needs its effective records checked.
+An imported generation now carries a receipt for its ordered records, streamed packages and
+companion caches. The catalogue, compiler and workspace readers check it when choosing a
+generation. A synthetic import retained its export on an unchanged reimport and required
+preparation for Terror both immediately and after reopening the catalogue.
 
 ### F-1030 · The package decoder requests its output buffer before checking chunk headers
 

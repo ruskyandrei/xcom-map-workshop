@@ -118,7 +118,8 @@ def _usable(ws, package, digest):
     """Whether the workspace's cache has an export of that file of the map that the Build takes."""
     import compiler
     try:
-        compiler.find_export(ws.cache, dict(source=dict(map=package, sha256=digest)))
+        compiler.find_export(ws.cache, dict(source=dict(map=package, sha256=digest)),
+                             game=editor_settings.game_install(ws.settings())[0], imported=ws.imported)
         return True
     except (compiler.ExportMissing, OSError, ValueError):
         return False

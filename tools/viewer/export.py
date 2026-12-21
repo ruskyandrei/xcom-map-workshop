@@ -1242,8 +1242,11 @@ def export_map(source, cache_root, scope, specs=(), progress=None, records=None,
     elsewhere = settings.game_cooked(game) if game is not None else None
     # For a version 1 starter, read a temporary copy with its landing added. Both the
     # catalogue and the project stay bound to the original file. Build checks both digests.
-    p = Package(starter or source, caches=elsewhere)
+    import catalogue
+    inputs = (source, records, game) if records is not None and not starter else None
+    receipt = catalogue.import_key(inputs)
     digest = sha256(Path(source))       # once: the folder's name and the scene's source both take it
+    p = Package(starter or source, caches=elsewhere)
     fingerprint = digest[:16]
     parent = Path(cache_root).resolve() / p.path.stem
     parent.mkdir(parents=True, exist_ok=True)
@@ -1341,6 +1344,10 @@ def export_map(source, cache_root, scope, specs=(), progress=None, records=None,
             import map_sources
             if map_sources.records_file(records_path) != records:
                 raise ValueError('The map records changed during preparation. Prepare the map again.')
+        if receipt is not None:
+            if catalogue.import_key(inputs) != receipt or sha256(source) != digest:
+                raise ValueError('The imported map or a companion file changed during preparation. Prepare the map again.')
+            (stage/catalogue.IMPORT_RECEIPT).write_text(receipt, encoding='ascii')
         stage.rename(target)
         return target, result
     except BaseException:

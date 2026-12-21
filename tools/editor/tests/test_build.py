@@ -775,7 +775,7 @@ class Builds(unittest.TestCase):
         saved = compiler.find_export, compiler.compile_project
         self.addCleanup(setattr, compiler, 'find_export', saved[0])
         self.addCleanup(setattr, compiler, 'compile_project', saved[1])
-        compiler.find_export = lambda cache, doc, minimum=None: (root / 'scene.json', dict(name='URB_Bar'))
+        compiler.find_export = lambda cache, doc, minimum=None, **kw: (root / 'scene.json', dict(name='URB_Bar'))
         self.spec = dict(name=PATCH, map=dict(name='URB_Bar', origin=[0, 0, 0], shipAs=VARIANT), editor={},
                          objects=[COPY, DOOR, HIDE])
         self.report = dict(errors=[], warnings=[], counts=dict(moved=0, deleted=0, added=1, errors=0, warnings=0))
@@ -1998,7 +1998,7 @@ class Builds(unittest.TestCase):
                                  dict(target=target('XComLevelActor_31'), location=[1824.0, 948.0, 100.0], rotation=[0, 0, 0])]
         self.project.write_text(json.dumps(self.doc), encoding='utf-8')
         scene = dict(name='URB_Bar', streams=dict(patch_bar=dict(kind='lwr', sha256='0' * 64)))
-        compiler.find_export = lambda cache, doc, minimum=None: (Path(self.tmp.name) / 'scene.json', scene)
+        compiler.find_export = lambda cache, doc, minimum=None, **kw: (Path(self.tmp.name) / 'scene.json', scene)
         move = dict(actor='XComLevelActor_31', location=[1824.0, 948.0, 100.0], rotation=[0, 0, 0],
                     old=dict(location=[1824.0, 1332.0, 100.0], rotation=[0, 0, 0]), kind='patch', group=None)
         area = dict(actor='XComRebuildWorldDataVolume_7', centre=[-1604.0, 336.0, 244.0], radius=190.0)
@@ -2059,7 +2059,7 @@ class Builds(unittest.TestCase):
         import patch_script
         shutil.copyfile(patch, self.lwr / 'XEW/XComGame/CookedPCConsole/patch_bar.upk')
         scene = dict(name='URB_Bar', streams=dict(patch_bar=dict(kind='lwr', sha256=hashlib.sha256(patch.read_bytes()).hexdigest())))
-        compiler.find_export = lambda cache, doc, minimum=None: (Path(self.tmp.name) / 'scene.json', scene)
+        compiler.find_export = lambda cache, doc, minimum=None, **kw: (Path(self.tmp.name) / 'scene.json', scene)
         record = patch_script.read(lighting_records.Package(patch), patch_script.load_actions())
         fences = next(c for c in record['changes'] if c['id'] == 'SeqAct_SetLOSBlocking_0')
         skip = dict(id=fences['id'], folds=[], entry=fences['entry'], next=fences['next'], ops=fences['ops'])
@@ -3709,7 +3709,7 @@ class Builds(unittest.TestCase):
     def test_the_export_asked_for_is_one_with_light_metadata(self):
         seen = []
         root = Path(self.tmp.name)
-        compiler.find_export = lambda cache, doc, minimum=None: (seen.append(minimum),
+        compiler.find_export = lambda cache, doc, minimum=None, **kw: (seen.append(minimum),
                                                                  (root / 'scene.json', dict(name='URB_Bar')))[1]
         self.make().run()
         self.assertEqual(seen, [build.EXPORT_MINIMUM])

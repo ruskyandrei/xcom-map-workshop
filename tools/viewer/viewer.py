@@ -86,7 +86,7 @@ def install_catalogue(catalogue, cache_root, settings, prune=False, imported=Non
         gone = {n.casefold() for n in map_sources.removed_names(imported)} - {n.casefold() for n in listed}
         if gone:
             catalogue = dict(catalogue, maps={n: e for n, e in catalogue['maps'].items() if n.casefold() not in gone})
-        catalogue = with_install(catalogue, listed, digest)
+        catalogue = with_install(catalogue, listed, digest, files=digests)
         digests.save()
         return catalogue, ExportRunner(catalogue, cache_root, settings['game'], prune=prune, digests=digests,
                                        imported=imported)

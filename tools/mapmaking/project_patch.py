@@ -2084,7 +2084,8 @@ def grid_origin(ws, document, given):
         return values
     import compiler
     try:
-        _, scene = compiler.find_export(ws.cache, document)
+        import game_scene
+        _, scene = compiler.find_export(ws.cache, document, **game_scene.source_folders(ws))
     except compiler.ExportMissing as error:
         raise Stop(UNAVAILABLE, 'the base map\'s export is not in the workspace\'s cache (%s)' % str(error).split(': prepare')[0],
                    code='no-export', next='prepare the map on the workspace\'s server, or give the grid\'s corner with --origin x,y')

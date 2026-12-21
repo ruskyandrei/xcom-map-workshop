@@ -1247,7 +1247,8 @@ class Build:
             # A pinned generation can predate the mission level even when a newer export is available (F-415).
             minimum = 60 if any(mapsini.needs_stream_refresh(r) for r in records) else EXPORT_MINIMUM
             try:
-                self.export, self.scene = compiler.find_export(self.cache, self.doc, minimum=minimum)
+                self.export, self.scene = compiler.find_export(self.cache, self.doc, minimum=minimum,
+                                                               imported=self.imported, game=self.lwr)
             except compiler.ExportMissing as error:
                 raise BuildError(str(error), code=compiler.ExportMissing.code)
         self.base = self.library['package'] if self.library else lwr_file(self.lwr, 'CookedPCConsole', '%s.upk' % self.map)

@@ -563,9 +563,10 @@ class Routes(RouteServer):
         self.assertEqual((removed['placing'], removed['prefabs']), (uses['placing'], uses['prefabs']))
         self.assertNotIn('EU_Place', self.catalogue['maps'])
         self.assertEqual(self.catalogue['defaultMap'], 'URB_Bar')
-        # imported again: its export opens it at once
+        # This older export has no proof of the missions it prepared. A real matching
+        # generation is reused on reimport (test_export_freshness).
         status, done = self.call('/maps/import', dict(file=str(self.file)))
-        self.assertEqual((status, done['map']['ready']), (200, True))
+        self.assertEqual((status, done['map']['ready']), (200, False))
 
     def test_refusals_answer_with_their_code(self):
         status, error = self.call('/maps/import/read', dict(file=str(self.root / 'nowhere.upk')))

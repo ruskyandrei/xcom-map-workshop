@@ -33,7 +33,7 @@ import threading
 import time
 
 from builds import PROGRESS
-from catalogue import generation, select
+from catalogue import generation, import_key, select
 import editor_log
 import map_sources
 import procs
@@ -244,7 +244,7 @@ class ExportRunner:
         """The source as it is now. A missing or locked file can become readable at the next listing."""
         try:
             source = self._source(map_id)
-            return source, *self.digests.digest(source[0])
+            return source, *self.digests.digest(source[0]), import_key(source, self.digests)
         except (OSError, ProjectError):
             return None
 
@@ -257,18 +257,21 @@ class ExportRunner:
             entry.update(root=None, priority=None, sha256=None, packageDigest=None, packageStamp=None, pendingCheck=check)
             return 'The map source could not be checked. Refresh the map list to try again.'
         entry.pop('pendingCheck', None)
-        actual, digest, stamp = current
+        actual, digest, stamp, key = current
         candidates = dict(entry.get('candidates') or {})
+        variants = dict(entry.get('variants') or {})
         if source != actual:
             # The same package can give a different scene under a new set of mission records.
             candidates.clear()
-        elif fresh and fresh['sha256'] == expected:
+            variants.clear()
+        elif fresh and fresh['sha256'] == expected and fresh.get('importKey') == key:
             candidates[expected] = fresh
-        selected = select(dict(entry, root=None, candidates=candidates), digest, stamp)
+            variants[expected,key] = fresh
+        selected = select(dict(entry, root=None, candidates=candidates, variants=variants), digest, stamp, key)
         if not selected['ready']:
             entry['ready'] = False
         entry.update(selected)
-        if not selected['ready'] or (fresh and fresh['sha256'] != expected):
+        if not selected['ready'] or (fresh and (fresh['sha256'] != expected or fresh.get('importKey') != key)):
             return 'The map source changed during preparation. Prepare the map again.'
 
     def recheck(self):
@@ -281,9 +284,17 @@ class ExportRunner:
                        if e.get('packageStamp') or e.get('pendingCheck')]
         changed = False
         for entry, stamp, pending in entries:
+            key = None
             if pending:
                 current = self._current(entry['id'])
                 if current is None: continue
+            elif entry.get('imported') and not entry.get('blankBase'):
+                current = self._current(entry['id'])
+                if current is None:
+                    digest, now, key = None, stamp, ''
+                else:
+                    source, digest, now, key = current
+                if now == stamp and key == entry.get('importKey'): continue
             else:
                 try:
                     if tuple(self.digests.stamp(stamp[0])) == tuple(stamp): continue
@@ -303,9 +314,10 @@ class ExportRunner:
                         else:
                             self.job.update(state='ready', error=None, folder=str(entry['root']))
                 else:
-                    fresh = select(entry, digest, now)
+                    fresh = select(entry, digest, now, key)
                     if not fresh['ready']: entry['ready'] = False       # ready off before the root goes
-                    if digest != entry.get('packageDigest') and self.job and self.job['entry'] is entry:
+                    if ((digest, key) != (entry.get('packageDigest'), entry.get('importKey'))
+                            and self.job and self.job['entry'] is entry):
                         self.job = None  # the last job's status describes a different package
                     entry.update(fresh)
             changed = True
@@ -315,6 +327,8 @@ class ExportRunner:
         entry = self.catalogue['maps'].get(map_id) or {}
         job = self.job
         mine = job if job and job['map'] == map_id else None
+        if mine and mine['state'] == 'ready' and mine.get('entry') is not entry:
+            mine = None   # a completed job for the copy removed before a reimport
         out = dict(map=map_id, ready=bool(entry.get('ready')), busy=bool(job and job['state'] == 'running' and not mine),
                    exporting=job['map'] if job and job['state'] == 'running' else None)
         if mine:
