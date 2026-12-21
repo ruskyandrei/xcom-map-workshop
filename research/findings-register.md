@@ -645,6 +645,16 @@ The same module's prefab import already checks a proposal reference.
 
 ## Rendering
 
+### F-1022 · The v16 Slaughterhouse abduction unloads its shared dropship intro
+
+**Verified** (21 December 2026, [EXP-227](experiments/EXP-227-slaughterhouse-dropship.md)).
+Both landings on LWR 3.00.00 and 3.00.01 left the shop clear on turn one.
+The intro unloaded at the end of the flight and no cinematic ship remained.
+On 3.00.00 a blast through the shop wall left the grounded ship at its
+original position near the map edge. These direct starts did not reproduce
+the reported ship in the shop or the failed unload in F-344. The pack and
+mission start used in the report remain unknown.
+
 ### F-1019 · A ground brush can mix independent game and library pictures on a large top
 
 **Measured and played** (20 December 2026, [EXP-225](experiments/EXP-225-texture-brush.md), LWR).
