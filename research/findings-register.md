@@ -12699,6 +12699,15 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
 
 ## Toolchain
 
+### F-1035 · Painted ground grids can be reused independently of final compression
+
+**Measured** (21 December 2026, [EXP-230](experiments/EXP-230-build-reuse.md), offline).
+Two Quick builds at the same paint quality produced identical native UPKs. Reusing ten complete
+grids reduced the mesh stage from 68.72 to 27.07 s in that pair. A separate whole-lighting
+experiment reproduced the working files but retained stale paths in both reports. Its strict
+input keys differed between the real runs. Only the [paint cache](../tools/bake/paint_layout.py)
+ships.
+
 ### F-1034 · A running piece scan could miss later imports
 
 **Fixed** (21 December 2026, [EXP-229](experiments/EXP-229-editor-performance.md), KB-68, offline).
