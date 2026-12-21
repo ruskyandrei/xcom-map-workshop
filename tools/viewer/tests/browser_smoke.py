@@ -300,7 +300,7 @@ CHECKS = (
     Check('looks', lambda c: __import__('browser_looks').check_looks(c.browser, c.page.url, open_viewer),
           'the look picker (on the police station)', full=False),
     Check('ground-paint', lambda c: __import__('browser_ground_paint').check_ground_paint(c.browser, c.page.url, open_viewer),
-          'draw, paint and erase a patch on a flat New map with the GroundForest donor cached', full=False),
+          'draw, paint and erase a patch on flat ground with the GroundForest donor cached', full=False),
     Check('precache-pictures', lambda c: __import__('browser_precache').check_precache_pictures(c.browser, c.page.url, open_viewer),
           "Cache everything's pictures: a few drawn in the page and kept, what they loaded let go; Start and Cancel with only "
           'them ticked (it puts pictures into the cache it serves)', full=False),
@@ -610,6 +610,8 @@ ALL_RUNS = (
     # (the asset library's stage M4: its server given the settings' game install, read only, so made pieces' zones are
     # lowered and drawn; the scratch cache holds the game's material index, scratch_cache)
     dict(name='materials', map='URB_Bar', smoke=['--projects', '--only', 'material-pick,material-builder,wall-body'], install=True),
+    # The flat stage hosts the patch. Stonewall supplies the GroundForest dirt look selected in the picker.
+    dict(name='ground-paint', map='CB2_MP_Blank', donors=('CLrgScout_Stonewall',), smoke=['--only', 'ground-paint']),
     # (they import a copy of the install's Bar into the server's library of imported maps, kept beside its scratch
     # projects: a run of their own, so no other check meets the imported map)
     dict(name='imports', map='URB_Bar', smoke=['--projects', '--only', 'import-map,imported-pieces']),
@@ -654,7 +656,7 @@ def own_install():
     return load_settings().get('install')
 
 
-def scratch_cache(root, cache):
+def scratch_cache(root, cache, runs):
     """The cache --all serves: `cache` when given, else <root>/cache with the maps its runs open exported into it
     (viewer.py export, about half a minute a map) and the whole game's library scanned (library scan: the library
     checks count every map's pieces and effects). Never the user's cache: a test server writes into the cache it
@@ -668,8 +670,10 @@ def scratch_cache(root, cache):
     if not game: raise SystemExit('the settings name no game install to export the maps from: give --cache <a prepared scratch cache>')
     folder = cooked(resolve_game(game)[0])
     viewer = [sys.executable, '-B', str(REPO / 'tools' / 'viewer' / 'viewer.py')]
-    maps = sorted({run['map'] for run in ALL_RUNS} | set(__import__('api_names').MAPS))
-    for name in maps:
+    maps = {run['map'] for run in ALL_RUNS} | set(__import__('api_names').MAPS)
+    for run in runs:
+        maps.update(run.get('donors', ()))
+    for name in sorted(maps):
         print(f'exporting {name} into {cache}', flush=True)
         subprocess.run([*viewer, 'export', str(folder / f'{name}.upk'), '--cache', str(cache)], cwd=REPO, check=True, capture_output=True)
     print(f'scanning the library into {cache}', flush=True)
@@ -782,7 +786,7 @@ def run_all(args):
     root = (Path(args.scratch) if args.scratch else Path(tempfile.mkdtemp(prefix='workshop-smoke-'))).resolve()
     root.mkdir(parents=True, exist_ok=True)
     print(f'scratch folder: {root}', flush=True)
-    cache = scratch_cache(root, args.cache)
+    cache = scratch_cache(root, args.cache, runs)
     report, failed = [], False
     play_install = args.play_install
     for k, run in enumerate(runs):
@@ -863,8 +867,9 @@ def main():
                     "URB_Bar.upk, XEW\\XComGame\\Localization\\INT\\XCom*.int, and an empty XEW\\Binaries folder (where a play "
                     "writes its commands file). Without it, --all makes one in its scratch folder from the game install the "
                     "settings name (only read), when those files come to less than 300 MB; else Play is skipped")
-    ap.add_argument("--cache",help="With --all: a scratch cache holding exports of URB_Bar, URB_PoliceStation, TempleShip and CB2_MP_Blank, and the "
-                    "game's library scanned (default: made in the scratch folder); never the user's own")
+    ap.add_argument("--cache",help="With --all: a scratch cache with the game's library scanned and exports of URB_Bar, URB_PoliceStation, "
+                    "URB_ResearchOutpost_EWI, TempleShip and CB2_MP_Blank, plus CLrgScout_Stonewall for ground-paint "
+                    "(default: made in the scratch folder); never the user's own")
     args = ap.parse_args()
     if args.write_api_names:
         if not args.url or args.all or args.only: ap.error('--write-api-names reads the server --url names, and runs no check')
