@@ -231,8 +231,32 @@ class Masker:
             return self.text(v)
         return v
 
+    def work_value(self, name, record):
+        """Mask the Build's private log durations. Keep counts, completion and the names and
+        order of attempts, tools and phases. A field named wall elsewhere can be map data."""
+        out = self.value(record)
+        if name != 'build-log.json' or 'phaseTimes' not in out:
+            return out
+
+        def mask_durations(row, keys):
+            for k in keys:
+                value = row.get(k)
+                if type(value) in (int, float) and 0 <= value < float('inf'):
+                    row[k] = '<time>'
+
+        timing = out['phaseTimes']
+        stages = timing.get('stages', {})
+        mask_durations(stages, stages)
+        for attempt in timing['attempts']:
+            for tool in attempt['tools']:
+                mask_durations(tool, ('wall', 'cpu'))
+                for phase in tool.get('phases', {}).values():
+                    mask_durations(phase, ('wall', 'cpu'))
+        return out
+
     MASKS = ('folders of the run (scratch, repository, install, cache, python) as placeholders',
              'times: every "seconds" and "times" value',
+             'build-log.json phaseTimes: stage durations and tool and phase wall and cpu durations',
              'attempt ids: every "attempt" value',
              "the code's own hashes: the manifest's tools values (keys kept)",
              "the Build's clock is fixed (2026-01-01 00:00:00), so build ids, stamps and builtAt are the same each run")
@@ -751,7 +775,7 @@ def build_record(m, error, rec, work, output, masker):
         # the patch spec the Build wrote (<patch>.json) and its other records, masked, by their hashes
         for p in sorted(Path(work).glob('*.json')):
             if p.name not in ('compile-report.json', 'native-edit.json'):
-                records[p.name] = sha256_text(json.dumps(masker.value(read_json(p)), sort_keys=True))
+                records[p.name] = sha256_text(json.dumps(masker.work_value(p.name, read_json(p)), sort_keys=True))
         out['work'] = records
     return out
 

@@ -136,6 +136,26 @@ class BuildOutputsTests(unittest.TestCase):
                                  times='<time>', attempt='<attempt>', tools={'tools/editor/build.py': '<sha256>'},
                                  stages=[dict(seconds='<time>', stage='light')], kept='C:\\Users\\you\\x'))
 
+        # Only timings in the private build log vary. Keep the names and results of the work,
+        # including similarly named data in other records.
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as tmp:
+            def hashes(t, count=3, phase='copies', complete=True, code=0):
+                tool = dict(tool='native', complete=complete, wall=t, cpu=t, counts=dict(wall=count),
+                            phases={phase: dict(wall=t, cpu=t)})
+                log = dict(phaseTimes=dict(stages=dict(light=t), attempts=[dict(tools=[tool], exitCode=code)]))
+                for name in ('build-log.json', 'patch.json'):
+                    bo.write_json(Path(tmp) / name, log)
+                rec = SimpleNamespace(ran=[], relights=[])
+                return bo.build_record(None, None, rec, tmp, None, m)['work']
+
+            before, after = hashes(0.1), hashes(1.2)
+            self.assertEqual(before['build-log.json'], after['build-log.json'])
+            self.assertNotEqual(before['patch.json'], after['patch.json'])
+            for change in (dict(count=4), dict(phase='other'), dict(complete=False), dict(code=1)):
+                with self.subTest(change=change):
+                    self.assertNotEqual(before['build-log.json'], hashes(0.1, **change)['build-log.json'])
+
     def test_lanes_and_their_parts(self):
         native = dict(copies=[dict(actor='A', donor=dict(package='M'), family='car', generated=dict(kind='fracWall'))],
                       hides=[], breakOriginals=[], lights=dict(deletes=[1], changes=[], adds=[], area=[]),
