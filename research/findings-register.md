@@ -12699,6 +12699,15 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
 
 ## Toolchain
 
+### F-1038 · A full compact map preserved tactical play and reload
+
+**Verified on one map** (21 December 2026, [EXP-233](experiments/EXP-233-compact-map-game-check.md)).
+The painted control and its compact pair both loaded the landing intro, allowed moves
+into cover and destruction, and restored the saved position, cover and broken props.
+A full build using the new default reproduced the tested 71.91 MB compact pair from
+the 77.86 MB control. Quick retains standard compression. The optional 256 px paint
+limit visibly softened fine ground detail in a separate session.
+
 ### F-1037 · Compact final packages preserved decoded data on six complete bakes
 
 **Measured** (21 December 2026, [EXP-232](experiments/EXP-232-map-package-verification.md), offline).
