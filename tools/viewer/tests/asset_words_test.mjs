@@ -129,6 +129,7 @@ const forecast = { state: 'forecast', disk: 6.4 * M, memory: 9.1 * M, limit: 64 
            { id: 'barrier', placements: 12, sizes: 1, meshes: 1, disk: 0.2 * M, memory: 0.3 * M, bytes: {} },
            { id: 'crate', placements: 1, sizes: 1, meshes: 1, disk: 0.1 * M, memory: 0.2 * M, bytes: {} }] };
 const words = boxWords(forecast, { names: { barrier: 'Jersey barrier' }, top: 3 });
+assert.equal(words.sub, '4 assets');
 assert.equal(words.tag, 'a forecast');
 assert.deepEqual(words.figures.map(f => f.big), ['6.4 MB', 'about 9.1 MB']);
 assert.deepEqual(words.rows.map(r => [r.name, r.placed]), [['Market stall', '×3, 2 sizes'], ['Radar dish', '×1'], ['Jersey barrier', '×12']]);
@@ -144,6 +145,10 @@ assert.deepEqual(said.bar.map(b => [b.kind, b.size]), [['texture', '5.0 MB'], ['
 assert.equal(boxWords({ ...measured, since: null }).tag, '');
 assert.equal(said.figures[0].small, 'of the map\'s 55.8 MB on disk');
 assert.equal(said.rows[0].meshes, '2 · two sizes');
+assert.match(said.note, /standard settings/);
+const kinds = boxWords({ ...measured, assets: [{ ...forecast.assets[0], kind: 'model' },
+  { ...forecast.assets[0], kind: 'material', zones: 2 }, { ...forecast.assets[0], kind: 'material', paint: true }] });
+assert.deepEqual(kinds.rows.map(r => [r.kind, r.placed]), [['model', '3'], ['material', '2 zones'], [null, '–']]);
 assert.equal(said.more, 0);
 const heavy = { ...measured, memory: 70 * M, warn: { id: 'crane', memory: 24 * M, remedy: { what: 'light', saves: 7 * M, density: 0.1 } },
   assets: [{ id: 'crane', name: 'Harbour crane', placements: 4, sizes: 1, meshes: 1, disk: 9 * M, memory: 24 * M, bytes: { light: 15 * M, texture: 6 * M, mesh: 3 * M } }] };

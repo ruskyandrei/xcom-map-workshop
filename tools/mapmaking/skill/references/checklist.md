@@ -57,6 +57,9 @@ or the picture that shows it. The pages beside this one say why each matters ([b
   for the extra compression saving. In `packedGroups`, `estimate` splits mixed blocks by overlap.
   `exclusive` counts whole blocks of one kind. `inclusive` counts every block touching it, so those
   columns overlap. Lightmap memory and uncompressed export bytes are separate from installed size.
+  Asset disk estimates use standard compression on each export separately. Use
+  `mapmaker asset show <id>` for models and `mapmaker asset show <id> --type material`
+  for materials from pictures. Generated paint pages are measured together under `paint`.
 - **Theme:** every prop, vehicle, light and sound kept or copied belongs to the place; a roof that looks worth a fight
   has ways up; nothing of the base is heard or said that does not belong.
 - **After anything added past the grid:** read `landing-blocked`, `spawn-pod-places` and `spawn-meld-group` together.

@@ -627,7 +627,7 @@ const { followBuild, followQueueForProject, landHere, openBuild, openPrefabTest,
     return { added: [...added, ...(project?.carried?.added ?? [])], map: activeMapId, starterSurface, stage,
              source: project?.doc.source, blankBase: project?.doc.blankBase, schemaVersion: SCHEMA_VERSION };
   },
-  openAsset: id => assetView.open(id) });
+  openAsset: (id, kind) => kind === 'material' ? materialView.open(id) : assetView.open(id) });
 // The game install and the editor's checks (setup.js): a first run asks for the install before anything else.
 const setupDialog = createSetupDialog({
   els: { root: $('setupDialog'), form: $('setupForm'), title: $('setupTitle'), intro: $('setupIntro'), found: $('setupFound'),

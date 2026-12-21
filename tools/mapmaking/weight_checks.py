@@ -399,12 +399,8 @@ def asset_part(manifest, total):
     placed = collections.Counter(r.get('asset') for r in manifest.get('models') or [] if isinstance(r, dict))
     if not weight or not weight.get('assets'):
         return None if not placed else dict(assets=[], disk=None, memory=None, share=None, unweighed=sorted(placed))
-    # (a material made from pictures is placed on made pieces' zones, never as a placement: the Build's namedMaterials
-    # `pictured` counts them, as its build note says)
-    zones = collections.Counter()
-    for m in ((manifest.get('namedMaterials') or {}).get('pictured') or []):
-        if isinstance(m, dict):
-            zones[m.get('asset')] += len(m.get('zones') or [])
+    import asset_weight
+    zones = asset_weight.pictured_zones(manifest)
     rows = []
     for a in weight['assets']:
         exports = a.get('exports') or []
@@ -414,7 +410,7 @@ def asset_part(manifest, total):
                          disk=a.get('disk'), memory=a.get('memory'), bytes=a.get('bytes'),
                          share=round(a.get('disk', 0) / total, 4) if total else None,
                          **(dict(zones=zones.get(a.get('id'), 0)) if a.get('kind') == 'material' else {})))
-    return dict(assets=rows, disk=weight.get('disk'), memory=weight.get('memory'),
+    return dict(assets=rows, disk=weight.get('disk'), memory=weight.get('memory'), diskEstimate='standard-per-export',
                 share=round(weight.get('disk', 0) / total, 4) if total else None, version=weight.get('version'))
 
 
@@ -427,8 +423,11 @@ def asset_lines(part):
                 'one whose weighing failed: its log says)' % ', '.join(part['unweighed'])]
     out = ['Your assets: %s on disk (%.1f%% of the package) and %s in the game\'s memory' % (
         mb(part['disk']), 100 * (part['share'] or 0), mb(part['memory']))]
+    out[0] += ' Disk shares estimate each export with standard compression. Use packageBytes for the installed total.'
     for a in part['assets']:
-        if a['kind'] == 'material':
+        if a['kind'] == 'material' and a['id'] == 'paint' and not a.get('zones'):
+            what = 'painted ground, %d texture(s)' % a['textures']
+        elif a['kind'] == 'material':
             what = 'on %d zone(s) of made pieces, %d texture(s)' % (a.get('zones', 0), a['textures'])
         else:
             what = '%d placement(s), %d mesh(es), %d texture(s)' % (a['placements'], a['meshes'], a['textures'])

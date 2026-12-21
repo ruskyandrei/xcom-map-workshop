@@ -293,7 +293,7 @@ export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNo
     if (weightKey !== weightDrawn) {
       weightDrawn = weightKey;
       drawWeightBox($('buildResultWeight'), measured, { top: null, measured: true,
-                                                         onOpen: id => { if (!$('buildClose').hidden) $('buildClose').click(); openAsset(id); } });
+                                                         onOpen: (id, kind) => { if (!$('buildClose').hidden) $('buildClose').click(); openAsset(id, kind); } });
     }
     // what the game materials named on made pieces' zones brought into the map (builds.py named_weight_of)
     const named = built ? pkg?.namedMaterials : null;
@@ -564,7 +564,7 @@ export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNo
            savingRow: $('buildSavingRow'), saving: $('buildSaving'), savingHelp: $('buildSavingHelp'),
            squadRow: $('buildSquadRow'), squad: $('buildSquad'),
            close: $('buildOptionsClose'), cancel: $('buildOptionsCancel'), weight: $('buildWeight') },
-    onSquad: () => squadDialog.show(), onAsset: id => openAsset(id) });
+    onSquad: () => squadDialog.show(), onAsset: openAsset });
   // Test squad setup (squad.js; Settings menu, and the play dialog's squad line): the one squad every play lands with.
   // A save refreshes the play status, so the squad line of an open play dialog and the Settings menu follow it.
   const squadDialog = createSquadDialog({

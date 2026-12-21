@@ -526,6 +526,7 @@ class Weight(unittest.TestCase):
     def test_the_size_part_reads_the_manifest(self):
         import weight_checks
         part = weight_checks.asset_part(self.MANIFEST, 3000000)
+        self.assertEqual(part['diskEstimate'], 'standard-per-export')
         stall, tank = part['assets']
         self.assertEqual((stall['placements'], stall['meshes'], stall['textures'], stall['materials']), (2, 1, 2, 1))
         self.assertEqual((stall['disk'], stall['memory'], stall['share']), (200000, 600000, 0.0667))

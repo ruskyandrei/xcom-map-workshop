@@ -1773,7 +1773,7 @@ body:not(.materialmode) #materialFlyout { display: none !important; }
 .wbox.warn .wnote:not(.muted) { color: #f3d9a6; }
 .wboxacts { display: flex; gap: 8px; margin: 0; }
 .wbox .weighttable small.muted { color: var(--muted); font-size: 11px; }
-.wboxacts button { min-height: 26px; padding: 3px 10px; font-size: 12px; }
+.wbox .weighttable button, .wboxacts button { min-height: 26px; padding: 3px 10px; font-size: 12px; }
 .assetfold .cellrow { align-items: center; }
 /* (a model's found rows wrap, as design 1A's do: a collision's note is a sentence) */
 #assetImportFound .importrow .words { white-space: normal; }

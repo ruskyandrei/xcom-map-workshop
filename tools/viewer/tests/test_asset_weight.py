@@ -238,6 +238,14 @@ class Measured(unittest.TestCase):
         named = asset_weight.measured_box(self.MANIFEST, names=dict(stall='Market stall'))
         self.assertEqual([a.get('name') for a in named['assets']], ['Market stall', None])
 
+    def test_measurement_separates_painted_pages_from_library_materials(self):
+        m = dict(namedMaterials=dict(pictured=[dict(asset='clay', zones=['front', 'back'])]),
+                 assetWeight=dict(assets=[dict(kind='material', id='clay'), dict(kind='material', id='paint')]))
+        clay, paint = asset_weight.measured_box(m)['assets']
+        self.assertEqual(clay['zones'], 2)
+        self.assertTrue(paint['paint'])
+        self.assertNotIn('zones', paint)
+
     def test_names_come_from_the_library_as_it_is(self):
         root = Path(tempfile.mkdtemp(prefix='asset-weight-'))
         self.addCleanup(shutil.rmtree, root, ignore_errors=True)

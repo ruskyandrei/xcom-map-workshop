@@ -13,7 +13,7 @@
 // A play also names the test squad it lands with (squad.js): a line under the mission that opens Test squad setup,
 // refreshed when the squad is saved there (setSquad).
 // What the user's assets add to the map (the asset library plan, 10.8; design 4B): a forecast box above the foot, for a
-// project or prefab that places models (weight_box.js), its warning's button opening the heaviest in the asset view.
+// project or prefab that places assets (weight_box.js). Each name opens its inspector.
 import { savingDefault } from './storage.js';
 import { drawWeightBox } from './weight_box.js';
 import { setParagraphs } from './missions.js';
@@ -173,7 +173,7 @@ export function createBuildOptions({ els, onSquad = null, onAsset = null }) {
       const asked = weightAsked = weight;
       weight?.then(box => {
         if (asked !== weightAsked || els.root.hidden) return;
-        drawWeightBox(els.weight, box, { top: 3, onOpen: onAsset && (id => { hide(); onAsset(id); }) });
+        drawWeightBox(els.weight, box, { top: 3, onOpen: onAsset && ((id, kind) => { hide(); onAsset(id, kind); }) });
       }).catch(() => null);
     }
     els.root.hidden = false;

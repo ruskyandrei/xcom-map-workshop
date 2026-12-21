@@ -649,6 +649,16 @@ def _effect_exports(paths_of, map_name, instance):
             for path in paths_of or [] if holds is None or path not in holds]
 
 
+def pictured_zones(manifest):
+    """Materials from pictures are assigned to zones, independently of model placements."""
+    counts = {}
+    for row in (manifest.get('namedMaterials') or {}).get('pictured') or []:
+        if isinstance(row, dict):
+            aid = row.get('asset')
+            counts[aid] = counts.get(aid, 0) + len(row.get('zones') or [])
+    return counts
+
+
 def measured_box(manifest, map_bytes=None, names=None):
     """The box of a built map from its manifest's `assetWeight` (never weighed again), None when it has none.
     `map_bytes`: the built map's file's size, for the share; `names`: {asset id: its name in the library now}, for the
@@ -658,6 +668,7 @@ def measured_box(manifest, map_bytes=None, names=None):
         return None
     models = [r for r in (manifest.get('models') or []) if isinstance(r, dict)]
     rows = []
+    zones = pictured_zones(manifest)
     for a in table['assets']:
         mine = [r for r in models if r.get('asset') == a.get('id')]
         exports = [e for e in a.get('exports') or [] if isinstance(e, dict) and e.get('kind') in KINDS]
@@ -666,6 +677,11 @@ def measured_box(manifest, map_bytes=None, names=None):
                          sizes=len({_scale(r.get('scale')) for r in mine}) or 1,
                          meshes=sum(1 for e in exports if e['kind'] == 'mesh' and not e.get('collision')),
                          **({'name': names[a.get('id')]} if names and names.get(a.get('id')) else {})))
+        if a.get('kind') == 'material':
+            if a.get('id') == 'paint' and 'paint' not in zones:
+                rows[-1]['paint'] = True  # the writer's generated pages have no library entry
+            elif a.get('id') in zones:
+                rows[-1]['zones'] = zones[a['id']]
     extra = {}
     if map_bytes:
         extra['map'] = dict(disk=int(map_bytes))

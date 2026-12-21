@@ -269,8 +269,8 @@ export function boxWords(box, { names = {}, top = null } = {}) {
     const bytes = (box.parts?.[kind] ?? 0) + (kind === 'mesh' ? box.parts?.material ?? 0 : 0);
     return { kind, bytes, size: mb(bytes), share: bytes / total };
   }).filter(b => b.share > 0);
-  const rows = assets.map(a => ({ id: a.id, name: nameOf(a),
-    placed: measured ? String(a.placements) : `×${a.placements}${a.sizes > 1 ? `, ${a.sizes} sizes` : ''}`,
+  const rows = assets.map(a => ({ id: a.id, name: a.paint ? 'Painted ground' : nameOf(a), kind: a.paint ? null : a.kind,
+    placed: a.paint ? '–' : a.zones != null ? plural(a.zones, 'zone') : measured ? String(a.placements) : `×${a.placements}${a.sizes > 1 ? `, ${a.sizes} sizes` : ''}`,
     meshes: `${a.meshes}${a.sizes > 1 ? ` · ${a.sizes === 2 ? 'two' : a.sizes} sizes` : ''}`, disk: mb(a.disk), memory: `about ${mb(a.memory)}` }));
   const shown = top == null ? rows : rows.slice(0, top);
   const notes = [];
@@ -279,6 +279,7 @@ export function boxWords(box, { names = {}, top = null } = {}) {
     if (box.light.known && box.light.quick) notes.push('Light going by the last build, a quick one: a baked Build\'s is larger.');
   }
   if (box.missing?.length) notes.push(`Not counted: ${box.missing.join(', ')}, missing from your library.`);
+  if (measured) notes.push('Disk sizes estimate each asset compressed separately at standard settings. The package total includes shared blocks and any extra compression.');
   if (measured && box.quick) notes.push('A quick build: each placement\'s light is the flat light it takes; a baked one\'s is larger.');
   let warn = null;
   if (box.warn) {
@@ -289,8 +290,7 @@ export function boxWords(box, { names = {}, top = null } = {}) {
              words: `More than the ${mb(box.limit, 0)} of custom art the editor advises for one map: the game holds all of it for the whole battle. `
                + `Heaviest: ${name}, about ${mb(box.warn.memory)}${part ? `, most of it ${PART_WORDS[part] ?? part}` : ''}. ${remedyWords(box.warn.remedy)}` };
   }
-  const models = assets.length;
-  return { head: 'Your assets', sub: measured ? 'measured in the built map' : plural(models, 'model'),
+  return { head: 'Your assets', sub: measured ? 'measured in the built map' : plural(assets.length, 'asset'),
            tag: measured ? (box.since ? `${change(box.since.disk)} since the last build` : '') : 'a forecast',
            figures, bar, rows: shown, more: rows.length - shown.length, all: rows.length, note: notes.join(' '), warn };
 }
