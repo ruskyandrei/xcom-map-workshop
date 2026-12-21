@@ -1033,7 +1033,7 @@
           <button id="managerMove" class="folderbutton" type="button" disabled><svg class="i"><use href="#i-folder"/></svg>Move to…</button>
           <div id="managerAllModes" class="pmallmodes" hidden>Set all to <button type="button" class="link" data-mode="additional">Additional</button> · <button type="button" class="link" data-mode="replace">Replace</button></div>
           <ul id="managerPicked" class="pmpicked" aria-label="Selected projects and how each goes into the game"></ul>
-          <label title="Spend extra build time on lossless package compression"><input type="checkbox" id="managerCompact"> Smaller packages (lossless)</label>
+          <label title="On by default for queued builds. Turn off for faster standard compression."><input type="checkbox" id="managerCompact"> Smaller packages (lossless)</label>
           <label title="Reduces close-up paint detail on these builds only"><input type="checkbox" id="managerPaint256"> Reduce painted ground to 256 px</label>
           <div class="pmactions">
             <button id="managerBuild" type="button">Build</button>
@@ -1430,7 +1430,7 @@
       </label>
       <label id="buildCompactRow" class="bakeoption" hidden>
         <input id="buildCompact" type="checkbox">
-        <span><strong>Smaller packages</strong><small>Spend extra time on lossless compression. Keeps all map detail.</small></span>
+        <span><strong>Smaller packages</strong><small>On by default with baked lighting. Lossless compression takes extra time and keeps all map detail.</small></span>
       </label>
       <label id="buildPaintRow" class="bakeoption" hidden>
         <input id="buildPaint256" type="checkbox">

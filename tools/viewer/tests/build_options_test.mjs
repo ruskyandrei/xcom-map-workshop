@@ -1,12 +1,132 @@
-// Build compares the editable identity with the last written mission names.
+// Build options in the project, play and prefab dialogs and in the manager's full-build queue.
 import assert from 'node:assert/strict';
-import { identitySummary, packageChoices } from '../web/build_options.js';
+import { test } from 'node:test';
+import { createBuildOptions, identitySummary, packageChoices } from '../web/build_options.js';
 
 const off = { checked: false }, on = { checked: true };
-assert.deepEqual(packageChoices(off, off), {});
+assert.deepEqual(packageChoices(off, off), { packageOptions: { compact: false } });
 assert.deepEqual(packageChoices(on, off), { packageOptions: { compact: true } });
-assert.deepEqual(packageChoices(off, on), { packageOptions: { paint256: true } });
+assert.deepEqual(packageChoices(off, on), { packageOptions: { compact: false, paint256: true } });
 assert.deepEqual(packageChoices(on, on), { packageOptions: { compact: true, paint256: true } });
+assert.deepEqual(packageChoices(off, off, true), {});
+assert.deepEqual(packageChoices(off, on, true), { packageOptions: { paint256: true } });
+assert.deepEqual(packageChoices(on, off, true), { packageOptions: { compact: true } });
+
+class Control extends EventTarget {
+  checked = false;
+  value = '';
+  dataset = {};
+  classList = { toggle() {} };
+  children = [];
+  get childElementCount() { return this.children.length; }
+  append(...nodes) { this.children.push(...nodes); }
+  replaceChildren(...nodes) { this.children = nodes; }
+  setAttribute() {}
+  focus() {}
+  contains() { return false; }
+  querySelectorAll() { return []; }
+  toggle() { this.checked = !this.checked; this.onchange?.(); }
+}
+const controls = names => Object.fromEntries(names.split(/\s+/).map(name => [name, new Control()]));
+globalThis.location = { search: '' };
+globalThis.document = { createElement: () => new Control() };
+const { createProjectManager } = await import('../web/manager.js');
+
+test('Bake supplies the default for each opening until compression is chosen explicitly', () => {
+  const els = controls('root form title note bake bakeRow mapBakeHelp testBakeHelp compactRow compact paintRow paint256 estimate last ok cancel close');
+  const panel = createBuildOptions({ els });
+  let sent;
+  const show = options => panel.show({ onBuild: value => { sent = value; }, ...options });
+  const submit = () => { els.form.onsubmit({ preventDefault() {} }); return sent; };
+  const settings = () => [els.bake.checked, els.compact.checked, els.paint256.checked];
+  show();
+  assert.deepEqual(settings(), [false, false, false]);
+  const quick = els.estimate.textContent;
+  els.bake.toggle();
+  assert.deepEqual(settings(), [true, true, false]);
+  assert.notEqual(els.estimate.textContent, quick);
+  els.paint256.toggle();
+  els.bake.toggle();
+  assert.deepEqual(settings(), [false, false, true]);
+  els.bake.toggle();
+  els.compact.toggle();
+  els.bake.toggle();
+  els.bake.toggle();
+  assert.deepEqual(submit(), { quick: false, mission: null, saving: false, packageOptions: { compact: false, paint256: true } });
+  show({ bake: true });
+  assert.deepEqual(settings(), [true, true, false]);
+  assert.deepEqual(submit().packageOptions, { compact: true });
+  show();
+  els.compact.toggle();
+  els.bake.toggle();
+  els.bake.toggle();
+  assert.deepEqual(submit(), { quick: true, mission: null, saving: false, packageOptions: { compact: true } });
+  show();
+  els.compact.toggle();
+  els.paint256.toggle();
+  els.cancel.onclick();
+  show();
+  assert.deepEqual(submit(), { quick: true, mission: null, saving: false });
+  for (const mode of [{ build: false }, { prefabTest: true }]) {
+    show(mode);
+    assert.ok(els.compactRow.hidden && els.paintRow.hidden);
+    els.bake.toggle();
+    assert.deepEqual(settings(), [true, false, false]);
+    assert(!('packageOptions' in submit()));
+  }
+  show({ last: 'Play last build', onLast: value => { sent = value; } });
+  els.bake.toggle();
+  els.paint256.toggle();
+  els.last.onclick();
+  assert.deepEqual(sent, { mission: null, saving: false });
+});
+
+test('manager captures choices before saving, keeps them on refusal and resets after enqueue or reopen', async () => {
+  const els = controls('root form close search show newFolder move sort all shownLabel list count pickNone allModes picked message '
+    + 'pack projectFiles install where build compact paint256 queueBox queueLive');
+  els.root.hidden = true;
+  els.sort.value = 'name';
+  const projects = [{ id: 'b', name: 'B' }, { id: 'a', name: 'A' }, { id: 'x', error: 'missing' }];
+  const requests = [];
+  let save = () => true, refused = false;
+  const queue = { state: { state: 'idle' }, setOpen() {}, async send(action, body) {
+    requests.push({ action, body });
+    if (refused) throw Error('Queue changed');
+    return { appended: body.projects, reset: [], alreadyQueued: [], queue: this.state };
+  } };
+  const manager = createProjectManager({ els, queue, mapLabel: x => x, ensureSaved: () => save(),
+    api: { list: async () => ({ projects }) } });
+  const settings = () => [els.compact.checked, els.paint256.checked];
+  try {
+    await manager.show();
+    assert.deepEqual(settings(), [true, false]);
+    els.all.toggle();
+    await els.build.onclick();
+    assert.deepEqual(requests.pop(), { action: 'add', body: { projects: ['a', 'b'], packageOptions: { compact: true } } });
+    els.compact.toggle();
+    els.paint256.toggle();
+    refused = true;
+    await els.build.onclick();
+    assert.deepEqual(settings(), [false, true]);
+    refused = false;
+    let resume;
+    save = () => new Promise(resolve => { resume = resolve; });
+    const pending = els.build.onclick();
+    assert.ok(els.compact.disabled && els.paint256.disabled);
+    manager.close();
+    await manager.show();
+    assert.deepEqual(settings(), [true, false]);
+    resume(true);
+    await pending;
+    assert.deepEqual(requests.pop().body.packageOptions, { compact: false, paint256: true });
+    assert.ok(!els.compact.disabled && !els.paint256.disabled);
+    els.compact.toggle();
+    save = () => true;
+    await els.build.onclick();
+    assert.deepEqual(requests.pop().body.packageOptions, { compact: false });
+    assert.deepEqual(settings(), [true, false]);
+  } finally { manager.close(); }
+});
 
 const plain = { id: 0, display: 'Quay (Bar) |0', family: 'URB_Bar' };
 const added = { id: 'TerrorSite', display: 'Quay (Terror) |0', family: 'URB_Bar' };

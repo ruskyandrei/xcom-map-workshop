@@ -63,9 +63,10 @@ function showIdentity(note, identity, hide) {
   return box;
 }
 
-export function packageChoices(compact, paint256) {
+// A full build defaults to compact. An explicit false keeps standard compression on that build.
+export function packageChoices(compact, paint256, quick = false) {
   const options = {};
-  if (compact?.checked) options.compact = true;
+  if (compact && (!quick || compact.checked)) options.compact = compact.checked;
   if (paint256?.checked) options.paint256 = true;
   return Object.keys(options).length ? { packageOptions: options } : {};
 }
@@ -74,7 +75,7 @@ export function packageChoices(compact, paint256) {
  *  mission row: missionRow, mission (the select), missionNote, the saving row: savingRow, saving (the checkbox),
  *  savingHelp, and the squad's line: squadRow, squad (its button). onSquad(): the squad's line was clicked. */
 export function createBuildOptions({ els, onSquad = null, onAsset = null }) {
-  let identityBox = null, weightAsked = null;
+  let identityBox = null, weightAsked = null, compressionChosen = false;
   let lastFocus = null, times = {}, onBuild = null, onLast = null, noteOf = null, building = true;
   let savingOf = null, savingWanted = false;      // savingOf: show's `saving`, or null (no saving row)
   function hide() {
@@ -82,8 +83,9 @@ export function createBuildOptions({ els, onSquad = null, onAsset = null }) {
     els.root.hidden = true;
     lastFocus?.focus?.();
   }
-  // how long a build will take, going by the project's last build of the same kind
-  function estimate() {
+  // Follow Bake until the author chooses a compression setting for this one build.
+  function updateMode() {
+    if (els.compactRow && !compressionChosen) els.compact.checked = !els.compactRow.hidden && els.bake.checked;
     if (!building) { els.estimate.textContent = ''; return; }
     const bake = els.bake.checked, last = bake ? times.full : times.quick;
     els.estimate.textContent = last ? `About ${clock(last)}, going by its last ${bake ? 'baked' : 'unbaked'} build`
@@ -154,7 +156,8 @@ export function createBuildOptions({ els, onSquad = null, onAsset = null }) {
     els.bake.checked = bake;
     if (els.compactRow) {
       els.compactRow.hidden = els.paintRow.hidden = !build || prefabTest;
-      els.compact.checked = els.paint256.checked = false;
+      compressionChosen = false;
+      els.paint256.checked = false;
     }
     els.bakeRow.hidden = !build;
     els.mapBakeHelp.hidden = prefabTest;
@@ -167,7 +170,7 @@ export function createBuildOptions({ els, onSquad = null, onAsset = null }) {
       if (list.length) els.mission.value = String(mission ?? list[0].value);
       missionChanged();
     } else savingChanged();
-    estimate();
+    updateMode();
     if (els.weight) {
       els.weight.hidden = true;
       const asked = weightAsked = weight;
@@ -179,14 +182,16 @@ export function createBuildOptions({ els, onSquad = null, onAsset = null }) {
     els.root.hidden = false;
     setTimeout(() => (last ? els.last : els.ok).focus(), 0);
   }
-  els.bake.onchange = estimate;
+  els.bake.onchange = updateMode;
+  if (els.compact) els.compact.onchange = () => { compressionChosen = true; };
   if (els.mission) els.mission.onchange = missionChanged;
   if (els.saving) els.saving.onchange = () => { if (!els.saving.disabled) savingWanted = els.saving.checked; savingChanged(); };
   els.form.onsubmit = e => {
     e.preventDefault();
     const quick = !els.bake.checked, buildIt = onBuild, mission = chosenMission(), saving = chosenSaving();
+    const choices = els.compactRow?.hidden ? {} : packageChoices(els.compact, els.paint256, quick);
     hide();
-    buildIt?.({ quick, mission, saving, ...packageChoices(els.compact, els.paint256) });
+    buildIt?.({ quick, mission, saving, ...choices });
   };
   els.last.onclick = () => {
     const skip = onLast, mission = chosenMission(), saving = chosenSaving();

@@ -4434,9 +4434,12 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
       is on screen.</li>
   </ol>
 </div>
-<p>Two independent size options apply only to the new build. Both start off.</p>
+<p>Two independent size options apply only to the new build.</p>
 <ul>
-  <li><b class="ui">Smaller packages</b> spends extra time on lossless compression. It keeps all map detail.
+  <li><b class="ui">Smaller packages</b> spends extra time on lossless compression and keeps all map detail.
+    It starts on for a baked build and off for a quick build. Once you change it yourself,
+    your choice holds for the rest of this dialog, even if you switch the lighting again.
+    Turn it off for faster standard compression.
     Compare the installed file sizes in the build result. A ZIP can save a different amount.</li>
   <li><b class="ui">Reduce painted ground to 256 px per page</b> can soften fine marks up close. Leave it off
     for full resolution. The forecast compares the two sets of paint images before sharing and compression.
@@ -4691,8 +4694,10 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li data-n="11"><b>Export map pack</b> zips the ticked projects' builds.</li>
 </ol>
 <h4 id="build-queue">Building several: the queue</h4>
-<p>Choose <b class="ui">Smaller packages (lossless)</b> or <b class="ui">Reduce painted ground to 256 px</b>
-  to apply either option to every project you add to the queue together.</p>
+<p><b class="ui">Smaller packages (lossless)</b> starts on for queued builds.
+  <b class="ui">Reduce painted ground to 256 px</b> starts off. Your choices apply to the projects
+  you queue together. The controls reset for the next batch. Projects already waiting keep
+  their own settings when you resume the queue.</p>
 <p><b class="ui">Build</b>, in the project manager, builds the ticked projects one after another
   while you go on editing. Each is a full build, its lighting baked, as the editor's own Build makes it with
   <b class="ui">Bake the lighting</b> ticked. A project is built as it is saved when its turn comes: one saved again
