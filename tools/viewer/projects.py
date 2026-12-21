@@ -93,6 +93,10 @@ class ProjectError(Exception):
         super().__init__(message)
         self.status, self.message, self.extra = status, message, extra
 
+    def copy(self):
+        """Keep the error details without a traceback that holds the scan's documents in the cache."""
+        return ProjectError(self.status, self.message, **self.extra)
+
 
 def now():
     return datetime.now(timezone.utc).isoformat(timespec='seconds').replace('+00:00', 'Z')
@@ -450,7 +454,7 @@ class ProjectStore:
         source = document.get('source') or {}
         return dict(id=document['id'], name=document.get('name'), map=source.get('map'), file=path.name,
                     revision=document.get('revision'), savedAt=document.get('savedAt'),
-                    recovery=bool(self._drafts(document['id'])), **project_paths.location(self.root, path))
+                    **project_paths.location(self.root, path))
 
     def live(self, summary):
         """A cached summary with what other files say brought up to date: whether drafts are kept."""
@@ -532,26 +536,31 @@ class ProjectStore:
         return state
 
     def _id_of(self, path):
-        record = self._look(path)
+        record, _ = self._look(path)
         return record['id'] if record else None
 
-    def _look(self, path):
-        """What the file says (self.cache's record), read again only when it changed; None when it is gone."""
+    @staticmethod
+    def _stamp(path):
         try: stat = path.stat()
         except OSError: return None
-        stamp = (stat.st_mtime_ns, stat.st_size, stat.st_ino)
+        return stat.st_mtime_ns, stat.st_size, stat.st_ino
+
+    def _look(self, path):
+        """The cached metadata and, only if just read, the document. Keep the latter local to this request."""
+        stamp = self._stamp(path)
+        if stamp is None: return None, None
         with self.lock:
             record = self.cache.get(str(path))
-            if record and record['stamp'] == stamp: return record
+            if record and record['stamp'] == stamp: return record, None
             try: document = self._read(path)
-            except ProjectError as error: document = error
+            except ProjectError as error: document = error.copy()
             record = dict(stamp=stamp, id=document.get('id') if isinstance(document, dict) else None, claim=None,
                           entry=self._entry(path, document))
             if isinstance(document, dict) and document.get('schema') == self.schema and isinstance(document.get('output'), dict):
                 record['claim'] = (document['output'], document.get('id') if isinstance(document.get('id'), str) and document.get('id') else None,
                                    document.get('name') or path.stem)
             self.cache[str(path)] = record
-            return record
+            return record, document
 
     def _entry(self, path, document):
         """What the listing and the lookups need of a file's document: dict(id, rank, readable, named, problem,
@@ -561,7 +570,7 @@ class ProjectStore:
             return ProjectError(422, f'This is not an XCOM Map Workshop {self.noun}.')
         if not ID.fullmatch(str(document.get('id'))): return ProjectError(422, f'The {self.noun} has no valid id.')
         try: self.check(document); problem = None
-        except ProjectError as error: problem = error
+        except ProjectError as error: problem = error.copy()
         return dict(id=document['id'], rank=self._rank(document), readable=self.readable(document),
                     named=file_stem(str(document.get('name'))) == path.stem, problem=problem,
                     summary=None if problem else self.summary(path, document), name=document.get('name'),
@@ -573,10 +582,10 @@ class ProjectStore:
         routes (the build status, the queue view). A ProjectError when there is no such project or it can't be read."""
         with self.lock:
             path = self._find(project_id)
-            record = self._look(path) if path is not None else None
+            record, _ = self._look(path) if path is not None else (None, None)
         entry = record['entry'] if record else ProjectError(404, f'No such {self.noun}.')
-        if isinstance(entry, ProjectError): raise entry
-        if entry['problem']: raise entry['problem']
+        if isinstance(entry, ProjectError): raise entry.copy()
+        if entry['problem']: raise entry['problem'].copy()
         return entry
 
     def claimed(self):
@@ -595,17 +604,21 @@ class ProjectStore:
         revision = document.get('revision')
         return (revision if isinstance(revision, int) and not isinstance(revision, bool) else 0, str(document.get('savedAt') or ''))
 
-    def _scan(self, strict=False):
+    def _scan(self, strict=False, documents=None):
         """Every project file: [(path, entry or ProjectError)] (`_entry`), with self.paths refreshed. A project of
         another schema version is found by its id (opening it says which version) but listed with its error. Two files
         with one project id (a copy made beside it): the newest revision is the project, the other is listed as a
         copy. A file unchanged since it was last read is not read again (review finding 20). `strict`: a folder that
-        can't be read is an OSError, not an empty listing."""
+        can't be read is an OSError, not an empty listing. The manager asks for each file's stamp and
+        any document read here, so it only needs to open the unchanged files after ranking copies."""
         found = []
         paths, self.folders, self.folder_warnings = project_paths.scan(self.root, flat=self.schema != SCHEMA, strict=strict)
         for path in paths:
-            record = self._look(path)
-            if record is not None: found.append((path, record['entry']))
+            record, document = self._look(path)
+            if record is None: continue
+            found.append((path, record['entry']))
+            if documents is not None:
+                documents[path] = record['stamp'], document
         seen = {str(path) for path, _ in found}
         for key in [k for k in self.cache if k not in seen]: del self.cache[key]       # (files gone since)
         best = {}
@@ -684,21 +697,28 @@ class ProjectStore:
         """Every project as the project manager lists it (review finding 20): [(summary, document or None)], newest
         save first, each project's file read once, its summary made from the very document given (None, and the
         summary's `error`, when it can't be read)."""
-        with self.lock: rows = self._scan()
+        documents = {}
+        with self.lock: rows = self._scan(documents=documents)
         found = []
         for path, entry in rows:
             if isinstance(entry, ProjectError):
                 found.append((self._unreadable(path, entry), None))
                 continue
+            stamp, document = documents[path]
+            summary = entry['summary']
             try:
-                document = self._read(path)
-                if document is None: raise ProjectError(404, f'No such {self.noun}.')
-                self.check(document)
-                if document.get('id') != entry['id']: raise ProjectError(409, f'{path.name} now holds another {self.noun}.')
+                if document is None:
+                    document = self._read(path)
+                    if document is None: raise ProjectError(404, f'No such {self.noun}.')
+                    self.check(document)
+                    if document.get('id') != entry['id']: raise ProjectError(409, f'{path.name} now holds another {self.noun}.')
+                    summary = self.summary(path, document)
+                if self._stamp(path) != stamp:
+                    raise ProjectError(409, f'{path.name} changed while it was being listed. Refresh the list.')
             except ProjectError as error:
-                found.append((dict(entry['summary'], error=error.message), None))
+                found.append((dict(self.live(entry['summary']), error=error.message), None))
                 continue
-            found.append((self.live(self.summary(path, document)), document))
+            found.append((self.live(summary), document))
         return sorted(found, key=lambda p: str(p[0].get('savedAt') or ''), reverse=True)
 
     def capture(self, project_id):

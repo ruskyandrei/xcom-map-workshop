@@ -145,6 +145,25 @@ class StoreTests(unittest.TestCase):
         self.store.save_picture(ID, PNG)
         self.assertEqual(self.store.picture_path(ID).read_bytes(), PNG)
 
+    def test_listing_checks_the_current_picture_once_without_rereading_the_prefab(self):
+        self.store.save(ID, prefab(), 0)
+        for method in ('list', 'listing'):
+            with self.subTest(method=method):
+                store = PrefabStore(self.root)
+                def check(picture, reads):
+                    before = store.reads
+                    with patch.object(store, 'picture_path', wraps=store.picture_path) as paths:
+                        row = getattr(store, method)()[0]
+                    summary = row[0] if method == 'listing' else row
+                    self.assertEqual((summary['picture'], store.reads - before), (picture, reads))
+                    paths.assert_called_once_with(ID)
+
+                check(False, 1)
+                self.store.save_picture(ID, PNG)
+                check(True, int(method == 'listing'))
+                self.store.picture_path(ID).unlink()
+                check(False, int(method == 'listing'))
+
     def test_an_imported_file_is_stored_and_one_already_here_asks(self):
         sent = prefab(revision=7, savedAt='2026-01-01T00:00:00Z')
         first = self.store.import_file(sent)

@@ -379,6 +379,102 @@ class StoreTests(unittest.TestCase):
         self.assertEqual((listed[ID]['revision'], listed[ID]['name'], store.reads - before), (5, 'Project 0 by hand', 1))
         self.assertEqual(store.cached(ID)['revision'], 5)
 
+    def test_listing_reads_each_document_once_and_checks_drafts_once_per_row(self):
+        ids = [ID, OTHER, '2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e']
+        self.root.mkdir()
+        for k, pid in enumerate(ids):
+            doc = document(pid, name=f'Ship {k}', revision=1, savedAt=f'2026-01-0{k + 1}',
+                           output=dict(shipAs=f'Ship{k}', patch=f'patch_ship{k}'))
+            (self.root / f'Ship {k}.json').write_text(json.dumps(doc), encoding='utf8', newline='\n')
+        managers, summaries = ProjectStore(self.root), ProjectStore(self.root)
+
+        def compare(step, expected, reads, with_draft=False):
+            with self.subTest(step=step):
+                before = managers.reads, summaries.reads
+                with mock.patch.object(managers, '_drafts', wraps=managers._drafts) as drafts:
+                    rows = managers.listing()
+                with mock.patch.object(summaries, '_drafts', wraps=summaries._drafts) as checks:
+                    listed = summaries.list()
+                self.assertEqual(listed, [s for s, _ in rows])
+                self.assertEqual([s['id'] for s in listed], expected)
+                for summary, doc in rows:
+                    for field in ('id', 'name', 'revision', 'savedAt'):
+                        self.assertEqual(summary[field], doc[field])
+                    self.assertEqual(summary['recovery'], with_draft and doc['id'] == ID)
+                self.assertEqual((managers.reads - before[0], summaries.reads - before[1]), (len(expected), reads))
+                for queries in (drafts, checks):
+                    self.assertCountEqual(queries.call_args_list, [mock.call(pid) for pid in expected])
+
+        order = ids[::-1]
+        compare('cold', order, 3)
+        compare('warm', order, 0)
+        self.store.save_recovery(ID, dict(owner=PAGE_A, baseRevision=1))
+        compare('draft added', order, 0, with_draft=True)
+        self.store.drop_recovery(ID, PAGE_A)
+        compare('draft removed', order, 0)
+        path = self.root / 'Ship 0.json'
+        changed = document(name='Updated', revision=2, savedAt='2026-01-04', output=dict(shipAs='New', patch='patch_new'))
+        path.write_text(json.dumps(changed), encoding='utf8', newline='\n')
+        order = [ID, ids[2], OTHER]
+        compare('one changed', order, 1)
+        self.assertEqual(managers.cached(ID)['output']['shipAs'], 'New')
+        renamed = path.rename(self.root / 'Renamed.json')
+        compare('one renamed', order, 1)
+        self.assertEqual(managers.path(ID), renamed)
+        renamed.unlink()
+        compare('one removed', order[1:], 0)
+        self.assertNotIn(ID, managers.paths)
+
+    def test_listing_detects_a_file_replaced_during_the_read(self):
+        self.store.save(ID, document(), 0)
+        path = self.store.path(ID)
+        replacement = document(OTHER, name='Different', revision=9, output=dict(shipAs='Other', patch='patch_other'))
+        read = self.store._read
+        def replace_after_read(file):
+            doc = read(file)
+            if doc['id'] == ID:
+                path.write_text(json.dumps(replacement), encoding='utf8', newline='\n')
+            return doc
+
+        for warm in (False, True):
+            with self.subTest(warm=warm):
+                path.write_text(json.dumps(document(revision=1)), encoding='utf8', newline='\n')
+                store = ProjectStore(self.root)
+                if warm:
+                    store.list()
+                with mock.patch.object(store, '_read', replace_after_read):
+                    [(summary, doc)] = store.listing()
+                if doc is None:
+                    self.assertIn('error', summary)
+                else:
+                    self.assertEqual((summary['id'], summary['name'], doc), (OTHER, 'Different', replacement))
+                [(summary, doc)] = store.listing()
+                self.assertEqual((summary['id'], doc['output']['shipAs']), (OTHER, 'Other'))
+                self.assertNotIn(ID, store.paths)
+
+    def test_listing_releases_the_documents_even_when_a_neighbour_is_damaged(self):
+        import gc
+        import weakref
+
+        self.store.save(ID, document(), 0)
+        broken = self.root / 'Damaged.json'
+        broken.write_text(json.dumps(document(OTHER, output='broken')), encoding='utf8')
+        (self.root / 'Truncated.json').write_text('{', encoding='utf8')
+        seen = []
+        class Document(dict):
+            pass
+        class TrackingStore(ProjectStore):
+            def _read(self, path):
+                doc = Document(super()._read(path))
+                seen.append(weakref.ref(doc))
+                return doc
+
+        store = TrackingStore(self.root)
+        self.assertEqual(len(store.listing()), 3)
+        self.assertEqual(len(seen), 2)
+        gc.collect()
+        self.assertTrue(all(ref() is None for ref in seen))
+
     def test_a_save_that_cant_be_written_says_why(self):
         """Review finding 46: a full disk, a locked file or a read-only folder is a ProjectError with the reason, and
         the revision before stays the project."""

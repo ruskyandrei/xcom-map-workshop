@@ -706,8 +706,7 @@ class PrefabStore(ProjectStore):
                     buildings=len(document['buildings']) if isinstance(document.get('buildings'), list) else 0,
                     tiles=floor.get('tiles'),
                     maps=sorted({str(d.get('package')) for d in (document.get('donors') if isinstance(document.get('donors'), list) else [])
-                                 if isinstance(d, dict)}),
-                    picture=self.picture_path(document['id']).is_file())
+                                 if isinstance(d, dict)}))
         try:
             unknown = validate(document, document['id'])
             if unknown: summary['unknownFields'] = unknown
