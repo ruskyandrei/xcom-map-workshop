@@ -136,13 +136,19 @@ export function createModelWiring({ buildRoot, flashHint, gizmo, gltfLoader, loa
   // An asset's entry: { record } (its page record), or { missing: true, said } (what the server said: its 404's body,
   // or a 409's or 422's), the words a hint says.
   function readModel(aid) {
-    if (!asked.has(aid)) {
+    // A network failure (status zero) is retried by the next reader. Keep request identity until then, so an
+    // older completion can follow its replacement even when that replacement failed.
+    if (!asked.has(aid) || entries.get(aid)?.status === 0) {
+      entries.delete(aid);
       const promise = call('GET', `/assets/models/${encodeURIComponent(aid)}.json`)
         .then(record => ({ record }), error => ({ missing: true, status: error.status ?? 0, said: error.body ?? {}, words: error.message }))
-        .then(entry => { entries.set(aid, entry); if (entry.record) register(entry.record); return entry; });
+        .then(entry => {
+          if (asked.get(aid) !== promise) return asked.get(aid);
+          entries.set(aid, entry);
+          if (entry.record) register(entry.record);
+          return entry;
+        });
       asked.set(aid, promise);
-      // (a read that could not reach the server is asked again by the next one that wants it)
-      promise.then(entry => { if (entry.missing && !entry.status) asked.delete(aid); });
     }
     return asked.get(aid);
   }
@@ -245,11 +251,16 @@ export function createModelWiring({ buildRoot, flashHint, gizmo, gltfLoader, loa
   // source is and its parts taken, the root kept (its pose, selection, groups and history stay as they are).
   async function swap(root, shape) {
     const o = root.userData.source, token = root.userData.modelToken = (root.userData.modelToken ?? 0) + 1;
+    const aid = o.added.generated.model.asset, request = asked.get(aid), scene = data;
+    const current = () => data === scene && asked.get(aid) === request && root.userData.modelToken === token;
     let fresh;
     try { fresh = await buildRoot({ ...o, mesh: shape.mesh, materials: [...shape.materials] }); }
-    catch (error) { flashHint(`${data.meshes[shape.mesh]?.name ?? 'The model'} could not be drawn (${error.message}): the view keeps what it drew`); return; }
+    catch (error) {
+      if (current()) flashHint(`${data.meshes[shape.mesh]?.name ?? 'The model'} could not be drawn (${error.message}): the view keeps what it drew`);
+      return;
+    }
     waiting.delete(fresh);       // (the root kept is the one that waits: told again below)
-    if (root.userData.modelToken !== token) return;
+    if (!current()) return;
     waiting.delete(root);
     o.mesh = shape.mesh; o.materials = [...shape.materials];
     root.userData.modelBox = Boolean(data.meshes[shape.mesh]?.box);      // (before the panel is filled again: Drop's row)
@@ -337,8 +348,9 @@ export function createModelWiring({ buildRoot, flashHint, gizmo, gltfLoader, loa
    *  entry, and every placement of it drawn again in its record's mesh at its scale (a box while that comes; a missing
    *  one's box where it is gone), taking what its template takes of the record with it (followRecord). */
   async function refreshAsset(aid) {
-    asked.delete(aid); entries.delete(aid);
-    const entry = await readModel(aid);
+    asked.delete(aid);
+    const request = readModel(aid), entry = await request;
+    if (asked.get(aid) !== request) return entry;      // its successor owns the redraw
     for (const root of [...roots.values()]) {
       const o = root.userData.source;
       if (root.userData.deleted || !isModel(o) || o.added.generated.model.asset !== aid) continue;
@@ -350,6 +362,8 @@ export function createModelWiring({ buildRoot, flashHint, gizmo, gltfLoader, loa
     }
     return entry;
   }
+  // An import, deletion or restore can also replace a record that has not arrived yet.
+  const refreshIfRead = aid => asked.has(aid) ? refreshAsset(aid) : null;
   /** A placement's template brought up to its asset's record as read now, as modelSource makes one: its break, flags and
    *  collision (its `model`), whether it collides and the flags it is planned on, which its Durability, Flags and Model
    *  sections and the floors read (KB-188). Whether any changed. */
@@ -362,7 +376,8 @@ export function createModelWiring({ buildRoot, flashHint, gizmo, gltfLoader, loa
   /** A material from pictures saved (the material view): every model read whose slot is bound to it read again, and
    *  its placements drawn in it as it is now. */
   function materialSaved(id) {
-    const bound = [...entries].filter(([, e]) => e.record?.slots?.some(s => s.bound === id)).map(([aid]) => aid);
+    // A pending model's bindings are not known yet and its reply can still contain the previous material.
+    const bound = [...asked.keys()].filter(aid => !entries.has(aid) || entries.get(aid).record?.slots?.some(s => s.bound === id));
     return Promise.all(bound.map(refreshAsset));
   }
   /** The listing of the user's models (the Add panel's Models scope). */
@@ -409,5 +424,5 @@ export function createModelWiring({ buildRoot, flashHint, gizmo, gltfLoader, loa
   }
 
   return { applyModel, builtModel, chooseModel, donorWhy, entryOf, listing, meshFor, meshReady, modelShape, modelSource, modelsOf,
-           materialSaved, picture, placements, readAhead, readModels, recordOf, refreshAsset, solidsOf, usesHere };
+           materialSaved, picture, placements, readAhead, readModels, recordOf, refreshAsset, refreshIfRead, solidsOf, usesHere };
 }

@@ -15,6 +15,7 @@
 // listing and the cards' pictures.
 import * as THREE from 'three';
 import { call } from './api.js';
+import { listLooks } from './asset_api.js';
 import { data, geometryCache, pieces, roots } from './editor_state.js';
 import { catalogued, loadLooks, lookFromEntry } from './looks.js';
 import { appliedWords, sameData, showsLook } from './look_words.js';
@@ -35,18 +36,27 @@ export function createSavedLooks({ assetUrl, boundsOf, faceTemplate, flashHint, 
   /** The listing (GET /assets/looks.json): { looks, left }, read once until changed. */
   function list() {
     if (listing) return Promise.resolve(listing);
-    reading ??= call('GET', '/assets/looks.json', undefined, { init: { cache: 'no-store' } })
-      .then(a => { listing = a; return a; }).finally(() => { reading = null; });
+    if (reading) return reading;
+    // A picker still waiting for an invalidated list follows the latest read, even after a late error.
+    const request = listLooks().then(answer => {
+      if (reading !== request) return list();
+      listing = answer;
+      return answer;
+    }, error => {
+      if (reading !== request) return list();
+      throw error;
+    }).finally(() => { if (reading === request) reading = null; });
+    reading = request;
     return reading;
   }
   /** A look saved, renamed, duplicated, deleted or restored: the listing read again when next asked, its pictures
    *  drawn again. */
   function changed(id = null) {
-    listing = null;
+    listing = reading = null;
     for (const k of [...pictures.keys()]) if (!id || k.startsWith(`${id}|`)) pictures.delete(k);
   }
   /** A material from pictures saved: the listing read again, whose `drawn` is new for the looks that name it. */
-  function materialSaved() { listing = null; }
+  function materialSaved() { listing = reading = null; }
 
   /** The look a saved look's base is (looks.js lookFromEntry's, the default look's, or a plain one), or { why }. */
   async function baseLook(choices) {

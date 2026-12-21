@@ -587,7 +587,7 @@ const { assetImport, assetWindow, makeMapBrowser, mapLabel, refreshMapList, rend
             // names it, as a save draws it, materialChanged; why one can't be opened now, with no map or prefab open nor
             // opening, KB-193)
             changed: (kind, id) => {
-              if (kind === 'model' && models.entryOf(id)) void models.refreshAsset(id);
+              if (kind === 'model') void models.refreshIfRead(id);
               else if (kind === 'material') materialChanged(id);
             },
             opensWhy: () => assetView.opensWhy(),
@@ -608,7 +608,7 @@ const { followBuild, followQueueForProject, landHere, openBuild, openPrefabTest,
   $, pendingPaint, bakeNote, banner, builderDocument, builderRecords, dirty, dragHint, flashHint, gizmo, mapLabel,
   needsPrepare, openBugReport, projectsAvailable, saveProject, showPop, showPrepare,
   // (the baked light, made further down: the project's last Build's own light follows its build status)
-  buildChanged: () => { refreshBaked(); if (data) tactical.changed(); },
+  buildChanged: () => { refreshBaked(); assetWindow.buildChanged(); if (data) tactical.changed(); },
   // (made with Clear map, further down: called through, since they are not made yet while this runs)
   headerMissions: () => headerMissions(), zonesNow: () => zonesNow(),
   // (made with the selection, further down: called through, since it is not made yet while this runs)

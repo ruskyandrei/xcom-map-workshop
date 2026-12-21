@@ -12730,7 +12730,10 @@ for an event.
 
 ### F-1027 · Out-of-order asset replies can restore an earlier revision and list
 
-**Open** (21 December 2026, [EXP-228](experiments/EXP-228-editor-review.md), KB-217).
+**Fixed** (21 December 2026, [EXP-228](experiments/EXP-228-editor-review.md), KB-217, offline).
+Each model refresh, list and weight lookup now checks current request identity before publishing a
+result. A changed project or build also invalidates the weight estimate.
+
 `createModelWiring` stored revision 1 after a refresh stored revision 2. Two calls of the Assets window’s
 `refresh` reduced the count from two to one when the first reply arrived last. The checks observed page
 state only.

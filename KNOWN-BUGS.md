@@ -20,17 +20,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Finding.** [F-1028](research/findings-register.md#toolchain),
   [EXP-228](research/experiments/EXP-228-editor-review.md).
 
-### KB-217 · An earlier asset request can replace a newer result
-
-- **What happens.** If two reads overlap, the Assets list or a model used by the editor can show older
-  data after the newer data arrived.
-- **Since.** Asset views introduced in December 2026. Reproduced with delayed replies on 21 December.
-- **Workaround.** Wait for pending requests to finish and refresh the list. Save open work before
-  reloading the page for a stale model.
-- **Cause.** The model and list callbacks store results even when another request has taken their place.
-- **Finding.** [F-1027](research/findings-register.md#toolchain),
-  [EXP-228](research/experiments/EXP-228-editor-review.md).
-
 ### KB-212 · A tile at a made wall can look closed in the cover audit
 
 - **What happens.** The saved build can show no floor or cover at a wall where a

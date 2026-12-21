@@ -1,0 +1,285 @@
+// Keep each model and the Assets window on their latest read, even when the server answers in reverse.
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { test } from 'node:test';
+
+globalThis.location = { search: '' };
+registerHooks({ resolve(name, context, next) {
+  if (name !== 'three' && !name.startsWith('three/addons/')) return next(name, context);
+  return { url: new URL('../web/vendor/' + (name === 'three' ? 'three/three.module.js' : name), import.meta.url).href, shortCircuit: true };
+} });
+const { createModelWiring } = await import('../web/model_wiring.js');
+const { createAssetLibraryWindow } = await import('../web/asset_library.js');
+const { createSavedLooks } = await import('../web/saved_look_wiring.js');
+const { roots, setData, setLastBuildValue, setSelected } = await import('../web/editor_state.js');
+
+const turn = () => new Promise(resolve => setImmediate(resolve));
+const response = (body, status = 200) => ({ ok: status === 200, status, json: async () => body });
+function defer(queue, url) {
+  return new Promise((resolve, reject) => queue.push({ url, reply: (body, status) => resolve(response(body, status)), reject }));
+}
+const model = revision => ({ id: 'cart', revision, name: 'Cart ' + revision, digest: 'd' + revision,
+  materials: { ['m' + revision]: {} }, textures: { ['t' + revision]: {} }, collision: { mode: 'none' },
+  facts: { box: [0, 0, 0, 96, 96, 96], triangles: 12 }, mesh: { sections: [0] }, slots: [{ material: 'm' + revision, bound: 'paint' }] });
+
+function modelPage() {
+  const requests = [], changes = [], selected = [], builds = [], scene = { materials: {}, textures: {}, meshes: {} };
+  globalThis.fetch = url => defer(requests, url);
+  setData(scene);
+  roots.clear();
+  setSelected('placed');
+  const models = createModelWiring({ loaded: () => true, track() {}, flashHint() {}, materialKey: (_, id) => [id, null],
+    buildRoot: () => new Promise(resolve => builds.push(resolve)), pickables: [],
+    sceneChanged: () => changes.push(models.recordOf('cart')?.revision), select: id => selected.push(id) });
+  return { models, requests, scene, changes, selected, builds };
+}
+
+test('an old response cannot roll back a model or register its stale materials and textures', async () => {
+  const { models, requests, scene } = modelPage();
+  const first = models.readModels(['cart', 'cart']), shared = models.readModels(['cart']);
+  const newest = models.refreshAsset('cart');
+  assert.equal(requests.length, 2);
+  requests[1].reply(model(2));
+  await newest;
+  requests[0].reply(model(1));
+  await Promise.all([first, shared]);
+  assert.equal(models.recordOf('cart').revision, 2);
+  assert.deepEqual(Object.keys(scene.materials), ['m2']);
+  assert.deepEqual(Object.keys(scene.textures), ['t2']);
+});
+
+test('an obsolete failure cannot evict a pending read, and the current network failure is retried', async () => {
+  const { models, requests } = modelPage();
+  const first = models.readModels(['cart']), second = models.refreshAsset('cart');
+  requests[0].reject(new Error('offline'));
+  await turn();
+  const shared = models.readModels(['cart']);
+  assert.equal(requests.length, 2);
+  requests[1].reply(model(2));
+  assert.deepEqual(await first, []);
+  await Promise.all([second, shared]);
+  const failed = models.refreshAsset('cart');
+  requests[2].reject(new Error('offline'));
+  assert.equal((await failed).words, 'offline');
+  const retry = models.readModels(['cart']);
+  requests[3].reply(model(3));
+  await retry;
+  assert.equal(models.recordOf('cart').revision, 3);
+});
+
+test('a confirmed deletion survives a delayed success, and a later restore wins over a delayed deletion', async () => {
+  const { models, requests } = modelPage();
+  const first = models.refreshAsset('cart'), gone = models.refreshAsset('cart');
+  requests[1].reply({ error: 'Deleted' }, 404);
+  await gone;
+  requests[0].reply(model(1));
+  assert.equal((await first).status, 404);
+  assert.equal(models.entryOf('cart').status, 404);
+  const old = models.refreshAsset('cart'), restored = models.refreshAsset('cart');
+  requests[3].reply(model(3));
+  await restored;
+  requests[2].reply({ error: 'Deleted' }, 404);
+  assert.equal((await old).record.revision, 3);
+  assert.equal(models.recordOf('cart').revision, 3);
+});
+
+test('only the current refresh updates the placement and selection, including a save of a bound material', async () => {
+  const { models, requests, changes, selected } = modelPage();
+  const load = models.readModels(['cart']);
+  requests[0].reply(model(1));
+  await load;
+  const older = models.materialSaved('paint'), newest = models.refreshAsset('cart');
+  // The open document has changed since the original request. Its placement already has the new mesh.
+  const source = { id: 'placed', mesh: 'model:d3:1,1,1', materials: ['m3'],
+    added: { generated: { kind: 'model', model: { asset: 'cart' } } } };
+  roots.set(source.id, { userData: { source } });
+  requests[1].reply(model(2));
+  await turn();
+  assert.equal(source.model, undefined);
+  requests[2].reply(model(3));
+  await Promise.all([older, newest]);
+  assert.equal(source.model.name, 'Cart 3');
+  assert.deepEqual(changes, [3]);
+  assert.deepEqual(selected, ['placed']);
+});
+
+test('an import refreshes an in-flight model but never requests untouched assets', async () => {
+  const { models, requests } = modelPage();
+  const first = models.readModels(['cart']);
+  models.refreshIfRead('untouched');
+  const changed = models.refreshIfRead('cart');
+  assert.deepEqual(requests.map(r => r.url), ['/assets/models/cart.json', '/assets/models/cart.json']);
+  requests[1].reply(model(2));
+  await changed;
+  requests[0].reply(model(1));
+  await first;
+  assert.equal(models.recordOf('cart').revision, 2);
+});
+
+test('a delayed mesh cannot replace a newer record that kept the original shape', async () => {
+  const { models, requests, builds, changes } = modelPage();
+  const source = { id: 'placed', mesh: 'model:d3:1,1,1', materials: ['m3'],
+    added: { generated: { kind: 'model', model: { asset: 'cart' } } } };
+  roots.set(source.id, { userData: { source, parts: [] }, clear() {}, updateMatrixWorld() {} });
+  const first = models.refreshAsset('cart');
+  requests[0].reply(model(2));
+  await first;
+  const restored = models.refreshAsset('cart');
+  requests[1].reply(model(3));
+  await restored;
+  assert.equal(builds.length, 1);
+  builds[0]({ children: [], userData: { parts: [] } });
+  await turn();
+  assert.equal(source.mesh, 'model:d3:1,1,1');
+  assert.deepEqual(changes, [3]);
+});
+
+test('a material saved while the model is loading refreshes its bindings', async () => {
+  const { models, requests } = modelPage();
+  const first = models.readModels(['cart']);
+  const saved = models.materialSaved('paint');
+  assert.equal(requests.length, 2);
+  requests[1].reply(model(2));
+  await saved;
+  requests[0].reply(model(1));
+  await first;
+  assert.equal(models.recordOf('cart').revision, 2);
+});
+
+// The card controls needed by render(), including the chosen card and its weight line.
+class Element extends EventTarget {
+  children = [];
+  classList = { add() {}, toggle() {} };
+  dataset = {};
+  value = '';
+  isConnected = true;
+  append(...children) { this.children.push(...children); }
+  replaceChildren(...children) { this.children = children; }
+  querySelectorAll(selector) { return selector === '.card' ? this.children.filter(c => c.dataset?.id) : []; }
+  querySelector(selector) { return this.children.find(c => '.' + c.className === selector); }
+  contains() { return true; }
+  scrollIntoView() {}
+  setAttribute() {}
+}
+
+function libraryPage() {
+  const lists = [], counts = [], weights = [];
+  globalThis.document = { createElement: () => new Element() };
+  globalThis.fetch = async url => {
+    if (url === '/assets/models.json') return defer(lists, url);
+    if (url.includes('/weight.json')) return defer(weights, url);
+    return response({});
+  };
+  const els = Object.fromEntries('root form filter order chips note cards drop acts importButton file count ok cancel close'
+    .split(' ').map(name => [name, new Element()]));
+  let project = 'first';
+  setLastBuildValue(null);
+  const library = createAssetLibraryWindow({ els, placements: () => 0, projectId: () => project,
+    pictureOf: () => new Element(), onCounts: count => counts.push(count) });
+  const title = () => els.cards.children[1].children.find(c => c.className === 'weightline').title;
+  return { lists, counts, weights, library, els, title, switchProject: id => { project = id; } };
+}
+
+test('late listing success or failure leaves the new cards, count, selected row and notice intact', async () => {
+  const { lists, counts, library, els } = libraryPage();
+  const old = library.refresh('old'), failure = library.refresh('other'), latest = library.refresh('second');
+  lists[2].reply({ models: [{ id: 'first' }, { id: 'second' }] });
+  await latest;
+  const cards = els.cards.children;
+  lists[0].reply({ models: [{ id: 'old' }] });
+  lists[1].reject(new Error('offline'));
+  await Promise.all([old, failure]);
+  assert.equal(library.count, 2);
+  assert.equal(library.state().chosen, 'second');
+  assert.deepEqual(counts, [2]);
+  assert.equal(els.cards.children, cards);
+  assert.equal(els.note.hidden, true);
+  const current = library.refresh();
+  lists[3].reject(new Error('offline'));
+  await current;
+  assert.match(els.note.textContent, /offline/);
+});
+
+const listing = { models: [{ id: 'cart', revision: 1, state: 'ok' }] };
+const weight = mb => ({ disk: 0, memory: 0, light: { memory: mb * 1048576 } });
+test('repeated draws share pending weight, but another project or build needs its own light estimate', async () => {
+  const { lists, weights, library, title, switchProject, els } = libraryPage();
+  const load = library.refresh();
+  lists[0].reply(listing);
+  await load;
+  library.render();
+  assert.equal(weights.length, 1);
+  weights[0].reply(weight(1));
+  await turn();
+  assert.match(title(), /1\.0 MB more/);
+  switchProject('second');
+  library.render();
+  assert.equal(weights.length, 2);
+  assert.match(weights[1].url, /project=second/);
+  weights[1].reply(weight(2));
+  await turn();
+  const before = els.cards.children;
+  setLastBuildValue({ project: 'second', package: { buildId: 'latest' } });
+  library.buildChanged();
+  library.buildChanged();
+  assert.equal(els.cards.children, before);
+  assert.equal(weights.length, 3);
+  weights[2].reply(weight(3));
+  await turn();
+  library.render();
+  await turn();
+  assert.match(title(), /3\.0 MB more/);
+  assert.equal(weights.length, 3);
+});
+
+test('a failed shared weight clears the visible placeholder and retries on a later draw', async () => {
+  const { lists, weights, library, els } = libraryPage();
+  const load = library.refresh();
+  lists[0].reply(listing);
+  await load;
+  library.render();
+  const line = els.cards.children[1].querySelector('.weightline');
+  line.replaceChildren = () => { line.textContent = ''; };
+  weights[0].reject(new Error('offline'));
+  await turn();
+  assert.equal(line.textContent, '');
+  library.render();
+  assert.equal(weights.length, 2);
+  weights[1].reply(weight(1));
+  await turn();
+});
+
+test('an invalidated weight cannot replace its successor even at the same revision', async () => {
+  const { lists, weights, library, title } = libraryPage();
+  const load = library.refresh();
+  lists[0].reply(listing);
+  await load;
+  library.changed('cart');
+  lists[1].reply(listing);
+  await turn();
+  weights[1].reply(weight(2));
+  await turn();
+  weights[0].reply(weight(1));
+  await turn();
+  library.render();
+  await turn();
+  assert.match(title(), /2\.0 MB more/);
+});
+
+test('changing a look or its material invalidates the listing in flight', async () => {
+  const requests = [];
+  globalThis.fetch = url => defer(requests, url);
+  const looks = createSavedLooks({});
+  const first = looks.list();
+  looks.changed('brick');
+  const second = looks.list();
+  looks.materialSaved();
+  const latest = looks.list();
+  assert.equal(requests.length, 3);
+  requests[2].reply({ looks: [{ id: 'new' }] });
+  await latest;
+  requests[1].reply({ looks: [{ id: 'old' }] });
+  requests[0].reply({ looks: [] });
+  await Promise.all([first, second]);
+  assert.deepEqual(await looks.list(), { looks: [{ id: 'new' }] });
+});

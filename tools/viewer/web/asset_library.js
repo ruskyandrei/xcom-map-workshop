@@ -30,6 +30,7 @@ import { isPicture } from './material_view_rules.js';
 import { exportWords } from './asset_exchange_words.js';
 import { CHIPS, cardLines, chipCounts, deletedWhen, emptyWords, placeWords, shownAssets, weightWords } from './asset_words.js';
 import { plural } from './dom_words.js';
+import { lastBuild } from './editor_state.js';
 import { nextStop, tabOrder } from './modal.js';
 
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
@@ -54,7 +55,8 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
                 material: { star: starMaterial, rename: renameMaterial, duplicate: duplicateMaterial },
                 look: { star: starLook, rename: renameLook, duplicate: duplicateLook } };
   const listOf = kind => (kind === 'material' ? materials : kind === 'look' ? looks : models);
-  const weights = new Map();      // id|revision -> its weight (asset_box), or a promise of it
+  let reading = null, weightProject = null, weightBuild = null;
+  const weights = new Map();      // id|revision -> one request shared by every redraw in this project and build
   const cards = () => [...els.cards.querySelectorAll('.card')];
   // (a card's key: a model's id, a material's 'material:<id>', a deleted one's entry)
   const keyOf = a => (a === IMPORT ? IMPORT : a.deleted ? a.entry : a.kind === 'material' || a.kind === 'look' ? `${a.kind}:${a.id}` : a.id);
@@ -71,6 +73,23 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
     els.note.hidden = !message;
     els.note.textContent = message ?? '';
   }
+  // A placement's light comes from the last Build even when the model itself has not changed.
+  function weightScope() {
+    const project = projectId(), build = project && lastBuild?.project === project ? lastBuild.package?.buildId ?? null : null;
+    if (project === weightProject && build === weightBuild) return false;
+    weightProject = project;
+    weightBuild = build;
+    weights.clear();
+    return true;
+  }
+  function buildChanged() {
+    if (els.root.hidden || !weightScope()) return;
+    // Leave the current choice, controls and any rename in progress alone.
+    for (const c of cards()) {
+      const line = c.querySelector('.weightline'), row = line && rowOf(c.dataset.id);
+      if (row?.kind === 'model' && row.state === 'ok') weightLine(row, line);
+    }
+  }
   function weightLine(m, line) {
     const key = `${m.id}|${m.revision}`;
     const paint = w => {
@@ -78,12 +97,19 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
       line.replaceChildren(...(words ? [el('b', { textContent: words.disk }), ` · ${words.memory}`] : []));
       line.title = w ? `What one placement adds to a built map: ${words.disk} on disk, ${words.memory}${w.light ? `, and about ${(w.light.memory / 1048576).toFixed(1)} MB more a placement for its light` : ''}` : '';
     };
-    const kept = weights.get(key);
-    if (kept && !(kept instanceof Promise)) { paint(kept); return; }
+    let kept = weights.get(key);
+    if (!kept || kept.value === null) {
+      kept = { request: modelWeight(m.id, weightProject).catch(() => null) };
+      weights.set(key, kept);
+    }
+    if (kept.value) { paint(kept.value); return; }
     line.textContent = '…';
-    const asked = kept ?? modelWeight(m.id, projectId()).catch(() => null);
-    weights.set(key, asked);
-    asked.then(w => { weights.set(key, w); if (line.isConnected) paint(w); });
+    line.title = '';
+    kept.request.then(w => {
+      if (weights.get(key) !== kept) return;
+      kept.value = w;
+      if (line.isConnected) paint(w);
+    });
   }
   function card(m) {
     const item = el('div', { className: 'card assetcard', tabIndex: -1 });
@@ -142,6 +168,7 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
   }
   function render() {
     if (els.root.hidden) return;
+    weightScope();
     chips();
     const list = shownAssets(models, deleted, { words: els.filter.value, chip, here: usedHere, order, materials, looks });
     const shown = chip === 'deleted' ? list : [IMPORT, ...list];
@@ -286,12 +313,14 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
   }
   /** The listing and the deleted ones read again; `pick`, a model to choose. */
   async function refresh(pick = null) {
+    const token = reading = {};
     try {
       const [answer, gone, mine, saved] = await Promise.all([listModels(), deletedModels(), listMaterials().catch(() => ({ materials: [] })),
                                                              listLooks().catch(() => ({ looks: [], left: null }))]);
+      if (reading !== token) return;
       models = answer.models ?? []; deleted = gone.deleted ?? []; materials = mine.materials ?? []; error = null;
       looks = saved.looks ?? []; left = saved.left ?? null;
-    } catch (e) { error = e.message; }
+    } catch (e) { if (reading !== token) return; error = e.message; }
     loaded = true;
     // (the first model chosen once they are read, as the mock has it; the Import card only while there is none)
     if (pick) chosen = pick; else if (chosen === IMPORT) chosen = null;
@@ -382,10 +411,11 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
   }
   /** A model imported or saved elsewhere: its weight asked again, the listing read again (and that one chosen). */
   function changed(id = null) {
+    reading = null;
     for (const key of [...weights.keys()]) if (!id || key.startsWith(`${id}|`)) weights.delete(key);
     if (!els.root.hidden) void refresh(id);
   }
-  return { show, close, render, refresh, changed, get open() { return !els.root.hidden; }, get count() { return loaded ? models.length + materials.length + looks.length : null; },
+  return { show, close, render, refresh, changed, buildChanged, get open() { return !els.root.hidden; }, get count() { return loaded ? models.length + materials.length + looks.length : null; },
            /** For the tests: the chip, the cards shown ({key, kind, name}) and the one chosen. */
            state: () => ({ chip, chosen, cards: cards().map(c => ({ key: c.dataset.id, kind: c.dataset.kind ?? null, name: c.querySelector('strong')?.textContent ?? '' })) }),
            /** For the tests: a chip shown. */
