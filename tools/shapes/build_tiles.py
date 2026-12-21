@@ -22,13 +22,27 @@ def walk(graph, starts):
 
 
 def nearest(reached, targets):
-    """The reached tile nearest any of `targets` (across, then up), and how many tiles from it."""
+    """The first reached tile nearest any of `targets` (across, then up), and how many tiles from it."""
+    # Rooms and storeys can have hundreds of targets. A few route endpoints cost less to scan directly.
+    # Only pre-scan known repeatable containers. An iterator may be consumed by the first reached tile.
+    bounded = type(targets) in (list, tuple, set, frozenset) and len(targets) >= 5
+    if bounded:
+        x0, y0, z0 = (min(g[k] for g in targets) for k in range(3))
+        x1, y1, z1 = (max(g[k] for g in targets) for k in range(3))
     best = None
     for t in reached:
+        if bounded:
+            # Distance to the enclosing box is a lower bound even with holes. Ties keep the earlier tile.
+            x, y, z = t[0], t[1], t[2]
+            lower = max(x0 - x, x - x1, y0 - y, y - y1, 0) + max(z0 - z, z - z1, 0)
+            if best is not None and lower >= best[1]:
+                continue
         for g in targets:
             d = max(abs(t[0] - g[0]), abs(t[1] - g[1])) + abs(t[2] - g[2])
             if best is None or d < best[1]:
                 best = (t, d)
+            if bounded and d == lower:
+                break
     return best
 
 

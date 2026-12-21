@@ -3,6 +3,7 @@ broken case and none on a sound one, and the command's wiring on a scratch works
 import contextlib
 import io
 import json
+import random
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -30,6 +31,49 @@ class SharedRoutes(unittest.TestCase):
                 self.assertIsNone(nearest({}, [a]))
                 self.assertIsNone(nearest(reached, []))
         self.assertEqual(bc.walk(grid.back, [c]), play.PlayMap.walk(grid, [c], backward=True))
+
+    def test_nearest_keeps_first_tie_and_checks_holes_in_the_target_box(self):
+        a, b, middle = (0, 0, 0), (2, 0, 0), (1, 0, 0)
+        targets = [(9, 4, 6), (-6, 6, -1), (1, 0, 2), (7, -4, 0), (0, 8, 0)]
+        for first, second in ((a, b), (b, a)):
+            self.assertEqual(bc.nearest([first, second], targets), (first, 3))
+            self.assertEqual(bc.nearest([first, second, middle], targets), (middle, 2))
+        self.assertEqual(bc.nearest([b, a], targets + [a, b]), (b, 0))
+
+    def test_nearest_matches_ordered_pairs_for_unsorted_multilevel_tiles(self):
+        rng = random.Random(73)
+
+        def tile():
+            return rng.randint(-4, 4), rng.randint(-4, 4), rng.randint(-2, 2)
+
+        for _ in range(160):
+            reached = dict.fromkeys(tile() for _ in range(rng.randrange(20)))
+            goals = [tile() for _ in range(rng.randrange(16))]
+            pairs = ((t, max(abs(t[0] - x), abs(t[1] - y)) + abs(t[2] - z)) for t in reached for x, y, z in goals)
+            expected = min(pairs, key=lambda pair: pair[1], default=None)
+            for group in (goals, tuple(goals), set(goals), frozenset(goals)):
+                self.assertEqual(bc.nearest(reached, group), expected)
+
+    def test_nearest_preserves_single_pass_inputs(self):
+        a, b = (0, 0, 0), (9, 0, 0)
+        goals = [b] * 6
+        # The first reached tile consumes a one-shot target iterator, even when the next tile would be closer.
+        self.assertEqual(bc.nearest([a, b], iter(goals)), (a, 9))
+        self.assertEqual(bc.nearest(iter([a, b]), goals), (b, 0))
+
+    def test_nearest_does_not_scan_the_whole_room_for_every_distant_tile(self):
+        reads = 0
+
+        class Target(tuple):
+            def __getitem__(self, k):
+                nonlocal reads
+                reads += 1
+                return super().__getitem__(k)
+
+        reached = [(x, 0, 0) for x in range(100)]
+        targets = [Target((x, y, 1)) for x in range(-10, 0) for y in range(10)]
+        self.assertEqual(bc.nearest(reached, targets), ((0, 0, 0), 2))
+        self.assertLess(reads, len(reached) * len(targets))
 
     def test_partial_occupancy_is_never_a_full_tile(self):
         import play_checks_map as play
