@@ -37,6 +37,7 @@ import upkinfo  # noqa: E402
 CHUNK_TAG = decomp.CHUNK_TAG
 STORE_COMPRESSED = 0x02000000   # PKG_StoreCompressed, in the summary's package flags
 COMPRESS_LZO = 2                # the summary's compression flags, as the cooked maps have them
+WORK_BATCH = 96                 # bound outstanding blocks sent to workers (12 MiB at the cooked block size)
 BLOCK_SIZE = 1 << 17            # the cooked maps' block size (128 KB)
 CHUNK_UNCOMPRESSED = 1 << 20    # a chunk holds up to this much, unless one item is bigger (the maps' run 0.2-4 MB)
 
@@ -319,7 +320,13 @@ def _compress_blocks(parts, parallel, encoder=None, *, total=None):
         try:
             jobs = min(6, os.cpu_count() // 2, len(parts))
             with ProcessPoolExecutor(jobs, mp_context=multiprocessing.get_context('spawn')) as pool:
-                return list(pool.map(encoder, parts, chunksize=2))
+                results = []
+                for start in range(0, len(parts), WORK_BATCH):
+                    batch = parts[start:start + WORK_BATCH]
+                    if encoder is _compact_block:  # memory views are local to this process
+                        batch = [(bytes(data), size) for data, size in batch]
+                    results.extend(pool.map(encoder, batch, chunksize=2))
+                return results
         except (BrokenProcessPool, OSError):
             pass  # resources unavailable, no package bytes written yet
     return list(map(encoder, parts))
@@ -369,8 +376,9 @@ def _compact_block(block):
 def _compact_blocks(raw, h, selected, parallel):
     """Search each distinct payload once, even the already compressed blocks inherited from the game."""
     distinct = {}
+    source = memoryview(raw)
     for pos, (size, at, count) in decomp.blocks_of(raw, h).items():
-        encoded = selected[pos] if pos in selected else raw[at:at + count]
+        encoded = selected[pos] if pos in selected else source[at:at + count]
         distinct.setdefault((encoded, size), []).append(pos)
     smaller = _compress_blocks(list(distinct), parallel, _compact_block, total=sum(size for _, size in distinct))
     saved = changed = 0
@@ -417,6 +425,8 @@ def compress_written(src, dst, unread=None, parallel=False, compact=False):
     with open(src, 'rb') as f:
         stored = f.read()
     raw = compressed_layout(stored)
+    before, converted = len(stored), raw is not stored
+    del stored
     h = upkinfo.summary(raw)
     chunks = h['chunks']
     check_layout(raw, chunks)
@@ -431,7 +441,11 @@ def compress_written(src, dst, unread=None, parallel=False, compact=False):
             selected[pos] = packed
             plain[pos], count, _ = candidates[pos]
             written_unread += count
+    del candidates, encoded
     extra = _compact_blocks(raw, h, selected, parallel) if compact else {}
+    result = dict(blocks=found, compressed=len(selected), unread=written_unread, before=before, **extra)
+    if not selected and not converted:
+        return dict(result, after=before, written=False, seconds=round(time.perf_counter() - started, 2))
     bodies, entries = [], []
     at = chunks[0][2]
     for uo, us, co, cs in chunks:
@@ -454,14 +468,13 @@ def compress_written(src, dst, unread=None, parallel=False, compact=False):
         bodies.append(body)
         entries.append((uo, us, at, len(body)))
         at += len(body)
-    result = dict(blocks=found, compressed=len(plain), unread=written_unread, before=len(stored), **extra)
-    if not plain and raw is stored:
-        return dict(result, after=len(stored), written=False, seconds=round(time.perf_counter() - started, 2))
     head = bytearray(raw[:chunks[0][2]])
     for i, entry in enumerate(entries):
         struct.pack_into('<IIII', head, table + 4 + 16 * i, *entry)
     with open(dst, 'wb') as f:
-        f.write(bytes(head) + b''.join(bodies))
+        f.write(head)
+        f.writelines(bodies)
+    del bodies, selected
     with open(dst, 'rb') as f:
         out = f.read()
     check_compressed(raw, h, out, entries, plain)
@@ -538,6 +551,7 @@ def compress_package(src, dst, texels=(), parallel=False, compact=False):
         spans, note = None, f'its tables could not be read ({error})'
     if spans is None and note is None:
         note = 'it has import or export GUIDs or a thumbnail table, which this does not read'
+    del full  # the writer reads its own snapshot and verifies it after compression
     edits = [(a, bytes(b - a)) for a, b in spans or ()] + list(texels)
     done = compress_written(src, dst, unread=edits, parallel=parallel, compact=compact)
     return dict(done, zeroable=sum(b - a for a, b in spans or ()), **({'unreadNote': note} if note else {}))

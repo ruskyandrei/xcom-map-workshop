@@ -386,6 +386,26 @@ class CompressWritten(unittest.TestCase):
         self.assertFalse(again['written'])
         self.assertEqual(again['savedBytes'], 0)
 
+    def test_worker_failure_after_a_batch_restarts_in_order_without_duplicate_output(self):
+        chunks = [bytes([n]) * 32768 for n in range(7)]
+        parts = [(memoryview(lzo1x.compress(block)), len(block)) for block in chunks]
+        seen = []
+
+        def send(encoder, batch, chunksize):
+            self.assertTrue(all(isinstance(data, bytes) for data, _ in batch))
+            seen.append(len(batch))
+            if len(seen) == 2:
+                raise OSError('worker unavailable')
+            return map(encoder, batch)
+
+        with mock.patch('concurrent.futures.ProcessPoolExecutor') as pool, mock.patch.object(os, 'cpu_count', return_value=8), \
+                mock.patch.object(package_edit, 'WORK_BATCH', 4):
+            pool.return_value.__enter__.return_value.map.side_effect = send
+            result = package_edit._compress_blocks(parts, True, package_edit._compact_block, total=2 << 20)
+        self.assertEqual(seen, [4, 3])
+        self.assertEqual(result, list(map(package_edit._compact_block, parts)))
+
+    @mock.patch.object(package_edit, 'WORK_BATCH', 5)
     def test_compact_workers_and_already_encoded_inputs(self):
         data = b''.join(b'abcdabce12345678' * 8191 + bytes([k]) * 16 for k in range(18))
         make_package(self.src, data, [1 << 20, len(data) - (1 << 20)], block=1 << 17,
