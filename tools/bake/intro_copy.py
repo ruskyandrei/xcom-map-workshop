@@ -78,6 +78,7 @@ sys.path.insert(0, str(HERE.parent / 'viewer'))
 sys.path.insert(0, str(HERE))
 import lighting_records as lighting  # noqa: E402
 import native_copy  # noqa: E402
+from native_copy import array_at as _array, intro_elements as _elements  # noqa: E402
 import package_grow  # noqa: E402
 import props as legacy_props  # noqa: E402
 
@@ -504,30 +505,6 @@ def make(src, dst, base, variant, moves=None, map_path=None, levels=True, unload
                 raise
         report['copy'] = str(dst)
     return report
-
-
-def _elements(w, data, at, size):
-    """[(start, end)] of the struct elements of the array whose value is data[at:at + size]."""
-    count, o, out = struct.unpack_from('<i', data, at)[0], at + 4, []
-    for _ in range(count):
-        gen = w.walk(bytes(data), o, at + size)
-        try:
-            while True:
-                next(gen)
-        except StopIteration as done:
-            out.append((o, done.value))
-            o = done.value
-    if o != at + size:
-        raise ValueError('an array ends where its elements do not')
-    return out
-
-
-def _array(w, data, start, name):
-    """(value offset, size) of the export data's array property `name`."""
-    for prop, kind, _, at, size in w.walk(bytes(data), start, len(data)):
-        if prop == name + '[0]' and kind == 'ArrayProperty':
-            return at, size
-    raise ValueError('no %s' % name)
 
 
 def _insert(w, data, at, size, index, element):

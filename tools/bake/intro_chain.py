@@ -40,6 +40,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'upk'))
 import native_copy  # noqa: E402
+from native_copy import array_at, intro_elements as elements  # noqa: E402
 import props as legacy_props  # noqa: E402
 
 # the object flags every Kismet export of the intro and the game's streams saves (read 4)
@@ -325,30 +326,6 @@ class Nodes(Graph):
                     return data
             raise ValueError('%s saves no EventName' % self.p.name(template))
         return self.clone(template, change)
-
-
-
-def array_at(w, data, start, name):
-    for prop, kind, _, at, size in w.walk(bytes(data), start, len(data)):
-        if prop == name + '[0]' and kind == 'ArrayProperty':
-            return at, size
-    raise ValueError('no %s' % name)
-
-
-def elements(w, data, at, size):
-    """[(start, end)] of the struct elements of the array whose value is data[at:at + size]."""
-    count, o, out = struct.unpack_from('<i', data, at)[0], at + 4, []
-    for _ in range(count):
-        gen = w.walk(bytes(data), o, at + size)
-        try:
-            while True:
-                next(gen)
-        except StopIteration as done:
-            out.append((o, done.value))
-            o = done.value
-    if o != at + size:
-        raise ValueError('an array ends where its elements do not')
-    return out
 
 
 def output_targets(w, data, start, index):

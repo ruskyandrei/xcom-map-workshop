@@ -2307,7 +2307,20 @@ def find_prop(walker, b, at, end, wanted):
     return None
 
 
-def struct_elements(walker, b, at, size):
+def array_at(w, data, start, name):
+    """(value offset, size) of the export data's array property `name`."""
+    for prop, kind, _, at, size in w.walk(bytes(data), start, len(data)):
+        if prop == name + '[0]' and kind == 'ArrayProperty':
+            return at, size
+    raise ValueError('no %s' % name)
+
+
+def intro_elements(w, data, at, size):
+    """Keep the landing intro's wording for a struct array length mismatch."""
+    return struct_elements(w, data, at, size, mismatch='an array ends where its elements do not')
+
+
+def struct_elements(walker, b, at, size, *, mismatch='a struct array whose elements do not fill it'):
     """(start, end) of each struct in the array value b[at:at + size] (its count first)."""
     count = struct.unpack_from('<i', b, at)[0]
     pos, stop, out = at + 4, at + size, []
@@ -2320,7 +2333,7 @@ def struct_elements(walker, b, at, size):
             out.append((pos, done.value))
             pos = done.value
     if pos != stop:
-        raise ValueError('a struct array whose elements do not fill it')
+        raise ValueError(mismatch)
     return out
 
 

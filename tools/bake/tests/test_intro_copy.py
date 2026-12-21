@@ -2,6 +2,7 @@
 from pathlib import Path
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 
 HERE = Path(__file__).resolve().parent
@@ -23,6 +24,38 @@ RIVER, NO_RIVER = labpaths.install_map('LSmallScout_River')
 FASTROPE, NO_FASTROPE = labpaths.test_file('XCOM_FASTROPE_UPK', labpaths.lwr_cooked('CIN_FastropeIntros.upk'),
                                            'CIN_FastropeIntros.upk')
 POLICE, NO_POLICE = labpaths.install_map('URB_PoliceStation')
+
+
+class IntroArrays(unittest.TestCase):
+    def test_both_readers_preserve_offsets_nested_links_and_array_errors(self):
+        import intro_chain
+        import native_copy
+        names = ['None', 'OutputLinks', 'ArrayProperty', 'IntProperty', 'ObjectProperty', 'Links',
+                 'LinkedOp', 'InputLinkIdx']
+        grown = SimpleNamespace(names=names, name=names.index)
+        w = native_copy.Walker(SimpleNamespace(names=['None']), grown)
+        tags = intro_chain.Tags(grown)
+        first = tags.struct(tags.links([(7, 2), (1, 0)]))
+        second = tags.struct()
+        # A matching name with another kind must be passed over.
+        prefix = b'head' + tags.int('OutputLinks', 9)
+        data = bytearray(prefix + tags.structs('OutputLinks', [first, second]) + tags.end() + b'tail')
+        self.assertEqual(intro_chain.output_targets(w, data, 4, 0), [(7, 2), (1, 0)])
+        self.assertEqual(intro_chain.output_targets(w, data, 4, 1), [])
+        for locate, elements in ((intro_chain.array_at, intro_chain.elements), (intro_copy._array, intro_copy._elements)):
+            at, size = locate(w, data, 4, 'OutputLinks')
+            self.assertEqual((at, size), (len(prefix) + 24, 4 + len(first) + len(second)))
+            middle = at + 4 + len(first)
+            self.assertEqual(elements(w, data, at, size), [(at + 4, middle), (middle, at + size)])
+            self.assertEqual(elements(w, bytes(4), 0, 4), [])
+            with self.assertRaisesRegex(ValueError, '^no Missing$'):
+                locate(w, data, 4, 'Missing')
+            with self.assertRaisesRegex(ValueError, '^no closing None$'):
+                elements(w, data, at, size - 1)
+            with self.assertRaisesRegex(ValueError, '^an array ends where its elements do not$'):
+                elements(w, data, at, size + 1)
+        with self.assertRaisesRegex(ValueError, '^a struct array whose elements do not fill it$'):
+            native_copy.struct_elements(w, data, at, size + 1)
 
 
 @unittest.skipUnless(INTRO and INTRO.exists(), NO_INTRO)
