@@ -4,14 +4,10 @@ import { test } from 'node:test';
 import { createBuildOptions, identitySummary, packageChoices } from '../web/build_options.js';
 
 const off = { checked: false }, on = { checked: true };
-assert.deepEqual(packageChoices(off, off), { packageOptions: { compact: false, paint256: false } });
-assert.deepEqual(packageChoices(on, off), { packageOptions: { compact: true, paint256: false } });
-assert.deepEqual(packageChoices(off, on), { packageOptions: { compact: false, paint256: true } });
-assert.deepEqual(packageChoices(on, on), { packageOptions: { compact: true, paint256: true } });
-assert.deepEqual(packageChoices(off, off, true), {});
-assert.deepEqual(packageChoices(off, on, true), { packageOptions: { paint256: true } });
-assert.deepEqual(packageChoices(on, off, true), { packageOptions: { compact: true } });
-assert.deepEqual(packageChoices(on, on, true), { packageOptions: { compact: true, paint256: true } });
+assert.deepEqual(packageChoices(off), { packageOptions: { paint256: false } });
+assert.deepEqual(packageChoices(on), { packageOptions: { paint256: true } });
+assert.deepEqual(packageChoices(off, true), {});
+assert.deepEqual(packageChoices(on, true), { packageOptions: { paint256: true } });
 
 class Control extends EventTarget {
   checked = false;
@@ -33,59 +29,48 @@ globalThis.location = { search: '' };
 globalThis.document = { createElement: () => new Control() };
 const { createProjectManager } = await import('../web/manager.js');
 
-test('compression and paint independently follow Bake until explicitly chosen in this opening', () => {
-  const els = controls('root form title note bake bakeRow mapBakeHelp testBakeHelp compactRow compact paintRow paint256 estimate last ok cancel close');
+const buildControls = () => controls('root form title note bake bakeRow mapBakeHelp testBakeHelp paintRow paint256 estimate last ok cancel close');
+
+test('paint follows Bake until explicitly chosen in this opening', () => {
+  const els = buildControls();
   const panel = createBuildOptions({ els });
   let sent;
   const show = options => panel.show({ onBuild: value => { sent = value; }, ...options });
   const submit = () => { els.form.onsubmit({ preventDefault() {} }); return sent; };
-  const settings = () => [els.bake.checked, els.compact.checked, els.paint256.checked];
+  const settings = () => [els.bake.checked, els.paint256.checked];
   show();
-  assert.deepEqual(settings(), [false, false, false]);
+  assert.deepEqual(settings(), [false, false]);
   const quick = els.estimate.textContent;
   els.bake.toggle();
-  assert.deepEqual(settings(), [true, true, true]);
+  assert.deepEqual(settings(), [true, true]);
   assert.notEqual(els.estimate.textContent, quick);
   els.bake.toggle();
-  assert.deepEqual(settings(), [false, false, false]);
+  assert.deepEqual(settings(), [false, false]);
   els.paint256.toggle();
   els.bake.toggle();
-  assert.deepEqual(settings(), [true, true, true]);
+  assert.deepEqual(settings(), [true, true]);
   els.bake.toggle();
-  assert.deepEqual(settings(), [false, false, true]);
+  assert.deepEqual(settings(), [false, true]);
   assert.deepEqual(submit().packageOptions, { paint256: true });
   show({ bake: true });
-  assert.deepEqual(settings(), [true, true, true]);
-  assert.deepEqual(submit().packageOptions, { compact: true, paint256: true });
+  assert.deepEqual(settings(), [true, true]);
+  assert.deepEqual(submit().packageOptions, { paint256: true });
   show({ bake: true });
   els.paint256.toggle();
   els.bake.toggle();
-  assert.deepEqual(settings(), [false, false, false]);
+  assert.deepEqual(settings(), [false, false]);
   els.bake.toggle();
-  assert.deepEqual(submit().packageOptions, { compact: true, paint256: false });
-  show({ bake: true });
-  els.compact.toggle();
-  els.bake.toggle();
-  assert.deepEqual(settings(), [false, false, false]);
-  els.bake.toggle();
-  assert.deepEqual(submit(), { quick: false, mission: null, saving: false, packageOptions: { compact: false, paint256: true } });
+  assert.deepEqual(submit(), { quick: false, mission: null, saving: false, packageOptions: { paint256: false } });
   show();
-  els.compact.toggle();
-  els.bake.toggle();
-  assert.deepEqual(settings(), [true, true, true]);
-  els.bake.toggle();
-  assert.deepEqual(submit(), { quick: true, mission: null, saving: false, packageOptions: { compact: true } });
-  show();
-  els.compact.toggle();
   els.paint256.toggle();
   els.cancel.onclick();
   show();
   assert.deepEqual(submit(), { quick: true, mission: null, saving: false });
   for (const mode of [{ build: false }, { prefabTest: true }]) {
     show(mode);
-    assert.ok(els.compactRow.hidden && els.paintRow.hidden);
+    assert.ok(els.paintRow.hidden);
     els.bake.toggle();
-    assert.deepEqual(settings(), [true, false, false]);
+    assert.deepEqual(settings(), [true, false]);
     assert(!('packageOptions' in submit()));
   }
   show({ last: 'Play last build', onLast: value => { sent = value; } });
@@ -95,8 +80,8 @@ test('compression and paint independently follow Bake until explicitly chosen in
   assert.deepEqual(sent, { mission: null, saving: false });
 });
 
-test('the disk estimate sees the three effective values after each update on a map build only', () => {
-  const els = controls('root form title note bake bakeRow mapBakeHelp testBakeHelp compactRow compact paintRow paint256 estimate last ok cancel close');
+test('the disk estimate uses compact compression for every new map build, including Quick', () => {
+  const els = buildControls();
   const panel = createBuildOptions({ els }), updates = [];
   function sizeOf(options) {
     assert.equal(els.root.hidden, false);
@@ -105,8 +90,8 @@ test('the disk estimate sees the three effective values after each update on a m
   panel.show({ sizeOf });
   els.bake.toggle();
   els.paint256.toggle();
-  els.compact.toggle();
   els.bake.toggle();
+  els.paint256.toggle();
   els.cancel.onclick();
   panel.show({ build: false, sizeOf });
   els.cancel.onclick();
@@ -115,18 +100,18 @@ test('the disk estimate sees the three effective values after each update on a m
   els.cancel.onclick();
   panel.show({ bake: true, sizeOf });
   assert.deepEqual(updates, [
-    { quick: true, compact: false, paint256: false },
+    { quick: true, compact: true, paint256: false },
     { quick: false, compact: true, paint256: true },
     { quick: false, compact: true, paint256: false },
-    { quick: false, compact: false, paint256: false },
-    { quick: true, compact: false, paint256: false },
+    { quick: true, compact: true, paint256: false },
+    { quick: true, compact: true, paint256: true },
     { quick: false, compact: true, paint256: true },
   ]);
 });
 
 test('manager captures choices before saving, keeps them on refusal and resets after enqueue or reopen', async () => {
   const els = controls('root form close search show newFolder move sort all shownLabel list count pickNone allModes picked message '
-    + 'pack projectFiles install where build compact paint256 queueBox queueLive');
+    + 'pack projectFiles install where build paint256 queueBox queueLive');
   els.root.hidden = true;
   els.sort.value = 'name';
   const projects = [{ id: 'b', name: 'B' }, { id: 'a', name: 'A' }, { id: 'x', error: 'missing' }];
@@ -139,39 +124,33 @@ test('manager captures choices before saving, keeps them on refusal and resets a
   } };
   const manager = createProjectManager({ els, queue, mapLabel: x => x, ensureSaved: () => save(),
     api: { list: async () => ({ projects }) } });
-  const settings = () => [els.compact.checked, els.paint256.checked];
   try {
     await manager.show();
-    assert.deepEqual(settings(), [true, true]);
+    assert.equal(els.paint256.checked, true);
     els.all.toggle();
     await els.build.onclick();
-    assert.deepEqual(requests.pop(), { action: 'add', body: { projects: ['a', 'b'], packageOptions: { compact: true, paint256: true } } });
-    els.compact.toggle();
+    assert.deepEqual(requests.pop(), { action: 'add', body: { projects: ['a', 'b'], packageOptions: { paint256: true } } });
     els.paint256.toggle();
     refused = true;
     await els.build.onclick();
-    assert.deepEqual(settings(), [false, false]);
+    assert.equal(els.paint256.checked, false);
     refused = false;
     let resume;
     save = () => new Promise(resolve => { resume = resolve; });
     const pending = els.build.onclick();
-    assert.ok(els.compact.disabled && els.paint256.disabled);
+    assert.ok(els.paint256.disabled);
     manager.close();
     await manager.show();
-    assert.deepEqual(settings(), [true, true]);
+    assert.equal(els.paint256.checked, true);
     resume(true);
     await pending;
-    assert.deepEqual(requests.pop().body.packageOptions, { compact: false, paint256: false });
-    assert.ok(!els.compact.disabled && !els.paint256.disabled);
-    els.compact.toggle();
+    assert.deepEqual(requests.pop().body.packageOptions, { paint256: false });
+    assert.ok(!els.paint256.disabled);
     save = () => true;
-    await els.build.onclick();
-    assert.deepEqual(requests.pop().body.packageOptions, { compact: false, paint256: true });
-    assert.deepEqual(settings(), [true, true]);
     els.paint256.toggle();
     await els.build.onclick();
-    assert.deepEqual(requests.pop().body.packageOptions, { compact: true, paint256: false });
-    assert.deepEqual(settings(), [true, true]);
+    assert.deepEqual(requests.pop().body.packageOptions, { paint256: false });
+    assert.equal(els.paint256.checked, true);
   } finally { manager.close(); }
 });
 

@@ -414,7 +414,7 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
         : q.state === 'stopping' ? 'the queue is stopping; add them once it has stopped'
         : q.state === 'stopped' && q.contextChanged ? 'the settings changed since the queue started; clear it first' : null;
       els.build.disabled = queueBusy || !readable.length || Boolean(cant);
-      if (els.compact) els.compact.disabled = els.paint256.disabled = queueBusy;
+      if (els.paint256) els.paint256.disabled = queueBusy;
       els.build.textContent = `Build${readable.length > 1 ? ` (${readable.length})` : ''}`;
       els.build.title = cant ? `Not now: ${cant}` : `Full builds with baked lighting of the selected projects, one after another, each of the project as saved when its turn comes${hidden ? ` (${hidden} selected not shown by the filter)` : ''}. The open project's unsaved changes are saved first. The manager can be closed meanwhile`;
     }
@@ -508,19 +508,16 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
   els.projectFiles.onchange = () => remember(els.projectFiles.checked);
   // Build: the open project saved first if it is ticked and changed, then the ticked readable projects queued in the
   // list's order (the ones the filter hides too). A stopped queue takes them and stays stopped.
-  function resetPackageChoices() {
-    if (els.compact) els.compact.checked = els.paint256.checked = true;
-  }
   if (els.build) els.build.onclick = async () => {
     if (queueBusy || !queue) return;
     const ids = requestOrder([...projects].sort(sorter), picked);
     if (!ids.length) return;
-    const options = packageChoices(els.compact, els.paint256);
+    const options = packageChoices(els.paint256);
     queueBusy = true; update(); say('Queuing…');
     try {
       if (ensureSaved && !(await ensureSaved(ids))) { say('Not queued: the open project was not saved.', true); return; }
       const r = await queue.send('add', { projects: ids, ...options });
-      resetPackageChoices();
+      if (els.paint256) els.paint256.checked = true;
       const added = r.appended.length + r.reset.length, names = id => projects.find(p => p.id === id)?.name ?? id;
       const lines = [];
       if (added) lines.push(`${plural(added, 'project')} queued for a full build${r.queue.state === 'stopped' ? '. The queue is stopped: Resume builds them.' : ': built one after another, each as it is saved when its turn comes. The manager can be closed meanwhile.'}`);
@@ -580,7 +577,7 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
     if (!els.root.hidden) return;
     lastFocus = document.activeElement;
     say(null); busy = false;
-    resetPackageChoices();
+    if (els.paint256) els.paint256.checked = true;
     els.root.hidden = false;
     els.search.focus();
     queue?.setOpen(true);

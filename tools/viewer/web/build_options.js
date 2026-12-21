@@ -63,20 +63,17 @@ function showIdentity(note, identity, hide) {
   return box;
 }
 
-// Full builds default to both options. Send an explicit false for each opt-out.
-export function packageChoices(compact, paint256, quick = false) {
-  const options = {};
-  if (compact && (!quick || compact.checked)) options.compact = compact.checked;
-  if (paint256 && (!quick || paint256.checked)) options.paint256 = paint256.checked;
-  return Object.keys(options).length ? { packageOptions: options } : {};
+// Compression is automatic. A full build needs an explicit false to retain 512 px paint.
+export function packageChoices(paint256, quick = false) {
+  if (!paint256 || (quick && !paint256.checked)) return {};
+  return { packageOptions: { paint256: paint256.checked } };
 }
 
 /** els: root, form, title, note, bake (the checkbox), estimate, ok (the submit button), last, close, cancel, the
  *  mission row: missionRow, mission (the select), missionNote, the saving row: savingRow, saving (the checkbox),
  *  savingHelp, and the squad's line: squadRow, squad (its button). onSquad(): the squad's line was clicked. */
 export function createBuildOptions({ els, onSquad = null, onAsset = null }) {
-  let identityBox = null, weightAsked = null, reportSize = null;
-  const packageControls = [els.compact, els.paint256].filter(Boolean), chosen = new Set();
+  let identityBox = null, weightAsked = null, reportSize = null, paintChosen = false;
   let lastFocus = null, times = {}, onBuild = null, onLast = null, noteOf = null, building = true;
   let savingOf = null, savingWanted = false;      // savingOf: show's `saving`, or null (no saving row)
   function hide() {
@@ -86,11 +83,11 @@ export function createBuildOptions({ els, onSquad = null, onAsset = null }) {
     lastFocus?.focus?.();
   }
   function updateSize() {
-    reportSize?.({ quick: !els.bake.checked, compact: Boolean(els.compact?.checked), paint256: Boolean(els.paint256?.checked) });
+    reportSize?.({ quick: !els.bake.checked, compact: true, paint256: Boolean(els.paint256?.checked) });
   }
-  // Each option follows Bake until the author changes that particular setting.
+  // Paint resolution follows Bake until the author sets it for this build.
   function updateMode() {
-    for (const box of packageControls) if (!chosen.has(box)) box.checked = !els.compactRow?.hidden && els.bake.checked;
+    if (els.paint256 && !paintChosen) els.paint256.checked = !els.paintRow?.hidden && els.bake.checked;
     updateSize();
     if (!building) { els.estimate.textContent = ''; return; }
     const bake = els.bake.checked, last = bake ? times.full : times.quick;
@@ -160,9 +157,9 @@ export function createBuildOptions({ els, onSquad = null, onAsset = null }) {
     els.last.classList.toggle('primary', Boolean(last));
     els.ok.classList.toggle('primary', !last);
     els.bake.checked = bake;
-    chosen.clear();
+    paintChosen = false;
     reportSize = build && !prefabTest ? sizeOf : null;
-    if (els.compactRow) els.compactRow.hidden = els.paintRow.hidden = !build || prefabTest;
+    if (els.paintRow) els.paintRow.hidden = !build || prefabTest;
     els.bakeRow.hidden = !build;
     els.mapBakeHelp.hidden = prefabTest;
     els.testBakeHelp.hidden = !prefabTest;
@@ -187,13 +184,13 @@ export function createBuildOptions({ els, onSquad = null, onAsset = null }) {
     setTimeout(() => (last ? els.last : els.ok).focus(), 0);
   }
   els.bake.onchange = updateMode;
-  for (const box of packageControls) box.onchange = () => { chosen.add(box); updateSize(); };
+  if (els.paint256) els.paint256.onchange = () => { paintChosen = true; updateSize(); };
   if (els.mission) els.mission.onchange = missionChanged;
   if (els.saving) els.saving.onchange = () => { if (!els.saving.disabled) savingWanted = els.saving.checked; savingChanged(); };
   els.form.onsubmit = e => {
     e.preventDefault();
     const quick = !els.bake.checked, buildIt = onBuild, mission = chosenMission(), saving = chosenSaving();
-    const choices = els.compactRow?.hidden ? {} : packageChoices(els.compact, els.paint256, quick);
+    const choices = els.paintRow?.hidden ? {} : packageChoices(els.paint256, quick);
     hide();
     buildIt?.({ quick, mission, saving, ...choices });
   };

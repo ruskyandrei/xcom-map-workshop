@@ -1033,7 +1033,6 @@
           <button id="managerMove" class="folderbutton" type="button" disabled><svg class="i"><use href="#i-folder"/></svg>Move to…</button>
           <div id="managerAllModes" class="pmallmodes" hidden>Set all to <button type="button" class="link" data-mode="additional">Additional</button> · <button type="button" class="link" data-mode="replace">Replace</button></div>
           <ul id="managerPicked" class="pmpicked" aria-label="Selected projects and how each goes into the game"></ul>
-          <label title="On by default for queued builds. Turn off for faster standard compression."><input type="checkbox" id="managerCompact"> Smaller packages (lossless)</label>
           <label title="On by default for queued builds. Uncheck for 512 px and finer detail up close."><input type="checkbox" id="managerPaint256"> Reduce painted ground to 256 px</label>
           <div class="pmactions">
             <button id="managerBuild" type="button">Build</button>
@@ -1427,10 +1426,6 @@
           <small>Leave it off to check pathing, cover and line of sight in the game: those are the same either way, only the lighting isn't right. Bake it when the map looks the way you want.</small></span>
           <small id="buildTestBakeHelp" hidden>Off by default, for a faster test. Bake to update shadows and the glow from prefab lights on nearby surfaces. The stage lights the prefab in both modes.</small>
         </span>
-      </label>
-      <label id="buildCompactRow" class="bakeoption" hidden>
-        <input id="buildCompact" type="checkbox">
-        <span><strong>Smaller packages</strong><small>On by default with baked lighting. Lossless compression takes extra time and keeps all map detail.</small></span>
       </label>
       <label id="buildPaintRow" class="bakeoption" hidden>
         <input id="buildPaint256" type="checkbox">
