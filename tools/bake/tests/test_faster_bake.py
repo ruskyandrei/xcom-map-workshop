@@ -17,6 +17,7 @@ import lightmap_writer  # noqa: E402
 import lightmap_texels  # noqa: E402
 import dxt1  # noqa: E402
 import relight  # noqa: E402
+import worker_memory  # noqa: E402
 import lighting_records as lighting  # noqa: E402
 import decomp  # noqa: E402
 import lzo1x  # noqa: E402
@@ -341,11 +342,30 @@ class Jobs(unittest.TestCase):
 
     def test_the_workers_are_counted_by_cores_and_memory(self):
         self.assertGreaterEqual(relight.default_jobs(), 1)
-        with mock.patch.object(relight, 'total_memory_mb', lambda: 4096), mock.patch.object(os, 'cpu_count', lambda: 32):
-            self.assertEqual(relight.default_jobs(), 3)
-        with mock.patch.object(relight, 'total_memory_mb', lambda: 0), mock.patch.object(os, 'cpu_count', lambda: 32):
-            self.assertEqual(relight.default_jobs(), 16)
-        self.assertGreater(relight.peak_memory_mb(), 0)
+        with mock.patch.object(os, 'cpu_count', lambda: 64):
+            self.assertEqual(relight.default_jobs(dict(physicalMB=65536, commitMB=32768)), 8)
+            self.assertEqual(relight.default_jobs(dict(physicalMB=12288, commitMB=65536)), 3)
+            self.assertEqual(relight.default_jobs(dict(physicalMB=32768, commitMB=0)), 1)
+            self.assertEqual(relight.default_jobs(dict(physicalMB=131072)), 16)
+            self.assertEqual(relight.default_jobs({}), 2)
+        with mock.patch.object(os, 'cpu_count', lambda: 6):
+            self.assertEqual(relight.default_jobs(dict(physicalMB=65536)), 3)
+        self.assertGreater(worker_memory.peak()[0], 0)
+
+    def test_the_report_keeps_minimum_headroom_and_the_largest_peak_increase_per_kind(self):
+        with mock.patch.object(worker_memory, 'headroom', side_effect=[dict(physicalMB=8192, commitMB=4096),
+                                                                      dict(physicalMB=4096, commitMB=8192)]):
+            memory = worker_memory.PoolMemory(None)
+            self.assertEqual(memory.limit, 1)
+            memory.take(('whole', 'A', None, True), dict(peakCommit=3000, peakGrowth=20))
+            memory.next_check = float('inf')
+            memory.take(('band', 'B', None, True), dict(peakCommit=2500, peakGrowth=10))
+            memory.take(('shadow', 0, None, False, dict(path='C')), dict(peakCommit=1500, peakGrowth=30))
+            report = memory.report()
+        self.assertEqual(report['minimum'], dict(physicalMB=4096, commitMB=4096))
+        self.assertEqual(report['peakWorkerCommitMB'], 3000)
+        increases = report['largestWorkingSetPeakIncreases']
+        self.assertEqual({k: v['component'] for k, v in increases.items()}, dict(fresh='A', shadow='C'))
 
 
 class KeptPieces(unittest.TestCase):

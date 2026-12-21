@@ -95,7 +95,8 @@ an edit fail.
 In an edit, a quick reach test (`edit_reaches`) first leaves out the components the edit can't change: those more than
 REACH_NEAR (384) units from what it changes, where its bounce can't show, that no light reaching them shines through it
 onto them and that are more than REACH_NEAR from every edited light's radius, before and after. They keep their bake, listed in the record's `unreached`; `--no-quick`
-relights them all. `--jobs N` relights components in N worker processes (each builds the scenes once).
+relights them all. The default worker count accounts for available memory after scene preparation.
+`--jobs N` overrides it, with `--jobs 1` doing the work in the main process.
 
 Since the faster-bake plan (private/plans/done/faster-bake-plan.md), an edit's relight goes further than the quick
 test for each piece:
@@ -173,6 +174,8 @@ from lightmap_textures import top_mip_rect  # noqa: E402
 import props as legacy_props  # noqa: E402
 import bounce  # noqa: E402
 import shadows  # noqa: E402
+import worker_memory  # noqa: E402
+from worker_memory import default_jobs  # noqa: E402,F401  (also used by room_match and audit_suns)
 from lights import light_record  # noqa: E402
 
 KINDS = {'PointLightComponent': 'point', 'SpotLightComponent': 'spot', 'DirectionalLightComponent': 'directional'}
@@ -1576,54 +1579,6 @@ def _worker_set(p, scene, after, checker, options=None):
                    work=None)
 
 
-def peak_memory_mb():
-    """This process's peak memory in megabytes (0 where it can't be read)."""
-    try:
-        if sys.platform == 'win32':
-            import ctypes
-            from ctypes import wintypes
-
-            class Counters(ctypes.Structure):
-                _fields_ = [('cb', wintypes.DWORD), ('PageFaultCount', wintypes.DWORD)] + [
-                    (name, ctypes.c_size_t) for name in (
-                        'PeakWorkingSetSize', 'WorkingSetSize', 'QuotaPeakPagedPoolUsage', 'QuotaPagedPoolUsage',
-                        'QuotaPeakNonPagedPoolUsage', 'QuotaNonPagedPoolUsage', 'PagefileUsage', 'PeakPagefileUsage')]
-            counters = Counters()
-            counters.cb = ctypes.sizeof(Counters)
-            kernel, psapi = ctypes.WinDLL('kernel32'), ctypes.WinDLL('psapi')
-            kernel.GetCurrentProcess.restype = wintypes.HANDLE
-            psapi.GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD]
-            if psapi.GetProcessMemoryInfo(kernel.GetCurrentProcess(), ctypes.byref(counters), counters.cb):
-                return round(counters.PeakWorkingSetSize / 2 ** 20)
-            return 0
-        import resource
-        return round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024)
-    except Exception:
-        return 0
-
-
-def total_memory_mb():
-    """The computer's memory in megabytes (0 where it can't be read)."""
-    try:
-        if sys.platform == 'win32':
-            import ctypes
-            from ctypes import wintypes
-
-            class Status(ctypes.Structure):
-                _fields_ = [('dwLength', wintypes.DWORD), ('dwMemoryLoad', wintypes.DWORD)] + [
-                    (name, ctypes.c_ulonglong) for name in (
-                        'ullTotalPhys', 'ullAvailPhys', 'ullTotalPageFile', 'ullAvailPageFile', 'ullTotalVirtual',
-                        'ullAvailVirtual', 'ullAvailExtendedVirtual')]
-            status = Status()
-            status.dwLength = ctypes.sizeof(Status)
-            if ctypes.WinDLL('kernel32').GlobalMemoryStatusEx(ctypes.byref(status)):
-                return round(status.ullTotalPhys / 2 ** 20)
-            return 0
-        return round(os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES') / 2 ** 20)
-    except Exception:
-        return 0
-
-
 def _prepared(path, source, fresh):
     """The piece's prepared work, kept while this worker does its bands one after another."""
     w = _WORKER
@@ -1642,6 +1597,7 @@ def _worker_job(job):
     kind, path, source, fresh = job[:4]
     w = _WORKER
     out = dict(kind=kind, path=path, error=None, failed=False)
+    initial_peak = worker_memory.peak()[0]
     started = time.perf_counter()
     try:
         if kind == 'whole':
@@ -1674,7 +1630,9 @@ def _worker_job(job):
             w['work'] = None
     except Exception as error:
         out.update(error=f'{type(error).__name__}: {error}', failed=not isinstance(error, Excluded))
-    out.update(seconds=time.perf_counter() - started, peakMemory=peak_memory_mb())
+    working, commit = worker_memory.peak()
+    out.update(seconds=time.perf_counter() - started, peakMemory=working, peakCommit=commit,
+               peakGrowth=max(0, working - initial_peak) if initial_peak else 0)
     return out
 
 
@@ -1708,7 +1666,7 @@ def plan_jobs(pieces, shadow_queue, allowed, band_texels=BAND_TEXELS):
     return queue, max(1, min(allowed, len(queue)))
 
 
-def run_jobs(queue, jobs, start_args, on_piece):
+def run_jobs(queue, jobs, start_args, on_piece, memory=None):
     """Do the jobs (piece_jobs') with `jobs` workers, or here with one. `on_piece(path, result, error, failed,
     seconds, peak memory)` is called as each piece is finished, in whatever order they finish. A piece's bands are put
     together by one more job, taken before the pieces still waiting. A worker that dies (out of memory, a crash in a
@@ -1723,6 +1681,8 @@ def run_jobs(queue, jobs, start_args, on_piece):
         path = job[1]
         spent[path] += out['seconds']
         peak = max(peak, out['peakMemory'])
+        if memory is not None:
+            memory.take(job, out)
         if path in failed_pieces:
             return
         if out['error']:
@@ -1873,19 +1833,6 @@ def fresh_components(p, foreign):
     return out
 
 
-WORKER_MEMORY_MB = 1024     # what a worker is allowed for when the workers are counted (default_jobs)
-
-
-def default_jobs():
-    """Half the logical cores, at most 16, and no more than the computer's memory has room for: WORKER_MEMORY_MB
-    each, with a quarter of the memory left for everything else."""
-    jobs = max(1, min(16, (os.cpu_count() or 2) // 2))
-    memory = total_memory_mb()
-    if memory:
-        jobs = max(1, min(jobs, int(memory * 0.75 // WORKER_MEMORY_MB)))
-    return jobs
-
-
 def arguments():
     """The command line's parser. An argument @FILE stands for the arguments in FILE, one a line (argparse's own):
     native_copy.py hands every per-piece list there, which a command line can't hold (Windows starts a program with at
@@ -1950,9 +1897,9 @@ def arguments():
                         "and the lighting samples' marks made again (sun_bake.py)")
     a.add_argument('--no-quick', action='store_true',
                    help='edit: relight every component asked for, without the quick reach test first')
-    a.add_argument('--jobs', type=int, default=default_jobs(),
-                   help='worker processes, each relighting components in turn (default %(default)s: half the cores, '
-                        'at most 16, and no more than the memory has room for)')
+    a.add_argument('--jobs', type=int,
+                   help='override automatic workers (half the cores, at most 16, reduced for available memory '
+                        'after preparing the scene). Use 1 to run in the main process.')
     a.add_argument('--band-texels', type=int, default=BAND_TEXELS,
                    help='a piece with more than twice this many texels is relit in bands of about this many, each a '
                         'job (default %(default)s; 0: every piece whole)')
@@ -2009,9 +1956,10 @@ def main():
     floor = args.floor if after is not None else 0.0
     kept, keys, results, seconds = kept_pieces(args, p, scene, after, scene_args, floor, finer, options, todo, reaching,
                                                keep_pieces)
+    memory = worker_memory.PoolMemory(args.jobs)
     taken, work, shadow_queue, shadow_seconds, jobs, peak_memory, shadow_reports, shadow_unchanged = run_pieces(
         args, p, scene, after, scene_args, before_args, after_args, options, floor, todo, copies, fresh, areas,
-        edit_boxes, meshes, kept, keys, results, seconds, arrays, ops, reports, skipped, unchanged, npz, timings)
+        edit_boxes, meshes, kept, keys, results, seconds, arrays, ops, reports, skipped, unchanged, npz, timings, memory)
     sun_made = None
     if args.sun_turned:
         import sun_bake
@@ -2024,7 +1972,7 @@ def main():
         starter_edit = starter_lighting.volume_edit(p, after or scene)
     write_record(args, p, states, after, edit_boxes, light_boxes, natives, foreign, components, arrays, ops, reports,
                  skipped, unchanged, unreached, npz, timings, started, floor, finer, seconds, peak_memory, taken, work,
-                 shadow_queue, shadow_seconds, shadow_reports, shadow_unchanged, jobs, meshes, sun_made, starter_edit)
+                 shadow_queue, shadow_seconds, shadow_reports, shadow_unchanged, jobs, meshes, memory, sun_made, starter_edit)
 
 
 def edit_arguments(a, args):
@@ -2264,7 +2212,8 @@ def kept_pieces(args, p, scene, after, scene_args, floor, finer, options, todo, 
 
 
 def run_pieces(args, p, scene, after, scene_args, before_args, after_args, options, floor, todo, copies, fresh, areas,
-               edit_boxes, meshes, kept, keys, results, seconds, arrays, ops, reports, skipped, unchanged, npz, timings):
+               edit_boxes, meshes, kept, keys, results, seconds, arrays, ops, reports, skipped, unchanged, npz, timings,
+               memory):
     """The relight's run: the pieces not kept, and the dominant light's shadow maps, on the workers; each result put
     into `arrays` and `ops` in the map's order, its report into `reports`, or the piece into `skipped` or
     `unchanged`. Returns (the pieces kept, the work done, the shadow-map jobs queued, their seconds, the workers,
@@ -2282,7 +2231,8 @@ def run_pieces(args, p, scene, after, scene_args, before_args, after_args, optio
         shadow_jobs = shadow_map_jobs(p, after, args, meshes, edit_boxes, copies, set(fresh))
     shadow_queue = [('shadow', ('shadow', k), None, False, job) for k, job in enumerate(shadow_jobs)
                     if 'skipped' not in job]
-    queue, jobs = plan_jobs(work, shadow_queue, args.jobs, args.band_texels)
+    queue, jobs = plan_jobs(work, shadow_queue, memory.limit, args.band_texels)
+    bt.count('workers', jobs)
     # Count every component, throttling the progress stream to the editor as for tile checks.
     bt.phase('tracing')
     bt.progress('Relighting pieces', len(taken), len(todo))
@@ -2328,7 +2278,7 @@ def run_pieces(args, p, scene, after, scene_args, before_args, after_args, optio
             # If the platform cannot allocate shared storage, initialise from the package.
             bt.count('privateScenes')
     start_args = (None, None, None) if prepared is not None else (scene_args, before_args, after_args)
-    peak_memory = run_jobs(queue, jobs, (str(args.src), *start_args, args.checker, options, prepared), on_piece)
+    peak_memory = run_jobs(queue, jobs, (str(args.src), *start_args, args.checker, options, prepared), on_piece, memory)
     for path in taken:      # a kept piece's preview
         r = results[path][0]
         if not r.get('unchanged'):
@@ -2375,7 +2325,7 @@ def run_pieces(args, p, scene, after, scene_args, before_args, after_args, optio
 
 def write_record(args, p, states, after, edit_boxes, light_boxes, natives, foreign, components, arrays, ops, reports,
                  skipped, unchanged, unreached, npz, timings, started, floor, finer, seconds, peak_memory, taken, work,
-                 shadow_queue, shadow_seconds, shadow_reports, shadow_unchanged, jobs, meshes, sun_made=None,
+                 shadow_queue, shadow_seconds, shadow_reports, shadow_unchanged, jobs, meshes, memory, sun_made=None,
                  starter_edit=None):
     """The lighting written (lightmap_writer.run, or the map as it is when nothing changed) and the record:
     <out>/<variant>.relight.json, and the summary printed. `sun_made`: a turned sun's (edits, record)
@@ -2426,7 +2376,7 @@ def write_record(args, p, states, after, edit_boxes, light_boxes, natives, forei
     import decomp
     # where the time went (faster-bake plan, 6.2; tools/bake/profile_build.py prints it)
     timing = dict(seconds=timings, pieceSecondsSummed=round(sum(seconds.values()), 1), pieceSeconds=seconds,
-                  peakWorkerMemoryMB=peak_memory, piecesKept=len(taken), piecesRelit=len(work),
+                  peakWorkerMemoryMB=peak_memory, memory=memory.report(), piecesKept=len(taken), piecesRelit=len(work),
                   shadowMapsTraced=len(shadow_queue), shadowMapSecondsSummed=round(sum(shadow_seconds), 1),
                   packagesDecoded=dict(decomp.STATS, seconds=round(decomp.STATS['seconds'], 2)))
     (args.out / f'{args.variant}.relight.json').write_text(

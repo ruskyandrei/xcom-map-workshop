@@ -261,6 +261,26 @@ class NoTexel(unittest.TestCase):
 
 @unittest.skipUnless(BAR and BAR.exists() and (BAR.parent / 'Lighting.tfc').exists(), NO_BAR + ' (with Lighting.tfc)')
 class ComponentList(unittest.TestCase):
+    def test_low_memory_and_two_workers_publish_identical_lighting(self):
+        from profile_build import lines
+        with tempfile.TemporaryDirectory() as d:
+            hashes = []
+            for jobs, options in [(1, []), (2, ['--jobs', '2'])]:
+                out = Path(d) / str(jobs)
+                argv = ['relight.py', str(BAR), str(out), 'URB_BarListTest', '--cache', 'Lighting_7099',
+                        '--component', FLOOR, '--direct-only', '--band-texels', '20000', *options]
+                with mock.patch.object(sys, 'argv', argv), mock.patch.dict(relight._WORKER), \
+                        mock.patch.object(relight.worker_memory, 'headroom', return_value=dict(commitMB=1024)):
+                    relight.main()
+                record = json.loads((out / 'URB_BarListTest.relight.json').read_bytes())
+                memory = record['timing']['memory']
+                self.assertEqual((record['jobs'], memory['automatic']), (jobs, not options))
+                self.assertIn('existing', memory['largestWorkingSetPeakIncreases'])
+                self.assertIn('1024 MiB', '\n'.join(lines(None, record)))
+                hashes.append([hashlib.sha256((out / name).read_bytes()).hexdigest()
+                               for name in ('URB_BarListTest.upk', 'Lighting_7099.tfc')])
+            self.assertEqual(*hashes)
+
     def test_list_relights_what_it_can_and_records_the_rest(self):
         import json
         import tempfile

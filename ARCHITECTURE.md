@@ -247,6 +247,8 @@ in the Build's work folder. The Build then puts those lightmaps inside the map
 ([`inline_lighting.py`](tools/bake/inline_lighting.py)), or fails: no build ships a texture cache. Its last stage
 compresses every package it wrote (`Build.compress`, `package_edit.compress_package`), the bytes and lighting texels
 nothing reads set to zero first ([`unread_texels.py`](tools/bake/unread_texels.py)).
+[`worker_memory.py`](tools/bake/worker_memory.py) sizes the relight pool from available memory after scene
+preparation and records parent and worker peaks for [`profile_build.py`](tools/bake/profile_build.py).
 `PieceCache` keeps a project's last baked pieces for its next build, under a key of everything their images depend on,
 the sun's direction among them. When the native edit's sun turned (`sun.directionChanged`), the Build hands the copy
 tool and the relight `--sun-turned`: [`sun_bake.py`](tools/bake/sun_bake.py) first gives the pieces wholly in the old

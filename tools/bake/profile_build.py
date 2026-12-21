@@ -89,6 +89,21 @@ def lines(manifest, relight, pieces=10):
         out.append('  shadow maps: %d traced with the pieces (%.0f s summed over the workers)' % (
             timing['shadowMapsTraced'], timing.get('shadowMapSecondsSummed', 0)))
     out.append('  a worker\'s peak memory: %s MB' % timing.get('peakWorkerMemoryMB'))
+    memory = timing.get('memory')
+    if memory:
+        mode = 'automatic' if memory['automatic'] else 'explicit'
+        out.append(f"  {mode} worker limit {memory['limit']}, parent peak {memory['parentPeakMemoryMB']} MiB")
+        for field, label in [('physicalMB', 'physical'), ('commitMB', 'commit')]:
+            if field in memory['start']:
+                out.append(f"  available {label} at start {memory['start'][field]} MiB, "
+                           f"sampled minimum {memory['minimum'][field]} MiB")
+        if memory['peakWorkerCommitMB']:
+            out.append(f"  peak commit, parent {memory['parentPeakCommitMB']} MiB, "
+                       f"largest worker {memory['peakWorkerCommitMB']} MiB")
+        for kind, rise in sorted(memory['largestWorkingSetPeakIncreases'].items()):
+            if rise['increaseMB']:
+                out.append(f"  {kind} largest working set peak increase {rise['increaseMB']} MiB "
+                           f"during {rise['step']} on {rise['component']}")
     d = timing.get('packagesDecoded') or {}
     out.append('  packages: %s decoded (%.1f s), %s from this process, %s from the kept images' % (
         d.get('decoded'), d.get('seconds', 0), d.get('memo'), d.get('disk')))
