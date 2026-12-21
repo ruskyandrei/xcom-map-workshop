@@ -458,6 +458,8 @@ def _paint_counts(document):
     if any('pages' in c for c in counts):
         totals.update(pages=sum(c.get('pages', 0) for c in counts),
                       pageBytes=sum(c.get('bytes', 0) for c in counts))
+        # Three DXT1 chains per original page, before clean slots, sharing and final compression.
+        totals['pageBytes256'] = totals['pages'] * 3 * baked_paint.BYTES_256
     if tiled:
         totals['tiledInstances'] = len(tiled)
         totals['tiledInstanceBytes'] = 1333 * len(tiled)  # EXP-217 Rock Plateaus holder, before package compression

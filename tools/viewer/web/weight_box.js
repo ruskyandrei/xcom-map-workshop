@@ -26,7 +26,8 @@ export function drawWeightBox(root, box, { top = 3, names = {}, onOpen = null, m
     if (p.starter) root.append(el('div', { className: 'wnote', textContent:
       `Includes ${p.starter.blocks} starter blocks. Their colour data adds up to ${p.starter.overrideBytes.toLocaleString()} bytes.` }));
     if (p.pages) root.append(el('div', { className: 'wnote', textContent:
-      `The ${p.pages} paint ${p.pages === 1 ? 'page needs' : 'pages need'} up to ${mb(p.pageBytes)} beyond the asset estimate. Build to measure texture reuse.` }));
+      `${p.pages} paint ${p.pages === 1 ? 'page' : 'pages'} before reuse and compression, up to ${mb(p.pageBytes)} at full detail` +
+      (p.pageBytes256 != null ? ` or ${mb(p.pageBytes256)} at 256 px` : '') + '. Build to measure the actual size.' }));
     if (p.tiledInstances) {
       const instances = p.tiledInstances === 1 ? 'material instance' : 'material instances';
       root.append(el('div', { className: 'wnote', textContent:

@@ -180,6 +180,8 @@ class Palettes(unittest.TestCase):
         self.assertEqual(forecast['assets'], [])
         measured = forecast['surfacePaint']
         self.assertEqual((measured['pages'], measured['pageBytes']), (4, 4 * 3 * baked_paint.BYTES))
+        self.assertEqual(measured['pageBytes256'], 4 * 3 * 43704)
+        self.assertEqual(measured['pageBytes'] - measured['pageBytes256'], 4 * 3 * 512 * 512 // 2)
         with self.assertRaises(ValueError):
             d.paint(a, dict(base.DAB, layer='leaves'))
         with self.assertRaisesRegex(ValueError, 'native or tiled'):

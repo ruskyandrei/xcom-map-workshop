@@ -506,8 +506,9 @@ def forecast_size(ws, key):
         lines.append(prefix + ' ground on %(placements)d patch(es) uses %(vertices)d vertices and %(triangles)d triangles. '
                      'Paint adds %(extraVertices)d vertices and %(extraTriangles)d triangles.' % paint)
         if paint.get('pages'):
-            lines.append('The initial grid of %(pages)d pages adds up to %(pageBytes)d texture bytes beyond the asset '
-                         'estimate. Build to measure reuse. Splitting pages can change the mesh counts.' % paint)
+            lines.append('The initial grid of %(pages)d pages adds up to %(pageBytes)d texture bytes at full detail '
+                         'or %(pageBytes256)d with --paint-256, before reuse and compression. The smaller pages lose '
+                         'close-up detail. Splitting pages can change the mesh counts.' % paint)
         if paint.get('tiledInstances'):
             lines.append('Tiled paint adds %(tiledInstances)d material instance(s), '
                          '%(tiledInstanceBytes)d bytes beyond the picture estimate.' % paint)
@@ -822,7 +823,7 @@ def add_commands(commands):
     which = p.add_mutually_exclusive_group()
     which.add_argument('--build-run', metavar='<run>', help=project_checks.BUILD_RUN_HELP)
     which.add_argument('--forecast', action='store_true',
-                       help='estimate models, picture materials and painted patch geometry before Build (JSON data.forecast)')
+                       help='estimate models, pictures, painted geometry and both paint resolutions before Build (JSON data.forecast)')
     commands.group('sources', 'The pieces a map copies from: resolved and measured')
     p = commands.leaf('lightest', run_lightest, 'For each piece the map copies, the lightest placing of it in the prepared '
                       'maps', group='sources', description=__doc__.split('\n\n')[4])

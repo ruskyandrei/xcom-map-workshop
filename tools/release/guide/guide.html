@@ -4434,6 +4434,16 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
       is on screen.</li>
   </ol>
 </div>
+<p>Two independent size options apply only to the new build. Both start off.</p>
+<ul>
+  <li><b class="ui">Smaller packages</b> spends extra time on lossless compression. It keeps all map detail.
+    Compare the installed file sizes in the build result. A ZIP can save a different amount.</li>
+  <li><b class="ui">Reduce painted ground to 256 px per page</b> can soften fine marks up close. Leave it off
+    for full resolution. The forecast compares the two sets of paint images before sharing and compression.
+    The saved paint and source pictures stay at their original resolution.</li>
+</ul>
+<p>These options work with or without baked lighting. <b class="ui">Play last build</b> uses the files
+  already built. Choose <b class="ui">Build and play</b> to apply new options.</p>
 <p><b>While it builds</b>, a window covers the editor and takes no clicks: the steps with their times, a bar for the
   step running, and the time so far. <b class="ui">Show the log</b> unfolds the build's own output, and
   <b class="ui">Cancel the build</b> stops it, leaving the last good build as it was. When it ends, the window shows the
@@ -4678,6 +4688,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li data-n="11"><b>Export map pack</b> zips the ticked projects' builds.</li>
 </ol>
 <h4 id="build-queue">Building several: the queue</h4>
+<p>Choose <b class="ui">Smaller packages (lossless)</b> or <b class="ui">Reduce painted ground to 256 px</b>
+  to apply either option to every project you add to the queue together.</p>
 <p><b class="ui">Build</b>, in the project manager, builds the ticked projects one after another
   while you go on editing. Each is a full build, its lighting baked, as the editor's own Build makes it with
   <b class="ui">Bake the lighting</b> ticked. A project is built as it is saved when its turn comes: one saved again

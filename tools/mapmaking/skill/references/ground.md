@@ -146,7 +146,10 @@ keep the same painted detail in less space. An erased area can qualify too. Matc
 normal textures can be shared even where the colours differ. A thin stroke through every
 page can still cost nearly as much as a fill.
 
-Use `mapmaker check size <key> --forecast --json` for the grid before reuse. The final
+Use `mapmaker check size <key> --forecast --json` for the grid before reuse. Under
+`data.forecast.surfacePaint`, compare `pageBytes` at full resolution with `pageBytes256`
+for the optional `--paint-256` build. Both are upper estimates for the initial paint images
+before sharing and package compression. Smaller pages lose close-up detail. The final
 triangle and page counts can change. Build, then use `mapmaker check size <key> --json`
 and read the `paint` row in `data.assets.assets` for measured disk and estimated memory.
 

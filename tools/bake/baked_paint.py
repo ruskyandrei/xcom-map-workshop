@@ -11,6 +11,7 @@ TEXTURE_PAGES = 256
 SLOTS = {'grass': 'Grass', 'earth': 'Dirt', 'leaves': 'Leaves'}
 PHYS = 'PhysicalMaterials.PM_Grass'
 BYTES = sum(max(4, SIDE >> level)**2 // 2 for level in range(10))
+BYTES_256 = sum(max(4, 256 >> level)**2 // 2 for level in range(9))
 
 
 def is_baked(paint):
