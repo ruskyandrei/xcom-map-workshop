@@ -51,7 +51,10 @@ class Prune(unittest.TestCase):
         os.utime(self.cache / 'library' / 'pieces' / 'URB_Bar' / f'{A}-v22', (1, 1))
         self.assertEqual(sorted(p.name for p in prune.stale(self.cache)),
                          sorted([f.name for f in old] + [twin.name, sample_old.name, f'{A}-v22']))
+        preview = prune.prune(self.cache, dry_run=True)
+        self.assertTrue(all(p.exists() for p in old + [twin, sample_old]))
         result = prune.prune(self.cache)
+        self.assertEqual(preview, result)
         self.assertEqual(len(result['removed']), 6)
         self.assertGreaterEqual(result['bytes'], 5000)
         for kept in (newest, other, sample, unfinished, running, log, self.cache / 'library' / 'pieces' / 'URB_Bar' / f'{A}-v23'):

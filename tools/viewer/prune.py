@@ -31,7 +31,8 @@ import re
 import shutil
 import sys
 
-GENERATION = re.compile(r'^(?P<digest>[0-9a-f]{16})-v(?P<version>\d+)-(?P<scope>map|sample)(?:-[A-Za-z0-9_]+)?$')
+from catalogue import GENERATION, usable
+
 PIECES = re.compile(r'^(?P<digest>[0-9a-f]{16})-(?P<scheme>[pv])(?P<version>\d+)$')
 
 
@@ -78,7 +79,6 @@ def stale(cache, only=None, keep=()):
     generation with no scene.json is never the newest (an export that did not finish publishing) and is left; one whose
     scene.json can't be used (catalogue.generation) is never the newest either, and goes only when a readable one of
     its package is newer. `keep`: folders never to delete (the ones a server serves)."""
-    from catalogue import usable
     cache = Path(cache)
     keep = {Path(k).resolve() for k in keep}
     out = []
