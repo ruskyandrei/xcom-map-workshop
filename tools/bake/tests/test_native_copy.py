@@ -58,6 +58,47 @@ DEMO, NO_DEMO = labpaths.install_map('DEMO_SonOfFacemelt')
 OUTSKIRTS, NO_OUTSKIRTS = labpaths.install_map('LAbductor_FarmOutskirts')
 
 
+class ComponentImports(unittest.TestCase):
+    @staticmethod
+    def reader(*names):
+        # Nested XComGame and a non-package of the right name don't qualify.
+        return types.SimpleNamespace(exports=[dict(outer=1), dict(outer=0)] + [dict(outer=0) for _ in names],
+                                     cls=lambda i: 'StaticMeshActor' if i == 2 else 'Package',
+                                     name=mock.Mock(side_effect=lambda i: 'XComGame' if i <= 2 else names[i - 3]))
+
+    def test_ground_and_volumes_share_one_scan_per_reader_and_prefer_even_late_imports(self):
+        import frac_walls
+        g = mock.Mock(entries=[mock.Mock(), mock.Mock()])
+        g.find_import.return_value = None
+        g.add_import.side_effect = range(-1, -13, -1)
+        p = self.reader('Other', 'XComGame')
+        self.assertEqual(native_copy.component_imports(g, p, 'Volume', 'BrushComponent'), (-1, -3))
+        frac_walls.retype_ground_copy(g, p, 2, 1, 2)
+        self.assertEqual(p.name.call_count, 2)
+        self.assertEqual(g.add_import.call_args_list, [
+            mock.call('Core', 'Class', 4, 'Volume'), mock.call('XComGame', 'Volume', 4, 'Default__Volume'),
+            mock.call('Engine', 'BrushComponent', -2, 'BrushComponent0'),
+            mock.call('Core', 'Class', 4, 'XComLevelActor'),
+            mock.call('XComGame', 'XComLevelActor', 4, 'Default__XComLevelActor'),
+            mock.call('Engine', 'StaticMeshComponent', -5, 'StaticMeshComponent0')])
+        g.entries[0].put.assert_called_once_with('<i', 0, -4)
+        g.entries[1].put.assert_called_once_with('<i', 20, -6)
+        native_copy.component_imports(g, self.reader('XComGame'), 'Volume', 'BrushComponent')
+        self.assertEqual(g.add_import.call_args_list[-3].args[2], 3)
+        g.find_import.return_value = -20
+        native_copy.component_imports(g, p, 'Volume', 'BrushComponent')
+        self.assertEqual(g.add_import.call_args_list[-3].args[2], -20)
+        self.assertEqual(g.find_import.call_args_list, 4 * [mock.call('Package', 'XComGame', 0)])
+
+    def test_missing_or_ambiguous_export_cannot_supply_a_class(self):
+        g = mock.Mock()
+        g.find_import.return_value = None
+        for p in (self.reader('Other'), self.reader('XComGame', 'XComGame')):
+            with self.assertRaisesRegex(ValueError, 'no XComGame package to import the volume class from'):
+                native_copy.component_imports(g, p, 'Volume', 'BrushComponent', 'the volume class')
+        g.add_import.assert_not_called()
+
+
 @unittest.skipUnless(OUTSKIRTS and OUTSKIRTS.exists() and BAR and BAR.exists(), NO_OUTSKIRTS)
 class FillsTiles(unittest.TestCase):
     """KB-43: the tile build's occupancy counts a piece by its walking whatever its collision. LAbductor_FarmOutskirts's

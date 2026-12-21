@@ -349,17 +349,8 @@ def retype_ground_copy(g, p, original, actor, comp):
     new_class = RETYPED.get(p.cls(original))
     if new_class is None:
         return None
-    package = g.find_import('Package', 'XComGame', 0)
-    if package is None:
-        # (the cooked maps hold XComGame as a package export: their XComGame class imports hang under it)
-        found = [i for i in range(1, len(p.exports) + 1)
-                 if p.cls(i) == 'Package' and p.name(i) == 'XComGame' and p.exports[i - 1]['outer'] == 0]
-        if len(found) != 1:
-            raise ValueError('the map has no XComGame package to import %s from' % new_class)
-        package = found[0]
-    cls = g.add_import('Core', 'Class', package, new_class)
-    default = g.add_import('XComGame', new_class, package, 'Default__%s' % new_class)
-    comp_arch = g.add_import('Engine', 'StaticMeshComponent', default, 'StaticMeshComponent0')
+    import native_copy
+    cls, comp_arch = native_copy.component_imports(g, p, new_class, 'StaticMeshComponent')
     g.entries[actor - 1].put('<i', 0, cls)
     g.entries[comp - 1].put('<i', 20, comp_arch)
     return new_class

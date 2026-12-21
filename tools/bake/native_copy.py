@@ -1368,6 +1368,23 @@ def volume_pose(p, volume, box):
     return location, scale
 
 
+def component_imports(g, p, cls_name, component, what=None):
+    """Import an XComGame actor's class and its default component. The writer can gain imports as it
+    grows. Only the fallback (a unique top-level package in the original exports) belongs to the reader."""
+    package = g.find_import('Package', 'XComGame', 0)
+    if package is None:
+        package = getattr(p, '_xcomgame_export', None)
+        if package is None:
+            found = [i for i, e in enumerate(p.exports, 1)
+                     if e['outer'] == 0 and p.cls(i) == 'Package' and p.name(i) == 'XComGame']
+            if len(found) != 1:
+                raise ValueError(f'the map has no XComGame package to import {what or cls_name} from')
+            p._xcomgame_export = package = found[0]
+    cls = g.add_import('Core', 'Class', package, cls_name)
+    default = g.add_import('XComGame', cls_name, package, f'Default__{cls_name}')
+    return cls, g.add_import('Engine', component, default, f'{component}0')
+
+
 def add_volume(g, p, box, cls_name, template, tag=None):
     """A volume of class `cls_name` (an XComGame class) whose bounds are `box` (world [x0, x1, y0, y1, z0, z1]): the
     map's plain volume `template` (its name in the persistent level; its actor and brush component, the brush model
@@ -1382,17 +1399,7 @@ def add_volume(g, p, box, cls_name, template, tag=None):
     location, scale = volume_pose(p, ti, box)
     retype = p.cls(ti) != cls_name
     if retype:
-        # the cooked maps hold XComGame as a package export (their XComGame class imports hang under it)
-        package = g.find_import('Package', 'XComGame', 0)
-        if package is None:
-            found = [i for i in range(1, len(p.exports) + 1)
-                     if p.cls(i) == 'Package' and p.name(i) == 'XComGame' and p.exports[i - 1]['outer'] == 0]
-            if len(found) != 1:
-                raise ValueError('the map has no XComGame package to import the volume class from')
-            package = found[0]
-        cls = g.add_import('Core', 'Class', package, cls_name)
-        default = g.add_import('XComGame', cls_name, package, f'Default__{cls_name}')
-        comp_arch = g.add_import('Engine', 'BrushComponent', default, 'BrushComponent0')
+        cls, comp_arch = component_imports(g, p, cls_name, 'BrushComponent', 'the volume class')
     first = len(g.entries) + 1
     mapping = {ti: first, tc: first + 1}
     name_index = g.name(cls_name) if retype else g.entries[ti - 1].name_index
