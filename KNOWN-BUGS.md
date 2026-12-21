@@ -9,17 +9,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
-### KB-219 · Opening pieces with cached material zones repeats requests
-
-- **What happens.** Reapplying a project or prefab with several cached surface choices can ask the
-  server for the same materials again, adding work to the load.
-- **Since.** Named zone materials in December 2026. Reproduced offline on 21 December.
-- **Workaround.** No action is needed to preserve the document. There is no known way to avoid the extra
-  requests in the editor.
-- **Cause.** The list index becomes the force-refresh argument for every entry after the first.
-- **Finding.** [F-1029](research/findings-register.md#toolchain),
-  [EXP-228](research/experiments/EXP-228-editor-review.md).
-
 ### KB-218 · Repeatedly showing material and saved look cards retains old previews
 
 - **What happens.** Reopening or filtering Assets can keep previous card canvases in memory for as long

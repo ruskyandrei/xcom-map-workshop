@@ -24,6 +24,8 @@ import { invalidatePaintMaterial, paintSources } from './paint_materials.js';
 const PATHS_MOST = 64;
 export function createZoneWiring({ applyWall, wallState, madeShape, material, materialCache, materialKey, track }) {
   const asked = new Map();
+  // Include pieces temporarily absent from the scene (undo and prefab previews).
+  const picturedByKey = new Map();
   // the records of the materials an answer's slots name, into the scene's tables (data.materials, data.textures): their
   // ids by path, and the paths none could be had for
   async function records(paths) {
@@ -69,6 +71,8 @@ export function createZoneWiring({ applyWall, wallState, madeShape, material, ma
     if (!key) return Promise.resolve(null);
     if (zoneAnswers.has(key) && !fresh) return Promise.resolve(zoneAnswers.get(key));
     if (asked.has(key)) return asked.get(key);
+    const dependencies = namedZones(generated).map(([, e]) => assetOf(e)?.asset).filter(Boolean);
+    if (dependencies.length) picturedByKey.set(key, new Set(dependencies));
     const asking = (async () => {
       let answer;
       try {
@@ -77,15 +81,17 @@ export function createZoneWiring({ applyWall, wallState, madeShape, material, ma
         answer = { slots: [], rows: namedZones(generated).map(([zone, e]) => ({ zone, material: e?.material?.game ?? null, status: 'unknown',
                                                                                  words: error.message })) };
       }
+      if (asked.get(key) !== asking) return null;
       const slots = answer.slots ?? [];
       const game = await records(slots.filter(s => s.path).map(s => s.path));
       const mine = await pictured(slots.filter(s => s.asset).map(s => s.asset));
       const idOf = s => (s.asset ? mine.ids[`asset:${s.asset}`] : game.ids[s.path]);
       const bySlot = Object.fromEntries(slots.filter(idOf).map(s => [s.slot, idOf(s)]));
       const kept = { ...answer, ids: bySlot, unread: [...game.unread, ...mine.unread] };
+      if (asked.get(key) !== asking) return null;
       zoneAnswers.set(key, kept);
       return kept;
-    })().finally(() => asked.delete(key));
+    })().finally(() => { if (asked.get(key) === asking) asked.delete(key); });
     asked.set(key, asking);
     return asking;
   }
@@ -94,7 +100,8 @@ export function createZoneWiring({ applyWall, wallState, madeShape, material, ma
   function wantZones(generated, fresh = false) {
     const key = zoneKey(generated);
     if (!key || (zoneAnswers.has(key) && !fresh) || asked.has(key)) return;
-    answerOf(generated, fresh).then(() => {
+    answerOf(generated, fresh).then(answer => {
+      if (!answer || answer !== zoneAnswers.get(key)) return;
       for (const r of roots.values()) {
         const g = r.userData.source.added?.generated;
         if (!r.userData.deleted && isFree(g) && zoneKey(g) === key) applyWall(r, wallState(r));
@@ -104,7 +111,7 @@ export function createZoneWiring({ applyWall, wallState, madeShape, material, ma
   /** The answers of the zones some added records name (a project or prefab opened: document_state.js), read before
    *  they are drawn. Gives no sentence: a zone not drawn says so on its piece's panel. */
   async function loadZoneMaterials(added) {
-    await Promise.all((added ?? []).map(e => e?.generated).filter(g => isFree(g) && zoneKey(g)).map(answerOf));
+    await Promise.all((added ?? []).map(e => e?.generated).filter(isFree).map(g => answerOf(g)));
     return [];
   }
   /** A prefab's or a clip's entries ({ source, state }) ready to draw in their named zones' materials (prefab_place.js
@@ -152,6 +159,12 @@ export function createZoneWiring({ applyWall, wallState, madeShape, material, ma
    *  it draws the library's revision and its rows can offer "Update to revision n" (zone_rows.js newerOf). */
   function materialSaved(aid) {
     invalidatePaintMaterial(aid);
+    for (const [key, assets] of picturedByKey) {
+      if (!assets.has(aid)) continue;
+      zoneAnswers.delete(key);
+      asked.delete(key);
+      picturedByKey.delete(key);
+    }
     for (const r of roots.values()) {
       const g = r.userData.source.added?.generated;
       if (!r.userData.deleted && paintSources(r.userData.source.added).some(ref => ref.asset === aid))

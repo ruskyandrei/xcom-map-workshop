@@ -12714,7 +12714,10 @@ and no out-of-memory failure was attempted.
 
 ### F-1029 · Loading cached material zones treats an array index as a refresh request
 
-**Open** (21 December 2026, [EXP-228](experiments/EXP-228-editor-review.md), KB-219).
+**Fixed** (21 December 2026, [EXP-228](experiments/EXP-228-editor-review.md), KB-219, offline).
+The loader passes only the generated record to the request function. Saving a material invalidates its
+warm and pending zone answers, including those kept for undo.
+
 `loadZoneMaterials` hands `answerOf` to `Array.map` directly. With three distinct cached keys the second
 and third still reached the zone endpoint. Explicit refresh for an edited mapping is a separate path.
 
