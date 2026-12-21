@@ -117,19 +117,44 @@ export function footprintOf(objects,scene,limit=4096) {
     if(pts.length)outlines.push(hull(pts));
   });
   if(!outlines.length)return null;
-  const all=outlines.flat();
-  const lo=[Math.min(...all.map(p=>p[0])),Math.min(...all.map(p=>p[1]))],hi=[Math.max(...all.map(p=>p[0])),Math.max(...all.map(p=>p[1]))];
-  const t0=[0,1].map(k=>Math.max(scene.prefabWorkspace ? -Infinity : 0,Math.floor((lo[k]-origin[k])/size[k]))),t1=[0,1].map(k=>Math.min(scene.prefabWorkspace ? Infinity : dims[k]-1,Math.floor((hi[k]-origin[k])/size[k])));
-  if(t0[0]>t1[0]||t0[1]>t1[1]||(t1[0]-t0[0]+1)*(t1[1]-t0[1]+1)>limit)return null;
-  const into=(tx,ty,depth)=>{
+  // Keep the whole selection's range (including degenerate outlines), but only
+  // intersect a mesh with tiles inside its own projected bounds.
+  const t0=[Infinity,Infinity],t1=[-Infinity,-Infinity];
+  const ranges=outlines.map(poly=>{
+    const lo=[Infinity,Infinity],hi=[-Infinity,-Infinity];
+    for(const p of poly)for(let k=0;k<2;k++){
+      const tile=Math.floor((p[k]-origin[k])/size[k]);
+      lo[k]=Math.min(lo[k],tile);hi[k]=Math.max(hi[k],tile);
+    }
+    for(let k=0;k<2;k++){
+      if(!scene.prefabWorkspace){lo[k]=Math.max(0,lo[k]);hi[k]=Math.min(dims[k]-1,hi[k]);}
+      t0[k]=Math.min(t0[k],lo[k]);t1[k]=Math.max(t1[k],hi[k]);
+    }
+    return {poly,lo,hi};
+  });
+  const rows=t1[1]-t0[1]+1,area=(t1[0]-t0[0]+1)*rows;
+  if(t0[0]>t1[0]||t0[1]>t1[1]||area>limit)return null;
+  const hits=new Uint8Array(area);
+  const into=(poly,tx,ty,depth)=>{
     const x0=origin[0]+tx*size[0]+depth,y0=origin[1]+ty*size[1]+depth;
     const x1=origin[0]+(tx+1)*size[0]-depth,y1=origin[1]+(ty+1)*size[1]-depth;
-    return outlines.some(poly=>poly.length>=3&&reaches(poly,x0,y0,x1,y1));
+    return reaches(poly,x0,y0,x1,y1);
   };
+  for(const {poly,lo,hi} of ranges){
+    if(poly.length<3)continue;
+    for(let tx=lo[0];tx<=hi[0];tx++)for(let ty=lo[1];ty<=hi[1];ty++){
+      const i=(tx-t0[0])*rows+ty-t0[1];
+      if(hits[i]===2)continue;
+      if(into(poly,tx,ty,COVER_DEPTH))hits[i]=2;
+      else if(!hits[i]&&into(poly,tx,ty,EDGE_DEPTH))hits[i]=1;
+    }
+  }
+  // A later mesh can fill an earlier edge. Emit both sets in tile order as before.
   const tiles=new Set(),edges=new Set();
+  let i=0;
   for(let tx=t0[0];tx<=t1[0];tx++)for(let ty=t0[1];ty<=t1[1];ty++){
-    if(into(tx,ty,COVER_DEPTH))tiles.add(`${tx},${ty}`);
-    else if(into(tx,ty,EDGE_DEPTH))edges.add(`${tx},${ty}`);
+    const hit=hits[i++];
+    if(hit)(hit===2?tiles:edges).add(`${tx},${ty}`);
   }
   if(!tiles.size&&!edges.size)return null;
   const level=Math.max(0,Math.min(dims[2]-1,Math.floor((base-origin[2])/size[2]+1e-3)));
