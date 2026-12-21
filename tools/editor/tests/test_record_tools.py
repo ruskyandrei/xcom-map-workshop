@@ -189,6 +189,26 @@ class BuildOutputsTests(unittest.TestCase):
         self.assertEqual(bo.unnamed_copies(native, dict(quick=True)), [])
         self.assertEqual(bo.unnamed_copies(native, None), [])
 
+    def test_ordered_native_fields_preserve_explicit_empty_zones_and_unknowns(self):
+        import native_edit
+        order = ('streamHides streamMoves streamValues streamAdds streamWaves streamRemoves levelLandings '
+                 'councilLanding councilRope retag dropPatches streamAreas streamScripts dropStreams streamClears '
+                 'cleared landingZones skyranger spawnRules carriedEffects backgroundSound breakAssets diagonalCover '
+                 'kismetCuts atmosphere sun').split()
+        self.assertEqual(list(native_edit.PASSTHROUGH), order)
+        self.assertTrue(set(order) <= set(bo.code_lanes()))
+        spec = dict(objects=[], future='kept', **{k: [k] for k in reversed(order)})
+        before = copy.deepcopy(spec)
+        patch, edit = native_edit.native_split(spec)
+        self.assertEqual(spec, before)
+        self.assertEqual(patch, dict(objects=[], future='kept'))
+        self.assertEqual([k for k in edit if k in order], order)
+        self.assertIs(edit['dropPatches'], True)
+        self.assertIsNot(edit['dropStreams'], spec['dropStreams'])
+        for empty in (None, [], {}, False, 0):
+            _, edit = native_edit.native_split(dict(objects=[], **dict.fromkeys(order, empty)))
+            self.assertEqual([k for k in edit if k in order], [] if empty is None else ['landingZones'])
+
     def test_the_lanes_named_in_the_code_hold_the_listed_ones(self):
         found = bo.code_lanes()
         self.assertTrue(set(bo.LANES) <= set(found))

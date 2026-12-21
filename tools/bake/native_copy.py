@@ -4977,54 +4977,23 @@ def edit_state(src, out, variant, doc, **options):
     writes it (native-edit.json: compiler.native_split's dict of lanes), or a list of copies alone; `options` are the
     state's other inputs (bake, cache, receivers_near, jobs, tiles, edit_spec, piece_cache, base). Each lane goes to
     its field as it is, and each copy through copy_record."""
-    copies, break_originals, hides, assemblies, lights, covers, buildings, edits = [], [], [], [], None, [], [], []
-    hidden_ladders = []
-    cleared = landing_zones = carried_effects = effects = sounds = flares = spawns = background_sound = retag = None
-    skyranger = None
-    diagonal_cover = atmosphere = sun = None
-    kismet_cuts, floor_listings = [], []
-    stream_tiles, piece_flags, flag_ladders, piece_blasts, piece_states, piece_durability = [], [], [], [], [], []
-    starter_actors = ()
-    if isinstance(doc, dict):
-        starter_actors = tuple((doc.get('starterGround') or {}).get('actors') or [])
-        assemblies = doc.get('assemblies') or []
-        lights = doc.get('lights')
-        covers = doc.get('covers') or []
-        hidden_ladders = doc.get('hiddenLadders') or []
-        buildings = doc.get('buildings') or []
-        edits = doc.get('buildingEdits') or []
-        cleared = doc.get('cleared')
-        landing_zones = doc.get('landingZones')
-        skyranger = doc.get('skyranger')
-        retag = doc.get('retag')
-        carried_effects = doc.get('carriedEffects')
-        effects, sounds, flares = doc.get('effects'), doc.get('sounds'), doc.get('flares')
-        spawns = doc.get('spawns')
-        background_sound = doc.get('backgroundSound')
-        stream_tiles = doc.get('streamTiles') or []
-        piece_flags = doc.get('pieceFlags') or []
-        flag_ladders = doc.get('pieceFlagLadders') or []
-        piece_blasts = doc.get('pieceBlasts') or []
-        piece_states = doc.get('pieceStates') or []
-        piece_durability = doc.get('pieceDurability') or []
-        diagonal_cover = doc.get('diagonalCover')
-        kismet_cuts = doc.get('kismetCuts') or []
-        floor_listings = doc.get('floorListings') or []
-        atmosphere = doc.get('atmosphere')
-        sun = doc.get('sun')
-        doc, break_originals, hides = doc.get('copies') or [], doc.get('breakOriginals') or [], doc.get('hides') or []
-    for c in doc:
-        copies.append(copy_record(c))
-    return BuildState(src, out, variant, copies, break_originals=break_originals, hides=hides, assemblies=assemblies,
-                      lights=lights, covers=covers, hidden_ladders=hidden_ladders, buildings=buildings,
-                      building_edits=edits, cleared=cleared,
-                      landing_zones=landing_zones, skyranger=skyranger, retag=retag, carried_effects=carried_effects,
-                      stream_tiles=stream_tiles,
-                      piece_flags=piece_flags, flag_ladders=flag_ladders, effects=effects, sounds=sounds, flares=flares,
-                      spawns=spawns, background_sound=background_sound, piece_blasts=piece_blasts,
-                      piece_states=piece_states, piece_durability=piece_durability, diagonal_cover=diagonal_cover,
-                      kismet_cuts=kismet_cuts, atmosphere=atmosphere, sun=sun,
-                      floor_listings=floor_listings, starter_actors=starter_actors, **options)
+    if not isinstance(doc, dict):
+        doc = {'copies': doc}
+    copies = [copy_record(c) for c in doc.get('copies') or []]
+    return BuildState(
+        src, out, variant, copies, break_originals=doc.get('breakOriginals') or [], hides=doc.get('hides') or [],
+        assemblies=doc.get('assemblies') or [], lights=doc.get('lights'), covers=doc.get('covers') or [],
+        hidden_ladders=doc.get('hiddenLadders') or [], buildings=doc.get('buildings') or [],
+        building_edits=doc.get('buildingEdits') or [], cleared=doc.get('cleared'), landing_zones=doc.get('landingZones'),
+        skyranger=doc.get('skyranger'), retag=doc.get('retag'), carried_effects=doc.get('carriedEffects'),
+        effects=doc.get('effects'), sounds=doc.get('sounds'), flares=doc.get('flares'), spawns=doc.get('spawns'),
+        background_sound=doc.get('backgroundSound'), stream_tiles=doc.get('streamTiles') or [],
+        piece_flags=doc.get('pieceFlags') or [], flag_ladders=doc.get('pieceFlagLadders') or [],
+        piece_blasts=doc.get('pieceBlasts') or [], piece_states=doc.get('pieceStates') or [],
+        piece_durability=doc.get('pieceDurability') or [], diagonal_cover=doc.get('diagonalCover'),
+        kismet_cuts=doc.get('kismetCuts') or [], atmosphere=doc.get('atmosphere'), sun=doc.get('sun'),
+        floor_listings=doc.get('floorListings') or [], starter_actors=tuple((doc.get('starterGround') or {}).get('actors') or []),
+        **options)
 
 
 def main():

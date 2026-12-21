@@ -293,7 +293,8 @@ def code_lanes():
     takes) and the native edit's keys native_copy.py reads (doc.get(...)), with LANES."""
     use_paths()
     import compiler
-    found = set(LANES)
+    import native_edit
+    found = set(LANES).union(native_edit.PASSTHROUGH)
     try:
         src = inspect.getsource(compiler.native_split)
         found |= set(re.findall(r"native\['(\w+)'\]", src))
@@ -308,7 +309,7 @@ def code_lanes():
     copier = TOOLS / 'bake' / 'native_copy.py'
     try:
         text = copier.read_text(encoding='utf-8')
-        block = text[text.index('if isinstance(doc, dict):'):text.index('for c in doc:')]
+        block = text[text.index('def edit_state('):text.index('def main():')]
         found |= set(re.findall(r"doc\.get\('(\w+)'\)", block))
     except (OSError, ValueError):
         pass

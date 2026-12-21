@@ -21,6 +21,16 @@ NATIVE_CLASSES = ('XComLevelActor', 'XComOpacityFadeLevelActor', 'StaticMeshActo
                   'XComFracLevelActor', 'XComDecoFracLevelActor', 'KAsset')
 
 
+# Top-level fields the native writer takes, in the serialized order of the existing format.
+PASSTHROUGH = (
+    'streamHides', 'streamMoves', 'streamValues', 'streamAdds', 'streamWaves', 'streamRemoves',
+    'levelLandings', 'councilLanding', 'councilRope', 'retag', 'dropPatches', 'streamAreas',
+    'streamScripts', 'dropStreams', 'streamClears', 'cleared', 'landingZones', 'skyranger',
+    'spawnRules', 'carriedEffects', 'backgroundSound', 'breakAssets', 'diagonalCover',
+    'kismetCuts', 'atmosphere', 'sun',
+)
+
+
 def native_split(spec):
     """(patch spec, native edit): the spec without what the Build does in the variant map itself, and that as
     tools/bake/native_copy.py takes it: `copies` (actor, location, rotation, label, box, and breakGroup when the copy
@@ -87,31 +97,6 @@ def native_split(spec):
     hidden_ladders = []
     floor_listings = []
     effect_lanes = {}
-    stream_hides = out.pop('streamHides', None)
-    stream_moves = out.pop('streamMoves', None)
-    stream_values = out.pop('streamValues', None)
-    stream_adds = out.pop('streamAdds', None)
-    stream_waves = out.pop('streamWaves', None)
-    stream_removes = out.pop('streamRemoves', None)
-    level_landings = out.pop('levelLandings', None)
-    council_landing = out.pop('councilLanding', None)
-    council_rope = out.pop('councilRope', None)
-    retag = out.pop('retag', None)
-    drop_patches = out.pop('dropPatches', None)
-    stream_areas = out.pop('streamAreas', None)
-    stream_scripts = out.pop('streamScripts', None)
-    drop_streams = out.pop('dropStreams', None)
-    stream_clears = out.pop('streamClears', None)
-    cleared, zones = out.pop('cleared', None), out.pop('landingZones', None)
-    skyranger = out.pop('skyranger', None)
-    spawn_rules = out.pop('spawnRules', None)
-    carried = out.pop('carriedEffects', None)
-    sound = out.pop('backgroundSound', None)
-    break_assets = out.pop('breakAssets', None)
-    diagonal = out.pop('diagonalCover', None)
-    kismet_cuts = out.pop('kismetCuts', None)
-    atmosphere = out.pop('atmosphere', None)
-    sun = out.pop('sun', None)
     for obj in spec['objects']:
         if obj.get('type') == 'buildings':
             buildings += obj['buildings']
@@ -260,57 +245,15 @@ def native_split(spec):
         native['buildingEdits'] = edits
     if moves:
         native['assemblies'] = moves
-    if stream_hides:
-        native['streamHides'] = stream_hides
-    if stream_moves:
-        native['streamMoves'] = stream_moves
-    if stream_values:
-        native['streamValues'] = stream_values
-    if stream_adds:
-        native['streamAdds'] = stream_adds
-    if stream_waves:
-        native['streamWaves'] = stream_waves
-    if stream_removes:
-        native['streamRemoves'] = stream_removes
-    if level_landings:
-        native['levelLandings'] = level_landings
-    if council_landing:
-        native['councilLanding'] = council_landing
-    if council_rope:
-        native['councilRope'] = council_rope
-    if retag:
-        native['retag'] = retag
-    if drop_patches:
-        native['dropPatches'] = True
-    if stream_areas:
-        native['streamAreas'] = stream_areas
-    if stream_scripts:
-        native['streamScripts'] = stream_scripts
-    if drop_streams:
-        native['dropStreams'] = list(drop_streams)
-    if stream_clears:
-        native['streamClears'] = stream_clears
-    if cleared:
-        native['cleared'] = cleared
-    if zones is not None:
-        native['landingZones'] = zones
-    if skyranger:
-        native['skyranger'] = skyranger
-    if spawn_rules:
-        native['spawnRules'] = spawn_rules
-    if carried:
-        native['carriedEffects'] = carried
-    if sound:
-        native['backgroundSound'] = sound
-    if break_assets:
-        native['breakAssets'] = break_assets
-    if diagonal:
-        native['diagonalCover'] = diagonal
-    if kismet_cuts:
-        native['kismetCuts'] = kismet_cuts
-    if atmosphere:
-        native['atmosphere'] = atmosphere
-    if sun:
-        native['sun'] = sun
+    for field in PASSTHROUGH:
+        value = out.pop(field, None)
+        # An explicit empty landing list clears inherited zones. Other empty lanes are omitted.
+        if value is None or (field != 'landingZones' and not value):
+            continue
+        if field == 'dropPatches':
+            value = True
+        elif field == 'dropStreams':
+            value = list(value)
+        native[field] = value
     native.update(effect_lanes)
     return out, native
