@@ -397,7 +397,6 @@ class BuildRunner:
     def start(self, project_id, quick=False, *, options=None):
         """Start building the saved project; `quick`: build.py --quick, the edit without its lighting baked. The
         project is captured first (capture), and build.py builds that snapshot."""
-        options = package_options({} if options is None else options)
         attempt_id = str(uuid4())
         folder = self.attempts() / attempt_id
         try:

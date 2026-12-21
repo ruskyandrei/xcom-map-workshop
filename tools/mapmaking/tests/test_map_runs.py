@@ -429,12 +429,14 @@ class Building(fx.Computer):
         with self.assertRaises(Stop) as stop:
             map_runs.package_of(run)
         self.assertEqual(stop.exception.code, 'stale-build')
+        self.assertEqual(stop.exception.next, 'mapmaker build yard --compact --paint-256, then the checks again')
 
     def test_quick_build_cannot_silently_ignore_the_paint_option(self):
         self.quick([dict(state='built')])
         with self.assertRaises(Stop) as stop:
             self.build(paint256=True)
         self.assertEqual(stop.exception.code, 'stale-build')
+        self.assertEqual(stop.exception.next, 'mapmaker build yard --quick --paint-256')
         request = self.stand.asked('POST', '/projects/%s/build' % self.id)[0][2]
         self.assertEqual(request, dict(quick=True, packageOptions=dict(paint256=True)))
 

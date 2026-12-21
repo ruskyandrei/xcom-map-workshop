@@ -1435,7 +1435,7 @@ class BuiltRun:
         return upk
 
     def again(self):
-        return 'mapmaker build %s%s, then the checks again' % (self.key, ' --quick' if self.build.get('mode') == 'quick' else '')
+        return map_runs.build_again(self.key, self.build) + ', then the checks again'
 
     def stale_words(self, during=False):
         built = (self.run.record.get('project') or {}).get('revision')

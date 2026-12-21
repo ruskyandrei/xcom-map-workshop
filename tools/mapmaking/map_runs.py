@@ -389,13 +389,22 @@ def package_of(run, builds=None):
     return folder, manifest
 
 
+def build_again(key, build):
+    """Keep the verified build's choices in retry instructions, including after a stale check."""
+    from builds import PACKAGE_FLAGS
+    options = build.get('packageOptions') or {}
+    flags = ['--quick'] if build.get('mode', 'quick') == 'quick' else []
+    flags.extend(flag for name, flag in PACKAGE_FLAGS.items() if isinstance(options, dict) and options.get(name) is True)
+    return ' '.join(['mapmaker', 'build', key, *flags])
+
+
 def proven_build(run):
     """The run's build part, when it is one a package can be proven against: Stop (unavailable) when the run has no
     build, one that did not end built, or one recorded before builds were proven field by field."""
     build = run.record.get('build')
     if not build:
         raise Stop(UNAVAILABLE, 'the run %s has no build' % run.name, next='mapmaker build %s --quick' % run.map.key)
-    again = 'mapmaker build %s%s' % (run.map.key, ' --quick' if build.get('mode', 'quick') == 'quick' else '')
+    again = build_again(run.map.key, build)
     if build.get('state', 'built') != 'built':
         raise Stop(UNAVAILABLE, 'the %s build of run %s did not end built (%s%s): it has no package to read' % (
             build.get('mode'), run.name, build['state'], ': %s' % build['error'] if build.get('error') else ''),
@@ -413,7 +422,7 @@ def prove(run, manifest, files):
     restore), or (code `stale-materials`) when a game material it brought came from a map that changed since."""
     build = run.record['build']
     problems = identity_problems(build['identity'], manifest)
-    again = 'mapmaker build %s%s' % (run.map.key, ' --quick' if build.get('mode') == 'quick' else '')
+    again = build_again(run.map.key, build)
     if problems or files != build['files']:
         raise Stop(CONFLICT, 'the package of %s is no longer the one run %s built (%s): what that run found about it is '
                    'stale' % (build['variant'], run.name, problem_words(problems) or 'its files differ'), code='stale-build',
@@ -654,7 +663,7 @@ def _follow_quick(client, run, project_id, key, wait):
         if job.get('attempt') != attempt:
             build.update(state='replaced', error='another build of the project (attempt %s) took this one\'s place' % job.get('attempt'))
             run.save()
-            raise Stop(CONFLICT, 'another build of the project took this one\'s place', next='mapmaker build %s --quick' % key)
+            raise Stop(CONFLICT, 'another build of the project took this one\'s place', next=build_again(key, build))
         return job.get('state') != 'running' and job
     try:
         job, _ = client.follow('/projects/%s/build.json' % project_id, done, wait, every=2,
@@ -722,7 +731,7 @@ def _follow_queue(client, view, run, project_id, key, wait):
         elif error.conflict:
             build.update(state='refused', error=error.message)
             run.save()
-            raise Stop(CONFLICT, 'not queued: %s' % error.message, next='mapmaker build %s again' % key)
+            raise Stop(CONFLICT, 'not queued: %s' % error.message, next=build_again(key, build))
         else:
             raise
     build.update(state='running', started=now())
@@ -739,7 +748,7 @@ def _follow_queue(client, view, run, project_id, key, wait):
     def done(answer):
         row = next((i for i in answer.get('items') or [] if i.get('project') == project_id), None)
         if row is None:
-            ended('replaced', 'the project left the build queue before it was built', 'mapmaker build %s' % key)
+            ended('replaced', 'the project left the build queue before it was built', build_again(key, build))
         if build['request'].get('recovered') and row.get('requestId') != request['requestId']:
             ended('replaced', 'The recovered queue request was replaced.', 'Check the workspace queue.')
         job = row.get('job') or {}
@@ -755,7 +764,7 @@ def _follow_queue(client, view, run, project_id, key, wait):
             run.save()
         elif item is not None and row.get('itemId') != item:
             ended('replaced', 'the project\'s row of the build queue was put in another\'s place (item %s, now %s)' % (item, row.get('itemId')),
-                  'mapmaker build %s' % key)
+                  build_again(key, build))
         if row.get('attempt') and row['attempt'] != build.get('attempt'):
             if build.get('attempt'):
                 build.setdefault('earlier', []).append(build['attempt'])     # (the queue started it again)
@@ -809,7 +818,7 @@ def build_saved(ws, key, client, quick=True, wait=None, *, compact=False, paint2
     else:
         state, error, attempt, build_id, digest, tail = _follow_queue(client, view, run, project_id, key, wait)
     build.update(attempt=attempt, ended=now(), **({'buildId': build_id} if build_id else {}))
-    again = 'mapmaker build %s%s' % (key, ' --quick' if quick else '')
+    again = build_again(key, build)
     if state != 'built':
         build.update(state=state if state in ('failed', 'cancelled') else 'failed', error=error or (tail[-1] if tail else None))
         log = run.path('build-failed.txt')

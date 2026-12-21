@@ -301,6 +301,10 @@ class Builds(unittest.TestCase):
                 except HTTPError as e: return e.code, json.loads(e.read())
             self.assertEqual(call('GET', f'/projects/{ID}/build.json')[1]['state'], 'idle')
             self.assertEqual(call('POST', f'/projects/{ID}/build', origin='http://evil.example')[0], 403)
+            for invalid in (None, [], {'compact': 'yes'}, {'paint256': 1}, {'other': True}):
+                payload = json.dumps(dict(packageOptions=invalid)).encode()
+                self.assertEqual(call('POST', f'/projects/{ID}/build', body=payload)[0], 400)
+            self.assertEqual(call('GET', f'/projects/{ID}/build.json')[1]['state'], 'idle')
             # the page's Build and its first poll on one kept-alive connection: the POST's body is read, so the poll
             # isn't taken for a request named '{}GET'
             connection = HTTPConnection('127.0.0.1', server.server_port, timeout=10)
