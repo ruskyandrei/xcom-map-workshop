@@ -1034,7 +1034,7 @@
           <div id="managerAllModes" class="pmallmodes" hidden>Set all to <button type="button" class="link" data-mode="additional">Additional</button> · <button type="button" class="link" data-mode="replace">Replace</button></div>
           <ul id="managerPicked" class="pmpicked" aria-label="Selected projects and how each goes into the game"></ul>
           <label title="On by default for queued builds. Turn off for faster standard compression."><input type="checkbox" id="managerCompact"> Smaller packages (lossless)</label>
-          <label title="Reduces close-up paint detail on these builds only"><input type="checkbox" id="managerPaint256"> Reduce painted ground to 256 px</label>
+          <label title="On by default for queued builds. Uncheck for 512 px and finer detail up close."><input type="checkbox" id="managerPaint256"> Reduce painted ground to 256 px</label>
           <div class="pmactions">
             <button id="managerBuild" type="button">Build</button>
             <button id="managerInstall" class="primary" type="button">Install in the game</button>
@@ -1434,7 +1434,7 @@
       </label>
       <label id="buildPaintRow" class="bakeoption" hidden>
         <input id="buildPaint256" type="checkbox">
-        <span><strong>Reduce painted ground to 256 px per page</strong><small>Optional. Loses close-up detail in this build. Leaves the saved paint untouched.</small></span>
+        <span><strong>Reduce painted ground to 256 px per page</strong><small>On by default with baked lighting. Fine marks may look softer. Uncheck for 512 px. Saved paint stays unchanged.</small></span>
       </label>
       <p id="buildBakeNote" class="optionsnote warn" hidden></p>
       <label id="buildSavingRow" class="bakeoption" for="buildSaving" hidden>
@@ -1443,6 +1443,7 @@
           <small id="buildSavingHelp"></small>
         </span>
       </label>
+      <div id="buildDisk" class="builddisk" role="status" hidden></div>
       <div id="buildWeight" class="wbox" role="note" aria-label="What your assets add to the map" hidden></div>
       <div class="buildoptionsfoot"><span id="buildEstimate" class="buildestimate" role="status"></span><button id="buildOptionsCancel" type="button">Cancel</button><button id="buildOptionsLast" type="button" title="Install the project's last build as it is, without building" hidden>Install last build</button><button id="buildOptionsOk" class="primary" type="submit">Build</button></div>
     </form>
@@ -1517,6 +1518,7 @@
     <section class="panel buildbox" role="dialog" aria-modal="true" aria-labelledby="buildTitle" aria-describedby="buildNote">
       <div class="buildhead"><span id="buildIcon" class="buildicon spin" aria-hidden="true"></span><h2 id="buildTitle">Building</h2><span id="buildClock" class="buildclock" title="Time so far"></span></div>
       <p id="buildNote" class="buildnote"></p>
+      <div id="buildResultDisk" class="builddisk" hidden></div>
       <div id="buildBar" class="buildbar" role="presentation"><span></span></div>
       <div id="buildBarText" class="buildbartext" role="status"></div>
       <ol id="buildSteps" class="buildsteps"></ol>

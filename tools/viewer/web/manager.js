@@ -509,9 +509,7 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
   // Build: the open project saved first if it is ticked and changed, then the ticked readable projects queued in the
   // list's order (the ones the filter hides too). A stopped queue takes them and stays stopped.
   function resetPackageChoices() {
-    if (!els.compact) return;
-    els.compact.checked = true;
-    els.paint256.checked = false;
+    if (els.compact) els.compact.checked = els.paint256.checked = true;
   }
   if (els.build) els.build.onclick = async () => {
     if (queueBusy || !queue) return;
