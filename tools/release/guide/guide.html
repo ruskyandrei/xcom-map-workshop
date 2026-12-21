@@ -2734,12 +2734,27 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   Keep the materials they use in the library. To make a variation, edit a wall and save another look.</p>
 
 <h3 id="asset-share">Share assets and restore missing ones</h3>
+<p>To share several assets in one ZIP, open <b class="ui">Assets</b> and click
+  <b class="ui">Export pack…</b> beside <b class="ui">Import…</b>.</p>
+<ol>
+  <li>Tick saved models, materials and looks across searches and filters. To start with assets used on the
+    open map, choose <b class="ui">In this map</b> and <b class="ui">Select all shown</b>.</li>
+  <li>Expand <b class="ui">Included automatically</b> to see wrecks and required materials.
+    The pack includes each once, even when several models share it. If something is missing, restore it
+    or deselect the asset that needs it.</li>
+  <li>Choose <b class="ui">Review pack…</b>, check the contents, name the file and click
+    <b class="ui">Export ZIP</b>. The pack includes retained sources and credits. Several saved looks in
+    one pack require an editor that supports version 2 bundles.</li>
+  <li>Drop that ZIP on the receiving editor's <b class="ui">Assets</b> window, review the list and click
+    <b class="ui">Import</b>. The <b class="ui">Imported pack</b> filter shows everything in the pack,
+    including reused assets. Choose <b class="ui">All</b> to return to the whole library.</li>
+</ol>
 <p>Select an asset card and choose <b class="ui">Export</b>. The <code>.zip</code> bundle carries its
   files and the assets it uses, such as a model's wreck and its materials. Game materials travel by name.
   Check the list for missing items, and share only files you have permission to pass on.</p>
 <p>Import the zip from <b class="ui">Assets</b>. If the library has different content under the same ID,
   review what already uses it. <b class="ui">Keep both</b> gives the incoming asset a separate ID.
-  <b class="ui">Replace</b> updates the one you already have and can change existing maps and prefabs,
+  <b class="ui">Replace yours</b> updates the one you already have and can change existing maps and prefabs,
   even through another model's material or wreck.</p>
 <p>A saved project names assets in your library. Send the bundles with the project if another editor
   needs to build it. Players using the <a href="#map-packs">built map pack</a> need only the pack.</p>

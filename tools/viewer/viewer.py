@@ -1476,7 +1476,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return True
             # (a model reimported, a model or a prefab exported as a bundle, a bundle imported: asset_exchange.py)
             import asset_exchange
-            if method != 'GET' and (parts[1:2] == ['bundles'] or parts[3:4] == ['reimport']) and not self.same_origin():
+            if method != 'GET' and (parts[1:2] in (['bundles'], ['packs']) or parts[3:4] == ['reimport']) and not self.same_origin():
                 raise ProjectError(403, 'Changes are only accepted from the viewer itself.')
             exchanged = None if lit is not None or offered is not None else asset_exchange.answer(
                 method, parts[1:], query, store, self.builds.cache, self.prefabs, self.projects, self.body_json,

@@ -3179,16 +3179,27 @@ digest); a write is behind the server's same-origin check and answered with `Cac
     an agent's offer of one model (`asset_transfers.bundle_of`) uses it too. The same content makes the same bytes.
   - **Its entries:** `bundle.json`, `README.txt`, `models/<id>/asset.json`, `models/<id>/model.glb`,
     `models/<id>/source/<file>` and `prefabs/<uuid>.json`.
-  - **The manifest:** `{schema: "xcom-map-workshop/bundle", bundleVersion: 1, editor, readme {path, bytes, sha256},
+  - **The manifest:** `{schema: "xcom-map-workshop/bundle", bundleVersion: 1|2, editor, selected?, readme {path, bytes, sha256},
     contents [{kind, id, revision, name, digest?, licence?, credits?, uses?, files [{path, role, bytes, sha256}]}],
     missing [{kind, id, by, words}]}`.
-  - **`kind` is open:** this editor takes `model` and `prefab`, and refuses any other kind by name (`bundle-kind`). A
-    later editor adds materials (`materials/<id>/...`, section 27g) and saved looks (`looks/<id>/look.json`, section
-    27j).
+  - The editor accepts `model`, `prefab`, `material` (`materials/<id>/...`, section 27g) and `look`
+    (`looks/<id>/look.json`, section 27j). Unknown kinds are refused by name (`bundle-kind`).
+  - [Asset packs](../tools/viewer/asset_packs.py) carry `selected`, a nonempty list of distinct
+    `kind/id` keys. Every other record must be required by the selection. The reader follows actual
+    model slots, wrecks, wreck slots and look zones. Missing, repeated or unrelated assets and prefabs
+    are refused. Version 2 allows several saved looks. Exports with at most one look stay at version 1.
   - **It holds** nothing of the game's, nothing derived (cache geometry, textures, pictures), none of a library's
     bookkeeping (previous revisions, deleted assets, uploads, favourites) and no folder of the computer. A record
     carries its file's name alone, as the library keeps it.
 - **Exports:**
+  - **`POST /assets/packs/preview`** takes `{selected}`. It checks the saved set under a single library
+    read lock, then validates models, pictures and ZIP limits. It returns `{selected, stamp, file, bytes,
+    zipBytes, bundleVersion, gameReferences, missing: [], contents}`. Each content row also gives
+    `requiredBy`, the keys of the assets that directly depend on it.
+  - **`POST /assets/packs/export`** takes `{selected, stamp, name}`. The response is the reviewed ZIP,
+    or 409 `changed` if the bytes differ. Both routes require the editor's origin. The workspace command
+    `mapmaker asset export --select model/crate --select material/blue --preview` uses the same checks.
+    Repeat without `--preview` and with `--stamp <stamp>` to write that selection.
   - **`GET /assets/bundles/model/<id>.json`** and **`GET /assets/bundles/prefab/<id>.json?models=1|0`** say what the
     bundle would hold: `{contents [{kind, id, name, revision, bytes}], missing, bytes, zipBytes, file, kind, id, name,
     withModels}`.
@@ -3249,9 +3260,13 @@ digest); a write is behind the server's same-origin check and answered with `Cac
       at the same revision is a fresh review. A conflict left unanswered is a 400 `choice` naming each.
     - A replace's write holds the content digest it was reviewed over (`commit_many` items' `digest`, checked in its
       lock with the revision), so a change between the import's own plan and its write is a 409 `changed` too.
-    - Otherwise every model to write and the prefab are written as one change (`AssetStore.commit_many`):
-      - Every model is staged whole first. Each folder is put in under one journal
-        (`.workshop/journal/many-<id>.json`, `publication.swap_many`).
+    - On a pack the plan includes `selected`, `gameAssets` and each row's `requiredBy`. Local files
+      that an import would reuse are checked before relying on them. The result returns `selected`
+      with the resolved source and destination IDs in `imported`.
+    - Otherwise the writes form one change (`AssetStore.commit_many`).
+      - Every model, material and saved look is staged whole first. All steps use one journal
+        (`.workshop/journal/many-<id>.json`, `publication.swap_many`). Journals with individual
+        look files use version 2. Recovery also understands the earlier final-look receipt.
       - The prefab, its references remapped to the ids and revisions written here and its schema this editor's, is
         validated, then saved last by its own store.
       - A failure at any step leaves every asset and the prefab as they were.
@@ -3852,16 +3867,14 @@ said and given as near as it can be, never refused: a face showing a side of ano
 a form this editor's rule does not read are left out (`look-zones`). The base look's donor is the caller's to set (the
 page makes the wall again on it, as a look change does; the map maker sets `from` and `components`).
 
-**Bundles** ([asset_bundles.py](../tools/viewer/asset_bundles.py), bundle version 1, its kinds `model`, `material`,
-`look`, `prefab`): a look travels as `looks/<id>/look.json` (its record as the store keeps it, its one file, declared
-with its size, SHA-256 and content digest), after the materials from pictures it names (each once; one the library
-can't give named in `missing`); the game's materials go by name. One look a bundle, never beside a prefab
-(`bundle-looks`: a look is written last, as a prefab is). `GET /assets/bundles/look/<id>.json|.zip` exports one, as the
+**Bundles** ([asset_bundles.py](../tools/viewer/asset_bundles.py)) carry each look as `looks/<id>/look.json`
+with its size, SHA-256 and content digest. Picture materials travel once and game materials go by name.
+Version 1 allows one saved look and version 2 allows several. Looks cannot travel alongside a prefab.
+`GET /assets/bundles/look/<id>.json|.zip` exports one, as the
 Assets side's Export and `mapmaker asset export <id> --type look` do. An import
 ([asset_exchange.py](../tools/viewer/asset_exchange.py)) judges it by its content with the materials it names pointed
 where they end up here (the plan's `looks`: add, same, reuse, conflict with `keepAs` and `choices`), writes its
-materials first and the look last (AssetStore.commit_many's `look`: all or none; a change cut short is settled by the
-next recovery, the look's file read back as `_landed`), its zones pointed at where each material ended up. A prefab or
+materials and looks together and points each zone at its resolved material. A prefab or
 a project whose walls were given a look carries nothing of it: each wall holds its own copy, and its bundle carries the
 materials those copies name.
 

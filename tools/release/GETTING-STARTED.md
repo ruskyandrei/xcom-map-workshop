@@ -336,8 +336,23 @@ What to know:
    Save a wall's look to reuse the finish while keeping each wall's dimensions, cap and openings.
 
 **Back up your assets with your projects.** Project and prefab JSON files refer to the library by ID.
-When you share an editable project, export the assets it uses from **Open → Assets** and send the ZIP
-files too. A player using the built map needs only the build.
+When you share an editable project, send its assets with it. A player using the built map needs only the build.
+
+### Sharing an asset pack
+
+1. Choose **Open → Assets → Export pack…**. Tick saved models, materials and looks. Search and switch
+   filters without losing ticks. **In this map** and **Select all shown** are useful for sharing a map's assets.
+2. Expand **Included automatically** to see which models and looks need each extra file. A shared material
+   travels once. If a file is missing, restore it or deselect the asset that needs it and check again.
+3. Choose **Review pack…**, enter a file name and click **Export ZIP**. The ZIP carries saved settings,
+   models, wrecks, retained sources, picture files and the supplied licences and credits. Check you may
+   share these files. A pack with several looks needs an editor that reads version 2 bundles.
+4. In the receiving editor, drop the ZIP on **Open → Assets** or choose **Import…**. Review any conflicts.
+   **Keep both** preserves local work and connects incoming assets to their new IDs. **Replace yours** changes
+   the local asset and can affect maps that already use it. Identical content is reused.
+5. Click **Import**. **Imported pack** shows the resulting cards. Choose **All** to see the whole library.
+   Place models from **Add → Models** or choose the imported materials and looks on a piece. Game resources
+   come from the recipient's installation.
 
 ## Using prefabs
 

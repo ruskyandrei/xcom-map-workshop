@@ -3,7 +3,7 @@
 // Import a model window and the asset view use. Each call answers the server's JSON or throws its refusal (api.js call:
 // the Error's message is the server's words, with status and body). An upload goes by XMLHttpRequest, the one way a
 // page hears how far a body has gone (fetch does not), and can be stopped part way; nothing is kept of a file cut off.
-import { call } from './api.js';
+import { call, refusal, sendJson } from './api.js';
 
 const id = aid => encodeURIComponent(aid);
 
@@ -123,6 +123,15 @@ export const exportSummary = (kind, aid, models = true) =>
   call('GET', `/assets/bundles/${kind}/${id(aid)}.json${kind === 'prefab' ? `?models=${models ? 1 : 0}` : ''}`, undefined, { init: { cache: 'no-store' } });
 /** The address of a bundle's file, to save (a link's `download`). */
 export const bundleAddress = (kind, aid, models = true) => `/assets/bundles/${kind}/${id(aid)}.zip${kind === 'prefab' ? `?models=${models ? 1 : 0}` : ''}`;
+/** The saved assets and dependencies a pack will carry, and the stamp to hold the download to. */
+export const previewPack = (selected, signal) => call('POST', '/assets/packs/preview', { selected }, { init: { signal } });
+/** The checked ZIP. Keep the name the server chose after making it safe for a file. */
+export async function exportPack(selected, stamp, name, signal) {
+  const response = await sendJson('POST', '/assets/packs/export', { selected, stamp, name }, { signal });
+  if (!response.ok) throw await refusal(response);
+  const file = response.headers.get('Content-Disposition')?.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+  return { blob: await response.blob(), file: file ? decodeURIComponent(file) : `${name}.zip` };
+}
 /** A bundle sent (uploadModel's, `bundle`) checked whole and judged against the library (asset_exchange.plan), or
  *  {ok: false, refused}. Nothing is written. */
 export const checkBundle = token => call('GET', `/assets/bundles/${token}.json`, undefined, { init: { cache: 'no-store' } });

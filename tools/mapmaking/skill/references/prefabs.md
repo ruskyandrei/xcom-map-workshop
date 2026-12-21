@@ -220,4 +220,4 @@ A prefab also travels as a file the user imports themselves: `mapmaker prefab ex
 the prefab, models and materials from pictures as one ZIP, even for a prefab with only a painted surface.
 Check `left-out` for missing assets. Without `--with-assets` the JSON references assets by ID and the recipient
 needs them in their own library. Use `mapmaker asset import <bundle.zip> --preview` to check an incoming
-bundle, then omit `--preview` to import it ([models.md](models.md#bundles-a-model-or-a-prefab-to-pass-on-as-one-file)).
+bundle, then omit `--preview` to import it ([models.md](models.md#single-assets-prefabs-and-zip-imports)).

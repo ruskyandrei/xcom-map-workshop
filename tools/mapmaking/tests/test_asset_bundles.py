@@ -4,6 +4,7 @@ own); a second, empty one imports the bundle and holds the same model, its mesh 
 naming it; a conflict stops an import naming --keep-both and --replace, each of which then takes it; a prefab exported
 without its models names them as left out; a bundle cut short is refused whole with nothing written. The user's own
 asset library is never read or written. Every model is made by the test."""
+import contextlib
 import io
 import json
 from pathlib import Path
@@ -53,6 +54,17 @@ class Bundles(fx.Computer):
 
     def run_in(self, ws, *argv):
         return main_json(*argv, '--workspace', ws.root)
+
+    def test_asset_pack_discovery_and_preview_help(self):
+        for command, phrases in [((), ['asset pack']), (('asset',), ['export', 'Workshop ZIP']),
+                                 (('asset', 'export'), ['--select model/crate', '--preview', '--stamp', 'requiredBy']),
+                                 (('asset', 'import'), ['data.plan.gameAssets', 'data.imported', '--keep-both'])]:
+            text = io.StringIO()
+            with contextlib.redirect_stdout(text), self.assertRaises(SystemExit) as stop:
+                mapmaker.main([*command, '--help'])
+            self.assertEqual(stop.exception.code, 0)
+            for phrase in phrases:
+                self.assertIn(phrase, ' '.join(text.getvalue().split()))
 
     def placed_prefab(self, ws, asset='market-stall', revision=1):
         piece = dict(actor=PL + 'Stall_copy1', **{'from': dict(package=pfx.DONOR, level='base', actor=PL + 'XComDestructibleActor_7')},
@@ -134,6 +146,72 @@ class Bundles(fx.Computer):
         code, answer = self.run_in(self.b, 'asset', 'import', bundle, '--replace')
         self.assertEqual((code, answer['data']['imported'][0]['action'], store.load('model', 'market-stall')['revision']),
                          (0, 'replaced', 2), answer)
+
+    def test_pack_export_rechecks_dependencies_and_preserves_the_destination(self):
+        source = asset_store.AssetStore(self.a.assets)
+        source.import_model(box_model(), name='Crate', asset_id='crate', file_name='crate.glb')
+        sf.save_material(source, 'paint')
+        code, bound = self.run_in(self.a, 'asset', 'set', 'crate', '--material', '1=paint')
+        self.assertEqual(code, 0, bound)
+        path = self.home / 'existing.zip'
+        path.write_bytes(b'prior export')
+        command = ('asset', 'export', '--select', 'model/crate', '--out', path)
+        code, preview = self.run_in(self.a, *command, '--preview')
+        self.assertEqual(code, 0, preview)
+        code, changed = self.run_in(self.a, 'asset', 'set', 'paint', '--type', 'material', '--repeat', '128x64')
+        self.assertEqual(code, 0, changed)
+        code, result = self.run_in(self.a, *command, '--stamp', preview['data']['stamp'])
+        self.assertEqual((code, result['data']['code']), (3, 'changed'), result)
+        self.assertIn('--preview', result['next'])
+        self.assertEqual(path.read_bytes(), b'prior export')
+        source.delete('material', 'paint')
+        code, result = self.run_in(self.a, *command)
+        self.assertNotEqual(code, 0, result)
+        self.assertEqual(result['data']['where'], 'material/paint')
+        self.assertEqual(result['data']['requiredBy'], ['model/crate'])
+        self.assertEqual(path.read_bytes(), b'prior export')
+
+    def test_material_only_pack_points_at_the_resolved_selection_and_verifies_reused_files(self):
+        source, dest = (asset_store.AssetStore(ws.assets) for ws in (self.a, self.b))
+        sf.save_material(source, 'limewash')
+        sf.save_material(source, 'blue-dado', colour=(10, 70, 110))
+        sf.save_material(dest, 'existing')
+        code, pack = self.run_in(self.a, 'asset', 'export', '--select', 'material/limewash', '--select', 'material/blue-dado')
+        self.assertEqual(code, 0, pack)
+        path = Path(pack['data']['file'])
+        code, result = self.run_in(self.b, 'asset', 'import', path)
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result['next'], 'mapmaker asset show existing --type material')
+        self.assertEqual(dest.capture('material', 'blue-dado')[2], source.capture('material', 'blue-dado')[2])
+        (dest.place('material', 'existing') / 'colour.png').write_bytes(b'damaged')
+        for flags in [('--preview',), ()]:
+            code, result = self.run_in(self.b, 'asset', 'import', path, *flags)
+            self.assertNotEqual(code, 0, result)
+            self.assertNotEqual(result['data']['code'], 'internal', result)
+            self.assertIn('material/existing', result['summary'])
+
+    def test_selection_requires_kind_and_id_and_stays_separate_from_single_export(self):
+        for flags in [(), ('--select', 'crate'), ('--select', 'prefab/table'), ('--select', 'model/../crate'),
+                      ('crate', '--select', 'model/crate'), ('--select', 'material/paint', '--type', 'material'),
+                      ('--select', 'model/crate', '--out', self.home / 'archive.txt'), ('crate', '--stamp', 'abc')]:
+            with self.subTest(flags=flags):
+                code, result = self.run_in(self.a, 'asset', 'export', *flags)
+                self.assertEqual((code, result['status']), (2, 'usage'), result)
+                self.assertTrue(result['next'])
+        self.assertFalse((self.a.root / 'bundles').exists())
+
+    def test_explicit_kind_separates_same_id_and_a_dependency_is_included_only_once(self):
+        source = asset_store.AssetStore(self.a.assets)
+        source.import_model(box_model(), name='Cart', asset_id='cart', file_name='cart.glb')
+        sf.save_material(source, 'cart')
+        code, bound = self.run_in(self.a, 'asset', 'set', 'cart', '--material', '1=cart')
+        self.assertEqual(code, 0, bound)
+        code, pack = self.run_in(self.a, 'asset', 'export', '--select', 'model/cart', '--select', 'material/cart',
+                                 '--select', 'model/cart', '--preview')
+        self.assertEqual(code, 0, pack)
+        self.assertEqual(pack['data']['selected'], ['model/cart', 'material/cart'])
+        self.assertEqual(len(pack['data']['contents']), 2)
+        self.assertFalse(Path(pack['data']['file']).exists())
 
     def test_material_preview_names_models_and_saved_maps_and_prefabs_using_them(self):
         source, dest = (asset_store.AssetStore(ws.assets) for ws in (self.a, self.b))

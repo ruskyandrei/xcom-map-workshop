@@ -111,6 +111,9 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
    and covers, and `mapmaker asset set <id> --cell 12` and its other options change what it is built as
    ([models.md](references/models.md)). `mapmaker asset list --editor` lists the user's own models, and
    `mapmaker asset fetch <id> --editor` copies one into the workspace to place it.
+   To share [an asset pack](references/models.md#asset-packs), preview the workspace selection with
+   `mapmaker asset export --select model/crate --select look/brick --preview --json`. Check the included
+   dependencies and export with the returned stamp. The user can drop the ZIP on the Open window's Assets side.
 4. **Write the generator**, `maps/<key>/generator.py` (below), and run it: `mapmaker generate <key>`. Each run
    starts from the saved base, so the same generator and seed give the same map. It saves over the map's project
    only while that project is as the last generation, settings command or `new` left it: a change made by hand in

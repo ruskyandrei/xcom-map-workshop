@@ -7,6 +7,7 @@
 import { plural } from './dom_words.js';
 import { sizeWords } from './made_models.js';
 import { mb } from './asset_words.js';
+import { packSize } from './asset_pack_rules.js';
 
 const grouped = n => Number(n).toLocaleString('en-GB');
 const quoted = names => names.map(n => `“${n}”`).join(', ');
@@ -68,6 +69,7 @@ export function judgedRows(plan) {
 export function bundleRows(check) {
   if (!check?.ok) return [];
   const plan = check.plan, rows = [];
+  if (plan.selected) return packRows(plan);
   for (const m of plan.materials ?? []) {
     const row = { key: m.key, kind: 'material', what: m.name, mark: 'ok' };
     const size = `${plural(m.pictures?.length ?? 0, 'picture')}, ${mb(m.bytes)}`;
@@ -132,6 +134,40 @@ export function bundleRows(check) {
   return rows;
 }
 
+// Pack dependencies can sit many rows away from their parents. Show the links in the review, with conflicts first.
+function packRows(plan) {
+  const assets = judgedRows(plan), names = new Map(assets.map(r => [r.key, r.name]));
+  const groups = ['Conflicts', 'New assets', 'Already in your library'];
+  return assets.map(m => {
+    const group = m.state === 'conflict' ? 0 : m.state === 'add' ? 1 : 2;
+    const owners = (m.requiredBy ?? []).map(key => names.get(key)).join(', ');
+    const row = { key: m.key, kind: m.kind, what: m.name, group, heading: groups[group], mark: group === 0 ? 'warn' : 'ok',
+      words: cap(m.kind) + ' · ' + m.id };
+    if (m.bytes) row.words += ' · ' + packSize(m.bytes);
+    if (m.state === 'conflict') {
+      row.words += m.here?.state === 'ok' ? ` · Yours is “${m.here.name}” (revision ${m.here.revision})` : ' · Yours cannot be replaced';
+      row.choices = m.choices;
+      row.uses = m.uses;
+      row.keepAs = m.keepAs;
+      row.keepNote = `Keep yours and import as ${m.keepAs}.${owners ? ' Used by ' + owners + '.' : ''}`;
+    } else if (m.state === 'reuse') row.words += ' · Reuse ' + m.reuse;
+    else if (m.state === 'same') row.words += ' · Same content';
+    else if (owners) row.words += (m.kind === 'model' ? ' · Wreck of ' : ' · Used by ') + owners;
+    row.credits = [m.licence, m.credits].filter(Boolean).join(' · ');
+    return row;
+  }).sort((a, b) => a.group - b.group);
+}
+
+function packCounts(rows, choices) {
+  let added = 0, replaced = 0, reused = 0;
+  for (const r of rows) {
+    if (r.action === 'replaced' || (r.state === 'conflict' && choices?.[r.key] === 'replace')) replaced++;
+    else if (['same', 'reuse'].includes(r.action ?? r.state)) reused++;
+    else added++;
+  }
+  return [added && added + ' new', replaced && replaced + ' replaced', reused && reused + ' reused'].filter(Boolean).join(' · ');
+}
+
 /** What a replace changes beyond the bundle. Count pieces for a material (zones, model slots and wreck slots),
  *  placements for a model, in what is open (`here`) and in saved work (the server's `uses`). */
 export function replaceWords(row, here = 0) {
@@ -153,6 +189,7 @@ export function replaceWords(row, here = 0) {
 export function bundleNote(check, choices = {}) {
   if (!check?.ok) return '';
   const rows = judgedRows(check.plan);
+  if (check.plan.selected) return packCounts(rows, choices);
   const writes = rows.filter(r => r.state === 'add' || r.state === 'conflict').length;
   if (!writes) return 'Your library holds all of it already: Import writes nothing.';
   const replaced = rows.filter(r => r.state === 'conflict' && choices[r.key] === 'replace').length;
@@ -210,6 +247,7 @@ export function referencesWords(n) {
 /** A bundle's import in one hint line, from the server's answer (asset_exchange.import_bundle). */
 export function importedWords(answer) {
   const rows = answer?.imported ?? [];
+  if (answer?.selected) return 'Asset pack · ' + packCounts(rows);
   const made = rows.filter(r => ['add', 'kept both', 'replaced'].includes(r.action));
   const words = made.map(r => (r.kind === 'prefab' ? `the prefab “${r.name}”` : `${r.kind === 'look' ? 'the look ' : ''}${r.id}${r.action === 'kept both' ? ' (beside yours)' : ''}`));
   const same = rows.filter(r => ['same', 'reuse'].includes(r.action)).length;

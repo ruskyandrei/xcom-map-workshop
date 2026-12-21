@@ -58,10 +58,12 @@ or prefab passed on needs nothing of the look.
 
 ## Passing it on
 
-`mapmaker asset export brick-look --type look` writes a bundle: the look and the materials from pictures it names
-(the game's go by name). `mapmaker asset import <bundle.zip>` takes one into a workspace; the user imports it on the
-Open window's Assets side. To put a look in the user's own library, preview the offer and run the line it gives only
-on the user's yes:
+`mapmaker asset export brick-look --type look` writes a bundle with the look and the materials from pictures
+it names. Game assets travel by name. For several looks, preview
+`mapmaker asset export --select look/brick-look --select look/dock-look --preview --json` and follow the
+[asset pack steps](models.md#asset-packs). The recipient needs a version 2 bundle reader for multiple looks.
+`mapmaker asset import <bundle.zip>` takes a ZIP into a workspace. The user imports it on the Open window's Assets
+side. To put a look in the user's own library, preview the offer and run the line it gives only on the user's yes.
 
 `mapmaker asset import brick-look --editor --type look --proposal`
 

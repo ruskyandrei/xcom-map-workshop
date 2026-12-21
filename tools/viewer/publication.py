@@ -476,7 +476,7 @@ def recover_folder(journal, root):
     return dict(state='kept', reason='nothing had moved: %s is as it was' % final.name)
 
 
-# `swap_many` and `recover_many` put several folders of a store in place together, all of them or none (a bundle of
+# `swap_many` and `recover_many` put several folders or files in place together, all of them or none (a bundle of
 # the user's assets imported: asset_store.AssetStore.commit_many). Each step is swap_folder's (the folder there set
 # aside, the staged one put in, the one set aside kept as the previous revision once all are in), under one journal:
 # prepared, then placed once every folder is in, then committed. `then()`, called once all are placed, is the last
@@ -487,6 +487,7 @@ def recover_folder(journal, root):
 # aside comes back. A journal it can't read, or whose paths leave the stores' folders, blocks with the reason.
 
 MANY_SCHEMA = 'xcom-map-workshop/many-swap'
+MANY_WITH_FILES = 2   # check.file is null when the final path itself is the file to verify
 
 
 def _within_any(path, roots):
@@ -495,7 +496,7 @@ def _within_any(path, roots):
 
 def swap_many(journal, steps, roots, boundary=None, after=None, then=None):
     """Put every step's `staging` in place as its `final` (steps: [dict(final, staging, previous, check=(file name,
-    SHA-256))]), the folders there kept whole as their `previous` once all are in, `then()` called once they are all in
+    SHA-256))], file name None for a single file), keeping each `previous` once all are in, `then()` called once they are all in
     place (the notes above). `roots`: the stores' folders every path must be inside. A failure part way (a refused
     rename, `then` raising) rolls every step back and raises again: the store is as it was. Returns the warnings."""
     journal = Path(journal)
@@ -514,7 +515,8 @@ def swap_many(journal, steps, roots, boundary=None, after=None, then=None):
     if not _within_any(journal, roots):
         raise PublishError('%s is not inside %s' % (journal, ', '.join(roots)))
     journal.parent.mkdir(parents=True, exist_ok=True)
-    record = dict(schema=MANY_SCHEMA, schemaVersion=SCHEMA_VERSION, state='prepared', roots=roots, steps=planned,
+    version = MANY_WITH_FILES if any(s['check']['file'] is None for s in planned) else SCHEMA_VERSION
+    record = dict(schema=MANY_SCHEMA, schemaVersion=version, state='prepared', roots=roots, steps=planned,
                   after=after, at=time.time())
     _write(journal, record)
     boundary('journal')
@@ -560,8 +562,8 @@ def _roll_back(steps):
         final, staging, aside = Path(step['final']), Path(step['staging']), Path(step['aside'])
         check = step['check']
         try:
-            new_in_place = final.is_dir() and _digest_of(final / check['file']) == check['sha256']
-            if new_in_place:
+            record = final if check['file'] is None else final / check['file']
+            if not staging.exists() and _digest_of(record) == check['sha256']:
                 _move(final, staging)
             if aside.exists():
                 if final.exists():
@@ -581,7 +583,8 @@ def recover_many(journal, landed=None):
         return None
     try:
         data = json.loads(journal.read_text(encoding='utf-8'))
-        if not isinstance(data, dict) or data.get('schema') != MANY_SCHEMA or data.get('schemaVersion') != SCHEMA_VERSION:
+        if not isinstance(data, dict) or data.get('schema') != MANY_SCHEMA or data.get('schemaVersion') not in (
+                SCHEMA_VERSION, MANY_WITH_FILES):
             raise ValueError('not a many-folder swap\'s journal of this editor')
         roots, steps = data['roots'], data['steps']
         if not isinstance(roots, list) or not roots or not isinstance(steps, list) \
@@ -589,9 +592,11 @@ def recover_many(journal, landed=None):
             raise ValueError('its roots, steps or state are not a journal\'s')
         for step in steps:
             check = step['check']
+            name = check['file']
+            single = name is None and data['schemaVersion'] == MANY_WITH_FILES
             if not all(_within_any(step[k], roots) for k in ('final', 'staging', 'aside', 'previous')) \
-                    or not isinstance(check, dict) or not isinstance(check.get('file'), str) or '/' in check['file'] \
-                    or '\\' in check['file'] or not isinstance(check.get('sha256'), str):
+                    or not isinstance(check.get('sha256'), str) \
+                    or not (single or isinstance(name, str) and name not in ('', '.', '..') and '/' not in name and '\\' not in name):
                 raise ValueError('its paths are not a journal\'s')
     except (OSError, ValueError, KeyError, TypeError) as error:
         return dict(state='blocked', reason='%s can\'t be settled (%s): writes there wait until it is looked at and moved '

@@ -152,6 +152,26 @@ def save_material(store, aid, name=None, colour=(150, 110, 70), size=(128, 64), 
     return store.save('material', aid, record, files, expected=0)
 
 
+def pack_library(store):
+    """Two models and two saved looks sharing a material. One model leaves a wreck with its own material."""
+    save_material(store, 'paint', 'Blue paint', colour=(30, 100, 240), surface='tile')
+    save_material(store, 'soot', 'Soot', colour=(25, 25, 25))
+    for aid, name, box in [('debris', 'Crate debris', (1., 1., .4)), ('crate', 'Freight crate', (1., 1., 1.)),
+                           ('kiosk', 'Freight kiosk', (1., 2.5, 1.))]:
+        store.import_model(box_model(size=box), name=name, asset_id=aid, file_name=aid + '.glb')
+        record = store.load('model', aid)
+        if aid == 'crate':
+            record['breaks'] = dict(hitPoints=20, wreck=dict(asset='debris', revision=2))
+        for slot in record['slots']:
+            slot['material'] = dict(asset='soot' if aid == 'debris' else 'paint', revision=1)
+        store.save('model', aid, record, expected=1)
+    for side in ('A', 'B'):
+        choices = dict(look=dict(mesh='URB_Bar_FRAC.Meshes.URB_BarIntWallB_FRACTURED', measure=1),
+                       sides={side: dict(surface=dict(material=dict(asset='paint', revision=1)))})
+        store.save('look', 'wall-' + side.lower(), dict(name='Painted wall ' + side, tags=[], origin=dict(how='made'),
+                   licence=None, credits=None, piece='wall', setting='Urban', choices=choices), expected=0)
+
+
 class Glb:
     """A .glb written in code for the model readers' tests: views, accessors, meshes, nodes, materials, pictures and
     scenes added one by one (each method gives the new entry's index), the file's bytes from `data()`. Anything of the

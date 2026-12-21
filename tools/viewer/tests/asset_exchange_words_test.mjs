@@ -114,4 +114,19 @@ assert.equal(exportWords({ file: 'Sand wall.zip', bytes: 3 << 20, contents: [{ k
              'Sand wall.zip: the look “Sand wall” with 1 material from pictures (Sand), 3.0 MB');
 assert.equal(importedWords({ imported: [{ kind: 'material', id: 'sand', action: 'add' }, { kind: 'look', id: 'sand-wall-2', action: 'kept both' }] }),
              'Imported sand, the look sand-wall-2 (beside yours)');
+const pack = {ok: true, plan: {selected: ['model/crate'], models: [
+  {kind: 'model', key: 'model/crate', id: 'crate', name: 'Crate', state: 'add'},
+  {kind: 'model', key: 'model/scrap', id: 'scrap', name: 'Scrap', state: 'add', requiredBy: ['model/crate']}],
+  materials: [{kind: 'material', key: 'material/sand', id: 'sand', name: 'Sand', state: 'conflict',
+    choices: ['keep', 'replace'], keepAs: 'sand-2', here: {state: 'ok', name: 'Old', revision: 3}, requiredBy: ['model/crate', 'model/scrap']},
+  {kind: 'material', key: 'material/oil', id: 'oil', name: 'Oil', state: 'reuse', reuse: 'black-oil'}]}};
+const packed = bundleRows(pack);
+assert.deepEqual(packed.map(r => r.group), [0, 1, 1, 2]);
+assert.match(packed[0].keepNote, /sand-2.*Crate, Scrap/);
+assert.match(packed[2].words, /Wreck of Crate/);
+assert.match(packed[3].words, /Reuse black-oil/);
+assert.equal(bundleNote(pack), '3 new · 1 reused');
+assert.equal(bundleNote(pack, {'material/sand': 'replace'}), '2 new · 1 replaced · 1 reused');
+assert.equal(importedWords({selected: ['model/crate'], imported: [{action:'kept both'},{action:'same'},{action:'replaced'}]}),
+             'Asset pack · 1 new · 1 replaced · 1 reused');
 console.log('asset exchange words: ok');

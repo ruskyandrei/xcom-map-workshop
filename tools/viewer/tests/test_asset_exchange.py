@@ -629,6 +629,24 @@ class Refusals(Exchange):
         error = self.assert_refused(self.good[:len(self.good) // 2], 'bundle-zip')
         self.assertIn('again', error.extra['remedy'])
 
+    def test_a_pack_with_duplicate_assets_a_missing_record_or_a_damaged_manifest_is_refused(self):
+        def duplicate(manifest, entries):
+            manifest['selected'] = ['model/crate']
+            manifest['contents'].append(manifest['contents'][0])
+        self.assert_refused(self.remade(duplicate), 'bundle-twice')
+
+        def missing(manifest, entries):
+            manifest['selected'] = ['model/crate']
+            files = manifest['contents'][0]['files']
+            files[:] = [f for f in files if f['path'] != 'models/crate/asset.json']
+            return [e for e in entries if e[0] != 'models/crate/asset.json']
+        self.assert_refused(self.remade(missing), 'bundle-lacks')
+
+        # Change the manifest bytes without updating the ZIP entry's CRC.
+        damaged = self.good.replace(b'"bundleVersion": 1', b'"bundleVersion": 2')
+        self.assertNotEqual(damaged, self.good)
+        self.assert_refused(damaged, 'bundle-zip')
+
     def test_a_manifest_whose_digests_differ_is_refused(self):
         def other(manifest, entries):
             return [(n, (d[:-1] + bytes([d[-1] ^ 1])) if n.endswith('model.glb') else d) for n, d in entries]

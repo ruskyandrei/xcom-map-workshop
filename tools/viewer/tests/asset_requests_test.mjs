@@ -164,7 +164,10 @@ class Element extends EventTarget {
   append(...children) { this.children.push(...children); }
   replaceChildren(...children) { this.children = children; }
   querySelectorAll(selector) { return selector === '.card' ? this.children.filter(c => c.dataset?.id) : []; }
-  querySelector(selector) { return this.children.find(c => '.' + c.className === selector); }
+  querySelector(selector) {
+    if (selector.startsWith('#assetPack')) return new Element();
+    return this.children.find(c => '.' + c.className === selector);
+  }
   contains() { return true; }
   scrollIntoView() {}
   setAttribute() {}

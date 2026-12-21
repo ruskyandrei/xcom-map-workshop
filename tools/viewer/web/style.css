@@ -1598,6 +1598,43 @@ body.tactical .buildrail .buildfly { display: none; }
 .card.deletedcard { opacity: .72; }
 .mapchip.dimchip { color: #9fb0ba; }
 .cardsempty { grid-column: 1 / -1; margin: 10px; color: var(--muted); font-size: 12px; }
+/* Export pack reuses the Assets grid, with independent ticks and a review inside the same dialog. */
+.assetdialog.packing :is(.assetfiles, #openAssetActs, #openAssetPlace),
+.assetdialog.packreview :is(.opensides, .openbar, .mapchips, .cardsbox, #openAssetNote) { display: none; }
+.assetdialog .mapfoot, #assetPackToolbar { flex-wrap: wrap; }
+.assetdialog .mapfoot > span, #assetPackCount { flex: 1 1 auto; }
+#assetPackToolbar .textbutton:disabled { opacity: .45; cursor: default; }
+.assetdialog.packing .cards { grid-template-columns: repeat(auto-fill, minmax(164px, 1fr)); }
+.assetdialog.packing .assetcard { min-width: 0; padding: 7px; gap: 4px; }
+.assetdialog.packing .assetcard > .thumb { height: 124px; width: 100%; max-width: none; object-fit: contain; border-radius: 3px; }
+.assetdialog.packing .assetcard.on { background: var(--accent-bg); }
+.assetdialog.packing .assetcard[aria-disabled=true] { opacity: .62; cursor: default; }
+.assetdialog.packing .assetcard:focus-visible,
+.assetdialog.packing:has(.mapfind input:focus) .assetcard.current { outline: 1px dashed var(--accent-text); outline-offset: -4px; }
+.assetdialog.packing .lookstar { pointer-events: none; }
+.assetdialog.packing .tag { background: var(--field); }
+.packtick { position: absolute; top: 12px; left: 12px; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); box-shadow: 0 0 0 2px var(--field); cursor: pointer; }
+.packtick:disabled { cursor: default; }
+#assetPackExtra { border: 1px solid var(--border); border-radius: 4px; background: #151d24; padding: 0 10px; }
+#assetPackExtra > summary { font-size: 12px; text-transform: none; letter-spacing: 0; color: #e3eaef; }
+#assetPackExtra > summary strong { flex: none; font-weight: 500; }
+#assetPackExtra > summary .i { width: 15px; height: 15px; color: var(--muted); }
+#assetPackExtra .foldval { margin-left: 4px; flex: 1; font-size: 12px; color: var(--muted); }
+#assetPackReasons { max-height: 140px; overflow-y: auto; margin-bottom: 8px; }
+#assetPackContents { flex: 1; min-height: 240px; display: flex; flex-direction: column; gap: 10px; }
+#assetPackContents .packready { color: #9fd9a8; font-size: 12px; }
+.assetdialog:has(#assetPackError:not([hidden])) .packready { display: none; }
+#assetPackName { flex: 1; min-width: 0; }
+#assetPackRows { min-height: 120px; }
+.packrow { display: flex; align-items: center; gap: 10px; font-size: 12px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.packrow:last-child { border-bottom: 0; }
+.packrow > canvas { width: 46px; height: 38px; object-fit: contain; background: #0d1318; border-radius: 3px; }
+.packrow > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.packrow strong { color: #e3eaef; font-weight: 500; }
+.packrow small { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
+#assetPackError { overflow-wrap: anywhere; }
+#assetPackTotal { color: var(--accent-text); }
+#assetPackFooter { border-top: 1px solid var(--line); padding-top: 10px; }
 .importprogress { display: grid; gap: 6px; }
 .importprogress .busyrow { border-top: 0; padding: 0; font-size: 12px; }
 .importprogress .busyrow span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1791,6 +1828,16 @@ body.assetmode .viewrows > button.on + #wreckFlyout { display: block !important;
 #assetImportFound .bundlechoice { display: inline-flex; margin: 5px 0 1px; }
 #assetImportFound .bundlechoice button { padding: 3px 10px; }
 #assetImportFound .replacenote { display: block; color: #f3d9a6; margin-top: 3px; }
+/* A pack can contain hundreds of assets. Keep the decision and totals below a scrolling review. */
+#assetImportFound.packimport { min-height: 96px; max-height: 52vh; overflow-y: auto; overflow-wrap: anywhere; }
+#assetImportFound.packimport .bundlechoice { display: flex; width: fit-content; }
+#assetImportFound.packimport .words small { display: block; margin-top: 4px; font-size: 12px; }
+#assetImportFound.packimport .mapgroup:first-child:has(+ .warn) { color: var(--warn); background: #2b2519; }
+#assetImportFound.packimport .what { color: #e3eaef; }
+@media (max-width: 540px) {
+  #assetImportFound.packimport .importrow { grid-template-columns: 16px minmax(0, 1fr); }
+  #assetImportFound.packimport .words { grid-column: 2; }
+}
 .openacts .exportnote { color: var(--muted); font-size: 11px; max-width: 420px; }
 .openacts .check { margin: 0; }
 .openacts .exportwith { white-space: nowrap; }

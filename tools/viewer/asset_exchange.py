@@ -13,6 +13,8 @@ handle_assets asks this module first for its addresses; a write is behind the se
                                     the model's next revision from the new file (AssetStore.reimport); with `both`, the
                                     model from the file's whole half and its wreck from its wreck half, together
                                     (asset_pairs.reimport_both); the upload let go
+    POST /assets/packs/preview {selected}  saved assets and all dependencies, ZIP bytes and review stamp
+    POST /assets/packs/export {selected, stamp, name}  the reviewed pack, or a 409 if its bytes changed
     GET  /assets/bundles/model/<id>.json, /assets/bundles/material/<id>.json, /assets/bundles/look/<id>.json,
          /assets/bundles/prefab/<id>.json?models=0|1
                                     what an export would hold (asset_bundles.summary), and what it leaves out (a model's
@@ -47,8 +49,8 @@ import never relies on an asset it may change: a library asset whose id comes in
 replace it), one naming a material from pictures that may be replaced so, and one leaving such a model as its wreck, is
 never taken as the same or reused (KB-165): the incoming asset is then added, or a conflict of its own.
 
-A saved look (stage M6) is judged the same way, by its content with the materials it names read as their content, and
-written last, after them (commit_many's `look`): its zones naming a material of the bundle point where that ends up.
+A saved look is judged the same way, by its content with the materials it names read as their content. All the looks
+are written together with those materials (commit_many's `look`). Their zones point where each material ends up.
 Nothing names a look, so one the library holds under another id is reused and nothing is written.
 
 A model that breaks and leaves another as its wreck (asset_breaks.py) is judged with its wreck beside it: the wreck a
@@ -58,6 +60,7 @@ reference points at where the wreck ends up (the same id, the one reused, or the
 bundle names without carrying it is a `missing` row: one this library holds of that id is taken at its revision, else
 the model breaks leaving nothing until it is imported.
 """
+import contextlib
 import copy
 import sys
 import time
@@ -163,8 +166,7 @@ def _export(store, prefab_store, parts, query):
         aid = name[:-4] if name.endswith('.zip') else name[:-5]
         data, manifest = {'model': asset_bundles.of_model, 'material': asset_bundles.of_material,
                           'look': asset_bundles.of_look}[kind](store, aid)
-        # (a look's bundle names its look last, after its materials)
-        label = manifest['contents'][-1 if kind == 'look' else 0]['name']
+        label = next(r['name'] for r in manifest['contents'] if (r['kind'], r['id']) == (kind, aid))
     elif kind == 'prefab' and name.endswith(('.json', '.zip')) and prefab_store is not None:
         pid = name[:-4] if name.endswith('.zip') else name[:-5]
         prefab_store.check_id(pid)
@@ -586,7 +588,13 @@ def plan(checked, store, prefab_store=None, project_store=None):
                                'material and a slot in its file\'s own until a material %s is imported' % aid)))
     writes = sum(1 for r in rows + materials + looks if r['state'] in ('add', 'conflict')) + (
         1 if prefab and prefab['state'] != 'same' else 0)
-    return dict(models=rows, materials=materials, looks=looks, prefab=prefab, missing=missing, writes=writes)
+    judged = dict(models=rows, materials=materials, looks=looks, prefab=prefab, missing=missing, writes=writes)
+    selected = checked.get('manifest', {}).get('selected')
+    if selected:
+        import asset_packs
+        games = asset_packs.review_import(checked, store, rows + materials + looks)
+        judged.update(selected=selected, gameAssets=games)
+    return judged
 
 
 def _remap_look(record, final):
@@ -730,7 +738,7 @@ def _seen_matches(row, seen):
 
 
 def resolve(checked, judged, store, prefab_store, choices, seen):
-    """The writes of an import (commit_many's items and prefab) as `choices` answers each conflict, after the plan
+    """The writes of an import (items, prefab, outcomes, look or list of looks) as `choices` answers each conflict, after the plan
     `judged` (made again now) is the one the page saw (`seen`, seen_of's: each row's state, and the revision and content
     of the asset it was judged against): a 409 `changed` with the plan now where it is not (an asset deleted and made
     again at the same revision is another review, KB-178), a 400 `choice` naming each conflict left unanswered. A
@@ -759,14 +767,14 @@ def resolve(checked, judged, store, prefab_store, choices, seen):
         final_material[r['id']] = _settle(r, choices.get(r['key']), items, outcome,
                                           lambda target, expected, m=m: dict(kind='material', id=target, record=m['record'],
                                                                               files=m['files'], expected=expected))
-    # (a saved look, written last: its zones pointed where its materials end up; resolve's `look`)
-    look = None
+    # Only writes go in this list. A later unchanged look must not discard an earlier addition.
+    writes = []
     by_look = {m['id']: m for m in checked.get('looks') or []}
     for r in judged.get('looks') or []:
-        m, written = by_look[r['id']], []
-        _settle(r, choices.get(r['key']), written, outcome,
+        m = by_look[r['id']]
+        _settle(r, choices.get(r['key']), writes, outcome,
                 lambda target, expected, m=m: dict(id=target, record=_remap_look(m['record'], final_material), expected=expected))
-        look = written[0] if written else None
+    look = writes[0] if len(writes) == 1 else writes or None
     by_id = {m['id']: m for m in checked['models']}
     here_now = {row['id']: row for row in store.list('model') if row.get('state') == 'ok'}
     models_out = []
@@ -906,6 +914,32 @@ def _facts(judged, checked, cache):
             pass
 
 
+def commit_import(checked, store, prefab_store, project_store, choices, seen, boundary=None):
+    """Keep reused files stable between the final pack check and the write, including on workspace imports.
+
+    A pack never contains a prefab. Its final check needs only the asset store. Read the usage
+    counts for a changed review outside this lock, preserving the prefab-before-assets lock order.
+    """
+    pack = 'selected' in checked['manifest']
+    try:
+        with store.locked() if pack else contextlib.nullcontext():
+            judged = plan(checked, store) if pack else plan(checked, store, prefab_store, project_store)
+            items, prefab, outcome, look = resolve(checked, judged, store, prefab_store, choices, seen)
+            answer = store.commit_many(items, prefab, boundary, look=look) if items or prefab or look else dict(assets=[], prefab=None)
+            if answer.get('prefab'):
+                answer['prefab'] = dict(answer['prefab'], id=prefab['id'])
+            return judged, outcome, answer
+    except ProjectError as error:
+        if pack and error.extra.get('code') == 'changed':
+            error.extra['plan'] = plan(checked, store, prefab_store, project_store)
+        if error.status != 409 or error.extra.get('code') != 'conflict':
+            raise
+        # (an asset saved or made again between this plan and the write, which held to it: reviewed again)
+        raise ProjectError(409, 'Your library changed since the bundle was checked (%s %s): look at it again.' % (
+            error.extra.get('kind') or 'an asset', error.extra.get('id') or ''), code='changed',
+            plan=plan(checked, store, prefab_store, project_store)) from None
+
+
 def import_bundle(store, prefab_store, project_store, token, body, boundary=None):
     """The bundle sent as `token` written as judged (the module's notes): dict(imported: [rows], notes?)."""
     if not isinstance(body, dict):
@@ -913,26 +947,19 @@ def import_bundle(store, prefab_store, project_store, token, body, boundary=None
     path, meta = _upload_data(store, token)
     began = time.perf_counter()
     checked = asset_bundles.read(path, IMPORT_BYTES)
-    judged = plan(checked, store, prefab_store, project_store)
-    items, prefab, outcome, look = resolve(checked, judged, store, prefab_store, body.get('choices'), body.get('seen'))
-    try:
-        answer = store.commit_many(items, prefab, boundary, look=look) if items or prefab or look else dict(assets=[], prefab=None)
-    except ProjectError as error:
-        if error.status != 409 or error.extra.get('code') != 'conflict':
-            raise
-        # (an asset saved or made again between this plan and the write, which held to it: reviewed again)
-        raise ProjectError(409, 'Your library changed since the bundle was checked (%s %s): look at it again.' % (
-            error.extra.get('kind') or 'an asset', error.extra.get('id') or ''), code='changed',
-            plan=plan(checked, store, prefab_store, project_store)) from None
+    judged, outcome, answer = commit_import(checked, store, prefab_store, project_store,
+                                             body.get('choices'), body.get('seen'), boundary)
     asset_writes.discard(store, token, why=None)
     for row in outcome:
         if row['action'] in ('add', 'kept both', 'replaced'):
             _log('bundle import', row['kind'], row['id'], source=row['source'], action=row['action'],
                  revision=row.get('revision'))
-    written = len(items) + (1 if prefab else 0) + (1 if look else 0)
+    written = sum(row['action'] in ('add', 'kept both', 'replaced') for row in outcome)
     editor_log.write('job', job='bundle import', state='done', upload=token, written=written,
                      seconds=round(time.perf_counter() - began, 2))
     out = dict(imported=outcome, written=written, missing=judged['missing'])
+    if 'selected' in judged:
+        out['selected'] = judged['selected']
     # (what each write said: a slot's material or a wreck the library lacks, drawn in the file's own or leaving nothing
     # until it is imported)
     said = {(a['kind'], a['id']): a['notes'] for a in answer.get('assets') or [] if a.get('notes')}
@@ -940,7 +967,7 @@ def import_bundle(store, prefab_store, project_store, token, body, boundary=None
         if (row['kind'], row['id']) in said and row['action'] in ('add', 'kept both', 'replaced'):
             row['notes'] = said[(row['kind'], row['id'])]
     if answer.get('prefab'):
-        out['prefab'] = dict(answer['prefab'], id=prefab['id'])
+        out['prefab'] = answer['prefab']
     if answer.get('notes'):
         out['notes'] = answer['notes']
     return out
@@ -972,10 +999,28 @@ def answer(method, parts, query, store, cache, prefab_store, project_store, json
         if method == 'POST' and parts[2] == 'reimport':
             return 200, reimport(store, parts[1], json_body())
         raise ProjectError(405, 'Not allowed.')
-    if not parts or parts[0] != 'bundles':
+    if not parts or parts[0] not in ('bundles', 'packs'):
         return None
     if store is None:
         raise ProjectError(404, 'No assets folder is set: Settings name one.', code='missing')
+    if parts[0] == 'packs':
+        import asset_packs
+        if len(parts) != 2 or parts[1] not in ('preview', 'export'):
+            raise ProjectError(404, 'No such asset pack address.')
+        if method != 'POST':
+            raise ProjectError(405, 'Use POST to review or export an asset pack.')
+        request = json_body()
+        if not isinstance(request, dict):
+            raise ProjectError(400, 'Send an asset selection.')
+        download = parts[1] == 'export'
+        if download and (not isinstance(request.get('name'), str) or not request['name'].strip()):
+            raise ProjectError(400, 'Give the ZIP a file name.')
+        data, preview = asset_packs.prepare(store, request.get('selected'))
+        if not download:
+            return 200, preview
+        asset_packs.check_stamp(preview, request.get('stamp'))
+        name = request['name'].strip()
+        return Zip(data, file_word(name[:-4] if name.lower().endswith('.zip') else name) + '.zip')
     if method == 'GET' and len(parts) == 3 and parts[1] in ('model', 'material', 'look', 'prefab'):
         out = _export(store, prefab_store, parts, query)
         return out if isinstance(out, Zip) else (200, out)
@@ -986,5 +1031,5 @@ def answer(method, parts, query, store, cache, prefab_store, project_store, json
     raise ProjectError(405 if method != 'GET' else 404, 'Not allowed.')
 
 
-__all__ = ['CHOICES', 'IMPORT_BYTES', 'SEEN', 'Zip', 'answer', 'check_bundle', 'file_word', 'import_bundle', 'missing_models',
+__all__ = ['CHOICES', 'IMPORT_BYTES', 'SEEN', 'Zip', 'answer', 'check_bundle', 'commit_import', 'file_word', 'import_bundle', 'missing_models',
            'plan', 'reimport', 'reimport_preview', 'resolve', 'seen_of', 'uses_of']

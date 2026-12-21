@@ -100,12 +100,89 @@ class TwoWorkspaces(fx.Computer):
         code, answer = self.run_in(self.a, 'asset', 'import', file)
         self.assertEqual(code, 0, answer)
         self.assertEqual(sorted(r['id'] for r in self.store_a.list('model')), ['cart', 'cart-wreck'])
+        code, preview = self.run_in(self.a, 'asset', 'export', 'cart', '--preview')
+        self.assertEqual(code, 0, preview)
+        path = Path(preview['data']['file'])
+        self.assertEqual(path.name, 'Cart.zip')
+        self.assertFalse(path.exists())
         answer = self.passed('asset', 'export', 'cart')
+        self.assertEqual(path.stat().st_size, preview['data']['bytes'])
         self.assertEqual(sorted((o['id'], o['action']) for o in answer['data']['imported']), [('cart', 'add'), ('cart-wreck', 'add')])
         self.assertEqual(self.store_b.load('model', 'cart')['breaks']['wreck'], dict(asset='cart-wreck', revision=1))
         self.assertIn('cart-wreck', ' '.join(self.shown('cart')['data'].get('breaksWords') or [self.shown('cart')['summary']]))
         added = [sf.placed_model('Cart_copy1', 'cart')]
         self.assertEqual(self.built(self.b, added), self.built(self.a, added))
+
+    def test_reviewed_pack_of_saved_assets_builds_in_an_empty_workspace(self):
+        self.store_a.import_model(sf.box_model(), name='Crate', asset_id='crate', file_name='crate.glb')
+        sf.save_material(self.store_a, 'paint', colour=(12, 32, 68))
+        sf.save_material(self.store_a, 'tile')
+        code, answer = self.run_in(self.a, 'asset', 'set', 'crate', '--material', '1=tile')
+        self.assertEqual(code, 0, answer)
+        face = dict(surface=dict(material=dict(asset='tile', revision=1)))
+        self.store_a.save('look', 'brick', dict(name='Brick', tags=[], origin=dict(how='made'), licence=None,
+                          credits=None, piece='wall', setting='Urban',
+                          choices=dict(look=dict(mesh=BAR_B, measure=1), sides={'A': face})), expected=0)
+        out = self.home / 'out' / 'yard.zip'
+        select = ('asset', 'export', '--select', 'model/crate', '--select', 'material/paint', '--select', 'look/brick')
+        code, preview = self.run_in(self.a, *select, '--preview', '--out', out)
+        self.assertEqual(code, 0, preview)
+        self.assertFalse(out.parent.exists())
+        data = preview['data']
+        self.assertEqual(data['selected'], ['model/crate', 'material/paint', 'look/brick'])
+        self.assertEqual(data['bundleVersion'], 1)
+        self.assertEqual(len(data['contents']), 4)
+        row = next(r for r in data['contents'] if r['id'] == 'tile')
+        self.assertCountEqual(row['requiredBy'], ['model/crate', 'look/brick'])
+        self.assertIn(data['stamp'], preview['next'])
+        code, exported = self.run_in(self.a, *select, '--stamp', data['stamp'], '--out', out)
+        self.assertEqual(code, 0, exported)
+        self.assertEqual(out.stat().st_size, data['zipBytes'])
+        code, check = self.run_in(self.b, 'asset', 'import', out, '--preview')
+        self.assertEqual(code, 0, check)
+        self.assertEqual(check['data']['selected'], data['selected'])
+        self.assertEqual(check['data']['plan']['gameAssets'], [BAR_B])
+        self.assertFalse(self.store_b.list())
+        code, answer = self.run_in(self.b, 'asset', 'import', out)
+        self.assertEqual(code, 0, answer)
+        self.assertEqual(answer['next'], 'mapmaker asset show crate')
+        self.assertEqual(len(answer['data']['imported']), 4)
+        for aid, kind in [('crate', 'model'), ('paint', 'material'), ('brick', 'look')]:
+            self.shown(aid, kind)
+        results = []
+        for ws, store in [(self.a, self.store_a), (self.b, self.store_b)]:
+            wall = look_writes.given(store, dict(look='brick', targets=[WALL]))['applied'][0]['generated']
+            revision = store.load('model', 'crate')['revision']
+            results.append(self.built(ws, [sf.placed_model('Crate_copy1', 'crate', revision=revision),
+                                          sf.made_piece(wall, 'Wall_copy2', at=(0., 600., 0.))]))
+        self.assertEqual(results[0], results[1])
+        self.assertFalse((self.user / 'assets').exists())
+
+    def test_several_looks_share_a_material_and_keep_both_remaps_every_look(self):
+        sf.pack_library(self.store_a)
+        sf.save_material(self.store_b, 'paint', colour=(35, 90, 10))
+        code, pack = self.run_in(self.a, 'asset', 'export', '--select', 'look/wall-a', '--select', 'look/wall-b',
+                                 '--select', 'model/crate')
+        self.assertEqual(code, 0, pack)
+        self.assertEqual(pack['data']['bundleVersion'], 2)
+        path = Path(pack['data']['file'])
+        code, result = self.run_in(self.b, 'asset', 'import', path)
+        self.assertEqual((code, result['data']['code']), (3, 'bundle-conflict'), result)
+        self.assertEqual(self.store_b.list('look'), [])
+        code, result = self.run_in(self.b, 'asset', 'import', path, '--keep-both')
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result['next'], 'mapmaker asset show wall-a --type look')
+        crate = self.store_b.load('model', 'crate')
+        self.assertEqual(crate['slots'][0]['material'], dict(asset='paint-2', revision=1))
+        self.assertEqual(crate['breaks']['wreck'], dict(asset='debris', revision=1))
+        self.assertEqual(self.store_b.load('model', 'debris')['slots'][0]['material'], dict(asset='soot', revision=1))
+        for aid, side in [('wall-a', 'A'), ('wall-b', 'B')]:
+            record = self.store_b.load('look', aid)
+            ref = record['choices']['sides'][side]['surface']['material']
+            self.assertEqual(ref, dict(asset='paint-2', revision=1))
+        code, again = self.run_in(self.b, 'asset', 'import', path)
+        self.assertEqual(code, 0, again)
+        self.assertCountEqual([r['action'] for r in again['data']['imported']], ['reuse'] + ['same'] * 5)
 
     def test_a_material_alone_and_a_look_with_the_material_it_names(self):
         sf.save_material(self.store_a, 'sand', 'Sand', surface='sand', repeat=[256, 256])

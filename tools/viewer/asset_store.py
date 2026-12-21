@@ -10,7 +10,7 @@ settings.assets_default).
     .workshop/                      what stays on this computer (hidden on Windows):
       store.lock                    the store's lock, held by whoever writes (publication.FileLock)
       journal/<kind>-<id>.json      a revision being swapped in (publication.swap_folder), settled before any read
-      staging/<token>/              a revision written whole before it is swapped in
+      staging/<token>/              a revision written whole before it is swapped in (a pack's look uses <token>.json)
       previous/<kind>/<id>          the revision before the current one, kept whole (a look: <id>.json)
       deleted/<kind>/<when> <id>/   a deleted asset (its folder, a look's file, and its previous revision as .previous
                                     when it had one: a name no id can take), until it is restored
@@ -368,6 +368,15 @@ def _asset_conditions(require):
     return dict(conditions({k: v for k, v in require.items() if k != 'digest'}), digest=digest)
 
 
+def _discard_stage(path):
+    """Only the store's staging area calls this. A staged look is one file instead of a folder."""
+    if path.is_dir():
+        shutil.rmtree(path, ignore_errors=True)
+    elif re.fullmatch(r'[0-9a-f]{32}\.json(?:\.tmp)?', path.name):
+        with contextlib.suppress(OSError):
+            path.unlink(missing_ok=True)
+
+
 def check_picture(name, data):
     """A material's picture: its kind told by its bytes, the one its name says, its sides from its header within the
     reader's limits (material_assets.check_picture, on tools/bake/picture_file.py). Nothing is decoded."""
@@ -502,9 +511,9 @@ class AssetStore:
                     pass
             staging = self.state('staging')
             if staging.is_dir():
-                for folder in staging.iterdir():
-                    if folder.name not in live:
-                        shutil.rmtree(folder, ignore_errors=True)
+                for path in staging.iterdir():
+                    if path.name not in live:
+                        _discard_stage(path)
         self.recovered = found
         return found
 
@@ -834,6 +843,14 @@ class AssetStore:
             raise
         return staging, text
 
+    def _stage_look(self, asset_id, document):
+        """Keep each incoming look in the same transaction as the materials it needs."""
+        validate('look', document, asset_id, writing=True)
+        staging = self._state_folder('staging') / f'{uuid.uuid4().hex}.json'
+        text = json.dumps(document, indent=1, ensure_ascii=False) + '\n'
+        atomic_files.write_text(staging, text, sync=True)
+        return staging, text
+
     def commit_many(self, items, prefab=None, boundary=None, look=None):
         """Several assets written as their next revisions together, all of them or none (a bundle's import: the asset
         library plan, section 5). `items`: [dict(kind, id, record, files, expected, read?, digest?)], each as save's (a
@@ -844,14 +861,11 @@ class AssetStore:
         (another save meanwhile, a staging or a swap refused, the prefab refused) leaves every asset as it was; a stop
         part way (the program ended) is settled whole by the next recovery (publication.swap_many). Answers
         dict(assets=[the save answers, each with its `notes` as save's: a wreck or a slot's material the store lacks,
-        said, never refused], prefab=the prefab's save answer or None). `look` (a bundle's saved look, stage
-        M6: dict(id, record, expected, digest?)) is the last write instead of a prefab, after the materials it names."""
-        if look is not None and prefab is not None:
-            raise ProjectError(400, 'A change writes a prefab or a look last, not both.')
-        if look is not None:
-            self.place('look', look['id'])
-            validate('look', dict(look['record'], schema=SCHEMAS['look'], schemaVersion=SCHEMA_VERSION['look'],
-                                  id=look['id'], revision=max(1, look.get('expected', 0) + 1)), look['id'])
+        said, never refused], prefab=the prefab's save answer or None). `look` accepts one saved look
+        (dict(id, record, expected, digest?)) or a list, staged after the materials they name."""
+        looks = look if isinstance(look, list) else [look] if look is not None else []
+        if looks and prefab is not None:
+            raise ProjectError(400, 'A change cannot include both a prefab and saved looks.')
         prepared = []
         for item in items:
             kind, asset_id = item['kind'], item['id']
@@ -874,21 +888,17 @@ class AssetStore:
                 _same_slots(record, [s if s >= 0 else None for s in model['slots']])
                 _same_detail(record, model)
             prepared.append((kind, asset_id, record, files, item.get('expected', 0), item.get('digest')))
+        for item in looks:
+            self.place('look', item['id'])
+            prepared.append(('look', item['id'], item['record'], {}, item.get('expected', 0), item.get('digest')))
         ids = [(k, a) for k, a, *_ in prepared]
         if len(set(ids)) != len(ids):
             raise ProjectError(400, 'An asset is named twice in one change.')
         self.recover()
         lock = prefab['store'].lock if prefab else contextlib.nullcontext()
         with lock, self.locked():
-            stagings, steps, out = [], [], []
+            stagings, steps, out, saved_looks = [], [], [], []
             try:
-                if look is not None:
-                    have = self._current('look', look['id'])
-                    revision = have.get('revision', 0) if have else 0
-                    if revision != look.get('expected', 0) or (look.get('digest') and content_digest(
-                            'look', have, {}) != look['digest']):
-                        raise ProjectError(409, f'The look {look["id"]} was saved since (revision {revision}).',
-                                           code='conflict', kind='look', id=look['id'], revision=revision)
                 if prefab is not None:
                     path = prefab['store']._find(prefab['id'])
                     here = prefab['store']._read(path) if path else None
@@ -902,7 +912,7 @@ class AssetStore:
                     # (a replace holds to the content it was reviewed over, not its revision alone: one deleted and made
                     # again since stands at the same revision, KB-178)
                     if expected != revision or (digest and content_digest(kind, current, {
-                            n: e['sha256'] for n, e in current['files'].items()}) != digest):
+                            n: e['sha256'] for n, e in current.get('files', {}).items()}) != digest):
                         raise ProjectError(409, f'The {kind} {asset_id} was saved since (revision {revision}).',
                                            code='conflict', kind=kind, id=asset_id, revision=revision)
                     said = []
@@ -916,30 +926,23 @@ class AssetStore:
                     document = dict(schema=SCHEMAS[kind], schemaVersion=SCHEMA_VERSION[kind], id=asset_id,
                                     revision=revision + 1, **document, created=(current or {}).get('created') or stamp,
                                     savedAt=stamp)
-                    staging, text = self._stage(kind, asset_id, document, files, current, keep=())
+                    if kind == 'look':
+                        staging, text = self._stage_look(asset_id, document)
+                    else:
+                        staging, text = self._stage(kind, asset_id, document, files, current, keep=())
                     stagings.append(staging)
                     steps.append(dict(final=self.place(kind, asset_id), staging=staging,
                                       previous=self.previous(kind, asset_id),
-                                      check=(RECORD[kind], hashlib.sha256(text.encode('utf-8')).hexdigest())))
+                                      check=(RECORD.get(kind), hashlib.sha256(text.encode('utf-8')).hexdigest())))
                     self._state_folder('previous', kind)
                     self.kind_folder(kind).mkdir(parents=True, exist_ok=True)
-                    out.append(dict(kind=kind, id=asset_id, revision=document['revision'], savedAt=document['savedAt'],
-                                    digest=content_digest(kind, document, {n: e['sha256'] for n, e in document['files'].items()}),
-                                    files=document['files'], **({'notes': said} if said else {})))
+                    held = document.get('files', {})
+                    answer = dict(kind=kind, id=asset_id, revision=document['revision'], savedAt=document['savedAt'],
+                                  digest=content_digest(kind, document, {n: e['sha256'] for n, e in held.items()}),
+                                  files=held, **({'notes': said} if said else {}))
+                    (saved_looks if kind == 'look' else out).append(answer)
                 saved = {}
                 after, then, roots = None, None, [self.root]
-                if look is not None:
-                    have, stamp = self._current('look', look['id']), now()
-                    fields = {k: v for k, v in look['record'].items() if k not in ('schema', 'schemaVersion', 'id', 'revision',
-                                                                                   'savedAt', 'created', 'files')}
-                    lookdoc = dict(schema=SCHEMAS['look'], schemaVersion=SCHEMA_VERSION['look'], id=look['id'],
-                                   revision=look.get('expected', 0) + 1, **fields,
-                                   created=(have or {}).get('created') or stamp, savedAt=stamp)
-                    after = dict(kind='look', root=str(self.root), id=look['id'], revision=lookdoc['revision'],
-                                 digest=content_digest('look', lookdoc, {}))
-
-                    def then():
-                        saved['look'] = self._save_look(look['id'], lookdoc, have)
                 if prefab is not None:
                     doc = prefab['document']
                     after = dict(kind='prefab', root=str(prefab['store'].root), id=prefab['id'],
@@ -952,20 +955,20 @@ class AssetStore:
                 warnings = publication.swap_many(journal, steps, roots, boundary, after, then)
             except publication.PublishError as error:
                 for s in stagings:
-                    shutil.rmtree(s, ignore_errors=True)
+                    _discard_stage(s)
                 raise ProjectError(409 if isinstance(error, publication.Blocked) else 500, str(error), code='swap') from None
             except OSError as error:
                 for s in stagings:
-                    shutil.rmtree(s, ignore_errors=True)
+                    _discard_stage(s)
                 raise ProjectError(500, f'Nothing was saved in {self.root}: {os_reason(error)}.') from None
             except Exception:
                 for s in stagings:
-                    shutil.rmtree(s, ignore_errors=True)
+                    _discard_stage(s)
                 raise
             # (a BaseException, the program ending, leaves the journal for the next recovery to settle)
         answer = dict(assets=out, prefab=saved.get('prefab'))
-        if look is not None:
-            answer['look'] = saved.get('look')
+        if saved_looks:
+            answer['look'] = saved_looks if isinstance(look, list) else saved_looks[0]
         if warnings:
             answer['notes'] = warnings
         return answer
@@ -1305,7 +1308,7 @@ def prefab_digest(document):
 
 
 def _landed(after):
-    """Whether the last write of a change cut short (commit_many's prefab, or its saved look) was written: its store
+    """Whether the last write of a change cut short (commit_many's prefab, or an older journal's saved look) was written: its store
     holds it at the revision the change gave it, with the content it wrote."""
     if isinstance(after, dict) and after.get('kind') == 'look':
         # (its file read as it is: the recovery holds the store's lock)

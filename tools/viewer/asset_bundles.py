@@ -14,8 +14,8 @@ asset_transfers.bundle_of):
     models/<id>/model.glb           its file
     models/<id>/source/<file>       the files it was made from (a .gltf's), as its record names them
     materials/<id>/material.json    a material made from pictures' record, and its pictures beside it (stage L4a)
-    looks/<id>/look.json            a saved look's record (stage M6): a look carries the materials from pictures it
-                                    names, the game's by name; one look a bundle, never with a prefab
+    looks/<id>/look.json            a saved look's record with its picture materials carried separately. Game
+                                    materials travel by name. Looks and prefabs travel in separate bundles.
     prefabs/<id>.json               a prefab as its library keeps it (prefabs.py's)
 
     {"schema": "xcom-map-workshop/bundle", "bundleVersion": 1, "editor": "<the editor's version>",
@@ -25,6 +25,9 @@ asset_transfers.bundle_of):
                   {"kind": "prefab", "id", "revision", "name", "uses": [{"kind": "model", "id", "revision"}],
                    "files": [{"path", "role": "record", "bytes", "sha256"}]}],
      "missing": [{"kind", "id", "by", "words"}]}
+
+An asset pack adds `selected`, the list of kind/id keys picked explicitly. The remaining rows are dependencies.
+Version 2 allows several saved looks in one transaction. Keep writing version 1 for all earlier combinations.
 
 `kind` is open (a material made from pictures came in stage L4a, a saved look in stage M6, each with its own folder):
 an editor that meets a kind it does not take refuses the bundle and names the kind.
@@ -58,7 +61,7 @@ paths.use('bake')
 import model_file  # noqa: E402
 
 SCHEMA = 'xcom-map-workshop/bundle'
-BUNDLE_VERSION = 1
+BUNDLE_VERSION = 2
 MANIFEST, README = 'bundle.json', 'README.txt'
 KINDS = ('model', 'material', 'look', 'prefab')     # what this editor takes from a bundle; the format's kind is open to more
 DATE = (2026, 1, 1, 0, 0, 0)
@@ -151,9 +154,9 @@ def _entry_files(entries):
     return [dict(path=name, role=role, bytes=len(data), sha256=_sha(data)) for name, role, data in entries]
 
 
-def write(contents, missing=()):
+def write(contents, missing=(), *, selected=None):
     """(the bundle's bytes, its manifest) of `contents` ([model_content's, or dict(kind='prefab', id, document)]) and
-    the dependencies left out (`missing`: [dict(kind, id, by, words)])."""
+    the dependencies left out (`missing`: [dict(kind, id, by, words)]). A pack passes the selected kind/id keys."""
     from version import VERSION
     rows, entries = [], []
     for c in contents:
@@ -176,9 +179,12 @@ def write(contents, missing=()):
             raise ValueError('a bundle carries models, materials, looks and prefabs, not %r' % c['kind'])
         entries += [(name, data) for name, _, data in files]
     readme = _readme(rows, missing, VERSION).encode('utf-8')
-    manifest = dict(schema=SCHEMA, bundleVersion=BUNDLE_VERSION, editor=VERSION,
+    version = 2 if sum(r['kind'] == 'look' for r in rows) > 1 else 1
+    manifest = dict(schema=SCHEMA, bundleVersion=version, editor=VERSION,
                     readme=dict(path=README, bytes=len(readme), sha256=_sha(readme)), contents=rows,
                     missing=[dict(m) for m in missing])
+    if selected is not None:
+        manifest['selected'] = list(selected)
     entries += [(README, readme), (MANIFEST, (json.dumps(manifest, indent=1, sort_keys=True, ensure_ascii=False) + '\n').encode('utf-8'))]
     return stored_zip(entries), manifest
 
@@ -310,18 +316,25 @@ def summary(manifest):
 # ---------------------------------------------------------------- reading
 
 def _read_entry(z, info, most):
-    """An entry's bytes, read in pieces and stopped as soon as they pass `most`."""
+    """Apply the same bounded read to every entry, including the manifest itself."""
+    if info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED) or info.flag_bits & 1:
+        raise BundleRefused('bundle-zip', '%s is packed in a way this editor does not read' % info.filename[:80],
+                            where=info.filename[:80])
     out, n = bytearray(), 0
-    with z.open(info) as f:
-        while True:
-            chunk = f.read(CHUNK)
-            if not chunk:
-                break
-            n += len(chunk)
-            if n > most:
-                raise BundleRefused('bundle-size', '%s holds more than its manifest says (%d bytes)' % (info.filename, most),
-                                    where=info.filename)
-            out += chunk
+    try:
+        with z.open(info) as f:
+            while True:
+                chunk = f.read(CHUNK)
+                if not chunk:
+                    break
+                n += len(chunk)
+                if n > most:
+                    raise BundleRefused('bundle-size', '%s holds more than its manifest says (%d bytes)' % (info.filename, most),
+                                        where=info.filename)
+                out += chunk
+    except (zipfile.BadZipFile, EOFError, OSError, ValueError, RuntimeError, zlib.error) as error:
+        raise BundleRefused('bundle-zip', '%s could not be read whole (%s)' % (info.filename[:80], error),
+                            where=info.filename[:80], remedy='Get a fresh copy of the ZIP and import it again.') from None
     return bytes(out)
 
 
@@ -351,7 +364,7 @@ def _manifest_of(z, names):
                             % (version, BUNDLE_VERSION), where=MANIFEST,
                             remedy='Update XCOM Map Workshop to the version that made it (%s), then import it again.'
                             % str(m.get('editor'))[:20])
-    if version != BUNDLE_VERSION:
+    if type(version) is not int or version not in (1, 2):
         raise BundleRefused('bundle-manifest', 'its manifest\'s version %r is not one this editor reads' % version,
                             where=MANIFEST)
     contents = m.get('contents')
@@ -381,6 +394,7 @@ def _declared(m):
         add(None, readme, 'its readme')
         if readme['path'] != README:
             raise BundleRefused('bundle-name', 'its readme is not %s' % README, where=MANIFEST)
+    ids = set()
     for k, row in enumerate(m['contents']):
         what = 'its content %d' % (k + 1)
         if not isinstance(row, dict):
@@ -396,6 +410,10 @@ def _declared(m):
         if problem:
             raise BundleRefused('bundle-id', '%s\'s id %r can\'t be taken: %s' % (what, str(row.get('id'))[:80], problem[1]),
                                 where=MANIFEST)
+        key = (kind, row['id'])
+        if key in ids:
+            raise BundleRefused('bundle-twice', 'it lists %s %s twice' % key, where=MANIFEST)
+        ids.add(key)
         files = row.get('files')
         if not isinstance(files, list) or not 1 <= len(files) <= asset_store.MAX_FILES + 1:
             raise BundleRefused('bundle-manifest', '%s lists no files, or too many' % what, where=MANIFEST)
@@ -406,6 +424,10 @@ def _declared(m):
             if not form or form.group(1) != row['id']:
                 raise BundleRefused('bundle-name', 'it names a file %r that is not one of %s %s\'s' % (
                     path[:80], kind, row['id']), where=path[:80])
+        if kind in asset_store.RECORD:
+            record = '%s/%s/%s' % (asset_store.FOLDERS[kind], row['id'], asset_store.RECORD[kind])
+            if not any(f['path'] == record for f in files):
+                raise BundleRefused('bundle-lacks', 'it does not list %s' % record, where=MANIFEST)
     return out
 
 
@@ -453,9 +475,6 @@ def read(path, most_bytes=None):
         data = {}
         for key, (row, f) in declared.items():
             info = names[key]
-            if info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
-                raise BundleRefused('bundle-zip', '%s is packed in a way this editor does not read' % f['path'][:80],
-                                    where=f['path'][:80])
             most = RECORD_BYTES if f['path'].endswith(('asset.json', 'material.json', 'look.json', README)) else \
                 PREFAB_BYTES if row is not None and row['kind'] == 'prefab' else model_file.FILE_BYTES
             if f['bytes'] > most:
@@ -464,12 +483,7 @@ def read(path, most_bytes=None):
             if info.file_size != f['bytes']:
                 raise BundleRefused('bundle-size', '%s is %d bytes, not the %d its manifest says' % (
                     f['path'][:80], info.file_size, f['bytes']), where=f['path'][:80])
-            try:
-                got = _read_entry(z, info, f['bytes'])
-            except (zipfile.BadZipFile, EOFError, OSError, ValueError, zlib.error) as error:
-                raise BundleRefused('bundle-zip', '%s can\'t be read whole (%s): the bundle may have been cut short'
-                                    % (f['path'][:80], error), where=f['path'][:80],
-                                    remedy='Copy or download the bundle again from where it came from, then import it.') from None
+            got = _read_entry(z, info, f['bytes'])
             if len(got) != f['bytes'] or _sha(got) != f['sha256']:
                 raise BundleRefused('bundle-digest', '%s is not the file its manifest names (its bytes or its SHA-256 '
                                     'differ)' % f['path'][:80], where=f['path'][:80])
@@ -489,13 +503,17 @@ def read(path, most_bytes=None):
     missing = m.get('missing') or []
     if not isinstance(missing, list) or len(missing) > CONTENTS:
         raise BundleRefused('bundle-manifest', 'its list of what was left out is not a list', where=MANIFEST)
-    # (a look is written last, as a prefab is, so a bundle takes one look and no prefab beside it: commit_many's one
-    # last write)
-    if len(looks) > 1 or (looks and prefab is not None):
-        raise BundleRefused('bundle-looks', 'it holds %s: this editor takes one look a bundle, with the materials it names'
-                            % ('more than one look' if len(looks) > 1 else 'a look and a prefab'), where=MANIFEST,
-                            remedy='Export each look on its own from the Open window\'s Assets side (Looks, Export), and '
-                                   'import each file.')
+    if len(looks) > 1 and m['bundleVersion'] == 1:
+        raise BundleRefused('bundle-looks', 'a version 1 bundle can only carry one saved look', where=MANIFEST,
+                            remedy='Use Export pack… in Open → Assets to send several looks together.')
+    if looks and prefab is not None:
+        raise BundleRefused('bundle-looks', 'it holds both saved looks and a prefab', where=MANIFEST,
+                            remedy='Export the prefab and the saved looks separately.')
+    if 'selected' in m:
+        import asset_packs
+        if prefab is not None:
+            raise BundleRefused('bundle-kind', 'an asset pack cannot include a prefab', where=MANIFEST)
+        asset_packs.check_incoming(m, models + materials + looks)
     return dict(manifest=m, models=models, materials=materials, looks=looks, prefab=prefab, readme=data.get(README))
 
 

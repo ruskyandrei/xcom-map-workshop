@@ -335,22 +335,43 @@ answer that came but the library not read back, `not-read-back`) stays under way
 `--apply` to settle the transfer without sending it again. For `other-library`, point the command at the editor
 serving the original assets folder. For `workspace-changed`, review any local edits made after the offer separately.
 
-## Bundles: a model or a prefab to pass on as one file
+## Asset packs
 
-A bundle is one `.zip` holding a model whole (its record, its `model.glb` and its kept `source/` files) or a prefab
-with every model it places, once each, with a manifest of every file's size and SHA-256 and the models' licences and
-credits. The same content makes the same bytes; nothing of the game, the cache or the workspace's bookkeeping is in it.
-The user's editor imports one on its Open window (Assets or Prefabs side, Import...), checking it whole first.
+To share saved workspace assets without a map or prefab, use `mapmaker asset list` to find IDs. Select each
+asset by kind and ID. For example, a model, a material and a saved wall look can travel in one Workshop ZIP.
+
+1. Run `mapmaker asset export --select model/crate --select material/paint --select look/brick --preview --json`.
+   Inspect `data.selected`, `data.contents` and `data.zipBytes`. Each row has a revision, byte count and
+   `requiredBy` list. Shared materials, wrecks and the materials on wrecks travel once. Missing or damaged
+   dependencies stop export. Repair the named asset or remove the selection that needs it.
+2. Run `mapmaker asset export --select model/crate --select material/paint --select look/brick --stamp <stamp>
+   --out yard.zip`, using `data.stamp` from the preview. If any file or setting changed, preview again. Without
+   `--stamp`, export uses the current saved selection. The default file is `<workspace>/bundles/Asset pack.zip`.
+3. The user drops the ZIP on the Open window's **Assets** side or uses **Import...**. For a second workspace, run
+   `mapmaker asset import yard.zip --preview --json`. Check the conflicts and any game resources in
+   `data.plan.gameAssets`, then import as described below. Use `data.imported` for the final IDs. Verify with
+   `mapmaker asset check crate`, `mapmaker asset check paint --type material` and
+   `mapmaker asset check brick --type look`, substituting those IDs.
+
+The ZIP carries saved settings, model files, retained sources, pictures, licences and credits. The manifest
+records sizes and SHA-256s. Game materials and wall meshes still come from the recipient's installation.
+Packs can include up to 256 assets counting dependencies, with at most 4,096 ZIP entries and 1 GiB each for
+the archive and its expanded contents. Split larger selections. Several wall looks together require an editor
+that reads version 2 bundles. A pack with at most one look uses version 1.
+
+## Single assets, prefabs and ZIP imports
 
 - `mapmaker asset export <id> [--out <file>]` writes a model's bundle (default `<workspace>/bundles/<name>.zip`).
+  Use `--type material` for a material, `--type look` for a saved look and `--preview` to check first.
+  Check `left-out` for missing dependencies. Use `--select` to require a complete pack even for one asset.
 - `mapmaker prefab export <prefab> --with-assets` writes a prefab with its models, their wrecks and the materials
   from pictures used by model slots and made surfaces. Check `left-out` for anything missing. Without
   `--with-assets` the JSON references each asset by ID and the recipient needs it in their own library.
 - `mapmaker asset import <bundle.zip> --preview` checks a bundle whole and says what each asset is to the workspace
-  (`data.plan`): `add`, `same` (nothing written), `reuse` (the same content under another id here: the prefab is
-  pointed at it) or `conflict` (another asset of its id here). Without `--preview` it writes all of it together, or
+  (`data.plan`): `add`, `same` (nothing written), `reuse` (the same content under another ID here) or
+  `conflict` (another asset of its ID here). Without `--preview` it writes all of it together, or
   none. A conflict stops it (`bundle-conflict`, nothing written) until `--keep-both` (the incoming one under a new id,
-  `keepAs`, the bundle's prefab remapped to it) or `--replace` (the workspace's next revision of it; the one before
+  `keepAs`, with incoming references updated) or `--replace` (the workspace's next revision of it, the one before
   kept). A larger revision number never decides it. Before replacing a model or picture material, check the
   conflict's `uses.projects` and `uses.prefabs` for affected saved work. For a material, `uses.models` lists the
   models using it, including through their wrecks. Each piece counts once, even with several matching slots or zones.

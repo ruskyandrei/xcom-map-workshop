@@ -61,6 +61,11 @@ export function createMapMenu({ $, assets, dirty, flashHint, goTo, recoverPrefab
       for (const r of answer.imported) if (['add', 'replaced', 'kept both'].includes(r.action)) assets.changed(r.kind, r.id);
       assets.imported(null);
       prefabLibrary?.refresh();
+      if (answer.selected) {
+        if (prefabWindow?.open) prefabWindow.close();
+        assetWindow.showPack(answer);
+        return;
+      }
       // (a model chosen first, else a saved look: its card's key, stage M6)
       const look = answer.imported.find(r => r.kind === 'look')?.id;
       const first = answer.imported.find(r => r.kind === 'model')?.id ?? (look ? `look:${look}` : null);

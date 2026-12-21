@@ -744,6 +744,123 @@ def check_exchange(ctx, page, aid, folder):
         smoke.stop_server(proc, log, port)
 
 
+def pack_fixture(folder):
+    sys.path.insert(0, str(HERE.parent))
+    sys.path.insert(0, str(HERE.parents[1] / 'tests'))
+    import shared_fixtures as sf
+    from asset_store import AssetStore
+    sf.pack_library(AssetStore(folder))
+
+
+def check_asset_packs(ctx):
+    """The selected cards are independent of focus and filters. Only saved assets are shared."""
+    import json
+    import zipfile
+    page = ctx.page
+    assets_side(page)
+    page.locator('#assetPackStart').click()
+    assert page.locator('#assetPackReview').is_disabled()
+    page.locator('#openAssetFilter').fill('Freight')
+    page.locator('#assetPackAll').click()
+    page.wait_for_function("() => !document.querySelector('#assetPackReview').disabled")
+    assert '3 included automatically' in page.locator('#assetPackExtra').inner_text()
+    page.locator('#openAssetFilter').fill('')
+    page.locator('#openAssetChips [data-chip="looks"]').click()
+    assert '2 hidden' in page.locator('#assetPackCount').inner_text()
+    page.locator('#openAssetCards [data-id="look:wall-a"]').press('Space')
+    page.locator('#openAssetCards [data-id="look:wall-b"]').click()
+    page.wait_for_function("() => !document.querySelector('#assetPackReview').disabled")
+    assert '7 assets' in page.locator('#assetPackTotal').inner_text()
+    page.locator('#openAssetChips [data-chip="all"]').click()
+    assert page.locator('#openAssetCards input:checked').count() == 4
+
+    def widths(label):
+        for width in (1280, 1024, 800):
+            page.set_viewport_size(dict(width=width, height=768))
+            form = page.locator('#openAssetForm')
+            assert form.evaluate('e => e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight + 1'), width
+            form.screenshot(path=str(ctx.shot(f'{label}-{width}')))
+
+    widths('selection')
+    page.locator('#assetPackReview').click()
+    assert 'bundle version 2' in page.locator('#assetPackNote').inner_text()
+    page.locator('#assetPackName').press('Escape')
+    assert '4 selected' in page.locator('#assetPackCount').inner_text()
+    page.locator('#assetPackReview').click()
+    page.locator('#assetPackName').fill('Freight yard')
+    widths('review')
+    with page.expect_download() as download:
+        page.locator('#assetPackExport').click()
+    assert download.value.suggested_filename == 'Freight yard.zip'
+    path = ctx.args.screenshot.with_name(download.value.suggested_filename)
+    download.value.save_as(str(path))
+    with zipfile.ZipFile(path) as z:
+        manifest = json.loads(z.read('bundle.json'))
+    assert len(manifest['contents']) == 7 and len(manifest['selected']) == 4
+    page.locator('#assetPackStart').click()
+    page.locator('#openAssetCards [data-id="material:paint"]').click()
+    page.locator('#assetPackReview').click()
+    page.locator('#assetPackName').fill('Paint')
+    with page.expect_download() as only_paint:
+        page.locator('#assetPackExport').click()
+    material = path.with_name('Paint.zip')
+    only_paint.value.save_as(str(material))
+    page.locator('#openAssetClose').click()
+    page.set_viewport_size(dict(width=1600, height=1000))
+    started = second_server(ctx)
+    assert started, 'asset-packs requires a second scratch server'
+    port, proc, log, smoke = started
+    errors, other = [], None
+    try:
+        other = open_viewer(ctx.browser, f'http://127.0.0.1:{port}/?map=URB_Bar', errors)
+        assets_side(other)
+        other.locator('#openAssetFilter').fill('a filter that hides everything')
+        import_file(other, path)
+        assert other.locator('#assetImportTitle').inner_text() == 'Import asset pack'
+        assert '7 new' in other.locator('#assetImportNote').inner_text()
+        other.locator('#assetImportForm').screenshot(path=str(ctx.shot('import')))
+        other.locator('#assetImportCancel').click()
+        assert not listing(other)['models']
+        import_file(other, path)
+        other.locator('#assetImportOk').click()
+        other.wait_for_function("() => viewer.assetWindow.state().chip === 'pack' && viewer.assetWindow.state().cards.length === 7")
+        assert other.evaluate('viewer.assetWindow.state().chosen') == manifest['selected'][0].split('/')[1]
+        assert other.locator('#openAssetFilter').input_value() == ''
+        import_file(other, path)
+        assert '7 reused' in other.locator('#assetImportNote').inner_text()
+        other.locator('#assetImportOk').click()
+        other.locator('#assetImportDialog').wait_for(state='hidden')
+        import_file(other, material)
+        other.locator('#assetImportOk').click()
+        other.wait_for_function("() => viewer.assetWindow.state().chosen === 'material:paint' && viewer.assetWindow.state().cards.length === 1")
+        other.locator('#openAssetChips [data-chip="all"]').click()
+        other.locator('#openAssetClose').click()
+        place_model(other, 'Freight crate', (0.5, 0.6))
+        assert other.evaluate(PLACED, 'crate')
+        # The ID now belongs to a different local model. Preview replacement, then protect the placed one.
+        assert other.evaluate("""() => fetch('/assets/models/crate.json', {method:'PUT', headers:{'Content-Type':'application/json'},
+           body:JSON.stringify({expectedRevision:1, changes:{size:2}})}).then(r=>r.ok)""")
+        assets_side(other)
+        import_file(other, path)
+        row = other.locator('#assetImportFound .importrow').first
+        assert row.get_attribute('data-key') == 'model/crate'
+        assert row.locator('.bundlechoice button.on').inner_text() == 'Keep both'
+        row.locator('[data-choice="replace"]').click()
+        assert '1 placement in what is open' in row.locator('.replacenote').inner_text()
+        assert other.locator('#assetImportOk').inner_text() == 'Import and replace'
+        row.locator('[data-choice="keep"]').click()
+        other.locator('#assetImportForm').screenshot(path=str(ctx.shot('conflict')))
+        other.locator('#assetImportOk').click()
+        other.wait_for_function("() => viewer.assetWindow.state().cards.some(r => r.key === 'crate-2')")
+        assert other.evaluate(PLACED, 'crate')
+        assert not other.evaluate(PLACED, 'crate-2')
+        assert not errors, errors
+    finally:
+        if other:
+            other.close()
+        smoke.stop_server(proc, log, port)
+
+
 def asset_info(page):
     return page.evaluate('() => viewer.assetView.info()')
 

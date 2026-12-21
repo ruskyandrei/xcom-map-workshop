@@ -1,13 +1,17 @@
 """Saved looks passed on (asset_bundles.of_look, asset_exchange's looks, AssetStore.commit_many's `look`; the asset
 library plan, 5 and 12.4; stage M6): a look exported with the materials from pictures it names (the game's by name) the
 same bytes for the same content, nothing of this computer in it; a clean second library taking it, then judging it the
-same; a conflict kept both ways or replaced, a material of its own kept both pointing the look's zone at its new id; one
-look a bundle and never with a prefab; a look's import failing or stopped part way leaving the library as it was or
+same; a conflict kept both ways or replaced, a material of its own kept both pointing the look's zone at its new id;
+several looks in version 2 and never with a prefab; an import failing or stopped part way leaving the library as it was or
 settled whole; a prefab or project with walls given a look needing nothing of the look. Looks and materials are made by
 the test."""
+import io
+import json
 from pathlib import Path
 import sys
 import unittest
+import zipfile
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -15,7 +19,9 @@ sys.path.insert(0, str(HERE.parents[1] / 'tests'))
 import shared_fixtures as sf  # noqa: E402
 import asset_bundles  # noqa: E402
 import asset_exchange  # noqa: E402
+import asset_writes  # noqa: E402
 from asset_store import AssetStore  # noqa: E402
+import publication  # noqa: E402
 from prefabs import PrefabStore  # noqa: E402
 from projects import ProjectError  # noqa: E402
 import saved_looks  # noqa: E402
@@ -96,13 +102,23 @@ class Looks(Exchange):
         self.assertEqual((c.load('look', 'sand-wall')['revision'], c.load('look', 'sand-wall')['name']), (2, 'Sand wall'))
         self.assertTrue(c.previous('look', 'sand-wall').is_file())
 
-    def test_one_look_a_bundle_and_never_with_a_prefab(self):
+    def test_one_look_in_version_one_and_never_with_a_prefab(self):
         sf.save_material(self.a, 'sand')
         save_look(self.a, 'sand-wall')
         save_look(self.a, 'other', name='Other', choices=dict(plain=True))
         one = asset_bundles.look_content(self.a, 'sand-wall')
         two = asset_bundles.look_content(self.a, 'other')
-        data, _ = asset_bundles.write([one, two])
+        self.assertEqual(asset_bundles.of_look(self.a, 'sand-wall')[1]['bundleVersion'], 1)
+        data, manifest = asset_bundles.write([one, two])
+        self.assertEqual(manifest['bundleVersion'], 2)
+        with mock.patch.object(asset_bundles, 'BUNDLE_VERSION', 1):
+            with self.assertRaises(asset_bundles.BundleRefused) as caught:
+                asset_bundles.read(self.bundle(data))
+            self.assertEqual(caught.exception.extra['code'], 'bundle-newer')
+        # A v1 manifest claiming several looks is malformed.
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            entries = [(name, archive.read(name)) for name in archive.namelist() if name != 'bundle.json']
+        data = asset_bundles.stored_zip(entries + [('bundle.json', json.dumps(dict(manifest, bundleVersion=1)).encode())])
         with self.assertRaises(asset_bundles.BundleRefused) as caught:
             asset_bundles.read(self.bundle(data))
         self.assertEqual(caught.exception.extra['code'], 'bundle-looks')
@@ -130,7 +146,7 @@ class Looks(Exchange):
                 with self.assertRaises(ProjectError):
                     self.taken(path, self.b, None, {'material/sand': 'replace'}, boundary=fail)
                 self.assertEqual(library_of(self.b.root), before)
-        for step, whole in (('placed', False), ('then', True)):
+        for step, whole in (('in-1', False), ('placed', False), ('committed', True)):
             with self.subTest(step):
                 b = AssetStore(self.temp / ('b-' + step) / 'assets')
                 sf.save_material(b, 'sand', colour=(20, 20, 20))
@@ -144,6 +160,106 @@ class Looks(Exchange):
                 self.assertEqual([r['id'] for r in again.list('look')], ['sand-wall'] if whole else [])
                 self.assertEqual(again.load('material', 'sand')['revision'], 2 if whole else 1)
                 self.assertEqual(again.recovered[0]['state'], 'committed' if whole else 'restored')
+
+    def two_looks(self):
+        sf.save_material(self.a, 'sand', colour=(200, 180, 120))
+        save_look(self.a, 'sand-wall')
+        save_look(self.a, 'trimmed', name='Trimmed wall', choices=dict(choices(), fragments='larger'))
+        selected = ['look/sand-wall', 'look/trimmed']
+        contents = [asset_bundles.look_content(self.a, aid) for aid in ('sand-wall', 'trimmed')]
+        contents.append(asset_bundles.material_content(self.a, 'sand'))
+        data, manifest = asset_bundles.write(contents, selected=selected)
+        self.assertEqual((manifest['bundleVersion'], manifest['selected']), (2, selected))
+        self.assertEqual(asset_bundles.write(contents, selected=selected)[0], data)
+        return data
+
+    def test_a_pack_import_counts_and_remaps_both_looks_even_when_a_later_import_reuses_one(self):
+        data = self.two_looks()
+        sf.save_material(self.b, 'sand', colour=(20, 20, 20))
+        save_look(self.b, 'trimmed', name='Original', choices=dict(plain=True))
+
+        def take(answers):
+            with mock.patch('editor_log.write'):
+                token = asset_writes.receive(self.b, io.BytesIO(data), len(data), 'walls.zip',
+                                             most=asset_exchange.IMPORT_BYTES)['upload']
+                check = asset_exchange.check_bundle(self.b, self.cache, self.pb, None, token)
+                self.assertTrue(check['ok'], check)
+                return asset_exchange.import_bundle(self.b, self.pb, None, token, dict(
+                    choices=answers, seen=asset_exchange.seen_of(check['plan'])))
+        result = take({'material/sand': 'keep', 'look/trimmed': 'replace'})
+        self.assertEqual(result['written'], 3)
+        self.assertEqual(self.b.load('look', 'trimmed')['revision'], 2)
+        self.assertEqual(json.loads(self.b.previous('look', 'trimmed').read_text(encoding='utf-8'))['name'], 'Original')
+        for aid in ('sand-wall', 'trimmed'):
+            self.assertEqual(saved_looks.assets_of(self.b.load('look', aid)['choices']), {'sand-2': [1]})
+        before = library_of(self.b.root)
+        self.assertEqual(take({})['written'], 0)
+        self.assertEqual(library_of(self.b.root), before)
+        self.b.delete('look', 'sand-wall')
+        self.assertEqual(take({})['written'], 1)
+        self.assertEqual(self.b.load('look', 'sand-wall')['name'], 'Sand wall')
+
+    def test_two_looks_and_a_material_survive_failed_swaps_and_interrupted_replacement_together(self):
+        path = self.bundle(self.two_looks())
+        answers = {'material/sand': 'replace', 'look/trimmed': 'replace'}
+        for error in (Fail, Kill):
+            for step in ('journal', 'in-0', 'in-1', 'aside-2', 'in-2', 'placed', 'committed', 'kept'):
+                if step in ('committed', 'kept') and error is Fail:
+                    continue
+                with self.subTest(error=error.__name__, step=step):
+                    b = AssetStore(self.temp / error.__name__ / step / 'assets')
+                    sf.save_material(b, 'sand', colour=(20, 20, 20))
+                    save_look(b, 'trimmed', name='First', choices=dict(plain=True))
+                    save_look(b, 'trimmed', name='Mine', expected=1, choices=dict(plain=True))
+                    before = library_of(b.root)
+
+                    def stop(name, at=step, exception=error):
+                        if name == at:
+                            raise exception(name)
+
+                    with self.assertRaises(Kill if error is Kill else ProjectError):
+                        self.taken(path, b, choices=answers, boundary=stop)
+                    again = AssetStore(b.root)
+                    again.recover()
+                    if step in ('committed', 'kept'):
+                        self.assertEqual(again.load('material', 'sand')['revision'], 2)
+                        for aid in ('sand-wall', 'trimmed'):
+                            self.assertEqual(saved_looks.assets_of(again.load('look', aid)['choices']), {'sand': [2]})
+                        previous = again.previous('look', 'trimmed')
+                        self.assertEqual(json.loads(previous.read_text(encoding='utf-8'))['name'], 'Mine')
+                    else:
+                        self.assertEqual(library_of(again.root), before)
+                    self.assertEqual(list(again.state('journal').iterdir()), [])
+                    self.assertEqual(list(again.state('staging').iterdir()), [])
+
+    def test_a_stale_replacement_of_the_second_look_leaves_the_first_and_its_material_unwritten(self):
+        checked = asset_bundles.read(self.bundle(self.two_looks()))
+        save_look(self.b, 'trimmed', choices=dict(plain=True))
+        plan = asset_exchange.plan(checked, self.b)
+        items, prefab, _, looks = asset_exchange.resolve(checked, plan, self.b, None, {'look/trimmed': 'replace'},
+                                                          asset_exchange.seen_of(plan))
+        self.b.delete('look', 'trimmed')
+        save_look(self.b, 'trimmed', name='A different wall', choices=dict(fragments='smaller'))
+        before = library_of(self.b.root)
+        error = self.refused(409, 'conflict', self.b.commit_many, items, prefab, look=looks)
+        self.assertEqual((error.extra['kind'], error.extra['id']), ('look', 'trimmed'))
+        self.assertEqual(library_of(self.b.root), before)
+        self.assertEqual(list(self.b.state('staging').iterdir()), [])
+
+    def test_a_journal_from_an_older_editor_can_still_identify_the_last_look_write(self):
+        saved = save_look(self.b, 'plain', choices=dict(plain=True))
+        after = dict(kind='look', root=str(self.b.root), id='plain', revision=1, digest=saved['digest'])
+        journal = self.b.state('journal', 'many-legacy.json')
+
+        def stop(name):
+            if name == 'then':
+                raise Kill(name)
+
+        with self.assertRaises(Kill):
+            publication.swap_many(journal, [], [self.b.root], stop, after=after, then=lambda: None)
+        again = AssetStore(self.b.root)
+        self.assertEqual(again.recover()[0]['state'], 'committed')
+        self.assertEqual(again.load('look', 'plain')['name'], 'Sand wall')
 
     def test_a_prefab_with_walls_given_a_look_needs_nothing_of_the_look(self):
         sf.save_material(self.a, 'sand')

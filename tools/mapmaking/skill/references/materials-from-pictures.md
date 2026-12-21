@@ -94,6 +94,10 @@ that the workspace lacks or holds an older copy of, and that line copies it whol
 revision and content digest theirs), only reading there. `mapmaker asset import <id> --editor --type material --proposal`
 offers one of the workspace's to theirs.
 
+For several workspace materials, preview `mapmaker asset export --select material/limewash
+--select material/blue-dado --preview --json`. Follow the [asset pack steps](models.md#asset-packs) to
+pass on a single ZIP with the pictures, saved settings and credits.
+
 ## What to check
 
 - `mapmaker check project <key>` says each zone that names one and each it leaves to its look: a material the

@@ -1164,13 +1164,42 @@
       </div>
       <div id="openAssetChips" class="mapchips" role="group" aria-label="Show"></div>
       <p id="openAssetPlace" class="openplace">A model is placed from the Add panel's Models (P). Drop a .glb file or a .zip bundle anywhere on this window to import it.</p>
+      <div id="assetPackToolbar" class="openacts" hidden>
+        <strong>Export pack</strong><span id="assetPackCount" aria-live="polite"></span>
+        <button id="assetPackAll" type="button" class="textbutton" title="Add all readable assets matching the current filters">Select all shown</button>
+        <button id="assetPackClear" type="button" class="textbutton" title="Remove every selection, including hidden cards">Clear</button>
+      </div>
       <div id="openAssetNote" class="libscan" hidden></div>
       <div class="cardsbox">
         <div id="openAssetCards" class="cards opencards" role="listbox" aria-label="Assets"></div>
         <div id="openAssetDrop" class="dropzone" hidden><div>Drop to import<small>A .glb model or a .zip bundle: it is checked before anything is kept. The pictures of a material open as a draft</small></div></div>
       </div>
       <div id="openAssetActs" class="openacts" hidden></div>
-      <div class="mapfoot"><button id="openAssetImport" type="button" title="Import a .glb model, material pictures (PNG, JPEG, TGA or DDS) or a Workshop .zip bundle containing models, materials, saved looks or a prefab.">Import…</button><input id="openAssetFile" type="file" accept=".glb,model/gltf-binary,.zip,application/zip,image/png,image/jpeg,.png,.jpg,.jpeg,.tga,.dds" multiple hidden><input id="assetReimportFile" type="file" accept=".glb,model/gltf-binary" hidden><span id="openAssetCount"></span><button id="openAssetOk" class="primary" type="submit">Open</button><button id="openAssetCancel" type="button">Cancel</button></div>
+      <div class="mapfoot assetfiles">
+        <button id="openAssetImport" type="button" title="Import a .glb model, material pictures (PNG, JPEG, TGA or DDS), an asset pack or another Workshop ZIP.">Import…</button>
+        <input id="openAssetFile" type="file" accept=".glb,model/gltf-binary,.zip,application/zip,image/png,image/jpeg,.png,.jpg,.jpeg,.tga,.dds" multiple hidden><input id="assetReimportFile" type="file" accept=".glb,model/gltf-binary" hidden>
+        <button id="assetPackStart" type="button" title="Choose saved models, materials and looks to share in one ZIP with their required files">Export pack…</button>
+        <span id="openAssetCount"></span><button id="openAssetOk" class="primary" type="submit">Open</button><button id="openAssetCancel" type="button">Cancel</button>
+      </div>
+      <details id="assetPackExtra" class="fold" hidden>
+        <summary tabindex="0" title="See why each asset is required. A dash on its card means it is included automatically."><strong class="headname"></strong><span class="foldval"></span><svg class="i"><use href="#i-lock"/></svg></summary>
+        <div id="assetPackReasons" class="importfound"></div>
+      </details>
+      <div id="assetPackContents" hidden>
+        <label class="openacts">File name <input type="text" class="prefabrename" id="assetPackName" maxlength="80" autocomplete="off" spellcheck="false" placeholder="Asset pack">.zip</label>
+        <div id="assetPackRows" class="maplist"></div>
+        <p class="openplace" id="assetPackNote"></p>
+        <span class="packready">✓ All required library files found</span>
+      </div>
+      <div id="assetPackError" class="filemessage warn" role="alert" hidden></div>
+      <div id="assetPackFooter" class="mapfoot" hidden>
+        <span id="assetPackTotal" aria-live="polite"></span>
+        <button type="button" id="assetPackRetry">Check again</button>
+        <button type="button" id="assetPackReview" class="primary">Review pack…</button>
+        <button type="button" id="assetPackCancel">Cancel</button>
+        <button type="button" id="assetPackBack">Back</button>
+        <button type="button" id="assetPackExport" class="primary">Export ZIP</button>
+      </div>
     </form>
   </div>
   <div id="assetImportDialog" class="modal" hidden>

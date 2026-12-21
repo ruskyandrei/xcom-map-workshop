@@ -45,13 +45,19 @@ export function askLeave($, message) {
 }
 
 /** The Assets and Prefabs sides of Open. Each side owns its current choice and the actions below its cards.
- *  The arrows move the choice from the search field and the focus from a card. Tab skips the grid. */
+ *  The arrows move the choice from the search field and the focus from a card. Tab skips the grid
+ *  except in multiple selection, where the current card is a stop and the ticks own aria-selected. */
 export function createCardDialog(els, { selected, choose, clearAction, render, submit }) {
   let lastFocus = null;
   const cards = () => [...els.cards.querySelectorAll('.card')];
+  const multiple = () => els.cards.getAttribute?.('aria-multiselectable') === 'true';
   function markCard(focus) {
-    const chosen = selected();
-    for (const c of cards()) { const on = c.dataset.id === chosen; c.classList.toggle('on', on); c.setAttribute('aria-selected', on); }
+    const chosen = selected(), multi = multiple();
+    for (const c of cards()) {
+      const on = c.dataset.id === chosen;
+      if (multi) { c.tabIndex = on ? 0 : -1; c.classList.toggle('current', on); }
+      else { c.classList.toggle('on', on); c.setAttribute('aria-selected', on); }
+    }
     const at = cards().find(c => c.dataset.id === chosen);
     at?.scrollIntoView({ block: 'nearest' });
     if (focus) at?.focus();
@@ -92,7 +98,7 @@ export function createCardDialog(els, { selected, choose, clearAction, render, s
     else if (key === 'Enter' && e.target.closest('.card')) { e.preventDefault(); submit(); }
     e.stopPropagation();
   });
-  tabOrder(els.root, (e, stops) => nextStop(e, stops.filter(c => !c.classList.contains('card'))));
+  tabOrder(els.root, (e, stops) => nextStop(e, multiple() ? stops : stops.filter(c => !c.classList.contains('card'))));
   return { cards, markCard, enter, close };
 }
 

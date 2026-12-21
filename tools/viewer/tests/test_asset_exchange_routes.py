@@ -70,6 +70,35 @@ class Routes(unittest.TestCase):
         folder = self.store.state('uploads')
         return sorted(p.name for p in folder.iterdir()) if folder.is_dir() else []
 
+    def test_pack_download_is_bound_to_the_selection_and_its_dependencies(self):
+        sf.pack_library(self.store)
+        post, save = '/assets/packs/preview', '/assets/packs/export'
+        selection = dict(selected=['model/crate', 'look/wall-a', 'look/wall-b'])
+        self.assertEqual(self.ask('POST', post, selection, headers={'Origin': 'https://example.invalid'})[0], 403)
+        self.assertEqual(self.ask('GET', post)[0], 405)
+        status, plan = self.ask('POST', post, selection)
+        self.assertEqual(status, 200, plan)
+        self.assertEqual(len(plan['contents']), 6)
+        self.assertEqual(plan['bundleVersion'], 2)
+        request = dict(selection, name='Freight yard.zip', stamp=plan['stamp'])
+        status, data, headers = self.ask('POST', save, request, plain=True)
+        self.assertEqual((status, len(data)), (200, plan['zipBytes']))
+        self.assertIn('Freight%20yard.zip', headers['Content-Disposition'])
+        self.assertEqual(headers['Content-Type'], 'application/zip')
+        self.assertEqual(self.ask('POST', save, dict(request, selected=['model/crate']))[0], 409)
+        self.assertEqual(self.ask('POST', save, dict(request, stamp=None))[0], 409)
+        soot = self.store.load('material', 'soot')
+        self.store.save('material', 'soot', dict(soot, name='Black soot'), expected=1)
+        status, error = self.ask('POST', save, request)
+        self.assertEqual((status, error['code']), (409, 'changed'))
+        status, sent = self.upload(data, 'Freight yard.zip', bundle=True)
+        url = '/assets/bundles/' + sent['upload']
+        status, check = self.ask('GET', url + '.json')
+        self.assertTrue(check['ok'], check)
+        self.assertEqual(check['plan']['selected'], selection['selected'])
+        status, result = self.ask('POST', url + '/import', dict(choices={}, seen=asset_exchange.seen_of(check['plan'])))
+        self.assertEqual((status, result['selected'], result['written']), (201, selection['selected'], 0))
+
     def test_a_reimport_is_previewed_then_saved(self):
         self.store.import_model(slotted(['Wood', 'Metal']), name='Crate', asset_id='crate', file_name='crate.glb')
         status, sent = self.upload(slotted(['Wood']), 'crate v2.glb')

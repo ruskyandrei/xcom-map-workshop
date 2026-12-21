@@ -246,7 +246,7 @@ def run_import(args):
     if args.apply or args.proposal is not None or args.as_id:
         raise Stop(USAGE, '--proposal, --apply and --as offer a model of the workspace to the user\'s library: give '
                    '--editor with them', code='usage', next='mapmaker asset import <id> --editor --proposal')
-    # (a bundle: models and a prefab exported by the editor or by mapmaker asset export)
+    # A Workshop ZIP can carry one asset, a selection from the library or a prefab.
     if Path(args.file).suffix.lower() == '.zip':
         import asset_bundle_commands
         return asset_bundle_commands.run_bundle_import(args)
@@ -777,8 +777,8 @@ FIELDS = ('collision', 'light', 'detail', 'slots', 'breaks')
 
 
 def add_commands(commands):
-    commands.group('asset', 'The workspace\'s own assets (models made outside the game, materials and saved looks), and '
-                   'the user\'s asset library through their editor')
+    commands.group('asset', 'Workspace models, materials and saved looks, asset pack export and import, and the '
+                   'user\'s asset library through their editor')
     kinds = asset_store.KINDS
     p = commands.leaf('list', run_list, 'List the workspace\'s assets, or with --editor the user\'s', group='asset', description=(
         'List the workspace\'s own assets (its store: .mapmaker/assets), each with its kind, id, name, tags, revision and '
@@ -809,8 +809,8 @@ def add_commands(commands):
     p.add_argument('--type', choices=kinds, default='model', help='its kind (default: model)')
     import material_commands
     material_commands.add_new(commands)
-    p = commands.leaf('import', run_import, 'Copy a .glb or a .gltf into the workspace as a new model, or with --editor '
-                      'offer a workspace model to the user\'s library', group='asset', description=(
+    p = commands.leaf('import', run_import, 'Import a model or Workshop ZIP into the workspace, or offer one workspace '
+                      'asset to the user with --editor', group='asset', description=(
         'Read a self-contained glTF binary file (.glb, as Blender exports one) through the editor\'s one checked reader '
         'and copy it into the workspace\'s assets as a new model: its id made from its name (or --id), size 1, pivot at '
         'the file\'s origin, a slot for each material its triangles take. A .gltf is read with the files it names: those '
@@ -825,17 +825,18 @@ def add_commands(commands):
         'one from the others (breaking at 90 hit points and leaving the other) and its wreck from those (id <id>-wreck, '
         'named "<name> wreck"), the wreck standing where the file puts it, both written together; --as-one imports the '
         'whole file as one model instead (--pair asks for the pair and refuses a file that holds none). '
-        'files are never referred to again. --collision, --cell and --solids set its collision after the import, as '
+        '--collision, --cell and --solids set its collision after the import, as '
         'mapmaker asset set does (its second revision); a file whose collision is a kit\'s list of boxes a model is read '
-        'with --solids <file.json> (and --solids-for <name> where its key is not the model\'s name). '
-        'A bundle (.zip: models and a prefab exported by the editor or by mapmaker asset export or prefab export '
-        '--with-assets) is checked whole first (its manifest, every file\'s size and SHA-256, each model through the '
-        'reader and the store\'s checks; a path outside it, a file cut short or larger than it may be refuses it whole), '
-        'then each asset is judged against the workspace: new, the same (nothing written), the same content under another '
-        'id (used in its place), or in conflict with one of its id, which stops it naming them unless --keep-both (the '
-        'incoming one under a new id, the bundle\'s prefab pointed at it) or --replace (the workspace\'s next revision; '
-        'the one before kept); never by a larger revision number. All of it is written together, or none. '
-        'Before replacing, check --preview for the affected workspace projects and prefabs in each conflict\'s uses. '
+        'with --solids <file.json> (and --solids-for <name> where its key is not the model\'s name).\n\n'
+        'For a Workshop ZIP, run mapmaker asset import <bundle.zip> --preview --json. A bundle\n'
+        'can hold a single asset, a pack of models, materials and looks, or a prefab. The importer\n'
+        'checks the manifest, paths, sizes, SHA-256s and asset files before any write. Review\n'
+        'data.plan for new items, identical content to reuse, conflicts and affected projects\n'
+        'and prefabs (uses). A pack also lists the original choices in data.selected and the\n'
+        'required game resources in data.plan.gameAssets.\n\n'
+        'Omit --preview to import all assets together. A conflict stops the import unless\n'
+        'you choose --keep-both (assign new IDs and update incoming references) or --replace\n'
+        '(save a new revision and keep the previous one). Check data.imported for final IDs.\n\n'
         'With --editor <id> is a model of the workspace, offered to the user\'s own asset library through their running '
         'editor: the preview (--editor alone, or with --proposal) writes a proposal saying exactly what would be written '
         '(a new model, or a new revision over the user\'s revision N that the workspace\'s copy came from, with what '
@@ -848,8 +849,8 @@ def add_commands(commands):
         'pictures (mapmaker asset new material) is offered the same way, its record and its pictures (--type material where '
         'a model has its id too); a model bound to one is offered after it. An offer cut short is settled by mapmaker asset '
         'recover, never by offering again.'))
-    p.add_argument('file', type=Path, help='the .glb or .gltf file, or a folder holding one .gltf; with --editor, the id '
-                   'of a model of the workspace')
+    p.add_argument('file', type=Path, help='a Workshop .zip, .glb, .gltf or folder holding one .gltf. With --editor, '
+                   'the ID of one workspace asset.')
     p.add_argument('more', type=Path, nargs='*', metavar='<file>',
                    help='a .gltf\'s files (its buffers and pictures), when not every file of its folder is to be read')
     p.add_argument('--preview', action='store_true', help='say what would be imported, and write nothing')

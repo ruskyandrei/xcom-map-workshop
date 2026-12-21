@@ -26,6 +26,7 @@ import { checkBundle, checkUpload, dropUpload, importBundle, importUpload, reimp
 import { foundNote, foundRows, mb, refusalWords } from './asset_words.js';
 import { bundleNote, bundleRefusal, bundleRows, judgedRows, reimportNote, replaceWords } from './asset_exchange_words.js';
 import { pairBody, pairRows } from './asset_pair_choice.js';     // (a wreck in the same file, stage B3)
+import { packSize } from './asset_pack_rules.js';
 
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
 const MOST = 256 << 20;       // (asset_writes.UPLOAD_BYTES: the server refuses more before a byte is kept)
@@ -93,6 +94,8 @@ export function createAssetImport({ els, onImported, onBundle = () => {}, onReim
     els.file.textContent = file?.name ?? '';
     els.size.textContent = file ? mb(file.size) : '';
     els.format.hidden = true;
+    els.found.classList.remove('packimport');
+    els.note.removeAttribute('title');
     els.format.textContent = kind === 'bundle' ? 'Bundle' : 'glTF 2.0, binary';
     els.grid.hidden = els.foundLabel.hidden = els.found.hidden = els.refused.hidden = true;
     els.refused.replaceChildren();
@@ -196,9 +199,12 @@ export function createAssetImport({ els, onImported, onBundle = () => {}, onReim
   }
   function bundleFound(mine) {
     const check = mine.check;
+    const pack = Boolean(check.plan.selected);
+    const replacing = Object.values(mine.choices).includes('replace');
+    els.found.classList.toggle('packimport', pack);
     els.format.hidden = false;
     const list = bundleRows(check);
-    els.found.replaceChildren(...list.map(r => {
+    const rows = list.map(r => {
       const row = rowOf(r);
       row.dataset.key = r.key;
       if (r.credits) row.querySelector('.words').title = r.credits;
@@ -209,10 +215,20 @@ export function createAssetImport({ els, onImported, onBundle = () => {}, onReim
           .filter(([v]) => r.choices.includes(v)).map(([v, label, title]) => {
             const b = el('button', { type: 'button', textContent: label, title, className: choice === v ? 'on' : '' });
             b.dataset.choice = v;
-            b.onclick = () => { mine.choices[r.key] = v; bundleFound(mine); };
+            b.setAttribute('aria-pressed', String(v === choice));
+            b.onclick = () => {
+              if (mine.saving) return;
+              mine.choices[r.key] = v;
+              bundleFound(mine);
+              els.found.querySelector(`[data-key="${r.key}"] [data-choice="${v}"]`)?.focus({ preventScroll: true });
+            };
             return b;
           }));
         row.querySelector('.words').append(seg);
+        if (choice === 'keep' && r.keepNote) row.querySelector('.words').append(el('small', { textContent: r.keepNote }));
+        if (choice === 'replace' && r.kind === 'look' && pack) {
+          row.querySelector('.words').append(el('small', { className: 'replacenote', textContent: 'Existing walls keep their current appearance.' }));
+        }
         if (choice === 'replace' && (r.kind === 'model' || r.kind === 'material')) {
           const id = r.key.split('/')[1];
           const here = r.kind === 'material' ? materialUses(id, r.uses?.models) : placements(id);
@@ -220,10 +236,26 @@ export function createAssetImport({ els, onImported, onBundle = () => {}, onReim
         }
       }
       return row;
-    }));
-    els.foundLabel.textContent = 'In the bundle';
+    });
+    if (pack) {
+      els.title.textContent = 'Import asset pack';
+      els.size.textContent = packSize(check.bytes);
+      els.format.textContent = 'All files checked';
+      els.ok.textContent = replacing ? 'Import and replace' : 'Import';
+      els.found.replaceChildren(...rows.flatMap((row, i) => {
+        const r = list[i];
+        if (r.group === list[i - 1]?.group) return [row];
+        const n = list.filter(item => item.group === r.group).length;
+        return [el('div', { className: 'mapgroup', textContent: r.heading }, el('span', { className: 'n', textContent: String(n) })), row];
+      }));
+    } else els.found.replaceChildren(...rows);
+    els.foundLabel.textContent = pack ? `${list.length} in the pack` : 'In the bundle';
     els.foundLabel.hidden = els.found.hidden = false;
-    els.note.textContent = `${bundleNote(check, mine.choices)}${check.editor ? ` Made by XCOM Map Workshop ${check.editor}.` : ''} Cancel takes nothing.`;
+    const games = check.plan.gameAssets;
+    if (pack) {
+      els.note.textContent = bundleNote(check, mine.choices) + (games?.length ? ' · Requires game assets from your installation.' : '');
+      if (games?.length) els.note.title = games.join('\n');
+    } else els.note.textContent = `${bundleNote(check, mine.choices)}${check.editor ? ` Made by XCOM Map Workshop ${check.editor}.` : ''} Cancel takes nothing.`;
     els.ok.disabled = false;
   }
   async function startBundle(file) {
@@ -271,6 +303,7 @@ export function createAssetImport({ els, onImported, onBundle = () => {}, onReim
 
   /** Stop what is under way: an upload aborted, a file waiting let go; `close` the window too. */
   async function cancel(close = true) {
+    if (job?.saving) return;
     const mine = job;
     job = null;
     if (mine) {
@@ -304,7 +337,10 @@ export function createAssetImport({ els, onImported, onBundle = () => {}, onReim
     }
   }
   async function submitBundle(mine) {
+    if (mine.saving) return;
+    mine.saving = true;
     els.ok.disabled = true;
+    els.stop.disabled = els.cancel.disabled = els.close.disabled = true;
     progress(`Importing ${mine.file.name}: every asset checked again, then written together…`);
     try {
       const answer = await importBundle(mine.token, mine.choices, seenOf(mine.check.plan));
@@ -316,16 +352,19 @@ export function createAssetImport({ els, onImported, onBundle = () => {}, onReim
     } catch (e) {
       progress(null);
       if (e.status === 409 && e.body?.code === 'changed' && e.body.plan) {
-        // (the library moved since the check: the rows again as it is now, the choices kept where they still apply)
+        // The user must see the new library state before agreeing to replace anything.
         mine.check = { ...mine.check, plan: e.body.plan };
-        for (const key of Object.keys(mine.choices)) if (!judgedRows(e.body.plan).some(r => r.key === key && r.state === 'conflict')) delete mine.choices[key];
-        for (const r of judgedRows(e.body.plan)) if (r.state === 'conflict') mine.choices[r.key] ??= 'keep';
+        mine.choices = {};
+        for (const r of judgedRows(e.body.plan)) if (r.state === 'conflict') mine.choices[r.key] = 'keep';
         bundleFound(mine);
         message(`Nothing was imported: ${e.message} The rows say how it stands now.`, true);
         return;
       }
       els.ok.disabled = false;
       message(`Nothing was imported: ${e.message}`, true);
+    } finally {
+      mine.saving = false;
+      els.stop.disabled = els.cancel.disabled = els.close.disabled = false;
     }
   }
   async function submitReimport(mine) {

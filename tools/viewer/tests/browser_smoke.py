@@ -211,6 +211,9 @@ CHECKS = (
           'previewed and saved, the Tiles view drawn and redrawn, a bundle exported and imported into a second library '
           '(--second-port), Replace counting an unsaved placement that leaves it as its wreck, a conflict kept as both',
           needs=('projects',), when=ON_BAR, full=False),
+    Check('asset-packs', lambda c: __import__('browser_assets').check_asset_packs(c),
+          'select assets across filters, review and export a pack, import it into a fresh library and place a model',
+          needs=('projects',), when=ON_BAR, full=False),
     Check('asset-light', lambda c: __import__('browser_assets').check_asset_light(c),
           'the asset view\'s light and looks (stage L3b): Source look and Compare\'s divider, Game camera, the Lightmap '
           'view, the stage\'s sun and test light by their gizmos (Snap off and on), and where an install is set a Bake '
@@ -585,6 +588,7 @@ ALL_RUNS = (
     dict(name='models', map='URB_Bar', smoke=['--projects', '--only', 'models,asset-boxes'], assets=True),
     # (its server's scratch assets folder starts empty: the library's first import)
     dict(name='assets', map='URB_Bar', smoke=['--projects', '--only', 'assets']),
+    dict(name='asset-packs', map='URB_Bar', smoke=['--projects', '--only', 'asset-packs,api-names']),
     dict(name='asset-light', map='URB_Bar', smoke=['--projects', '--only', 'asset-light'], assets=True),
     # (its server's scratch assets folder holds the fixture model, which the check copies into the models it breaks)
     dict(name='breaking', map='URB_Bar', smoke=['--projects', '--only', 'breaking'], assets=True),
@@ -807,6 +811,8 @@ def run_all(args):
             # (a second server's port, for a check that starts one: the next port of the list, free while this run runs)
             if len(args.ports) > 1: command += ['--second-port', str(args.ports[(k + 1) % len(args.ports)])]
         if run.get('assets'): __import__('browser_models').fixture_assets(folder / 'assets')
+        if run['name'] == 'asset-packs':
+            __import__('browser_assets').pack_fixture(folder / 'assets')
         install = play_install if run.get('play') else own_install() if run.get('install') else None
         proc, log = start_server(port, folder, cache, ['--install', str(install)] if install else [])
         started = time.time()
