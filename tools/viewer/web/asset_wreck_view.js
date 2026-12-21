@@ -22,7 +22,6 @@ import { stepsOf, stepWords } from './snap_steps.js';
 import { assetWreck, setAssetWreck, snapMode } from './editor_state.js';
 
 const P = (x, y, z) => new THREE.Vector3(x, z, y);
-export const TILES_OF = [['none', 'None'], ['whole', 'Whole'], ['wreck', 'Wreck']];
 
 export function createWreckView({ $, alongLine, camera, changed = () => {}, controls, fade, flashHint, holder, leaveOthers = () => {}, lightButton, models,
                                   now, edit, parent, picked, previewGroup, projector, render, renderer, restingHint, stage, viewport, world }) {

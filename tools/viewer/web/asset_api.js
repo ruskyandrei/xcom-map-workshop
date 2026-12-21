@@ -11,7 +11,7 @@ const id = aid => encodeURIComponent(aid);
 export const listModels = (words = '') => call('GET', `/assets/models.json${words ? `?q=${encodeURIComponent(words)}` : ''}`, undefined,
   { init: { cache: 'no-store' } });
 /** A model's page record (asset_page.model). */
-export const readModel = aid => call('GET', `/assets/models/${id(aid)}.json`, undefined, { init: { cache: 'no-store' } });
+export const readModel = aid => call('GET', `/assets/models/${id(aid)}.json`);
 /** The solids a collision mode makes at the saved size and pivot: {mode, solids, notes}. */
 export const collisionOf = (aid, mode, cell = null) =>
   call('GET', `/assets/models/${id(aid)}/collision.json?mode=${encodeURIComponent(mode)}${cell != null ? `&cell=${cell}` : ''}`);
@@ -109,8 +109,7 @@ export const renameLook = (aid, expectedRevision, name) => call('PUT', `/assets/
 export const duplicateLook = (aid, name = null) => call('POST', `/assets/looks/${id(aid)}/duplicate`, name ? { name } : {});
 export const starLook = (aid, on) => call('POST', `/assets/looks/${id(aid)}/favourite`, { on });
 export const deleteLook = (aid, expectedRevision) => call('DELETE', `/assets/looks/${id(aid)}.json?expectedRevision=${expectedRevision}`);
-/** A saved material's own pictures as kept (asset_offers.files_of): {files: [{name, sha256, bytes}]}; a file's address. */
-export const materialFiles = aid => call('GET', `/assets/materials/${id(aid)}/files.json`, undefined, { init: { cache: 'no-store' } });
+/** The address of a saved material's picture. */
 export const materialFileAddress = (aid, name, sha256) => `/assets/materials/${id(aid)}/file?name=${encodeURIComponent(name)}&sha256=${sha256}`;
 
 // ---- passing assets on (research/editor-contracts.md section 27e; asset_exchange.py)

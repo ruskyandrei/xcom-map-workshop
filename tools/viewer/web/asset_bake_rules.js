@@ -39,7 +39,6 @@ export function staleReasons(baked, now) {
 }
 
 const list = words => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
-const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** The light chip's words and tone: { words, tone ('live' | 'busy' | 'baked' | 'stale' | 'warn'), tip }. `job` the
  *  running job's view (bake_preview.py's), `shown` whether a preview lights the model now, `stale` staleReasons' list for
@@ -83,6 +82,3 @@ export function startProblem({ open, readOnly }) {
   if (readOnly) return 'This model is read only here: it is not baked from this editor';
   return null;
 }
-
-export const reasonsWords = list;
-export const sentence = cap;

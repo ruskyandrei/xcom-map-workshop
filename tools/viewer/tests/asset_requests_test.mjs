@@ -34,6 +34,14 @@ function modelPage() {
   return { models, requests, scene, changes, selected, builds };
 }
 
+test('model reads share a single encoded request with the existing browser cache policy', async () => {
+  const sent = [];
+  globalThis.fetch = async (url, init) => { sent.push([url, init.method, init.cache]); return response(model(1)); };
+  const wiring = createModelWiring({});
+  await Promise.all([wiring.readModels(['a b']), wiring.readModels(['a b'])]);
+  assert.deepEqual(sent, [['/assets/models/a%20b.json', 'GET', undefined]]);
+});
+
 test('an old response cannot roll back a model or register its stale materials and textures', async () => {
   const { models, requests, scene } = modelPage();
   const first = models.readModels(['cart', 'cart']), shared = models.readModels(['cart']);

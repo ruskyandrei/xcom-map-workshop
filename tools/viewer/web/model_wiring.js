@@ -19,6 +19,7 @@
 // records read and the roots waiting for their mesh.
 import * as THREE from 'three';
 import { call } from './api.js';
+import { readModel as fetchModel } from './asset_api.js';
 import { usesOf } from './asset_breaks_rules.js';
 import { builderMode, chooseToken, clipboard, data, geometryCache, libraryScope, nextChooseToken, pieces, roots, selected,
          setClipboard } from './editor_state.js';
@@ -140,7 +141,7 @@ export function createModelWiring({ buildRoot, flashHint, gizmo, gltfLoader, loa
     // older completion can follow its replacement even when that replacement failed.
     if (!asked.has(aid) || entries.get(aid)?.status === 0) {
       entries.delete(aid);
-      const promise = call('GET', `/assets/models/${encodeURIComponent(aid)}.json`)
+      const promise = fetchModel(aid)
         .then(record => ({ record }), error => ({ missing: true, status: error.status ?? 0, said: error.body ?? {}, words: error.message }))
         .then(entry => {
           if (asked.get(aid) !== promise) return asked.get(aid);
