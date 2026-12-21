@@ -12,9 +12,7 @@ have is named and the step stopped: a similar map is never taken in its place.
 Places are in game units (x, y across, z up); a tile is 96 by 96 and a level 64 high, and tile (0, 0)'s low corner is
 the map's `tileGrid.origin`.
 """
-import json
 import math
-from pathlib import Path
 
 import paths
 paths.use('viewer', 'editor')
@@ -118,21 +116,15 @@ def open_scene(ws, map_id):
     """The newest usable export of a map in the workspace's cache. Stop (unavailable) when it has none."""
     import catalogue
     try:
-        maps = catalogue.load_catalogue(ws.cache, allow_empty=True)['maps']
+        digest, key = catalogue.local_source(ws.cache, map_id, **source_folders(ws), pin_install=True)
+        selected = catalogue.read_map(ws.cache, map_id, digest, key)
     except (OSError, ValueError) as error:
         raise Stop(UNAVAILABLE, 'the workspace\'s cache can\'t be read (%s)' % error)
-    entry = next((e for name, e in maps.items() if name.lower() == str(map_id).lower()), None)
-    if entry is not None:
-        try:
-            digest, key = catalogue.local_source(ws.cache, map_id, **source_folders(ws))
-            entry = catalogue.select(entry, digest, key=key)
-        except OSError:
-            entry = None
-    if entry is None or not entry.get('root'):
+    if selected is None:
         raise Stop(UNAVAILABLE, 'the map %s is not prepared in this workspace' % map_id, code='not-prepared',
                    next='mapmaker prepare %s' % map_id)
-    path = Path(entry['root']) / 'scene.json'
-    return Scene(json.loads(path.read_text(encoding='utf-8')), path)
+    path, data = selected
+    return Scene(data, path)
 
 
 def scene_of(ws, document):

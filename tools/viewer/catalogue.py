@@ -73,7 +73,7 @@ def eligible(entry, name, digest, key=None, minimum=1):
             and entry.get('importKey') == key)
 
 
-def local_source(cache, name, imported, game=None):
+def local_source(cache, name, imported, game=None, *, pin_install=False):
     """Expected package digest and receipt for a library map. Never follow a path supplied by a scene."""
     import map_sources
     if not isinstance(name, str) or not map_sources.NAME.fullmatch(name):
@@ -83,7 +83,7 @@ def local_source(cache, name, imported, game=None):
     if not entry or entry.get('generated'):
         if not package and any(n.casefold() == name.casefold() for n in map_sources.removed_names(imported)):
             return None, ''
-        return None, None
+        return (files.digest(package)[0] if package and pin_install else None), None
     source = (package, entry['records'], game)
     return files.digest(package)[0], import_key(source, files)
 
@@ -128,6 +128,44 @@ def read_scene(folder):
     stat=manifest.stat()
     data=json.loads(manifest.read_text(encoding='utf8'))
     return check_scene(folder,data,stat),data
+
+
+def read_map(cache, name, digest, key, *, minimum=1, preferred=None, paired=False):
+    """Read one map's best usable scene. Rank generations before parsing, then check every
+    claim in the folder name against the complete scene, including the full package digest."""
+    if key == '' or not isinstance(name, str) or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_-]*', name):
+        return None
+    if digest is not None and (not isinstance(digest, str) or not SHA256.fullmatch(digest)):
+        return None
+    cache = Path(cache).resolve()
+    folder = cache / name
+    if not folder.is_dir() and cache.is_dir():
+        folder = next((p for p in cache.iterdir() if p.name.casefold() == name.casefold()), folder)
+    if not folder.is_dir() or folder.resolve().parent != cache:
+        return None
+    found = []
+    for path in folder.iterdir():
+        m = GENERATION.fullmatch(path.name)
+        if not m or m['scope'] != 'map' or (digest is not None and not digest.startswith(m['digest'])):
+            continue
+        try:
+            version = int(m['version'])
+            if version < minimum:
+                continue
+            scene = path / 'scene.json'
+            if path.resolve().parent != folder.resolve() or scene.resolve().parent != path.resolve():
+                continue
+            found.append((paired and version >= 63, version == preferred, version, scene.stat().st_mtime_ns, path))
+        except (OSError, ValueError):
+            continue
+    for *_, path in sorted(found, reverse=True):
+        try:
+            entry, data = read_scene(path)
+        except (OSError, ValueError):
+            continue
+        if entry['sha256'] and eligible(entry, name, digest, key, minimum):
+            return entry['root'] / 'scene.json', data
+    return None
 
 
 def generation(folder):

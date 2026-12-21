@@ -2782,25 +2782,13 @@ def find_export(cache, doc, minimum=EXPORT_MINIMUM, *, imported=None, game=None)
     if council_pairs.selected(doc.get('missions')):
         minimum = max(minimum, 63)
     paired = bool(council_pairs.pair(src.get('map'))[0])
-    found = []
-    for scene in folder.glob('*-map*/scene.json'):
-        m = catalogue.GENERATION.match(scene.parent.name)
-        if m and m.group('scope') == 'map' and len(sha) == 64 and sha.startswith(m.group('digest')) \
-                and int(m.group('version')) >= minimum:
-            try:
-                version = int(m.group('version'))
-                # Prefer a prepared layout with the new choices to a pre-transfer project pin.
-                found.append((paired and version >= 63, version == src.get('exporterVersion'), version,
-                              scene.stat().st_mtime_ns, scene))
-            except OSError:
-                continue
-    for *_, scene in sorted(found, reverse=True):
-        try:
-            entry, data = catalogue.read_scene(scene.parent)
-        except (OSError, ValueError):
-            continue
-        if catalogue.eligible(entry, name, sha, key, minimum):
-            return scene, data
+    try:
+        selected = catalogue.read_map(cache, name, sha, key, minimum=minimum,
+                                      preferred=src.get('exporterVersion'), paired=paired)
+    except OSError as error:
+        raise ExportMissing('The prepared map folder could not be read.') from error
+    if selected:
+        return selected
     if key is not None:
         raise ExportMissing(f'No prepared export matches the current records of {name}: prepare the map again.')
     raise ExportMissing('no export of %s with SHA-256 %s at version %d or newer in %s: prepare the map (re-export it: the '

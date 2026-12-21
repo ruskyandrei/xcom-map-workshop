@@ -71,6 +71,31 @@ class SceneMaths(unittest.TestCase):
 
 
 class OpenScene(fx.Computer):
+    def test_named_lookup_parses_one_scene_and_checks_the_whole_digest(self):
+        from unittest.mock import patch
+        import catalogue
+        ws = self.workspace()
+        scene = sf.write_scene(ws.cache)
+        unrelated = sf.write_scene(ws.cache, sf.scene_data(name='Other', sha=sf.OTHER_SHA))
+        unrelated.write_text('[' * 1000000, encoding='ascii')
+        with patch.object(catalogue, 'read_scene', wraps=catalogue.read_scene) as read:
+            self.assertEqual(game_scene.open_scene(ws, sf.MAP).path, scene)
+            read.assert_called_once_with(scene.parent)
+        with self.assertRaises(Stop):
+            game_scene.open_scene(ws, '../' + sf.MAP)
+        # Two sources with the same shortened folder key still require the complete digest.
+        collision = sf.SHA[:16] + 'f' * 48
+        bad = sf.write_scene(ws.cache, sf.scene_data(sha=collision), version=sf.EXPORTER + 2)
+        cooked = self.game / 'XEW/XComGame/CookedPCConsole'
+        (cooked / (sf.MAP + '.upk')).write_bytes(sf.MAP.encode())
+        self.assertEqual(game_scene.open_scene(ws, sf.MAP).path, scene)
+        self.assertEqual(game_scene.scene_of(ws, dict(source=dict(map=sf.MAP, sha256=collision))).path, bad)
+        bad.write_bytes(b'{')
+        self.assertEqual(game_scene.open_scene(ws, sf.MAP).path, scene)
+        scene.write_bytes(b'{')
+        with self.assertRaises(Stop):
+            game_scene.open_scene(ws, sf.MAP)
+
     def test_prepare_follows_queued_imports_unless_the_library_was_excluded(self):
         from contextlib import nullcontext
         from types import SimpleNamespace
