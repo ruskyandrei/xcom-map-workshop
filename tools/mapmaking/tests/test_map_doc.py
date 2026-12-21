@@ -83,6 +83,18 @@ class Placing(unittest.TestCase):
         self.doc.set('loadoutArea', None)
         self.assertNotIn('loadoutArea', self.doc.document())
 
+    def test_rain_is_opt_in_and_only_on_a_new_map(self):
+        with self.assertRaisesRegex(ValueError, 'New map'):
+            self.doc.set('rain', True)
+        blank = Doc(base(blankBase={'version': 2}), self.scene, sf.kept_sources())
+        for bad in [1, None, 'on']:
+            with self.assertRaises(ValueError):
+                blank.set('rain', bad)
+        blank.set('rain', True)
+        self.assertIs(blank.document()['rain'], True)
+        blank.set('rain', False)
+        self.assertNotIn('rain', blank.document())
+
     def test_identity_can_be_authored_but_the_starter_cannot_be_replaced(self):
         identity = dict(mode='independent', title='Pier 7')
         self.doc.set('mapIdentity', identity)

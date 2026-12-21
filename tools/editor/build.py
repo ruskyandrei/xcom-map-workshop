@@ -2978,6 +2978,24 @@ class Build:
                      if texel_report else ''))
         self.stage('compress', **{k: v for k, v in self.compressed.items() if k != 'seconds'})
 
+    def add_rain(self, cooked_dir):
+        """Activate the game's weather after lighting and before compression and package hashes."""
+        if 'rain' not in self.doc:
+            return None
+        if self.doc['rain'] is not True or not self.doc.get('blankBase'):
+            raise BuildError('Continuous rain requires a New map with rain set to true.')
+        import native_rain
+        built = cooked_dir / ('%s.upk' % self.variant)
+        out = self.work / 'rain' / built.name
+        try:
+            out.parent.mkdir(parents=True, exist_ok=True)
+            report = native_rain.apply(built, out, self.install_cooked)
+            atomic_files.replace(out, built)
+        except Exception as error:
+            raise BuildError('Could not add continuous rain from %s (%s)' % (native_rain.DONOR, error)) from None
+        self.stage('rain', **report)
+        return report
+
     def package(self):
         staging = self.work / 'package'
         if staging.exists():
@@ -3003,6 +3021,7 @@ class Build:
         replace = dict(intros, **streams)
         # an imported base's streams the install lacks ship with the build, under the variant's names
         replace.update(self.library_stream_copies(cooked_dir, records, replace))
+        rain = self.add_rain(cooked_dir)
         self.compress(cooked_dir)
         # what the user's assets add to the map, read from the final package (model_weight.py; the plan's 10.8)
         self.asset_weight = self.weigh_assets(cooked_dir / ('%s.upk' % self.variant))
@@ -3067,6 +3086,7 @@ class Build:
                              **({'imported': True, 'records': list(self.library['records'])} if self.library else {})),
                  variant=self.variant,
                  **({key: self.doc[key] for key in ('mapIdentity', 'blankBase', 'loadoutArea') if key in self.doc}),
+                 **({'rain': rain} if rain else {}),
                  **({'prefabTest': self.doc['prefabTest']} if 'prefabTest' in self.doc else {}),
                  **({'leftOut': self.left_out} if self.left_out else {}),
                  # the user's assets it was made from (asset_pins: by kind and id, the revision and content taken, the

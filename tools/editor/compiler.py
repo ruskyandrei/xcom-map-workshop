@@ -265,7 +265,7 @@ SCHEMA = 'xcom-map-workshop/project'
 # free-form wall's face entries in `sides`, {base?, surface?, band?}, and `materials` on a wall, a slab and a ground
 # shape: tools/viewer/made_materials.py, made_zones.py; the asset library plan, 11.1); a project of schema 23 builds
 # as it did. 25 adds optional surfacePaint beside generated on a free ground patch.
-# 26 adds starterSurface, a New map's original planes painted in place.
+# 26 adds starterSurface and optional continuous rain on New maps.
 SCHEMA_VERSION = 26
 READ_VERSIONS = tuple(range(1, SCHEMA_VERSION + 1))
 # The families whose pieces can come from another map (private/plans/done/cross-map-assets-implementation-plan.md): plain
@@ -871,6 +871,8 @@ class Compiler:
         except projects.ProjectError as error:
             self.error('surface-paint', str(error))
             return False
+        if issue := projects.rain_problem(d):
+            self.error('rain', issue)
         if not projects.valid_cleanup(d.get('exaltCleanup')):
             self.error('exalt-cleanup', 'Invalid EXALT cleanup mode or actor choices.')
         if d.get('mode') != 'edit':
@@ -2677,6 +2679,8 @@ class Compiler:
                       or None, landingZones=self.mission_edits.zones,
                       ownLandings=self.mission_edits.own_count, spawnRules=self.mission_edits.spawn_rules,
                       backgroundSound=self.effect_edits.background,
+                      # Packaging adds the weather controller after lighting, outside the native edits.
+                      **({'rain': True} if self.doc.get('rain') is True else {}),
                       # what Long War Rebalance is told of the map (schema 6): the Build writes the variant's MapInfo
                       # lines from it (it changes nothing in the map, so the spec does not carry it)
                       lwrMapInfo=self.mission_edits.map_info,

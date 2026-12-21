@@ -96,6 +96,9 @@ export function setProjectLoadoutArea(next) { projectLoadoutArea = next; }
 // that differ ({ fog?, postProcess? })
 export let projectAtmosphere = null;
 export function setProjectAtmosphere(next) { projectAtmosphere = next; }
+// Continuous rain is a Build option on New maps. The editor does not simulate it.
+export let projectRain = false;
+export function setProjectRain(next) { projectRain = next === true; }
 // The map's time of day the project sets (schema 10; sun_rules.js): null, the map's own sun or moon and sky light, or
 // { time, heading, timeOfDay, light, sky?, custom?, atmosphere? } (the Map settings window's time bar, sun_settings.js;
 // the marker on its arc, sun_wiring.js)

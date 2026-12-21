@@ -70,7 +70,7 @@ SCHEMA = 'xcom-map-workshop/project'
 # placed model's `durability` (its shape as any piece's; whether the model breaks is its asset's to say:
 # asset_breaks.py; the asset library plan, 32.3): a project written before has none and reads and builds as it did.
 # 25 adds surfacePaint on a made ground piece, beside generated.
-# 26 adds a New map's optional starterSurface, bound to its original package.
+# 26 adds a New map's optional starterSurface and the opt-in rain setting.
 SCHEMA_VERSION = 26
 READ_VERSIONS = tuple(range(1, SCHEMA_VERSION + 1))
 # the parts a clear marks (the compiler's mission_edits.CLEAR_PARTS; the page's clear_parts.js CLEAR_PARTS)
@@ -209,6 +209,16 @@ def identity_problem(document):
     return map_identity.document_problem(document)
 
 
+def rain_problem(document):
+    """Only a New map can request a weather controller. Off leaves the field absent."""
+    if 'rain' in document:
+        if document['rain'] is not True:
+            return 'Use true for continuous rain or omit the rain field to leave it off.'
+        if not isinstance(document.get('blankBase'), dict):
+            return 'Continuous rain can only be added to a New map.'
+    return None
+
+
 def shape_problem(document):
     """What keeps a project of a schema this editor reads from being listed, opened or built (review finding 9), in
     words, or None. Edits that name pieces a map lacks are the page's to judge, and carried."""
@@ -222,7 +232,7 @@ def shape_problem(document):
     for key in ('overrides', 'added', 'groups', 'areaLightBindings', 'buildings'):
         if key in document and not (isinstance(document[key], list) and all(isinstance(r, dict) for r in document[key])):
             return f'its "{key}" is not a list of records'
-    if issue := identity_problem(document):
+    if issue := identity_problem(document) or rain_problem(document):
         return issue
     revision = document.get('revision', 0)
     if not isinstance(revision, int) or isinstance(revision, bool) or revision < 0: return 'its revision is not a whole number'
@@ -294,7 +304,7 @@ def validate(document, project_id):
     source = document.get('source')
     if not isinstance(source, dict) or not isinstance(source.get('map'), str) or not SHA256.fullmatch(str(source.get('sha256'))):
         raise ProjectError(422, 'The project must name its base map and that map\'s SHA-256.')
-    if issue := identity_problem(document):
+    if issue := identity_problem(document) or rain_problem(document):
         raise ProjectError(422, issue)
     for key in ('overrides', 'added'):
         if not isinstance(document.get(key), list) or not all(isinstance(item, dict) for item in document[key]):

@@ -95,7 +95,9 @@ the versions still read in `READ_VERSIONS`). Its `source` names the map and the 
 which the Build finds the export and checks the install's map. It holds the edits: the map's pieces changed or
 deleted (`overrides`), added pieces, groups, buildings, lights, effects, sounds, spawn points, landing zones, missions
 and the map picture. Optional `mapIdentity` sets the family and mission labels written by Build. Only New map
-projects hold a `blankBase` recipe for their locally prepared source. [`research/editor-contracts.md`](research/editor-contracts.md) is the contract. The page
+projects hold a `blankBase` recipe for their locally prepared source. They can opt in to continuous rain with
+`rain: true`. During packaging [`native_rain.py`](tools/bake/native_rain.py) adds and verifies the weather actors
+after lighting and before compression. [`research/editor-contracts.md`](research/editor-contracts.md) is the contract. The page
 writes the document; the compiler reads it.
 
 **The compiler.** [`tools/editor/compiler.py`](tools/editor/compiler.py): `compile_project(doc, scene, ...)` gives

@@ -577,7 +577,8 @@ class Doc:
         return list(grid) + list(self.scene.dimensions[len(grid):])
 
     def set(self, key, value):
-        """A top-level project field such as landingZones, missions, stage, mapIdentity, loadoutArea, sun or atmosphere.
+        """A top-level project field such as landingZones, missions, stage, mapIdentity, loadoutArea, sun, atmosphere or rain.
+        On a New map set rain to True for experimental continuous rain in game, False to turn it off.
         Setting stage with a grid of [width, depth, levels] also updates dimensions for further placements.
         mapIdentity takes a complete independent setting, or None for an ordinary map's variant.
         Leave it unset to keep the starter's choice. Only New map creates a blankBase recipe.
@@ -587,6 +588,13 @@ class Doc:
             raise ValueError('Start a New map to choose another starting layout.')
         if key == 'starterSurface':
             raise ValueError('Use d.paint on starter ground to assign, paint or restore it.')
+        if key == 'rain':
+            if value is False:
+                self.d.pop(key, None)
+                return
+            import projects
+            if issue := projects.rain_problem(dict(self.d, rain=value)):
+                raise ValueError(issue)
         if key == 'stage':
             self.dimensions = self._dimensions(value)
         if key == 'loadoutArea':

@@ -4,6 +4,7 @@ settings window sets it; and what the saved project sets, beside what the base m
 
     mapmaker settings time <key> <hours> [--heading <degrees>] [--time-of-day auto|day|night] [--sky own|follow|<words>]
     mapmaker settings show <key>
+    mapmaker settings rain <key> on|off
     mapmaker settings sound <key> <words...> [--volume <percent>]  |  mapmaker settings sound <key> --none
     mapmaker settings sounds [words...]
 
@@ -22,9 +23,9 @@ writes for that choice and volume (background_sound_rules.js `soundRecord`: none
 volume, else {cue, volume?}), from the editor's own list of the game's beds (tools/viewer/background_sounds.json), and
 the field is left out for the map's own, as the page leaves it out.
 
-Both classify the map before they change it (map_ownership.py, the rule generate shares). On a map `new` made here
+Settings classify the map before they change it (map_ownership.py, the rule generate shares). On a map `new` made here
 each generation starts again from base.json, so its base is checked before the save and takes what was set as well
-(keep_in_base: the command's own fields, `backgroundSound`, or `sun` and `atmosphere`, never the pieces): a setting
+(keep_in_base: the command's own fields, `rain`, `backgroundSound`, or `sun` and `atmosphere`, never the pieces): a setting
 made once is kept by every later generation. A project of the user's (fetched, published, a transfer pending) takes
 the setting in its working copy alone, whatever base lies in its folder; `put` sends it. A map whose records disagree
 is refused before anything is saved.
@@ -536,7 +537,6 @@ def set_sound(ws, client, key, words=None, none=False, percent=None, again=None)
     folder = map_runs.MapFolder(ws, key)
     owner = owner_of(folder, 'settings sound')
     map_ownership.require_no_draft(ws, owner.record['id'], key)
-    record = owner.record
     before = Saved(ws, folder, owner)
     current = before.document
     scene = game_scene.scene_of(ws, current)
@@ -561,26 +561,55 @@ def set_sound(ws, client, key, words=None, none=False, percent=None, again=None)
         result.summary = 'The project plays %s at %d%% already: nothing changed%s.' % (
             label, round(volume * 100), '; kept in the base now, so later generations keep it' if kept else '')
         return result
+    back = save_field(ws, client, folder, owner, current, 'backgroundSound', after, again)
+    kept = finish(folder, owner, 'settings sound', SOUND_FIELDS, before, back, result, again)
+    result.summary = 'The background sound: %s%s (the record %s)%s.' % (
+        label, '' if cue is None else ' at %d%%' % round(volume * 100), 'left out: the map\'s own' if after is None else after,
+        '; kept in the base, so later generations keep it' if kept else '')
+    result.next = result.next or 'a Build writes it into the map; mapmaker compile %s' % key
+    return result
+
+
+def save_field(ws, client, folder, owner, current, field, after, again):
+    """Save one setting at the revision read and check the persisted copy. None restores the default."""
     body = {k: copy.deepcopy(v) for k, v in current.items() if k not in SERVER_KEYS}
-    if after is None: body.pop('backgroundSound', None)     # (the map's own: left out, as the page leaves it out)
-    else: body['backgroundSound'] = after
+    if after is None: body.pop(field, None)
+    else: body[field] = after
     try:
-        saved = client.save_project(record['id'], body, current['revision'], require=dict(drafts='none'))
+        saved = client.save_project(owner.record['id'], body, current['revision'], require=dict(drafts='none'))
     except EditorError as error:
         if error.conflict:
             raise Stop(CONFLICT, 'the project was saved since it was read (revision %s): not changed' % current['revision'],
                        code='project-moved', next='%s again' % again)
         raise
     back = Saved(ws, folder, owner)
-    if back.document.get('revision') != saved.get('revision') or back.document.get('backgroundSound') != after:
+    if back.document.get('revision') != saved.get('revision') or back.document.get(field) != after:
         raise Stop(FAILED, 'the project was saved as revision %s, but its file holds %r at revision %s, not what was saved' % (
-            saved.get('revision'), back.document.get('backgroundSound'), back.document.get('revision')), code='not-as-saved',
-            next='mapmaker settings show %s, then the same command again' % key)
-    kept = finish(folder, owner, 'settings sound', SOUND_FIELDS, before, back, result, again)
-    result.summary = 'The background sound: %s%s (the record %s)%s.' % (
-        label, '' if cue is None else ' at %d%%' % round(volume * 100), 'left out: the map\'s own' if after is None else after,
-        '; kept in the base, so later generations keep it' if kept else '')
-    result.next = result.next or 'a Build writes it into the map; mapmaker compile %s' % key
+            saved.get('revision'), back.document.get(field), back.document.get('revision')), code='not-as-saved',
+            next='mapmaker settings show %s, then the same command again' % folder.key)
+    return back
+
+
+def run_rain(args):
+    """Match the editor's opt-in setting without changing the map's sound, light or fog."""
+    ws = workspace.current(args)
+    folder = map_runs.MapFolder(ws, args.key)
+    owner = owner_of(folder, 'settings rain')
+    map_ownership.require_no_draft(ws, owner.record['id'], args.key)
+    before = Saved(ws, folder, owner)
+    if 'blankBase' not in before.document:
+        raise Stop(USAGE, 'Continuous rain is available only for New maps.', code='rain-source')
+    again = f'mapmaker settings rain {args.key} {args.mode}'
+    value = True if args.mode == 'on' else None
+    back = None
+    if before.document.get('rain') is not value:
+        with workspace_server.session(ws) as client:
+            back = save_field(ws, client, folder, owner, before.document, 'rain', value, again)
+    result = Result('settings rain', args.key)
+    result.data.update(rain=bool(value), changed=back is not None)
+    finish(folder, owner, 'settings rain', ('rain',), before, back, result, again)
+    result.summary = f'Continuous rain is {args.mode}. Build to apply it in the game. The editor does not preview falling rain.'
+    result.next = result.next or f'mapmaker compile {args.key}'
     return result
 
 
@@ -597,7 +626,7 @@ def saved_project(ws, project_id):
 
 def settings_of(document, scene):
     """What the saved project sets, each part with the base map's own beside it where the export has it: {time,
-    atmosphere, sound, missions, landingZones, spawnRules, lwrMapInfo}."""
+    atmosphere, rain on New maps, sound, missions, landingZones, spawnRules, lwrMapInfo}."""
     import sun_curve
     out = {}
     sun, light = document.get('sun'), sun_curve.sun_light(scene.s)
@@ -616,6 +645,8 @@ def settings_of(document, scene):
         for name, value in sorted(members.items()):
             changed.append(dict(member='%s.%s' % (section, name), value=value, own=(world.get(section) or {}).get(name)))
     out['atmosphere'] = dict(members=changed, hour=hour_members(document))
+    if 'blankBase' in document:
+        out['rain'] = document.get('rain') is True
     import background_sound
     own = background_sound.editable(scene.s, document)
     record = document.get('backgroundSound')
@@ -670,6 +701,8 @@ def settings_lines(s):
     for m in a['members']:
         lines.append('  %s: %s (the map\'s own: %s)%s' % (m['member'], m['value'], m['own'],
                                                           ', the hour\'s' if m['member'] in a['hour']['time'] else ''))
+    if 'rain' in s:
+        lines.append('Continuous rain is %s (experimental, game only).' % ('on' if s['rain'] else 'off'))
     snd = s['sound']
     if snd.get('own'):
         lines.append('Background sound: %s%s%s' % (snd['label'], '' if snd['cue'] is None else ' at %d%%' % round(snd['volume'] * 100),
@@ -797,8 +830,14 @@ def run_sounds(args):
 
 def add_commands(commands):
     import identity_settings
-    commands.group('settings', 'Map identity, time of day, background sound and the saved project settings')
+    commands.group('settings', 'Map identity, time of day, rain, background sound and the saved project settings')
     identity_settings.add_command(commands)
+    p = commands.leaf('rain', run_rain, 'Turn continuous rain on or off for a New map (experimental, game only)',
+                      group='settings', description='Save the New map rain setting. Quick and baked builds use the '
+                      'intro weather controller at moderate intensity. The background sound stays as chosen. '
+                      'The editor does not show falling rain. Use settings show to read the saved choice.')
+    p.add_argument('key', help='the map key')
+    p.add_argument('mode', choices=('on', 'off'))
     p = commands.leaf('time', run_time, 'Set the time of day with the page\'s own Sun, moon and sky controls, and save',
                       group='settings', description='Open the project headless, drag the Map settings window\'s time bar to the hour '
                       '(then its arrow keys, five minutes a press): the sun or moon, the sky light and the fog and colour of that '
@@ -819,7 +858,7 @@ def add_commands(commands):
                    'picks, kept following as the time moves) or words of one of the game\'s skies, its label or map (the '
                    'Build brings that dome in place of the map\'s own)')
     p = commands.leaf('show', run_show, 'Say what the saved project sets, beside the base map\'s own',
-                      group='settings', description='Read the saved project and say its time of day, fog and colour, background sound, '
+                      group='settings', description='Read the saved project and say its time of day, fog and colour, rain, background sound, '
                       'identity, missions, landing zones, spawn rule and Long War Rebalance map info, with the base map\'s own values beside '
                       'them where its export has them.')
     p.add_argument('key', help='the map\'s key')

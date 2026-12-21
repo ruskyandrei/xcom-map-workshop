@@ -20,7 +20,7 @@ import { askLeave } from './modal.js';
 import { readableEdits } from './project_open.js';
 import { activeMapId, adoptedDraft, areaBindings, builder, builderMode, buildTimer, clearedParts, copySerial, data, groups, projectIdentity, projectLoadoutArea,
          landingRead, landingZones, looksReady, patchAreas, project, projectAtmosphere, projectPatches, projectCleanup, projectBackgroundSound, projectSun, projectSkyranger, projectDiagonal, projectMapInfo, projectMissions, projectSpawnRules, recoveryKept,
-         recoveryTimer, recoveryTrouble, saving, setAdoptedDraft, setAskedPick, setLastBuildValue, setLeaving,
+         projectRain, recoveryTimer, recoveryTrouble, saving, setAdoptedDraft, setAskedPick, setLastBuildValue, setLeaving,
          setProject, setRecoveryKept, setRecoveryTimer, setRecoveryTrouble, setSaving, stage } from './editor_state.js';
 import { api as projectApi, newDocument, sortState, sourceOf, stateKey, validAdded, validBinding, validBuilding, validGroup,
          validOverride, validStage, SCHEMA_VERSION as PROJECT_SCHEMA_VERSION } from './project.js';
@@ -186,6 +186,7 @@ export function createDocumentSession({ $, pendingPaint, applyState, bombHelperF
                                        atmosphere: doc.atmosphere ?? null, sun: doc.sun ?? null, diagonalCover: doc.diagonalCover ?? null,
                                        skyranger: doc.skyranger ?? null, patches: doc.patches ?? null, exaltCleanup: cleanupOf(doc),
                                        starterSurface: doc.starterSurface,
+                                       rain: Boolean(doc.blankBase) && doc.rain === true,
                                        mapIdentity: doc.mapIdentity ?? null,
                                        loadoutArea: doc.loadoutArea ?? null,
                                        nextSerial: doc.nextSerial }, openingProgress(doc.name), templates);
@@ -241,6 +242,7 @@ export function createDocumentSession({ $, pendingPaint, applyState, bombHelperF
                       skyranger: recovery.skyranger ?? null, patches: recovery.patches ?? null, exaltCleanup: cleanupOf({ schemaVersion: doc.schemaVersion, ...recovery }),
                       mapIdentity: recovery.mapIdentity ?? (doc.blankBase || !('mapIdentity' in recovery) ? doc.mapIdentity : null),
                       starterSurface: recovery.schemaVersion >= 26 ? recovery.starterSurface : doc.starterSurface,
+                      rain: Boolean(doc.blankBase) && recovery.rain === true,
                       loadoutArea: 'loadoutArea' in recovery ? recovery.loadoutArea : doc.loadoutArea ?? null,
                       nextSerial: recovery.nextSerial };
       if (stateKey(sortState(state)) !== project.savedKey) {
@@ -409,6 +411,8 @@ export function createDocumentSession({ $, pendingPaint, applyState, bombHelperF
       if (document.loadoutArea == null) delete document.loadoutArea;
       // Save as allocates fresh output names and retains the same immutable starting layout.
       if (project?.doc.blankBase) document.blankBase = project.doc.blankBase;
+      if (document.blankBase && state.rain === true) document.rain = true;
+      else delete document.rain;
       if (document.patches == null) delete document.patches;     // every Long War patch level as the map streams it
       if (document.landingZones == null) delete document.landingZones;     // the map's own landings and lines
       if (document.missions == null) delete document.missions;     // every mission of the base map
@@ -480,7 +484,7 @@ export function createDocumentSession({ $, pendingPaint, applyState, bombHelperF
   const dirty = () => builderMode ? !builder.loading && builderKey() !== builder.savedKey : Boolean(project) && currentStateKey() !== project.savedKey;
   const unsavedDocument = () => builderMode || project ? dirty() : Boolean(changes().total || savedBuildings().length || groups.size || stage || areaBindings.size
     || clearedParts || landingZones || projectMissions || projectSpawnRules || projectBackgroundSound || projectMapInfo || projectAtmosphere || projectSun
-    || projectSkyranger || projectDiagonal || projectPatches || projectCleanup || projectIdentity || projectLoadoutArea != null || patchAreas.size);
+    || projectRain || projectSkyranger || projectDiagonal || projectPatches || projectCleanup || projectIdentity || projectLoadoutArea != null || patchAreas.size);
   function saveState() { return builderMode ? !builder.doc?.revision ? 'not saved' : dirty() ? 'unsaved' : 'saved' : !project ? 'not saved' : dirty() ? 'unsaved' : 'saved'; }
 
   return { banner, dirty, discardAndGo, discardDraft, draftWords, dropAdopted, ensureSavedFor, goTo, keepRecovery,

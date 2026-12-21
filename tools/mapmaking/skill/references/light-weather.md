@@ -125,6 +125,14 @@ Tactical fog of war and the atmosphere's height fog are separate.
 
 ## Weather
 
+- **For continuous rain on a New map**, use `mapmaker settings rain <key> on` or tick
+  **Continuous rain (game only)** in Map settings under Fog and colour. Check
+  `mapmaker settings show <key>`. Use `mapmaker settings rain <key> off` to disable it.
+  Quick and baked builds add the intro's weather controller at moderate intensity. The build manifest's
+  `rain` entry records the source and volume. The editor shows the setting but cannot preview falling drops.
+  Choose a background sound separately. This option is experimental. Ask the player to check outdoor
+  rain, cover under roofs and transitions between storeys. Existing game maps keep their own weather.
+
 - **A blizzard is four things:** a background sound, falling-snow emitters in a grid over the whole map with their
   parameters, low mist emitters, and fog and light. Mist emitters hide the editor's Game-look picture more than they
   do the game.

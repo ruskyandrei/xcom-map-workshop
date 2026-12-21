@@ -18,11 +18,11 @@ import { COVER_KIND } from './cover.js';
 import { LADDER_KIND } from './ladder_path.js';
 import { areaBindings, builder, builderMode, clearedParts, copySerial, data, effectRoots,
          diagonalCarried, diagonalCarriedOver, eventMemo, landingZones, library, lightIndex, lightRoots, loadErrorCount,
-         missionMoves, patchAreas, projectAtmosphere, projectBackgroundSound, projectPatches, projectCleanup, projectSun, projectSkyranger, projectDiagonal, projectMapInfo, projectMissions,
+         missionMoves, patchAreas, projectAtmosphere, projectRain, projectBackgroundSound, projectPatches, projectCleanup, projectSun, projectSkyranger, projectDiagonal, projectMapInfo, projectMissions,
          projectPicture, projectSpawnRules, projectIdentity, setProjectIdentity, projectLoadoutArea, setProjectLoadoutArea, roots,
          setClearedParts, setCopySerial, setDiagonalCarriedOver, setGroups, setLandingZones,
          setLiveCache, setLoadErrorCount, setMergedBuildings, setPatchAreas, setProjectAtmosphere, setProjectBackgroundSound, setProjectPatches, setProjectCleanup, setProjectSun,
-         setProjectSkyranger, setProjectDiagonal, setProjectMapInfo,
+         setProjectSkyranger, setProjectDiagonal, setProjectMapInfo, setProjectRain,
          setProjectMissions, setProjectPicture, setProjectSpawnRules, stage, starterSurface, setStarterSurface, volumeRoots } from './editor_state.js';
 import { handFromSaved, savedDiagonal } from './diagonal_marks.js';
 import { cloneBlasts, isStream, optionsOf, recordOf, sourceKey, stateOfRoot } from './piece_records.js';
@@ -96,7 +96,7 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     return sortState({ overrides: [...overrides.values(), ...missionOverrides(), ...patchAreaOverrides()], added: [...added.values(), ...spawnCopyRecords()], groups: kept, areaLightBindings, stage,
                       buildings: savedBuildings(), cleared: clearedParts, landingZones, missions: projectMissions,
                       spawnRules: projectSpawnRules, picture: projectPicture, backgroundSound: projectBackgroundSound,
-                      lwrMapInfo: projectMapInfo, atmosphere: projectAtmosphere, sun: projectSun, skyranger: projectSkyranger,
+                      lwrMapInfo: projectMapInfo, atmosphere: projectAtmosphere, rain: projectRain, sun: projectSun, skyranger: projectSkyranger,
                       diagonalCover: savedDiagonal(projectDiagonal, diagonalCarried, diagonalCarriedOver), patches: projectPatches,
                       exaltCleanup: projectCleanup, mapIdentity: projectIdentity, loadoutArea: projectLoadoutArea, starterSurface });
   }
@@ -141,6 +141,7 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     setProjectIdentity(state.mapIdentity ?? null);
     setProjectLoadoutArea(state.loadoutArea ?? null);
     setProjectAtmosphere(state.atmosphere ?? null);
+    setProjectRain(state.rain);
     setProjectSun(state.sun ?? null);
     setProjectSkyranger(state.skyranger ?? null);
     // Long War's patch levels switched (schema 19): a level's record the server would refuse is left out
@@ -384,6 +385,7 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     setMissionMoves(new Map());
     setProjectPatches(null); setProjectCleanup(null); setPatchAreas(new Map());
     setStarterSurface(null);
+    setProjectRain(false);
     setProjectIdentity(null);
     setProjectLoadoutArea(null);
     setStage(null);
@@ -421,6 +423,7 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     const info = projectMapInfo ? 1 : 0;
     // the map's fog and colour changed (Map settings: schema 10)
     const atmosphere = projectAtmosphere ? 1 : 0;
+    const rain = Number(projectRain);
     // the map's time of day set (Map settings: schema 10)
     const sun = projectSun ? 1 : 0;
     // the map's one Skyranger set (schema 18: placed by hand, a flight, kept on the map)
@@ -434,9 +437,9 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     const patches = patchAreas.size + Object.values(projectPatches ?? {})
       .reduce((n, r) => n + (r.off ? 1 : 0) + (r.script === false ? 1 : 0) + (r.skip?.length ?? 0), 0);
     return { moved, added, deleted, lights, effects, grid, starter, zones, buildings: built, missions, spawns, sound, info, atmosphere, sun, skyranger, diagonal, patches, cleanup,
-             identity, flags: flagged.size, broken: broken.size, durability: durability.size,
+             identity, rain, flags: flagged.size, broken: broken.size, durability: durability.size,
              total: moved + added + deleted + lights + effects + areaBindings.size + grid + starter + zones + built + missions + spawns + sound + info + atmosphere + sun + skyranger + diagonal
-               + patches + cleanup + identity + flagged.size + broken.size + durability.size };
+               + patches + cleanup + identity + rain + flagged.size + broken.size + durability.size };
   }
 
   // Only the current document, for this synchronous event. Explicit save and recovery snapshots

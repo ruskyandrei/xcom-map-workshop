@@ -20,6 +20,13 @@ def codes(entries):
 
 
 class Atmosphere(unittest.TestCase):
+    def test_rain_cannot_be_silently_ignored_or_added_to_an_existing_map(self):
+        for value in (True, False, 1, 'on', None):
+            with self.subTest(rain=value):
+                spec, report = compile_project(document([], rain=value), scene())
+                self.assertFalse(report['ok'])
+                self.assertIn('rain', codes(report['errors']))
+
     def build(self, atmosphere, volumes=None):
         s = scene()
         s['atmosphere'] = dict(world=dict(fog={}, postProcess={}), volumes=volumes or [])

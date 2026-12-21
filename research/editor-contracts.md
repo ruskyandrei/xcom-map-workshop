@@ -150,10 +150,13 @@ together in the editor and saved in the project (`groups`, section 4).
 
 ## 4. The project document
 
-**Current contract, schema 25.** Read versions 1 through 25 without rewriting the file. Write 25 on an
+**Current contract, schema 26.** Read versions 1 through 26 without rewriting the file. Write 26 on an
 explicit save. A page that still writes an earlier version gets a conflict and must reload. The older
 version notes below describe when each field first appeared.
 
+* Schema 26 adds optional `starterSurface` on a New map's original ground planes. A New map can also
+  store `rain` set to `true` to request the game's runtime weather controller. Leave the field absent to
+  keep the original weather. Both builds apply it after lighting. Sound and atmosphere remain separate.
 * Schema 25 and prefab schema 13 add optional [surface paint](#25b-ground-paint) beside
   `generated` on a made patch. Older documents cannot contain it. Reset removes that field.
 * Schema 24 (prefab schema 12; the asset library plan's stage M2, second half) lets a made wall, floor, roof or

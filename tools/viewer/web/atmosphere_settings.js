@@ -12,10 +12,28 @@ import { ask } from './api.js';
 import { COLOUR_SLIDERS, FOG_SLIDERS, LIFT, STRENGTH, atmosphereWith, colourHex, colourWords, fogWords, gradeVolumes,
          hexColour, liftOf, lookName, lookRecord, lookSwatch, spreadPicks, tintOf, tintParts, volumesOver,
          withMember } from './atmosphere_rules.js';
-import { data, projectAtmosphere, projectSun, setProjectAtmosphere } from './editor_state.js';
+import { data, project, projectAtmosphere, projectRain, projectSun, setProjectAtmosphere, setProjectRain } from './editor_state.js';
 import { timeMarks } from './sun_rules.js';
 
+// The runtime weather controller is independent of the fog and colour presets.
+export function createRainControl({ $, gizmo, projectsAvailable }) {
+  const row = $('mapRainRow'), input = $('mapRain');
+  function paint() {
+    row.hidden = !project?.doc.blankBase;
+    input.disabled = row.hidden || !projectsAvailable();
+    input.checked = !row.hidden && projectRain;
+  }
+  function apply(value) { setProjectRain(value); paint(); }
+  input.onchange = () => {
+    const before = projectRain, next = input.checked;
+    if (!project?.doc.blankBase || !projectsAvailable() || next === before) { paint(); return; }
+    gizmo.record({ label: 'Change continuous rain', redo: () => apply(next), undo: () => apply(before) });
+  };
+  return paint;
+}
+
 export function createAtmosphereSettings({ $, gizmo, projectsAvailable, changed = () => {} }) {
+  const paintRain = createRainControl({ $, gizmo, projectsAvailable });
   const els = { note: $('mapLookNote'), looks: $('mapLooks'), changedChip: $('mapLookChanged'), fogOn: $('mapFogOn'),
                 fogWords: $('mapFogWords'), colourWords: $('mapColourWords'), away: $('mapFogAway'), toward: $('mapFogToward'),
                 tint: $('mapTint'), volumes: $('mapLookVolumes'), reset: $('mapLookReset'), fogSliders: $('mapFogSliders'),
@@ -155,6 +173,7 @@ export function createAtmosphereSettings({ $, gizmo, projectsAvailable, changed 
 
   // The section as the project has it now
   function paint() {
+    paintRain();
     const map = own(), editable = Boolean(map && projectsAvailable());
     for (const el of [els.fogOn, els.away, els.toward, els.tint, els.reset, ...Object.values(sliders).map(s => s.input)]) el.disabled = !editable;
     if (!map) {

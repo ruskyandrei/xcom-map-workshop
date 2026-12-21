@@ -210,6 +210,50 @@ class SoundRecords(unittest.TestCase):
                 map_settings.sound_volume(bad)
 
 
+class Rain(fx.Computer):
+    def setUp(self):
+        super().setUp()
+        self.ws = self.workspace()
+        self.stand = pfx.Stand(self, self.ws)
+
+    def command(self, *args, code=0):
+        with self.stand.serving():
+            actual, result, err = sf.run_main('settings', *args, '--workspace', self.ws.root)
+        self.assertEqual(actual, code, (args, result, err))
+        return result['data']
+
+    def test_new_map_can_toggle_rain_independently_of_the_sound_and_light(self):
+        import new_map
+        recipe = dict(version=2, game='lwr', grid=[14, 16, 8], ground='flat', mission='Abduction',
+                      inputs={name: 'a'*64 for name in new_map.INPUTS})
+        source = new_map._source(new_map.source_name(recipe), sf.SHA)
+        doc = sf.project_document(str(uuid.uuid4()), source=source, blankBase=recipe, mapIdentity=dict(mode='independent'),
+                                  missions=[dict(record=0)], backgroundSound=dict(cue=None), atmosphere=dict(fog={}))
+        del doc['cleared']
+        data = sf.scene_data(name=source['map'], dimensions=recipe['grid'])
+        path = sf.write_scene(self.ws.cache, data, version=new_map.export.EXPORT_VERSION)
+        (path.parent / new_map.RECEIPT).write_bytes(new_map._fingerprint(path.parent).encode('ascii'))
+        self.stand.add_project(doc)
+        folder = map_runs.MapFolder(self.ws, 'yard')
+        map_runs.write_json(folder.base_file, doc)
+        folder.write_record(id=doc['id'], name=doc['name'], map=data['name'], sha256=sf.SHA)
+        self.assertFalse(self.command('show', 'yard')['rain'])
+        self.assertEqual(self.command('rain', 'yard', 'on')['keptInBase'], ['rain'])
+        self.assertTrue(self.command('show', 'yard')['rain'])
+        self.assertEqual(folder.base(), dict(doc, rain=True))
+        self.assertFalse(self.command('rain', 'yard', 'on')['changed'])
+        self.assertEqual(self.stand.projects.load(doc['id'])['revision'], 2)
+        self.assertFalse(self.command('rain', 'yard', 'off')['rain'])
+        self.assertEqual(folder.base(), doc)
+        self.assertNotIn('rain', self.stand.projects.load(doc['id']))
+
+    def test_no_second_controller_on_a_stock_map(self):
+        folder, before = pfx.make_map(self.ws, self.stand)
+        self.assertEqual(self.command('rain', 'plaza', 'on', code=2)['code'], 'rain-source')
+        self.assertEqual(self.stand.projects.load(before['id']), before)
+        self.assertNotIn('rain', folder.base())
+
+
 class Sound(fx.Computer):
     def setUp(self):
         super().setUp()

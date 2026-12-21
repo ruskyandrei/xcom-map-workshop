@@ -41,7 +41,7 @@ import { paintOwner, validPaintRecords } from './surface_paint.js';
 // 24 adds game materials named on a made piece's zones (made_materials.js zonesProblem: a free-form wall's face
 // entries in `sides` and `materials`; the asset library plan, 11.1).
 // 25 adds editable ground strokes beside a made piece's generated numbers.
-// 26 adds an optional shared paint field on the starter ground.
+// 26 adds an optional shared paint field on the starter ground and optional rain on New maps.
 export const SCHEMA = 'xcom-map-workshop/project', SCHEMA_VERSION = 26;
 
 // Poses as saved: game units to 1/10000, rotators in native units (65536 a turn), whole where they are within 1/1000.
@@ -99,7 +99,8 @@ export const stateKey = state => JSON.stringify([state.overrides, state.added, s
                                                  state.backgroundSound ?? null,
                                                  state.lwrMapInfo ?? null, state.diagonalCover ?? null, state.atmosphere ?? null,
                                                  state.sun ?? null, state.skyranger ?? null, tidyPatches(state.patches), tidyCleanup(state.exaltCleanup),
-                                                 identityKey(state.mapIdentity), state.loadoutArea ?? null, state.starterSurface ?? null]);
+                                                 identityKey(state.mapIdentity), state.loadoutArea ?? null, state.starterSurface ?? null,
+                                                 ...(state.rain === true ? [true] : [])]);
 
 // A project from a script may store the same keys in a different order.
 export const identityKey = value => value ? [value.mode, value.title, value.borrowPicture, value.includeMiniMods] : null;
@@ -331,6 +332,7 @@ export function sortState(state) {
            mapIdentity: state.mapIdentity ? { ...state.mapIdentity } : null,
            loadoutArea: state.loadoutArea ?? null,
            ...(state.starterSurface ? { starterSurface: state.starterSurface } : {}),
+           ...(state.rain === true ? { rain: true } : {}),
            // the map picture: a malformed one is dropped (the server would refuse the save)
            picture: validPicture(state.picture) ? { sha256: state.picture.sha256 } : null };
 }

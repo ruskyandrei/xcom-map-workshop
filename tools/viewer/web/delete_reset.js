@@ -14,7 +14,7 @@ import { areaBindings, buildingMeta, clearedParts, effectRoots, groups, hintTime
          lightRoots, missionMoves, ownSet, patchAreas, pickedEffect, projectAtmosphere, projectBackgroundSound, projectPatches, projectCleanup, projectSun, projectSkyranger,
          project, projectDiagonal, projectMapInfo, projectMissions, projectSpawnRules, projectIdentity, setProjectIdentity, projectLoadoutArea, setProjectLoadoutArea, roots,
          setAreaBindings, setPatchAreas, setProjectAtmosphere, setProjectBackgroundSound, setProjectPatches, setProjectCleanup, setProjectSun, setProjectSkyranger,
-         setProjectDiagonal, setProjectMapInfo,
+         setProjectDiagonal, setProjectMapInfo, projectRain, setProjectRain,
          setClearedParts, setGroups, setLandingZones, setLightsDirty, setMergedBuildings, setPickedZone,
          setProjectMissions, setProjectSpawnRules, stage, volumesOn } from './editor_state.js';
 import { runHub } from './edit_hub.js';
@@ -132,7 +132,7 @@ export function createDeleteReset({ addEffectRoots, addLightRoots, addRoots, bas
     if (!added.length && !deleted.length && !moved.length && !flagged.length && !listed.length && !broken.length && !groups.size && !addedLights.length && !changed.length && !areaBindings.size && !restore.count
         && !addedEffects.length && !stays.length && !valued.length && !durability.length
         && !ownBoxes.length && !stage && !landingZones && !clearedParts && !projectMissions && !missionMoves.size && !projectSpawnRules
-        && !projectBackgroundSound && !projectMapInfo && !projectAtmosphere && !projectSun && !projectSkyranger && !projectDiagonal
+        && !projectBackgroundSound && !projectMapInfo && !projectAtmosphere && !projectRain && !projectSun && !projectSkyranger && !projectDiagonal
         && !projectPatches && !projectCleanup && !projectIdentity && projectLoadoutArea == null && !patchAreas.size) return;
     // (the map's pieces sized go back to their own size too: the size tool plan)
     const before = moved.map(r => r.matrix.clone()), home = moved.map(r => baseMatrix(r)), picks = gizmo.picks();
@@ -141,7 +141,7 @@ export function createDeleteReset({ addEffectRoots, addLightRoots, addRoots, bas
     const map = { stage, zones: landingZones ? landingZones.map(z => ({ ...z })) : null, parts: clearedParts,
                   missions: projectMissions ? projectMissions.map(e => ({ ...e })) : null, moves: new Map(missionMoves),
                   rules: projectSpawnRules, sound: projectBackgroundSound, info: projectMapInfo, atmosphere: projectAtmosphere, sun: projectSun,
-                  skyranger: projectSkyranger, diagonal: projectDiagonal,
+                  skyranger: projectSkyranger, diagonal: projectDiagonal, rain: projectRain,
                   // (Long War's patch levels as the map streams them, their areas as the levels have them)
                   patches: projectPatches, cleanup: projectCleanup, identity: projectIdentity, loadoutArea: projectLoadoutArea, areas: new Map(patchAreas) };
     const mapState = m => {
@@ -151,6 +151,7 @@ export function createDeleteReset({ addEffectRoots, addLightRoots, addRoots, bas
       setProjectIdentity(m.identity ?? null);
       setProjectLoadoutArea(m.loadoutArea ?? null);
       setProjectAtmosphere(m.atmosphere ?? null);
+      setProjectRain(m.rain);
       setProjectSun(m.sun ?? null);
       setProjectSkyranger(m.skyranger ?? null);
       setProjectDiagonal(m.diagonal ?? null);
