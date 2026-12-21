@@ -477,6 +477,7 @@ class OnTheBar(unittest.TestCase):
         light_a = whole['images']['dmc'][mask] ** 2.2 * np.asarray(scale_a)
         light_b = fine['images']['dmc'][mask] ** 2.2 * np.asarray(scale_b)
         self.assertLess(float(np.abs(light_a - light_b).max()), 0.02 * float(light_a.max()))
+        self.assertNotIn('edit', fine['report']['delta'])
         self.assertGreater(fine['report']['delta']['maxFlatChange'], relight.CHANGE_FLOOR)
 
     def test_only_the_texels_in_reach_are_worked_out(self):

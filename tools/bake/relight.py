@@ -1160,7 +1160,7 @@ def assemble_component(p, work, parts, scene=None, after=None, exact=False):
         return dict(unchanged=True, report=dict(
             component=path, copyOf=source, fresh=False, mesh=work['mesh']['mesh'], rect=list(geo['rect']),
             atlas=work['size'], texels=dict(covered=int(len(geo['world'])), buried=work['buried'], inReach=0),
-            delta=dict(maxFlatChange=0.0, texelsChanged=0, edit=after.edit)))
+            delta=dict(maxFlatChange=0.0, texelsChanged=0)))
 
     def total(key, sc, g):
         """A state's light at the texels relit: its direct light and its smoothed bounce."""
@@ -1289,7 +1289,7 @@ def assemble_component(p, work, parts, scene=None, after=None, exact=False):
                   scales=dict(original=orig_scale, relit=out['dmcScale']),
                   flatLight=flat_light_stats(b, a),
                   model=scene.describe() if scene is not None else dict(shadows=False, emissive=False, bounce=False),
-                  delta=None if delta is None else dict(delta, edit=after.edit),
+                  delta=delta,
                   bounce=stats,
                   lightList=[{k: v for k, v in l.items() if k not in ('guid', 'guids')} for l in active])
     return dict(report=report, images=images, before=before, after=relit_flat, covered=covered, scale=out['dmcScale'],
@@ -2202,9 +2202,9 @@ def kept_pieces(args, p, scene, after, scene_args, floor, finer, options, todo, 
                                       reaching[path])
                 got = kept.load(keys[path])
                 if got is not None:
-                    # the record says what this build's edit is, not the one the piece was kept from
+                    # Legacy cached rows may carry a different build's edit. Version 2 keeps it once at the root.
                     if got['report'].get('delta'):
-                        got['report']['delta']['edit'] = after.edit
+                        got['report']['delta'].pop('edit', None)
                     got['report']['model'] = scene.describe()
                     results[path] = (got, None, False)
         print(f'pieces kept from the last build: {len(results)} of {len(todo)}')
@@ -2380,7 +2380,7 @@ def write_record(args, p, states, after, edit_boxes, light_boxes, natives, forei
                   shadowMapsTraced=len(shadow_queue), shadowMapSecondsSummed=round(sum(shadow_seconds), 1),
                   packagesDecoded=dict(decomp.STATS, seconds=round(decomp.STATS['seconds'], 2)))
     (args.out / f'{args.variant}.relight.json').write_text(
-        json.dumps(dict(source=str(args.src), variant=args.variant, components=reports, skipped=skipped,
+        json.dumps(dict(reportVersion=2, source=str(args.src), variant=args.variant, components=reports, skipped=skipped,
                         unchanged=unchanged, unreached=unreached, jobs=jobs,
                         lightingUnchanged=not failures and not ops and not sun_edits,
                         **({'starterEnvironment': args.preview_environment} if starter_edit is not None else {}),
@@ -2459,7 +2459,7 @@ def nothing_to_relight(src, out, variant, why):
     that would refuse): the map copied as the variant with its own lighting (unchanged_fixture) and the relight's record
     as write_record writes one for an edit that changes no texel, with `nothing` saying why. Returns the record."""
     manifest = unchanged_fixture(src, out, variant)
-    record = dict(source=str(src), variant=variant, components=[], skipped=[], unchanged=[], unreached=[], jobs=0,
+    record = dict(reportVersion=2, source=str(src), variant=variant, components=[], skipped=[], unchanged=[], unreached=[], jobs=0,
                   lightingUnchanged=True, failed=0, excluded=0, cache=None, edit=None, copies=None, editSpec=None, nativeCopies=[],
                   foreignCopies=[], shadowMaps=[], shadowMapsUnchanged=[], nothing=why, fixture=manifest['outputs'],
                   tool=dict(path='tools/bake/relight.py', sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest()))

@@ -297,6 +297,7 @@ class ComponentList(unittest.TestCase):
             finally:
                 sys.argv = argv
             record = json.loads((tmp / 'out' / 'URB_BarListTest.relight.json').read_text(encoding='utf-8'))
+            self.assertEqual(record['reportVersion'], 2)
             self.assertEqual([c['component'] for c in record['components']], [FLOOR])
             self.assertEqual([s['component'] for s in record['skipped']],
                              ['TheWorld.PersistentLevel.NoSuchActor.StaticMeshComponent_0'])

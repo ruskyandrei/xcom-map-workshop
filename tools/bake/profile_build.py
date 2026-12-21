@@ -33,6 +33,12 @@ def load(path):
         work = folder.parent / manifest['work'][len('<builds>'):].lstrip('\\/')
     records = sorted((work / 'lit').glob('*.relight.json')) if (work / 'lit').is_dir() else []
     relight = _record(records[0]) if records else None
+    if relight and relight.get('reportVersion') == 2:
+        # Reconstruct the legacy diagnostic view without copying the edit for each receiver.
+        for row in relight.get('components') or []:
+            delta = row.get('delta') if isinstance(row, dict) else None
+            if isinstance(delta, dict):
+                delta.setdefault('edit', relight.get('edit'))
     detail = _record(work / 'logs' / 'build-timing.json')
     if detail and detail.get('version') == 1:
         if not manifest:

@@ -14,6 +14,23 @@ import profile_build  # noqa: E402
 
 
 class BuildTiming(unittest.TestCase):
+    def test_report_reader_supports_embedded_edits_and_shared_edits(self):
+        with tempfile.TemporaryDirectory() as temp:
+            work = Path(temp)
+            (work / 'lit').mkdir()
+            file = work / 'lit' / 'map.relight.json'
+            old = dict(edit={'top': 1}, components=[dict(delta=dict(edit={'local': 1}))])
+            file.write_text(json.dumps(old))
+            self.assertEqual(profile_build.load(work)[1], old)
+            data = dict(reportVersion=2, edit={'shared': [2]}, components=[dict(delta={'texelsChanged': 3}),
+                        dict(delta=None), dict(delta={'texelsChanged': 0})])
+            file.write_text(json.dumps(data))
+            record = profile_build.load(work)[1]
+            self.assertIs(record['components'][0]['delta']['edit'], record['edit'])
+            self.assertIs(record['components'][2]['delta']['edit'], record['edit'])
+            self.assertIsNone(record['components'][1]['delta'])
+            self.assertEqual(json.loads(file.read_bytes()), data)
+
     def test_non_overlapping_sections_and_bounded_progress(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), patch.object(bt.time, 'perf_counter', return_value=0.) as now:
