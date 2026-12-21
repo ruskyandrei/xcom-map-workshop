@@ -47,7 +47,7 @@ def validate(args):
     result = Result('validate', key)
     result.revision, result.run = doc['revision'], saved.name
     result.data.update(steps={}, sha256=digest, savedRun=saved.name, gameTested=False)
-    options = Namespace(**vars(args), compact=None, paint256=False, only=None, prefab=None, build_run=None, wait=None, opening=[], pieces=None,
+    options = Namespace(**vars(args), compact=None, paint256=None, only=None, prefab=None, build_run=None, wait=None, opening=[], pieces=None,
                         directions=None, deck=None, bands=None, family=None, like=None, shots=None, out=None)
     compiled = checked('compile', map_runs.run_compile, options, result)
     checked('project', project_checks.run_check_project, options, result)
@@ -127,12 +127,14 @@ def report(result, run, strict):
 def add_commands(commands):
     p = commands.leaf('validate', validate, 'Compile and check the saved map, build, cover, play and size in one offline report',
                       description='Check the saved project and its current verified build. Without one, make a quick build. '
-                      'Records validation.json with each result, remaining game checks and skipped work. No editor write or game launch.')
+                      'To choose a different paint limit or compression, run mapmaker build with your flags and validate '
+                      'with --existing. Records validation.json with each result, remaining game checks and skipped work. '
+                      'No editor write or game launch.')
     p.add_argument('key')
     mode = p.add_mutually_exclusive_group()
     mode.add_argument('--existing', action='store_true', help='require a current build and never build')
-    mode.add_argument('--quick', action='store_true', help='make a fresh quick build')
-    mode.add_argument('--baked', action='store_true', help='make a fresh baked build with smaller lossless packages and full paint detail')
+    mode.add_argument('--quick', action='store_true', help='make a fresh quick build with standard compression and 512 px paint')
+    mode.add_argument('--baked', action='store_true', help='make a fresh baked build with compact compression and 256 px paint')
     p.add_argument('--intent', help='the rooms and routes file described in check play --help')
     p.add_argument('--shapes', action='store_true', help='include the full shapes check')
     p.add_argument('--strict', action='store_true', help='also fail when a requested check skipped work')

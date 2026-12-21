@@ -45,23 +45,26 @@ class Evidence(fx.Computer):
 
     def quick_route(self, edit=None):
         def start(body):
-            revision, sha, attempt, build_id = self.captured(True, edit)
+            revision, sha, attempt, build_id = self.captured(True, self.choices(body, edit))
             job = dict(attempt=attempt, state='built', revision=revision, digest=sha, buildId=build_id, lines=['built %s' % build_id])
             self.routes[('GET', '/projects/%s/build.json' % self.id)] = lambda body: dict(state='built', job=job)
             return 202, dict(state='running', job=dict(job, state='running'))
         self.routes[('POST', '/projects/%s/build' % self.id)] = start
 
+    @staticmethod
+    def choices(body, edit):
+        def apply(m):
+            enabled = {k: v for k, v in body.get('packageOptions', {}).items() if v}
+            if enabled:
+                m.update(packageOptions=enabled)
+            if edit:
+                edit(m)
+        return apply
+
     def queue_route(self, edit=None):
         rows = []
-
         def add(body):
-            def choices(m):
-                enabled = {k: v for k, v in body['packageOptions'].items() if v}
-                if enabled:
-                    m.update(packageOptions=enabled)
-                if edit:
-                    edit(m)
-            revision, sha, attempt, build_id = self.captured(False, choices)
+            revision, sha, attempt, build_id = self.captured(False, self.choices(body, edit))
             rows[:] = [dict(itemId='item-%d' % self.attempts, project=self.id, name='Spine Yard', state='built', attempt=attempt,
                             revision=revision, result=dict(buildId=build_id, revision=revision))]
             return 202, dict(appended=[self.id], alreadyQueued=[], reset=[])
@@ -84,17 +87,22 @@ class Evidence(fx.Computer):
         import map_validation as mv
         self.queue_route()
         self.quick_route()
-        for args, options in [([], {'compact': True}), (['--quick'], {}), (['--no-compact'], {}),
-                              (['--paint-256'], {'compact': True, 'paint256': True})]:
+        both = dict(compact=True, paint256=True)
+        for args, options in [([], both), (['--no-compact'], {'paint256': True}),
+                              (['--no-paint-256'], {'compact': True}), (['--no-compact', '--no-paint-256'], {}),
+                              (['--quick'], {}), (['--quick', '--compact'], {'compact': True}),
+                              (['--quick', '--paint-256'], {'paint256': True}),
+                              (['--quick', '--compact', '--paint-256'], both)]:
             code, result = self.mapmaker('build', 'yard', *args)
             self.assertEqual(code, 0, result)
             self.assertEqual(result['data']['packageOptions'], options)
+            self.assertIn('256 pixels' if options.get('paint256') else '512 pixels', result['summary'])
         with contextlib.ExitStack() as stack:
             for module, func in [(mv.map_runs, 'run_compile'), (mv.project_checks, 'run_check_project'),
                                  (mv.build_checks, 'run_check_build'), (mv.cover_checks, 'run_check_cover'),
                                  (mv.play_checks_map, 'run_check_play'), (mv.weight_checks, 'run_check_size')]:
                 stack.enter_context(mock.patch.object(module, func, return_value=Result(func)))
-            for mode, options in [('--quick', {}), ('--baked', {'compact': True})]:
+            for mode, options in [('--quick', {}), ('--baked', both)]:
                 code, result = self.mapmaker('validate', 'yard', mode)
                 self.assertEqual(code, 0, result)
                 self.assertEqual(result['data']['steps']['make']['data']['packageOptions'], options)

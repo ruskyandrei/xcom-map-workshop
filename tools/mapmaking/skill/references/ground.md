@@ -146,10 +146,14 @@ keep the same painted detail in less space. An erased area can qualify too. Matc
 normal textures can be shared even where the colours differ. A thin stroke through every
 page can still cost nearly as much as a fill.
 
+Full builds limit baked paint pages to 256 pixels per side. Check fine grain and narrow marks
+up close. For the 512-pixel limit use `mapmaker build <key> --no-paint-256`. Quick builds
+use 512 by default. To preview the smaller pages use `mapmaker build <key> --quick --paint-256`.
+Compression is separate. Changing either option leaves the saved strokes alone.
+
 Use `mapmaker check size <key> --forecast --json` for the grid before reuse. Under
-`data.forecast.surfacePaint`, compare `pageBytes` at full resolution with `pageBytes256`
-for the optional `--paint-256` build. Both are upper estimates for the initial paint images
-before sharing and package compression. Smaller pages lose close-up detail. The final
+`data.forecast.surfacePaint`, compare `pageBytes256` at 256 pixels with `pageBytes` at 512.
+Both are upper estimates for the initial paint images before sharing and package compression. The final
 triangle and page counts can change. Build, then use `mapmaker check size <key> --json`
 and read the `paint` row in `data.assets.assets` for measured disk and estimated memory.
 
@@ -267,7 +271,8 @@ palette out of later strokes to reuse it. Reset clears the palette and strokes t
 - **Baked.** Use `mapmaker looks ground baked` for a flat GroundForest patch. List grass,
   earth and optionally leaves in that order. Each can have its own size mapping in game
   units. Snap steps the two repeats and the turn in degrees. A 768 by 768 patch needs one
-  512 by 512 page. Each patch takes up to 16 pages. Check narrow details at game distance.
+  page, 256 pixels per side on a default full build and 512 on a default Quick build.
+  Each patch takes up to 16 pages. Check narrow details at game distance.
 
 For a material called `gravel` at revision 1, on separate plots in a generator, use
 

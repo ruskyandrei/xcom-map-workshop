@@ -397,9 +397,12 @@ def build_again(key, build):
         options = {}
     quick = build.get('mode', 'quick') == 'quick'
     flags = ['--quick'] if quick else []
-    if not quick and options.get('compact') is not True:
-        flags.append('--no-compact')  # older full builds and explicit standard compression
-    flags.extend(flag for name, flag in PACKAGE_FLAGS.items() if options.get(name) is True)
+    for name, flag in PACKAGE_FLAGS.items():
+        if options.get(name) is True:
+            flags.append(flag)
+        elif not quick:
+            # Older attempts predate one or both defaults. Replay the original choices.
+            flags.append('--no-' + flag[2:])
     return ' '.join(['mapmaker', 'build', key, *flags])
 
 
@@ -702,13 +705,14 @@ def _follow_queue(client, view, run, project_id, key, wait):
     (the item id first seen: a row put in its place is another build) and the attempt the queue gives it, followed to
     the row's end: (state, error, attempt, the build's id, None, no lines)."""
     from command_results import FAILED, progress
+    from builds import PACKAGE_FLAGS
     from editor_client import EditorError
     import uuid
     build = run.record['build']
     request = dict(projects=[project_id], queueId=view.get('queueId'), expectedRevision=view.get('revision'), requestId=str(uuid.uuid4()))
     # A full request must distinguish an explicit opt-out from an omitted preference.
     # Attempt and manifest identities continue to store only the enabled options.
-    request['packageOptions'] = {'compact': False, **build.get('packageOptions', {})}
+    request['packageOptions'] = {**dict.fromkeys(PACKAGE_FLAGS, False), **build.get('packageOptions', {})}
     build['request'] = {k: request[k] for k in ('requestId', 'queueId', 'expectedRevision')}
     run.save()      # (kept before it is sent: a lost answer leaves the request it asked)
     try:
@@ -801,7 +805,7 @@ def _package_request(build):
     return {'packageOptions': build['packageOptions']} if build.get('packageOptions') else {}
 
 
-def build_saved(ws, key, client, quick=True, wait=None, *, compact=None, paint256=False):
+def build_saved(ws, key, client, quick=True, wait=None, *, compact=None, paint256=None):
     """`mapmaker build`: a quick Build through the project's own Build route, or a baked one through the build queue.
     The saved file's bytes are read and hashed before the build is asked for, and every attempt gets a run of its own
     (attempt_run). It waits for the build (always a bounded wait), then reads the package under its guard and records
@@ -814,10 +818,8 @@ def build_saved(ws, key, client, quick=True, wait=None, *, compact=None, paint25
     run = attempt_run(folder, run_for(folder, document, data), data, quick)
     build = run.record['build']
     from builds import package_options
-    choices = {'paint256': paint256}
-    if compact is not None:
-        choices['compact'] = compact
-    options = package_options(choices, default_compact=not quick)
+    choices = {k: v for k, v in dict(compact=compact, paint256=paint256).items() if v is not None}
+    options = package_options(choices, default_compact=not quick, default_paint256=not quick)
     if options:
         build['packageOptions'] = options
         run.save()
@@ -898,8 +900,7 @@ def build_saved(ws, key, client, quick=True, wait=None, *, compact=None, paint25
         ' (unlit: its lighting is the base map\'s; a full build bakes its own)' if quick else '')
     if options.get('compact'):
         result.summary += ' Compact compression saved %.2f MB.' % (result.data['savedBytes'] / 1e6)
-    if paint256:
-        result.summary += ' Painted pages limited to 256 pixels.'
+    result.summary += ' Paint pages are limited to %d pixels per side.' % (256 if options.get('paint256') else 512)
     result.next = 'mapmaker check build %s, then mapmaker check cover %s' % (key, key)
     return result
 
@@ -1043,7 +1044,8 @@ def add_commands(commands):
                       'checks are its own: a baked build starts unchecked beside a checked quick one). The package is '
                       'recorded on the run only when its manifest proves it to be that attempt\'s build of the bytes '
                       'saved when the command started: the project\'s id, revision and SHA-256, the base map and its '
-                      'digest, the variant, the attempt, quick or baked, the build\'s id and the map picture.')
+                      'digest, the variant, the attempt, quick or baked, compression and paint choices, the build\'s id '
+                      'and the map picture.')
     p.add_argument('key', help='the map\'s key')
     p.add_argument('--quick', action='store_true', help='without baking the lighting')
     compression = p.add_mutually_exclusive_group()
@@ -1051,8 +1053,11 @@ def add_commands(commands):
                              help='use smaller lossless packages (default for full builds)')
     compression.add_argument('--no-compact', dest='compact', action='store_false',
                              help='use standard compression (default for Quick builds)')
-    p.add_argument('--paint-256', dest='paint256', action='store_true',
-                   help='limit baked paint pages to 256 pixels per side for this build, losing fine detail')
+    paint = p.add_mutually_exclusive_group()
+    paint.add_argument('--paint-256', dest='paint256', action='store_true', default=None,
+                       help='limit baked paint pages to 256 pixels per side, reducing fine detail (default for full builds)')
+    paint.add_argument('--no-paint-256', dest='paint256', action='store_false',
+                       help='keep up to 512 pixels per side for finer paint detail (default for Quick builds)')
     p.add_argument('--wait', type=int, metavar='<seconds>', help='how long to wait for it (default: 1800 quick, 14400 full)')
     p = commands.leaf('runs', run_runs, 'List a map\'s runs: each save\'s, and each build attempt\'s with its own checks',
                       description='List a map\'s runs, newest first: each save\'s run (its revision, its compile, its project '

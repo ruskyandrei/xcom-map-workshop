@@ -28,6 +28,33 @@ def clock(*when):
     return mock.patch.object(map_runs, 'datetime', Module)
 
 
+class PackageOptions(unittest.TestCase):
+    def test_help_explains_each_choice_and_conflicting_limits_are_refused(self):
+        import io
+        import mapmaker
+        parser = mapmaker.parser()
+        for command, phrases in [('build', ['--no-paint-256', '--no-compact', '256 pixels', '512 pixels',
+                                            'default for full builds', 'default for Quick builds']),
+                                 ('validate', ['standard compression and 512 px', 'compact compression and 256 px'])]:
+            with mock.patch('sys.stdout', new_callable=io.StringIO) as out, self.assertRaises(SystemExit) as shown:
+                parser.parse_args([command, '--help'])
+            self.assertEqual(shown.exception.code, 0)
+            for phrase in phrases:
+                self.assertIn(phrase, ' '.join(out.getvalue().split()))
+        with mock.patch('sys.stderr', new_callable=io.StringIO), self.assertRaises(SystemExit) as stopped:
+            parser.parse_args(['build', 'yard', '--paint-256', '--no-paint-256'])
+        self.assertEqual(stopped.exception.code, 2)
+
+    def test_legacy_full_runs_retry_at_the_old_page_size(self):
+        import mapmaker
+        parser = mapmaker.parser()
+        for options in ({}, {'packageOptions': {'compact': True}}):
+            retry = map_runs.build_again('yard', dict(mode='baked', **options))
+            args = parser.parse_args(retry.split()[1:])
+            self.assertIs(args.paint256, False)
+            self.assertIs(args.compact, bool(options))
+
+
 class Folders(fx.Computer):
     def setUp(self):
         super().setUp()
@@ -182,7 +209,8 @@ class Packages(fx.Computer):
             map_runs.package_of(self.run)
         self.assertEqual((stop.exception.status, stop.exception.code), (CONFLICT, 'stale-build'))
         quick = self.run.record['build']['mode'] == 'quick'
-        self.assertEqual(stop.exception.next, 'mapmaker build yard%s, then the checks again' % (' --quick' if quick else ' --no-compact'))
+        flags = '--quick' if quick else '--no-compact --no-paint-256'
+        self.assertEqual(stop.exception.next, 'mapmaker build yard %s, then the checks again' % flags)
 
     def test_a_package_is_read_and_recorded(self):
         manifest, files = self.built()
@@ -242,7 +270,8 @@ class Packages(fx.Computer):
         sf.write_package(self.ws.builds, self.base['id'], 1, 'a-1', quick=False, project_sha=self.sha, data=b'baked again')
         with self.assertRaises(Stop) as stop:
             map_runs.package_of(self.run)
-        self.assertEqual((stop.exception.code, stop.exception.next), ('stale-build', 'mapmaker build yard --no-compact, then the checks again'))
+        self.assertEqual((stop.exception.code, stop.exception.next),
+                         ('stale-build', 'mapmaker build yard --no-compact --no-paint-256, then the checks again'))
 
     def test_a_timed_out_attempt_is_settled_from_its_package(self):
         self.run.record['build'].update(state='timed-out', attempt='a-7')
@@ -442,18 +471,21 @@ class Building(fx.Computer):
         request = self.stand.asked('POST', '/projects/%s/build' % self.id)[0][2]
         self.assertEqual(request, dict(quick=True, packageOptions=dict(paint256=True)))
 
-    def test_full_build_can_opt_out_without_changing_paint_or_retry(self):
-        for paint in (False, True):
+    def test_full_builds_keep_independent_overrides_on_the_queue_and_retry(self):
+        for compact, paint in ((False, True), (True, False), (False, False)):
             self.queue([self.idle(), dict(state='finished', queueId='q', revision=5,
                                           items=[self.row('built', attempt='att-q', revision=1)])])
-            result = self.build(quick=False, compact=False, paint256=paint)
-            self.assertEqual(result.data['packageOptions'], {'paint256': True} if paint else {})
+            result = self.build(quick=False, compact=compact, paint256=paint)
             wire = self.stand.asked('POST', '/manager/queue')[-1][2]['packageOptions']
-            self.assertIs(wire['compact'], False)
+            self.assertEqual(wire, dict(compact=compact, paint256=paint))
+            enabled = {k: True for k, v in wire.items() if v}
+            self.assertEqual(result.data['packageOptions'], enabled)
             run = self.folder.run(result.run)
             map_runs.package_of(run)
-            self.assertEqual(map_runs.build_again('yard', run.record['build']),
-                             'mapmaker build yard --no-compact' + (' --paint-256' if paint else ''))
+            self.assertEqual(run.record['build']['identity'].get('packageOptions'), enabled or None)
+            retry = 'mapmaker build yard %s %s' % ('--compact' if compact else '--no-compact',
+                                                   '--paint-256' if paint else '--no-paint-256')
+            self.assertEqual(map_runs.build_again('yard', run.record['build']), retry)
 
     def test_a_full_build_through_the_queue(self):
         self.queue([self.idle(), dict(state='running', queueId='q-1', revision=5, items=[self.row('waiting')]),
@@ -461,8 +493,9 @@ class Building(fx.Computer):
                     dict(state='finished', queueId='q-1', revision=7, items=[self.row('built', attempt='att-q', revision=1)])])
         result = self.build(quick=False)
         self.assertEqual((result.outcome(), result.data['mode'], result.data['attempt']), (OK, 'baked', 'att-q'))
-        self.assertEqual(result.data['packageOptions'], {'compact': True})
+        self.assertEqual(result.data['packageOptions'], {'compact': True, 'paint256': True})
         self.assertIn('Compact compression', result.summary)
+        self.assertIn('256 pixels', result.summary)
         [request] = [c[2] for c in self.stand.asked('POST', '/manager/queue')]
         self.assertEqual({k: request[k] for k in ('projects', 'queueId', 'expectedRevision')}, dict(projects=[self.id], queueId=None, expectedRevision=4))
         self.assertTrue(re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}', request['requestId']))
