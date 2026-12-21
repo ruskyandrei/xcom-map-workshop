@@ -565,6 +565,55 @@ class Queue(unittest.TestCase):
         view = until(lambda: not second.view()['recovering'] and second.view(), what='the recovery')
         self.assertEqual(self.row(ID, view)['state'], 'waiting')
 
+    def test_damaged_queue_records_are_rejected_before_recovery(self):
+        i = str(uuid.uuid4())
+        row = dict(itemId=i, project=ID, state='waiting', name='Bar', attempts=0)
+        saved = dict(buildqueue.empty(), queueId=str(uuid.uuid4()), state='stopped', context=self.ctx, items=[row])
+        self.assertEqual(buildqueue.valid(saved), saved)
+        for key in ('context', 'queueId'):
+            bad = saved.copy()
+            del bad[key]
+            with self.subTest(missing=key), self.assertRaises(ValueError):
+                buildqueue.valid(bad)
+        for fields in (dict(context={}), dict(queueId=3), dict(revision=False), dict(revision=-1),
+                       dict(activeSeconds=float('inf')), dict(activeSeconds=10**400), dict(items=[row, row]),
+                       dict(items=[row, dict(row, itemId=str(uuid.uuid4()))]),
+                       dict(diagnostics={i: [1]}), dict(diagnostics={i: [dict(attempt='bad')]}),
+                       dict(receipts={i: {}}), dict(receipts={i: dict(at='later')})):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                buildqueue.valid(dict(saved, **fields))
+        for fields in (dict(attempt='bad'), dict(attempts=True), dict(variant=[]), dict(name=5),
+                       dict(state='building', attempt={}), dict(state='starting', attempt=dict(id='bad')),
+                       dict(seconds=-2), dict(requestId='bad')):
+            with self.subTest(row=fields), self.assertRaises(ValueError):
+                buildqueue.valid(dict(saved, items=[dict(row, **fields)]))
+
+    def test_bad_nested_queue_data_uses_only_a_valid_backup_and_leaves_snapshots(self):
+        self.queue.close()
+        file, backup = self.queue.file, self.queue.backup
+        bad = json.dumps(dict(buildqueue.empty(), diagnostics={ID: [1]}))
+        attempt = self.queue.attempts / ID
+        attempt.mkdir(parents=True)
+        file.write_text(bad, encoding='utf-8')
+        backup.write_text(bad, encoding='utf-8')
+        with mock.patch.object(buildqueue.shutil, 'rmtree') as remove:
+            self.queue = self.make_queue()
+            self.assertEqual(self.queue.view()['state'], 'unreadable')
+            self.assertIsNone(self.runner.job)
+            remove.assert_not_called()
+        self.queue.close()
+        backup.write_text(json.dumps(buildqueue.empty()), encoding='utf-8')
+        self.queue = self.make_queue()
+        self.assertEqual(self.queue.view()['state'], 'idle')
+        self.assertIn('last good copy', self.queue.view()['notice'])
+        self.assertEqual(file.read_text(encoding='utf-8'), bad)
+        self.queue.close()
+        file.unlink()
+        backup.write_text(bad, encoding='utf-8')
+        self.queue = self.make_queue()
+        self.assertEqual(self.queue.view()['state'], 'unreadable')
+        self.assertEqual(backup.read_text(encoding='utf-8'), bad)
+
     def test_a_file_that_cannot_be_read_is_kept_and_only_reset_sets_it_aside(self):
         self.go.touch()
         self.call('add', projects=[ID])

@@ -473,6 +473,14 @@ class Building(fx.Computer):
                     self.assertEqual(stop.exception.code, 'queue-unconfirmed')
             self.assertEqual(requests, [requests[0]] * 2)
 
+    def test_an_unreadable_queue_is_reported_before_submitting(self):
+        self.queue([dict(self.idle(), state='unreadable', error='The attempt is malformed.')])
+        with self.assertRaises(Stop) as stop:
+            self.build(quick=False)
+        self.assertEqual(stop.exception.status, CONFLICT)
+        self.assertIn('attempt is malformed', str(stop.exception))
+        self.assertEqual(self.stand.asked('POST', '/manager/queue'), [])
+
     def test_a_stopped_queue_is_a_conflict(self):
         stopped = dict(self.idle(), state='stopped', notice='Stopped by the user.', items=[self.row('waiting')])
         self.queue([stopped])

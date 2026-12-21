@@ -85,6 +85,8 @@ or the picture that shows it. The pages beside this one say why each matters ([b
   it or restore it from backup. Keep the maps and stores.
 - A settings retry can rely on the run or the saved hash. If both writes failed, compare a separate
   candidate and retain any hand edits. Check the workspace queue before retrying an unconfirmed bake.
+  If the queue cannot be read, keep its file and backup. Review the workspace Project Manager
+  with the user before resetting the queue or submitting another build.
   Build progress goes to stderr.
 - For a deliberate negative test use `mapmaker check play <key> --control --intent <file>`.
   Read the separate play-control report. Failures still return a failing exit code. The normal

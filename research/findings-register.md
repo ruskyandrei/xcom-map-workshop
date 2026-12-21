@@ -12743,7 +12743,10 @@ normal save path already checks output names.
 
 ### F-1024 · Queue records reach cleanup and display without the fields they need
 
-**Open** (21 December 2026, [EXP-228](experiments/EXP-228-editor-review.md), KB-214).
+**Fixed** (21 December 2026, [EXP-228](experiments/EXP-228-editor-review.md), KB-214, offline).
+Queue loading checks pinned context, row and attempt identities, elapsed time, diagnostics and receipts
+before recovery. The same checks apply to the backup. Invalid data follows the unreadable-file path.
+
 `buildqueue.valid` accepts missing context or queue id and malformed attempts and diagnostic entries. The
 view can raise `KeyError` and snapshot cleanup can raise `AttributeError`. The record has already passed
 the point where the loader considers a backup.

@@ -78,18 +78,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Finding.** [F-1025](research/findings-register.md#toolchain),
   [EXP-228](research/experiments/EXP-228-editor-review.md).
 
-### KB-214 · A damaged build queue can prevent the editor from showing it
-
-- **What happens.** The queue can fail to open or the editor server can fail during startup instead of
-  offering recovery from a damaged queue file.
-- **Since.** Build queue support in November 2026. Reproduced offline on 21 December.
-- **Workaround.** With the server stopped, preserve the queue file and its backup. Restore a known good
-  copy if available and check the rows before resuming.
-- **Cause.** Load checks miss fields that the queue view and snapshot cleanup assume are present and
-  well formed.
-- **Finding.** [F-1024](research/findings-register.md#toolchain),
-  [EXP-228](research/experiments/EXP-228-editor-review.md).
-
 ### KB-212 · A tile at a made wall can look closed in the cover audit
 
 - **What happens.** The saved build can show no floor or cover at a wall where a

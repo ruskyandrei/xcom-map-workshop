@@ -671,6 +671,10 @@ def queue_ready(client, key):
     view = client.get('/manager/queue.json')
     if not view.get('available', True):
         raise Stop(UNAVAILABLE, 'the build queue: %s' % (view.get('reason') or view.get('error') or 'unavailable'))
+    if view.get('state') == 'unreadable':
+        raise Stop(CONFLICT, view.get('error') or 'The workspace build queue cannot be read.',
+                   next='Review the queue in the workspace Project Manager before scheduling a build.',
+                   code='queue-unreadable')
     if view.get('state') == 'stopped':
         raise Stop(CONFLICT, 'the workspace\'s build queue is stopped (%s)' % (view.get('notice') or view.get('fault') or 'it needs attention'),
                    next='open the server\'s page (mapmaker server start) and resume or clear the queue in the project manager')
@@ -986,7 +990,8 @@ def add_commands(commands):
                       description='Build the saved project into the workspace\'s own builds folder and wait for it. --quick makes '
                       'the edit without baking its lighting (a minute or two): enough for the build, cover and play checks. '
                       'Without it the build queue makes a full build with the lighting baked (minutes to an hour): what '
-                      'the final pictures and a game check need. Queue stages go to stderr. Both modes clear mission script references to removed '
+                      'the final pictures and a game check need. Queue stages go to stderr. If the queue is unreadable, '
+                      'review it in the workspace Project Manager before retrying. Both modes clear mission script references to removed '
                       'base actors and check the written level for stale links. Every build is an attempt with a run of its own (its '
                       'checks are its own: a baked build starts unchecked beside a checked quick one). The package is '
                       'recorded on the run only when its manifest proves it to be that attempt\'s build of the bytes '

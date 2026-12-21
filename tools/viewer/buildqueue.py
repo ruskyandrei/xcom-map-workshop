@@ -62,6 +62,7 @@ import math
 import os
 from pathlib import Path
 import shutil
+import sys
 import threading
 import time
 import uuid
@@ -100,23 +101,83 @@ def empty():
                 receipts={})
 
 
+def _id(value):
+    return isinstance(value, str) and ID.fullmatch(value) is not None
+
+
+def _count(value):
+    return type(value) is int and value >= 0
+
+
+def _seconds(value):
+    return type(value) in (int, float) and 0 <= value <= sys.float_info.max
+
+
+def _attempt_record(row):
+    """The attempt and timing fields shared by a row and its retained diagnostics."""
+    if not isinstance(row, dict):
+        return False
+    attempt = row.get('attempt')
+    if attempt is not None and (not isinstance(attempt, dict) or not _id(attempt.get('id'))
+                                or not _count(attempt.get('number', 0))
+                                or (attempt.get('revision') is not None and not _count(attempt['revision']))):
+        return False
+    return ((row.get('seconds') is None or _seconds(row['seconds']))
+            and (row.get('result') is None or isinstance(row['result'], dict)))
+
+
 def valid(data):
     """Whether a loaded file is a queue of this schema with rows of the right shape (raises ValueError saying why)."""
     if not isinstance(data, dict) or data.get('schema') != SCHEMA:
         raise ValueError('it is not a build queue')
-    if data.get('schemaVersion') != SCHEMA_VERSION:
+    if not _count(data.get('schemaVersion')) or data['schemaVersion'] != SCHEMA_VERSION:
         raise ValueError(f'it is of schema version {data.get("schemaVersion")}, and this editor reads {SCHEMA_VERSION}')
     if data.get('state') not in ('idle', 'running', 'stopping', 'stopped', 'finished'):
         raise ValueError('its state is unknown')
-    if not isinstance(data.get('items'), list) or not isinstance(data.get('revision'), int):
+    if not _count(data.get('revision')) or not _seconds(data.get('activeSeconds', 0)):
+        raise ValueError('its revision or elapsed time is malformed')
+    if not isinstance(data.get('items'), list) or len(data['items']) > MAX_ROWS:
         raise ValueError('its rows are malformed')
+    if 'context' not in data or 'queueId' not in data:
+        raise ValueError('its context or queue id is missing')
+    context = data['context']
+    if data['state'] == 'idle':
+        if context is not None or data['queueId'] is not None or data['items']:
+            raise ValueError('an idle queue still has rows or a pinned context')
+    elif (not _id(data['queueId']) or not isinstance(context, dict)
+          or not all(isinstance(context.get(k), str) and context[k] for k in ('game', 'cache', 'output', 'projects'))
+          or not all(context.get(k) is None or isinstance(context[k], str) for k in ('assets', 'imported', 'udk'))
+          or not isinstance(context.get('checkGames', []), list)
+          or not all(isinstance(path, str) for path in context.get('checkGames', []))):
+        raise ValueError('its queue id or pinned folders are malformed')
+    projects, rows, active = set(), set(), 0
     for item in data['items']:
-        if (not isinstance(item, dict) or not ID.fullmatch(str(item.get('itemId'))) or not ID.fullmatch(str(item.get('project')))
+        if (not _attempt_record(item) or not _id(item.get('itemId')) or not _id(item.get('project'))
+                or not _count(item.get('attempts', 0)) or 'name' not in item
+                or any(item.get(k) is not None and not isinstance(item[k], str) for k in ('name', 'variant'))
+                or (item.get('requestId') is not None and not _id(item['requestId']))
                 or item.get('state') not in ('waiting', 'starting', 'building', 'built', 'failed')):
             raise ValueError('a row is malformed')
-    for key, kind in (('diagnostics', dict), ('receipts', dict)):
-        if not isinstance(data.get(key, {}), kind):
-            raise ValueError(f'its {key} are malformed')
+        if item['project'] in projects or item['itemId'] in rows:
+            raise ValueError('a project or row id occurs twice')
+        projects.add(item['project'])
+        rows.add(item['itemId'])
+        if item['state'] in ('starting', 'building'):
+            active += 1
+            if active > 1 or not item.get('attempt'):
+                raise ValueError('its active attempt is malformed')
+        if data['state'] == 'finished' and item['state'] not in ('built', 'failed'):
+            raise ValueError('a finished queue has an unfinished row')
+    diagnostics, receipts = data.get('diagnostics', {}), data.get('receipts', {})
+    if not isinstance(diagnostics, dict) or any(
+            not _id(key) or not isinstance(kept, list) or not all(_attempt_record(d) for d in kept)
+            for key, kept in diagnostics.items()):
+        raise ValueError('its diagnostics are malformed')
+    if not isinstance(receipts, dict) or any(
+            not _id(key) or not isinstance(record, dict) or not _seconds(record.get('at'))
+            or not isinstance(record.get('hash'), str) or record.get('status') not in (200, 202)
+            or not isinstance(record.get('answer'), dict) for key, record in receipts.items()):
+        raise ValueError('its request receipts are malformed')
     return data
 
 
@@ -224,6 +285,10 @@ class BuildQueue:
             if restored is not None:
                 self.q = restored
                 self.notice = 'The queue\'s file was missing; its last good copy was read.'
+            elif self.backup.is_file():
+                self.error = dict(message='The queue file is missing and its backup cannot be read. '
+                                          'Keep the backup and review the queue before resetting it.',
+                                  kept=str(self.backup))
             else:
                 self.q = empty()
             return
@@ -234,7 +299,7 @@ class BuildQueue:
             self.q.setdefault('diagnostics', {})
             self.q.setdefault('receipts', {})
             return
-        except (UnicodeDecodeError, ValueError) as error:
+        except (ValueError, RecursionError) as error:
             reason = str(error)
             # a queue of a newer editor is left for it, not replaced by the last good copy: told by its version, not by
             # the error's words, so an older version's file is restored from the copy (review finding 50)
@@ -257,13 +322,10 @@ class BuildQueue:
     def _from_backup(self):
         try:
             data = valid(json.loads(self.backup.read_text(encoding='utf-8')))
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             return None
         data.setdefault('diagnostics', {})
         data.setdefault('receipts', {})
-        for item in data['items']:
-            if item['state'] in ('starting', 'building'):
-                item['state'] = 'waiting' if not item.get('attempt') else item['state']
         return data
 
     def _save(self):
@@ -284,7 +346,7 @@ class BuildQueue:
                     valid(json.loads(current.decode('utf-8')))
                     atomic_files.write_bytes(self.backup, current,
                                              temp=self.backup.with_name(f'{self.backup.name}.{uuid.uuid4().hex[:10]}.tmp'))
-                except (UnicodeDecodeError, ValueError):
+                except (ValueError, RecursionError):
                     pass
             atomic_files.replace(temp, self.file)
         finally:
