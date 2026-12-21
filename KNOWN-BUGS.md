@@ -22,19 +22,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Finding.** [F-1033](research/findings-register.md#toolchain),
   [EXP-229](research/experiments/EXP-229-editor-performance.md).
 
-### KB-222 · Replacing a map during a Build can leave an older decoded copy under the new file's key
-
-- **What happens.** A later Build can read old map data after a package changes during decoding.
-  Reproduced with a controlled replacement of two equal-length fixtures. No affected live map
-  or incorrect published package has been observed.
-- **Since.** The two reads are present in the public source from 15 November 2026.
-- **Workaround.** Let builds finish before updating map files. After a suspected replacement,
-  close the editor and move the affected decoded file out of `<cache>/.unpacked` before rebuilding.
-- **Cause.** `decomp.keep` decodes one read and hashes another. An ordinary cache hit checks
-  the decoded length, which can match both versions.
-- **Finding.** [F-1032](research/findings-register.md#toolchain),
-  [EXP-229](research/experiments/EXP-229-editor-performance.md).
-
 ### KB-221 · A reimported map can open with its previous missions
 
 - **What happens.** Remove a prepared import and import the same package under the same name

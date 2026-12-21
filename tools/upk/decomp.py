@@ -5,7 +5,7 @@ processes. So a decoded image is kept, by the SHA-256 of the compressed file it 
 - in this process, the last few (MEMO_SIZE);
 - on disk, when the environment names a folder: XCOM_UNPACKED (read and written: a build's work folder) and
   XCOM_UNPACKED_KEEP (read; written only by `keep`: the pristine maps a later build opens again). A kept image is
-  <sha256>.unpacked, written beside its final name and moved into place, and is used only if it has the length the
+  <versioned digest>.unpacked, written beside its final name and moved into place, and is used only if it has the length the
   package's chunk table gives. Without the variables nothing is read or written on disk.
 Both the growing and fixed-size writers reuse unchanged blocks when decoding their output
 (decompress_written). An edit's verification requires proven blocks on both sides.
@@ -16,6 +16,7 @@ import hashlib
 import os
 import struct
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lzo1x  # noqa: E402
@@ -151,6 +152,12 @@ def _folders():
     return [f for f in (os.environ.get(WORK_ENV), os.environ.get(KEEP_ENV)) if f]
 
 
+def _disk_key(digest):
+    # Older hints could describe a different file of the same length (F-1032). Leave
+    # them to normal pruning without increasing the path length on Windows.
+    return hashlib.sha256(b'unpacked-v2\0' + digest.encode('ascii')).hexdigest()
+
+
 def _read_kept(key, total):
     for folder in _folders():
         path = os.path.join(folder, key + '.unpacked')
@@ -178,15 +185,19 @@ def _write_kept(folder, key, data):
         path = os.path.join(folder, key + '.unpacked')
         if os.path.isfile(path) and os.path.getsize(path) == len(data):
             return
-        temp = '%s.%d.tmp' % (path, os.getpid())
-        with open(temp, 'wb') as f:
-            f.write(data)
-        os.replace(temp, path)
+        temp = tempfile.NamedTemporaryFile(dir=folder, suffix='.tmp', delete=False)
+        try:
+            with temp:
+                temp.write(data)
+            os.replace(temp.name, path)
+        finally:
+            with contextlib.suppress(OSError):
+                os.unlink(temp.name)
     except OSError:
         pass                # a folder that can't be written only costs the next reader its decoding
 
 
-def _decoded(b, decode, counter, *, pristine=False):
+def _decoded(b, decode, counter, *, pristine=False, digest=None):
     """(the decoded image, the summary) of package bytes `b`: from this process's memo, a kept image, or
     `decode(bytes, layout)` (counted under `counter`), kept in the memo and in the work folder. A package stored
     uncompressed is its own image."""
@@ -194,14 +205,14 @@ def _decoded(b, decode, counter, *, pristine=False):
     h = upkinfo.summary(b)
     if not h['chunks']:
         return b, h
-    key = hashlib.sha256(b).hexdigest()
+    key = digest or hashlib.sha256(b).hexdigest()
     cached = _MEMO.get(key)
     if cached is not None and (not pristine or cached[1]):
         _MEMO.move_to_end(key)
         STATS['memo'] += 1
         return cached[0], h
     layout = _layout(b, h)
-    data = None if pristine else _read_kept(key, layout[0])
+    data = None if pristine else _read_kept(_disk_key(key), layout[0])
     # A pristine read decodes every block or reuses only previously proven ones.
     proven = data is None and (pristine or decode is _image)
     if data is not None:
@@ -212,7 +223,7 @@ def _decoded(b, decode, counter, *, pristine=False):
         STATS[counter] += 1
         STATS['seconds'] += time.perf_counter() - t
         if os.environ.get(WORK_ENV):
-            _write_kept(os.environ[WORK_ENV], key, data)
+            _write_kept(os.environ[WORK_ENV], _disk_key(key), data)
     _MEMO[key] = data, proven
     while len(_MEMO) > MEMO_SIZE:
         _MEMO.popitem(last=False)
@@ -243,7 +254,7 @@ def in_work(digest):
     """An existing hint needs no new worker. Its reader still checks the image."""
     folder = os.environ.get(WORK_ENV)
     return bool(folder and len(digest) == 64 and all(c in '0123456789abcdef' for c in digest)
-                and os.path.isfile(os.path.join(folder, digest + '.unpacked')))
+                and os.path.isfile(os.path.join(folder, _disk_key(digest) + '.unpacked')))
 
 
 def predecode(paths):
@@ -333,13 +344,20 @@ def decompress_written(path, raw, src_h, full, *, pristine=False):
                     pristine=pristine)
 
 
-def keep(path, folder):
-    """Decode the package at `path` (or take its kept image) and keep the image in `folder`, for later builds."""
-    data, h = decompress_pkg(path)
+class SourceChanged(ValueError):
+    """The Build selected a different version of this package."""
+
+
+def keep(path, folder, *, expected_digest=None):
+    """Check and decode the same snapshot, even if another process replaces the package during decoding."""
+    with open(path, 'rb') as f:
+        snapshot = f.read()
+    digest = hashlib.sha256(snapshot).hexdigest()
+    if expected_digest is not None and digest != expected_digest:
+        raise SourceChanged('The map package changed after it was selected. Prepare the map again before building.')
+    data, h = _decoded(snapshot, _image, 'decoded', digest=digest)
     if h['chunks']:
-        with open(path, 'rb') as f:
-            key = hashlib.sha256(f.read()).hexdigest()
-        _write_kept(folder, key, data)
+        _write_kept(folder, _disk_key(digest), data)
         prune_kept(folder)
 
 

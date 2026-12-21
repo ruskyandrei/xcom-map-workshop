@@ -12710,11 +12710,13 @@ can still publish. Keep valid exclusions distinct from unexpected failures.
 
 ### F-1032 · A kept package can be filed under a different version's digest
 
-**Open** (21 December 2026, [EXP-229](experiments/EXP-229-editor-performance.md), KB-222, offline).
+**Fixed** (21 December 2026, [EXP-229](experiments/EXP-229-editor-performance.md), KB-222, offline).
 Replace the source after `decomp.keep` decodes it and before its second read. A normal disk hit
 for the replacement returned the older decoded image. A pristine decode returned the replacement.
-Key and decode the same byte snapshot, check it against the expected Build input and retire
-unverifiable old hints. Keep the writer's independent read-back.
+The keeper now hashes and decodes one snapshot and accepts an expected source digest.
+Versioned disk keys exclude old hints from reads and worker scheduling. The
+[replacement and interruption tests](../tools/upk/tests/test_kept_package.py) exercise both
+packages at equal length. Writer verification still requires proven blocks.
 
 ### F-1031 · Reimport can reuse a scene made with different mission records
 
