@@ -48,6 +48,9 @@
     finally {
       if (current.before !== undefined && current.worlds) {
         frames.push({ ...current, end: now(), calls: v.renderer.info.render.calls });
+        // Capture the restored camera two animation ticks after the first draw, even if the scene goes idle.
+        if (frames.length === 1 && v.project?.()) watch.settledView = new Promise(resolve =>
+          request(() => request(() => resolve([v.camera.position.toArray(), v.controls.target.toArray()]))));
       }
       current = null;
     }

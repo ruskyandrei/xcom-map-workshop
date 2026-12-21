@@ -8,6 +8,8 @@ async () => {
   const end = performance.now() + 10000;
   while (!__probe.frames.length && performance.now() < end) await new Promise(requestAnimationFrame);
   if (!__probe.frames.length) throw Error('No frame of the restored scene was drawn');
+  const view = await __probe.settledView;
+  if (!view) throw Error('No settled view of the project');
   const entries = performance.getEntriesByType('resource');
   const reads = entries.filter(e => new URL(e.name).pathname === '/projects/' + encodeURIComponent(p.id) + '/project.json');
   const pieces = [...v.roots.values()], shown = pieces.filter(r => r.visible);
@@ -22,6 +24,10 @@ async () => {
     return [...new Uint8Array(hash)].map(n => n.toString(16).padStart(2, '0')).join('');
   };
   const files = entries.filter(e => /\.(glb|dds|bin|png|jpg|webp)(?:\?|$)/i.test(e.name));
+  const placements = shown.map(r => {
+    const o = r.userData.source;
+    return [o.sourcePackage, o.layer, o.actor, o.component, r.matrix.toArray(), r.userData.parts.length];
+  });
   return {
     id: p.id, revision: p.revision, schema: p.doc.schemaVersion, source: v.data.source.sha256, export: v.data.exporterVersion,
     ready: Math.round(__probe.phases[0].end), frame: Math.round(__probe.frames[0].end), pick, look,
@@ -30,12 +36,10 @@ async () => {
     transferred: files.reduce((n, e) => n + e.transferSize, 0), failures: entries.filter(e => e.responseStatus >= 400).length,
     heap: performance.memory?.usedJSHeapSize ?? null, ...v.renderer.info.memory,
     roots: pieces.length, shown: shown.length, deleted: pieces.filter(r => r.userData.deleted).length,
-    dirty: p.dirty, view: [v.camera.position.toArray(), v.controls.target.toArray()],
+    dirty: p.dirty, view,
     carried: Object.fromEntries(Object.entries(p.carried).map(([key, list]) => [key, list.length])),
     state: await digest(v.projectState()),
-    visible: await digest(shown.map(r => {
-      const o = r.userData.source;
-      return [o.sourcePackage, o.layer, o.actor, o.component, r.matrix.toArray(), r.userData.parts.length];
-    })),
+    visible: await digest(placements),
+    identities: await Promise.all(placements.map(digest)),
   };
 }

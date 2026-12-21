@@ -22,17 +22,39 @@ class ProbeTest(unittest.TestCase):
             self.assertEqual(path.read_bytes(), old)
             self.assertEqual(expected['schema'], 8)
             page = Mock()
-            page.evaluate.return_value = dict(expected, reads=1, drafts=0)
-            self.assertEqual(probe.project_sample(page, fixture)['revision'], 17)
+            page.evaluate.return_value = dict(expected, reads=1, drafts=0, identities=['a'])
+            rows = []
+            result = probe.project_sample(page, fixture, rows)
+            self.assertEqual(result['revision'], 17)
+            self.assertEqual(rows, ['a'])
+            self.assertNotIn('identities', result)
             for changed in [dict(reads=2), dict(drafts=1), dict(source='different'), dict(revision=18)]:
-                page.evaluate.return_value = dict(expected, reads=1, drafts=0) | changed
+                page.evaluate.return_value = dict(expected, reads=1, drafts=0, identities=[]) | changed
                 with self.assertRaises(AssertionError):
                     probe.project_sample(page, fixture)
-            page.evaluate.return_value = dict(expected, reads=1, drafts=0)
+            page.evaluate.return_value = dict(expected, reads=1, drafts=0, identities=[])
             path.write_bytes(old.rstrip())
             with self.assertRaisesRegex(AssertionError, 'file'):
                 probe.project_sample(page, fixture)
             self.assertEqual(src.read_bytes(), old)
+
+    def test_only_live_camera_roundoff_is_allowed(self):
+        a = dict(roots=3, shown=2, deleted=0, state='key', visible='digest', carried={}, dirty=False,
+                 view=[[20000, 0, 2], [0, 1, 0]])
+        b = dict(a, view=[[20000, 2.3e-13, 2], [0, 1, -1e-9]])
+        probe.compare_project_samples(a, b, [], [])
+        self.assertEqual(b['view delta'], [[0, 2.3e-13, 0], [0, 0, -1e-9]])
+        for key, value in dict(roots=4, deleted=1, state='different', carried={'added': 1}, dirty=True,
+                               view=[[20000.00000001, 0, 2], [0, 1, 0]]).items():
+            with self.assertRaisesRegex(AssertionError, 'Project ' + key):
+                probe.compare_project_samples(a, dict(b, **{key: value}), [], [])
+        for bad in [None, [], [[1, 2], [1, 2, 3]], [[1, 2, 3], [1, float('nan'), 3]]]:
+            with self.assertRaisesRegex(AssertionError, 'finite'):
+                probe.compare_project_samples(a, dict(a, view=bad), [], [])
+        for rows, expected in [(['b', 'a'], 'Sorted equal'), (['a', 'c'], 'Sorted 1 changed'),
+                               (['a'], 'Sorted 1 changed')]:
+            with self.assertRaisesRegex(AssertionError, 'Project visible.*Ordered .*' + expected):
+                probe.compare_project_samples(a, dict(b, visible='changed'), ['a', 'b'], rows)
 
     def test_delayed(self):
         task = dict(start=8, end=32)

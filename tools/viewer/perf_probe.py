@@ -23,6 +23,8 @@ page in Edge (Playwright), and prints:
 --project copies a saved document byte for byte into the isolated store. It measures the first usable scene,
 including the project read, and checks the saved state and source again on --repeat. Use an already prepared
 scratch cache. Time generation of that cache separately. A first open can still populate donor caches.
+The live camera and target are sampled two animation ticks after the first draw, allowing 1e-9 game units
+of roundoff per coordinate. The saved file, edits and visible placements must match exactly.
 
 Live samples measure delivered callbacks separately from direct renders with gl.finish. --control omits the
 callback wrapper. --memory collects garbage in a separate retention run. --repeat reopens the same map. --headed shows the window. --camera times every frame from one camera of its own (its place and target in game
@@ -477,10 +479,14 @@ def project_fixture(source, folder, name):
                         source=doc['source']['sha256'], file=hashlib.sha256(raw).hexdigest())
 
 
-def project_sample(page, fixture):
+def project_sample(page, fixture, identities=None):
     """Read only. The browser reports serialised edits and visible placements as digests."""
     path, expected = fixture
     sample = page.evaluate((HERE / 'tests/perf_project.js').read_text(encoding='utf-8'))
+    # Keep the per-placement digests out of the report. Use them to localise a mismatch only.
+    rows = sample.pop('identities')
+    if identities is not None:
+        identities.extend(rows)
     sample['file'] = hashlib.sha256(path.read_bytes()).hexdigest()
     for key, value in expected.items():
         if sample[key] != value:
@@ -488,6 +494,32 @@ def project_sample(page, fixture):
     if sample['reads'] != 1 or sample['drafts']:
         raise AssertionError(f"Project reads: {sample['reads']}, draft writes: {sample['drafts']}")
     return sample
+
+
+def compare_project_samples(first, other, before, after):
+    def view(sample):
+        vectors = sample['view']
+        if not (isinstance(vectors, list) and len(vectors) == 2
+                and all(isinstance(v, list) and len(v) == 3 for v in vectors)
+                and all(type(x) in (int, float) and math.isfinite(x) for v in vectors for x in v)):
+            raise AssertionError('Expected a finite camera position and target')
+        return vectors
+
+    def diff(left, right):
+        changes = [i for i, (a, b) in enumerate(zip(left, right)) if a != b]
+        count = len(changes) + abs(len(left) - len(right))
+        if not count:
+            return 'equal'
+        i = changes[0] if changes else min(len(left), len(right))
+        return f'{count} changed, first at {i} ({left[i:i+1]} vs {right[i:i+1]})'
+
+    delta = other['view delta'] = [[b - a for a, b in zip(v, w)] for v, w in zip(view(first), view(other))]
+    changed = [k for k in ('state', 'visible', 'roots', 'shown', 'deleted', 'dirty', 'carried') if first[k] != other[k]]
+    if any(abs(x) > 1e-9 for v in delta for x in v):
+        changed.append('view')
+    if changed:
+        raise AssertionError(f'Project {", ".join(changed)} differs on repeat. View delta {delta}. '
+                             f'Ordered {diff(before, after)}. Sorted {diff(sorted(before), sorted(after))}.')
 
 
 def paint_sample(page, session, repetitions):
@@ -656,14 +688,14 @@ def main(argv=None):
                     query += '&' + urlencode({'project': fixture[1]['id']})
                 report['open'] = opened(query)
                 if fixture:
-                    report['project'] = project_sample(page, fixture)
+                    before = []
+                    report['project'] = project_sample(page, fixture, before)
                 if args.repeat:
                     report['repeat'] = opened(query)
                     if fixture:
-                        other = report['project repeat'] = project_sample(page, fixture)
-                        for key in ('state', 'visible', 'dirty', 'view', 'carried'):
-                            if report['project'][key] != other[key]:
-                                raise AssertionError(f'Project {key} differs on repeat')
+                        after = []
+                        other = report['project repeat'] = project_sample(page, fixture, after)
+                        compare_project_samples(report['project'], other, before, after)
                 page.wait_for_timeout(1500)
                 report['view'] = page.evaluate("""() => ({ size:viewer.renderer.getDrawingBufferSize(viewer.camera.position.clone()).toArray().slice(0,2),
                     ratio: viewer.renderer.getPixelRatio(), camera:viewer.camera.position.toArray(), target:viewer.controls.target.toArray() })""")
