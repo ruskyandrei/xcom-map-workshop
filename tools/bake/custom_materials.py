@@ -122,7 +122,7 @@ class CustomMaterials:
     def __init__(self, assets, cache=None, pool=None, paint_inputs=None, *, paint256=False):
         self.paint256 = paint256
         self.paint_inputs = paint_inputs or {}
-        self.paint_pages = {}       # ground mesh name -> matching layout and encoded pages
+        self.paint_pages = {}       # resolved shape digest -> matching layout and encoded pages
         self.assets = assets
         self.cache, self.pool = cache, pool
         self.textures = {}          # texture key -> export

@@ -182,8 +182,8 @@ def _page(page, nx, ny, bounds, sources, strokes, channels=None, coverage=None):
     return result
 
 
-def iter_render(shape, source, output=None, prepare=None):
-    """One page per section. Resolve only locally needed sources, in palette order for exact joins."""
+def inputs(shape):
+    """Validate the recipe and resolve the grid, transforms and active strokes, even on a cache hit."""
     g = dict(kind='ground', version=3, ground=shape)
     surface_paint.validate(shape['surfacePaint'], g)
     s = shape['surfacePaint']['surfaces'][0]
@@ -193,6 +193,20 @@ def iter_render(shape, source, output=None, prepare=None):
     dx, dy = (bounds[2]-bounds[0])/(nx*WIDTH), (bounds[3]-bounds[1])/(ny*WIDTH)
     layers = {layer['id']: layer for layer in s['palette']['layers']}
     top = _top_uv(shape, bounds) if texture else None
+    return nx, ny, bounds, dx, dy, layers, top, recipe.active_pages(shape, shape['surfacePaint'])
+
+
+def channels_for(layers, strokes, texture):
+    if not texture:
+        return dict(earth=1, grass=2, leaves=3)
+    names = {s['layer'] for s in strokes if 'layer' in s} | {'base'}
+    return {k: i for i, k in enumerate(k for k in layers if k in names)}
+
+
+def iter_render(shape, source, output=None, prepare=None):
+    """One page per section. Resolve only locally needed sources, in palette order for exact joins."""
+    nx, ny, bounds, dx, dy, layers, top, pages = inputs(shape)
+    texture = top is not None
     sources = {}
     source_lock = threading.Lock()
 
@@ -204,14 +218,10 @@ def iter_render(shape, source, output=None, prepare=None):
                 sources[key] = prepare(layer, dx, dy) if prepare else _source(source(layers[key]), layer, dx, dy)
             return sources[key]
 
-    for page, strokes in recipe.active_pages(shape, shape['surfacePaint']):
+    for page, strokes in pages:
 
         def make(page=page, strokes=strokes, *, coverage=None):
-            if texture:
-                names = {s['layer'] for s in strokes if 'layer' in s} | {'base'}
-                channels = {k: i for i, k in enumerate(k for k in layers if k in names)}
-            else:
-                channels = dict(earth=1, grass=2, leaves=3)
+            channels = channels_for(layers, strokes, texture)
             local = {index: prepare_once(key) for key, index in channels.items() if key in layers}
             return _page(page, nx, ny, bounds, local, strokes, channels if texture else None, coverage)
 

@@ -1,7 +1,6 @@
 """Private opaque page instances on PROP_Objects with the receiver's physical material."""
 import hashlib
 
-import baked_mips
 import baked_pages
 import baked_paint
 import custom_materials
@@ -10,6 +9,7 @@ import material_make
 import material_pictures
 import material_recipe
 import material_source
+import paint_layout
 
 BASE = material_pictures.MADE_BASE
 
@@ -39,7 +39,6 @@ def prepare(custom, p, item, shape):
     Game materials can use complex shaders. Only the opaque picture recipe also
     renders the same channels directly on the original UVs.
     """
-    import ground
     import paint_reuse
     paint = shape.get('surfacePaint')
     if not baked_paint.is_texture(paint):
@@ -50,12 +49,18 @@ def prepare(custom, p, item, shape):
     m = custom._material(base)
     if material_pictures.glows(m['record'], m['files']):
         return None
-    key = ground.mesh_name(shape)
+    key = paint_layout.shape_key(shape)
     if key not in custom.paint_pages:
-        sections, maps = paint_reuse.plan(shape, _sources(custom, p, shape), custom.pool)
+        sections, maps = paint_reuse.layout(shape, *_grid(custom, p, shape, sparse=True))
         layout = [(rects, pixels is None) for rects, pixels in zip(sections, maps)]
         custom.paint_pages[key] = layout, _maps(custom, p, shape, maps)
     return custom.paint_pages[key][0]
+
+
+def _grid(custom, p, shape, *, sparse):
+    cache = custom.cache or custom.paint_inputs.get('cache')
+    return paint_layout.get(cache, shape, _sources(custom, p, shape), custom.pool,
+                            sparse=sparse, paint256=custom.paint256)
 
 
 def _compact(mips):
@@ -70,9 +75,7 @@ def _compact(mips):
 
 def _maps(custom, p, shape, maps=None):
     if maps is None:
-        fields = baked_pages.iter_render(shape, _sources(custom, p, shape))
-        nx, ny = baked_paint._grid(dict(kind='ground', ground=shape, version=3))
-        maps = baked_mips.stream(fields, baked_pages.ROLES, nx, ny, custom.pool)
+        _, maps = _grid(custom, p, shape, sparse=False)
     for dest in maps:
         if dest is None:
             continue
@@ -125,11 +128,10 @@ def bind(custom, g, p, group, net, item, shape):
     facts = material_recipe.master_facts(p, master)
     added, slots = 0, list(item.get('materialSlots') or [])
     first = baked_paint.first_slot(shape)
-    import ground
     # shape_of reads the authored record. Only the resolved ground used to build
-    # the mesh has its donor's recipe and therefore the same mesh name as prepare.
+    # the mesh has its donor's recipe and therefore the same shape as prepare.
     resolved = (item.get('resolved') or {}).get('ground')
-    prepared = custom.paint_pages.get(ground.mesh_name(resolved)) if resolved else None
+    prepared = custom.paint_pages.get(paint_layout.shape_key(resolved)) if resolved else None
     maps = prepared[1] if prepared else _maps(custom, p, shape)
     for slot, page in enumerate(maps, first):
         if page is None:

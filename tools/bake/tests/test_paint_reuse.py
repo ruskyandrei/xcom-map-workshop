@@ -14,6 +14,7 @@ import baked_writer  # noqa: E402
 import dxt1  # noqa: E402
 import gen_mesh  # noqa: E402
 import ground  # noqa: E402
+import paint_layout  # noqa: E402
 import paint_reuse  # noqa: E402
 import test_texture_ground as samples  # noqa: E402
 
@@ -62,7 +63,7 @@ class Reuse(unittest.TestCase):
         custom = CustomMaterials(None)
         original = dict(samples.SAND, export=17)
         item = dict(materialSlots=[dict(slot=0, material=original)], resolved=dict(ground=shape))
-        custom.paint_pages[ground.mesh_name(shape)] = [], [None]
+        custom.paint_pages[paint_layout.shape_key(shape)] = [], [None]
         with patch('material_source.find', return_value=1), patch('material_recipe.master_facts'), \
                 patch('baked_writer._maps', side_effect=AssertionError('unexpected rerender')):
             self.assertEqual(baked_writer.bind(custom, None, None, None, 0, item, authored), 0)

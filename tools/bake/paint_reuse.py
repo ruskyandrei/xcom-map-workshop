@@ -52,6 +52,11 @@ def _rectangles(bounds, nx, ny):
 
 def plan(shape, source, pool):
     """Reuse plain ground after evaluating all brush operations. Bound temporary pixel storage."""
+    return layout(shape, *grids(shape, source, pool))
+
+
+def grids(shape, source, pool, prepare=None):
+    """Subdivision and linked mip chains in raster order. A clean cell is None."""
     target = dict(kind='ground', version=3, ground=shape)
     nx, ny = baked_paint._grid(target)
     used = []
@@ -68,16 +73,23 @@ def plan(shape, source, pool):
             used.append(mask.any())
         return field
 
-    fields = baked_pages.iter_render(shape, source, output=sample)
+    count = 1
+    fields = baked_pages.iter_render(shape, source, output=sample, prepare=prepare)
     if split:
         parents = list(fields)
         masks = np.asarray(coverage).reshape(ny, nx, baked_paint.SIDE, baked_paint.SIDE)
         count, used = _cuts(masks, 24)
         fields = _children([parents[i:i+nx] for i in range(0, len(parents), nx)], count)
         nx, ny = nx*count, ny*count
-    pixels = baked_mips.stream(fields, baked_pages.ROLES, nx, ny, pool, keep=used.__getitem__)
+    return count, baked_mips.stream(fields, baked_pages.ROLES, nx, ny, pool, keep=used.__getitem__)
+
+
+def layout(shape, count, pixels):
+    """Restore the section order from the grid with all clean rectangles sharing the last slot."""
+    target = dict(kind='ground', version=3, ground=shape)
+    nx, ny = baked_paint._grid(target)
     clean, sections, maps = [], [], []
-    for rect, page in zip(_rectangles(baked_paint.texture_bounds(target), nx, ny), pixels):
+    for rect, page in zip(_rectangles(baked_paint.texture_bounds(target), nx*count, ny*count), pixels):
         if page is None:
             clean.append(rect)
         else:
