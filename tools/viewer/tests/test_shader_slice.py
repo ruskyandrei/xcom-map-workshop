@@ -138,6 +138,38 @@ class MadeUp(unittest.TestCase):
     def setUp(self):
         ss._VERTEX.clear()
 
+    def test_signed_candidates_keep_the_first_match_and_the_same_tolerances(self):
+        rng = np.random.default_rng(845)
+        a = rng.normal(size=6)
+        candidates = {('first', 2): a, ('other', 1): -a, ('zero', 0): np.zeros(6),
+                      ('unknown', 3): np.full(6, np.nan), ('large', 0): a * 1e7}
+        channels = list(enumerate([a, -a, np.zeros(6), [*a[:5], np.nan], a * [-1, 1, -1, 1, -1, 1],
+                                   np.full(6, 1e-6), np.full(6, 1.1e-6), a * 1e7 + 0.1]))
+        for i in range(64):
+            channels.append((i + 10, a * (-1)**i + rng.normal(size=6) * 2e-6))
+        expected = {}
+        for k, value in channels:
+            for (kind, comp), cand in candidates.items():
+                tol = 1e-6 * (1 + np.abs(cand).max())
+                if np.allclose(value, cand, rtol=1e-6, atol=tol):
+                    expected[k] = dict(kind=kind, component=comp)
+                    break
+                if np.allclose(value, -cand, rtol=1e-6, atol=tol) and np.abs(cand).max() > 0:
+                    expected[k] = dict(kind=kind, component=comp, scale=-1.0)
+                    break
+        self.assertEqual(ss._match_channels(channels, candidates), expected)
+        self.assertEqual(ss._match_channels(channels, {}), {})
+        self.assertEqual(ss._match_channels([], candidates), {})
+
+    def test_unknown_operations_only_skip_the_written_channels(self):
+        words = [0xFFFE0300] + dcl(0, 0, d('v', 0)) + dcl(0, 0, d('o', 0))
+        words += dcl(5, 0, d('o', 1)) + dcl(5, 3, d('o', 2))  # a gap in interpolants
+        words += op(1, [d('o', 0), s('v', 0)]) + op(1, [d('o', 1), s('v', 0, mod=1)])
+        words += op(16, [d('o', 1, 'yw'), s('v', 0)])  # unsupported lit
+        kinds = ss.numeric_kinds(ss.sm3.decode(code(words + [0xffff])))
+        self.assertEqual({k: v for k, v in kinds.items() if k[0] == 'texcoord'}, {
+            ('texcoord', 0, c): dict(kind='clipPosition', component=c, scale=-1.0) for c in (0, 2)})
+
     def test_lerp_by_vertex_colour(self):
         body = (op(66, [d('r', 0), s('v', 1), s('s', 0)]) + op(66, [d('r', 1), s('v', 1), s('s', 1)])
                 + op(18, [d('r', 2, 'xyz'), s('v', 0, 'xxxx'), s('r', 1), s('r', 0)])   # lrp by vertex red

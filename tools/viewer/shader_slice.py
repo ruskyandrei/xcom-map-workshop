@@ -525,21 +525,32 @@ def numeric_kinds(vs, samples=6, seed=845):
             for c in range(4):
                 if not np.isnan(regs[reg][:, c]).any():
                     candidates[('clipPosition', c)] = regs[reg][:, c].copy()
+    channels = [((dcl.usage, dcl.usage_index, c), regs[reg][:, c]) for reg, dcl in flow.inputs.items()
+                if reg.kind == 'o' and reg in regs for c in range(4)]
+    return _match_channels(channels, candidates)
+
+
+def _match_channels(channels, candidates):
+    """Compare all samples together. Candidate order wins ties, positive before negative within each pair."""
+    import numpy as np
+    if not candidates or not channels:
+        return {}
+    keys = list(candidates)
+    samples = np.stack(list(candidates.values()))
+    peak = np.abs(samples).max(axis=1)
+    signed = np.stack((samples, -samples), axis=1)
+    tolerance = 1e-6 * (1 + peak[:, None, None])
     out = {}
-    for reg, dcl in flow.inputs.items():
-        if reg.kind != 'o' or reg not in regs:
-            continue
-        for c in range(4):
-            value = regs[reg][:, c]
-            if np.isnan(value).any():
-                continue
-            for (kind, comp), cand in candidates.items():
-                if np.allclose(value, cand, rtol=1e-6, atol=1e-6 * (1 + np.abs(cand).max())):
-                    out[(dcl.usage, dcl.usage_index, c)] = {'kind': kind, 'component': comp}
-                    break
-                if np.allclose(value, -cand, rtol=1e-6, atol=1e-6 * (1 + np.abs(cand).max())) and np.abs(cand).max() > 0:
-                    out[(dcl.usage, dcl.usage_index, c)] = {'kind': kind, 'component': comp, 'scale': -1.0}
-                    break
+    for start in range(0, len(channels), 32):
+        batch = channels[start:start + 32]
+        values = np.stack([v for _, v in batch])[:, None, None, :]
+        hits = np.isclose(values, signed, rtol=1e-6, atol=tolerance).all(axis=-1)
+        hits[:, :, 1] &= peak > 0
+        flat = hits.reshape(len(batch), -1)
+        for row in np.flatnonzero(flat.any(axis=1)):
+            index, negative = divmod(int(flat[row].argmax()), 2)
+            kind, comp = keys[index]
+            out[batch[row][0]] = dict(kind=kind, component=comp, **({'scale': -1.0} if negative else {}))
     return out
 
 
