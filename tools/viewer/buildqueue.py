@@ -456,7 +456,7 @@ class BuildQueue:
         def act(payload):
             ids = self._ids(payload['projects'], 'projects')
             # Only new full builds get today's defaults. Dispatch, Resume and recovery use the saved choices.
-            options = package_options(payload.get('packageOptions', {}), default_compact=True)
+            options = package_options(payload.get('packageOptions', {}), default_compact=True, default_paint256=True)
             q = self.q
             if q['state'] == 'stopping':
                 raise problem(409, 'The queue is stopping; add the projects once it has stopped.', 'queue-stopping', queue=self._view())

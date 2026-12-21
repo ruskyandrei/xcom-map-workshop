@@ -1602,13 +1602,16 @@ them is seen as a change to it.
   map's working copy needs of the maps and models it is made of). The asset commands' routes are section 27c's.
 - **Map package choices** apply to one build. `POST /projects/<id>/build` takes `quick` (default false)
   and an optional `packageOptions` object. The queue's `POST /manager/queue` takes the same options
-  and always builds full maps. Both accept only boolean `compact` and `paint256` keys. Full builds use
-  denser lossless compression by default. Quick builds use faster standard compression. An explicit
-  `compact: false` requests standard compression on a full build. The command equivalents are
-  `--compact` and `--no-compact`. Only `paint256: true` (`--paint-256`) drops fine painted-ground detail.
-  Private bake previews and prefab tests keep standard compression.
+  and always builds full maps. Both accept only boolean `compact` and `paint256` keys. Each choice
+  has its own default. Full builds enable both. Quick builds, private bake previews and prefab
+  tests keep standard compression and full paint detail.
+  `compact` selects denser lossless compression (`--compact`) or standard compression (`--no-compact`).
+  `paint256` limits painted ground pages to 256 pixels per side (`--paint-256`), which loses close-up
+  detail. Use `paint256: false` (`--no-paint-256`) for full detail up to 512 pixels per side.
+  Neither option changes the saved strokes. The direct builder's `--no-compress` leaves the paint
+  choice independent.
   A queue row, attempt and published manifest identify only enabled choices. Omitted manifest choices
-  are off. Resume and recovery honor saved rows, including older full builds without `compact`.
+  are off. Resume and recovery honor all saved rows, including those with only `compact` set.
   Resubmitting a request ID with an identical body returns the original receipt. Adding an already
   waiting or running project with different effective options returns a conflict.
 - **What it reads of the user's library** it copies, never moves or changes. `GET /prefabs.json` gives each prefab's

@@ -2804,7 +2804,7 @@ class Builds(unittest.TestCase):
 
     def test_compact_and_paint_choices_are_independent_and_recorded(self):
         self.packed = True
-        builder = self.make(compact=True, paint256=True)
+        builder = self.make()
         manifest = builder.run()
         self.assertEqual(manifest['packageOptions'], dict(compact=True, paint256=True))
         self.assertIn('--paint-256', builder.copy_args())
@@ -2812,30 +2812,35 @@ class Builds(unittest.TestCase):
         self.assertEqual(report['savedBytes'], 6)
         self.assertEqual(sum(p['bytes'] for p in report['packages']), report['after'])
         self.assertEqual(len(report['packages']), 3)
-        self.assertEqual(self.make().package_options, dict(compact=True))
+        detailed = self.make('111500', paint256=False)
+        self.assertEqual(detailed.run()['packageOptions'], dict(compact=True))
+        self.assertNotIn('--paint-256', detailed.copy_args())
         self.assertEqual(self.make(quick=True).package_options, {})
         self.assertEqual(self.make(quick=True, compact=True).package_options, dict(compact=True))
-        self.assertEqual(self.make(paint256=True).package_options, dict(compact=True, paint256=True))
-        self.assertEqual(self.make(compact=False, paint256=True).package_options, dict(paint256=True))
-        self.assertEqual(self.make(compress=False).package_options, {})
+        self.assertEqual(self.make(quick=True, paint256=True).package_options, dict(paint256=True))
+        self.assertEqual(self.make(compact=False).package_options, dict(paint256=True))
+        self.assertEqual(self.make(compress=False).package_options, dict(paint256=True))
         with self.assertRaises(build.BuildError):
             self.make(compact=True, compress=False)
 
     def test_the_command_selects_the_same_compression_as_a_direct_build(self):
         args = [str(self.project), '--pinned', '--game', str(self.lwr), '--cache', self.tmp.name,
                 '--output', str(self.output)]
-        for flags, expected in [([], dict(compact=True)), (['--quick'], {}), (['--no-compress'], {}),
+        for flags, expected in [([], dict(compact=True, paint256=True)), (['--quick'], {}),
+                                (['--no-compress'], dict(paint256=True)),
                                 (['--quick', '--compact'], dict(compact=True)),
-                                (['--no-compact', '--paint-256'], dict(paint256=True)),
-                                (['--paint-256'], dict(compact=True, paint256=True))]:
+                                (['--quick', '--paint-256'], dict(paint256=True)),
+                                (['--no-compact'], dict(paint256=True)),
+                                (['--no-paint-256'], dict(compact=True)),
+                                (['--no-compact', '--no-paint-256'], {})]:
             with self.subTest(flags=flags), mock.patch.object(build.Build, 'run', autospec=True) as run:
                 self.assertEqual(build.main(args + flags), 0)
                 builder = run.call_args.args[0]
                 self.assertEqual(builder.package_options, expected)
                 self.assertEqual(builder.compress_packages, '--no-compress' not in flags)
-        for flag in ('--no-compact', '--no-compress'):
+        for pair in [('--compact', '--no-compact'), ('--compact', '--no-compress'), ('--paint-256', '--no-paint-256')]:
             with self.assertRaises(SystemExit), mock.patch.object(sys, 'stderr'):
-                build.main(args + ['--compact', flag])
+                build.main([*args, *pair])
 
     def test_every_package_is_compressed_last_and_hashed_as_compressed(self):
         """The compressed builds plan, S3 (F-266): the last stage compresses every package of the folder (the map, its

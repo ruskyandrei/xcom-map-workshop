@@ -581,7 +581,7 @@ class Handler(SimpleHTTPRequestHandler):
                 # (the textures the Build did not write are the base map's, in the game install's texture caches)
                 self.send_json(200, self.builds.light(project_id, self.game_cooked()))
             elif kind == 'build' and method == 'POST':
-                # {"quick": true}: a quick build (the edit without its lighting baked); no body or {}: a full one
+                # Pass explicit false choices through. Only new full builds default to compact and 256 px paint.
                 request = self.body_json() if self.body_length() else None
                 body = request if isinstance(request, dict) else {}
                 self.send_json(202, self.builds.start(project_id, quick=body.get('quick') is True,

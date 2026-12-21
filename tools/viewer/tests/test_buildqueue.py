@@ -123,8 +123,9 @@ class Queue(unittest.TestCase):
         options = dict(compact=True, paint256=True)
         self.call('add', projects=[ID], packageOptions=options)
         self.assertEqual(self.row(ID)['packageOptions'], options)
+        self.assertEqual(self.call('add', projects=[ID])[1]['alreadyQueued'], [ID])
         with self.assertRaises(ProjectError) as error:
-            self.call('add', projects=[ID])
+            self.call('add', projects=[ID], packageOptions=dict(paint256=False))
         self.assertEqual(error.exception.status, 409)
         self.go.touch()
         self.settled()
@@ -133,22 +134,29 @@ class Queue(unittest.TestCase):
         self.assertEqual(result['savedBytes'], 567)
         self.call('add', projects=[ID])
         self.settled()
-        self.assertEqual(self.row(ID)['result']['packageOptions'], dict(compact=True))
-        self.call('add', projects=[ID], packageOptions=dict(compact=False, paint256=True))
+        self.assertEqual(self.row(ID)['result']['packageOptions'], options)
+        self.call('add', projects=[ID], packageOptions=dict(compact=False))
         self.settled()
         self.assertEqual(self.row(ID)['result']['packageOptions'], dict(paint256=True))
+        self.call('add', projects=[ID], packageOptions=dict(paint256=False))
+        self.settled()
+        self.assertEqual(self.row(ID)['result']['packageOptions'], dict(compact=True))
 
     def test_old_full_package_is_recovered_and_its_waiting_rows_keep_their_original_options(self):
         # A previous writer published the first map with no options before the queue recorded the result.
         self.go.touch()
-        self.runner.start(ID, options=dict(compact=False))
+        self.runner.start(ID, options=dict(compact=False, paint256=False))
         self.assertTrue(self.runner.attempt.done.wait(30))
         job = self.runner.attempt.job
+        fourth = str(uuid.uuid4())
+        self.store.save(fourth, document(fourth, name='Fourth', output=dict(shipAs='URB_Bar_Fourth_3bad',
+                                                                           patch='patch_urb_bar_fourth_3bad')), 0)
         rows = [dict(itemId=str(uuid.uuid4()), project=pid, name=pid, state='waiting', attempts=0)
-                for pid in (ID, OTHER, THIRD)]
+                for pid in (ID, OTHER, THIRD, fourth)]
         rows[0].update(state='building', variant=job['variant'], attempts=1,
                        attempt=dict(id=job['attempt'], revision=1))
         rows[1]['packageOptions'] = dict(paint256=True)
+        rows[3]['packageOptions'] = dict(compact=True)
         state = dict(buildqueue.empty(), queueId=str(uuid.uuid4()), state='running', context=self.ctx,
                      revision=4, items=rows)
         self.queue.owner.release()
@@ -165,6 +173,7 @@ class Queue(unittest.TestCase):
         self.settled()
         self.assertEqual(self.row(OTHER)['result']['packageOptions'], dict(paint256=True))
         self.assertEqual(self.row(THIRD)['result']['packageOptions'], {})
+        self.assertEqual(self.row(fourth)['result']['packageOptions'], dict(compact=True))
 
     def test_invalid_package_options_never_reach_the_writer(self):
         for invalid in (None, [], {'compact': 1}, {'paint256': 'true'}, {'unknown': True}):
@@ -594,7 +603,7 @@ class Queue(unittest.TestCase):
         view = until(lambda: not second.view()['recovering'] and second.view(), what='the recovery')
         row = self.row(ID, view)
         self.assertEqual((view['state'], row['state'], row['result']['recovered']), ('finished', 'built', True))
-        self.assertEqual(row['result']['packageOptions'], dict(compact=True))
+        self.assertEqual(row['result']['packageOptions'], dict(compact=True, paint256=True))
 
     def test_rows_wait_while_an_earlier_servers_build_still_runs(self):
         attempt = str(uuid.uuid4())

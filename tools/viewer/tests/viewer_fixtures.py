@@ -319,7 +319,10 @@ m = dict(schema='xcom-map-workshop/variant-package', schemaVersion=1, buildId=bu
          files={'CookedPCConsole/%%s.upk' %% variant: hashlib.sha256(content).hexdigest()},
          **({'attempt': attempt} if attempt else {}))
 assert not ('--compact' in rest and '--no-compact' in rest)
-options = {'paint256': True} if '--paint-256' in rest else {}
+assert not ('--paint-256' in rest and '--no-paint-256' in rest)
+options = {}
+if '--paint-256' in rest or (not quick and '--no-paint-256' not in rest):
+    options['paint256'] = True
 if '--compact' in rest or (not quick and '--no-compact' not in rest):
     options['compact'] = True
 if options:

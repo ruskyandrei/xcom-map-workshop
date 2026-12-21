@@ -95,7 +95,7 @@ class Builds(unittest.TestCase):
         self.assertIsNone(self.runner.status(ID)['package'])
         started = self.runner.start(ID)
         self.assertEqual((started['state'], started['job']['revision']), ('running', 1))
-        self.assertEqual(started['job']['packageOptions'], dict(compact=True))
+        self.assertEqual(started['job']['packageOptions'], dict(compact=True, paint256=True))
         s = self.wait_stage(ID, 'compile')
         end = time.time() + 20
         while not s['job']['progress'] and time.time() < end:
@@ -142,10 +142,12 @@ class Builds(unittest.TestCase):
 
     def test_package_options_on_project_build_resolve_once_and_keep_unchecked_choices(self):
         self.go.touch()
-        for body, expected in [({}, dict(compact=True)),
-                               (dict(packageOptions=dict(paint256=True)), dict(compact=True, paint256=True)),
-                               (dict(packageOptions=dict(compact=False, paint256=True)), dict(paint256=True)),
-                               (dict(quick=True), {})]:
+        for body, expected in [({}, dict(compact=True, paint256=True)),
+                               (dict(packageOptions=dict(paint256=False)), dict(compact=True)),
+                               (dict(packageOptions=dict(compact=False)), dict(paint256=True)),
+                               (dict(packageOptions=dict(compact=False, paint256=False)), {}),
+                               (dict(quick=True), {}),
+                               (dict(quick=True, packageOptions=dict(paint256=True)), dict(paint256=True))]:
             with self.subTest(body=body):
                 handler = mock.Mock(projects=self.store, builds=self.runner)
                 handler.project_route.return_value = 'build', ID
