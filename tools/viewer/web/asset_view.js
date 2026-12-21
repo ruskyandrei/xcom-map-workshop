@@ -359,7 +359,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     if (!state || state.tilesToken !== token) return;
     state.tiles = { key, forecast, error };
     drawTiles();
-    render();
+    renderReply();
   }
   // (the Tiles view's drawing of the forecast looked at, once it is here)
   function drawTiles() {
@@ -391,7 +391,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     if (!state || state.solidsToken !== token) return;
     state.solids = solids; state.solidsNotes = notes;
     drawSolids(solids);
-    render();
+    renderReply();
   }
 
   // ---- the panel (design 2A's inspector): folded sections, each with its value beside its name
@@ -413,6 +413,19 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     b.onclick = () => { if (v !== value) onPick(v); };
     return b;
   }));
+  // A forecast or layout can finish while the next number is being typed. Rebuilding the
+  // inspector detaches that field before its change event. Edits still redraw immediately.
+  function renderReply() {
+    const input = document.activeElement;
+    if (input?.matches('input, textarea') && $('assetPanel').contains(input)) {
+      input.addEventListener('blur', afterTyping, { once: true });
+    } else render();
+  }
+  function afterTyping(event) {
+    const input = event.currentTarget;
+    // Allow change to redraw first. If focus moved to another field, wait for that one too.
+    requestAnimationFrame(() => { if (input.isConnected) renderReply(); });
+  }
   function render() {
     if (!state) return;
     const { record, edit: e, readOnly } = state, panel = $('assetPanel');
@@ -738,13 +751,13 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     if (assetLightmap) void showLightmap();
     render();
     breaking.loaded();
-    void modelWeight(aid, projectId()).then(w => { if (state?.aid === aid && state.record === record) { state.weight = w; render(); } }).catch(() => null);
+    void modelWeight(aid, projectId()).then(w => { if (state?.aid === aid && state.record === record) { state.weight = w; renderReply(); } }).catch(() => null);
     // (what the Build makes of its mesh, for the Notes: the light layout's counts at its size)
     void lightLayout(aid, [1, 1, 1]).then(l => {
       if (state?.aid !== aid || state.record !== record) return;
       // (and which light charts, and why: the Light section's line and the light chip's tip, stage C1)
       counts = l.counts ?? null; state.charts = chartsLine(l.charts, l.chartsWhy ?? []); state.chartsTip = chartsTip(l.charts, l.chartsWhy ?? []);
-      bake.draw(); render();
+      bake.draw(); renderReply();
     }).catch(() => null);
   }
   function frameModel() {
@@ -880,7 +893,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   function showLightmap() {
     if (!state) return Promise.resolve(false);
     const k = editNow().size / state.record.size;
-    return lightmapView.show(state.aid, Math.round(k * 1e6) / 1e6, state.edit.light.density).then(ok => { if (state) render(); return ok; });
+    return lightmapView.show(state.aid, Math.round(k * 1e6) / 1e6, state.edit.light.density).then(ok => { if (state) renderReply(); return ok; });
   }
   /** Game camera (C): the battle camera's view of the model's foot, again turned 45 degrees (the game's turns). */
   /** The battle camera's pose on the model: the next of its eight turns (C), or the turn and zoom given (the test

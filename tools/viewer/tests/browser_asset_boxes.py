@@ -126,10 +126,20 @@ def check_edits(page):
     key(page, 'v')
     fold = collision_fold(page)
     width = fold.locator('input[aria-label="Box 1 width"]')
+    # Hold the width's tile forecast until the next number has been typed. The response must not
+    # replace the focused field, even though it refreshes the panel's collision summary.
+    pending = []
+    route = '**/assets/models/*/collision.json'
+    page.route(route, lambda request: pending.append(request), times=1)
     width.fill('41.25'); width.press('Enter')
     page.wait_for_function("() => Math.abs(viewer.assetView.info().boxes.boxes[0].size[0] - 41.25) < 1e-9", timeout=10000)
     t = fold.locator('input[aria-label="Box 1 turn about the up axis"]')
-    t.fill('12.5'); t.press('Enter')
+    t.fill('12.5')
+    assert len(pending) == 1, 'the width edit requested a forecast'
+    pending[0].continue_()
+    page.wait_for_function("() => viewer.assetView.info().tiles?.filled > 0", timeout=60000)
+    assert t.evaluate("el => el === document.activeElement && el.value === '12.5'"), 'a late forecast lost the typed turn'
+    t.press('Enter')
     page.wait_for_function("() => viewer.assetView.info().boxes.boxes[0].turn === 12.5", timeout=10000)
     # the forecast of the tiles follows the boxes before any save
     page.wait_for_function("() => viewer.assetView.info().tiles?.filled > 0", timeout=60000)
