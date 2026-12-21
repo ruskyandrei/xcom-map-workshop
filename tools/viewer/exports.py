@@ -258,6 +258,8 @@ class ExportRunner:
             return 'The map source could not be checked. Refresh the map list to try again.'
         entry.pop('pendingCheck', None)
         actual, digest, stamp, key = current
+        if actual[1] is not None and not entry.get('blankBase'):
+            entry['missions'], entry['groups'] = map_sources.mission_rows(actual[1])
         candidates = dict(entry.get('candidates') or {})
         variants = dict(entry.get('variants') or {})
         if source != actual:
@@ -285,6 +287,7 @@ class ExportRunner:
         changed = False
         for entry, stamp, pending in entries:
             key = None
+            records = None
             if pending:
                 current = self._current(entry['id'])
                 if current is None: continue
@@ -294,6 +297,7 @@ class ExportRunner:
                     digest, now, key = None, stamp, ''
                 else:
                     source, digest, now, key = current
+                    records = source[1]
                 if now == stamp and key == entry.get('importKey'): continue
             else:
                 try:
@@ -315,6 +319,8 @@ class ExportRunner:
                             self.job.update(state='ready', error=None, folder=str(entry['root']))
                 else:
                     fresh = select(entry, digest, now, key)
+                    if records is not None:
+                        fresh['missions'], fresh['groups'] = map_sources.mission_rows(records)
                     if not fresh['ready']: entry['ready'] = False       # ready off before the root goes
                     if ((digest, key) != (entry.get('packageDigest'), entry.get('importKey'))
                             and self.job and self.job['entry'] is entry):

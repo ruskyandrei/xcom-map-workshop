@@ -123,18 +123,22 @@ class OpenScene(fx.Computer):
             self.assertEqual(client.follow.call_count, int(not skip))
             client.post.assert_not_called()
 
+    def imported_scene(self, ws, **metadata):
+        import json
+        import map_sources
+        folder = ws.imported / sf.MAP
+        folder.mkdir(parents=True, exist_ok=True)
+        source = folder / (sf.MAP + '.upk')
+        source.write_bytes(sf.MAP.encode())
+        record = dict(schema=map_sources.SCHEMA, name=sf.MAP, records=[], **metadata)
+        (folder / 'map.json').write_text(json.dumps(record), encoding='utf-8')
+        return source, record, sf.write_scene(ws.cache)
+
     def test_an_import_needs_its_current_records_for_both_scene_readers(self):
         import catalogue
         import json
-        import map_sources
         ws = self.workspace()
-        folder = ws.imported / sf.MAP
-        folder.mkdir(parents=True)
-        source = folder / (sf.MAP + '.upk')
-        source.write_bytes(sf.MAP.encode())
-        record = dict(schema=map_sources.SCHEMA, name=sf.MAP, records=[])
-        (folder / 'map.json').write_text(json.dumps(record), encoding='utf-8')
-        path = sf.write_scene(ws.cache)
+        source, record, path = self.imported_scene(ws)
         doc = dict(source=dict(map=sf.MAP, sha256=sf.SHA))
         readers = [lambda: game_scene.open_scene(ws, sf.MAP.lower()), lambda: game_scene.scene_of(ws, doc)]
         for read in readers:
@@ -145,11 +149,29 @@ class OpenScene(fx.Computer):
         for read in readers:
             self.assertEqual(read().path, path)
         record['records'] = ['Maps=(Name="URB_Spine",MissionType=eMission_TerrorSite)']
-        (folder / 'map.json').write_text(json.dumps(record), encoding='utf-8')
+        (source.parent / 'map.json').write_text(json.dumps(record), encoding='utf-8')
         for read in readers:
             with self.assertRaises(Stop) as stopped:
                 read()
             self.assertEqual(stopped.exception.code, 'not-prepared')
+
+    def test_prepare_repeats_an_imports_actor_list_warning(self):
+        from contextlib import nullcontext
+        from unittest.mock import Mock, patch
+        import catalogue
+        import map_sources
+        ws = self.workspace()
+        client = Mock()
+        client.get.return_value = dict(maps=[dict(id=sf.MAP, ready=True)])
+        for local in ({}, dict(actorListUnreadable=True)):
+            source, _, path = self.imported_scene(ws, **local)
+            key = catalogue.import_key((source, [], self.game))
+            (path.parent / catalogue.IMPORT_RECEIPT).write_text(key, encoding='ascii')
+            with patch.object(game_scene.workspace_server, 'session', return_value=nullcontext(client)):
+                code, answer, _ = sf.run_main('prepare', sf.MAP, '--no-library', '--workspace', ws.root)
+            self.assertEqual(code, 0, answer)
+            warnings = [f['message'] for f in answer['findings'] if f['code'] == 'unreadable-actor-list']
+            self.assertEqual(warnings, [map_sources.ACTOR_LIST_NOTE] if local else [])
 
     def test_a_map_not_prepared_stops_with_the_prepare_command(self):
         ws = self.workspace()
@@ -389,16 +411,6 @@ class Commands(fx.Computer):
         self.assertEqual((code, answer['status']), (1, FAILED))
         self.assertIn(error, answer['summary'])
         self.assertFalse(self.stand.asked('POST', '/library/scan'))
-
-    def test_prepare_repeats_an_imports_actor_list_warning(self):
-        from unittest.mock import patch
-        import map_sources
-        for local in ({}, dict(actorListUnreadable=True)):
-            with self.stand.serving(), patch.object(map_sources, 'library_entry', return_value=local):
-                code, answer, _ = sf.run_main('prepare', sf.MAP, '--no-library', '--workspace', self.ws.root)
-            self.assertEqual(code, 0, answer)
-            warnings = [f['message'] for f in answer['findings'] if f['code'] == 'unreadable-actor-list']
-            self.assertEqual(warnings, [map_sources.ACTOR_LIST_NOTE] if local else [])
 
     def test_prepare(self):
         with self.stand.serving():

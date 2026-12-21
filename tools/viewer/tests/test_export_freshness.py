@@ -164,7 +164,7 @@ class ExportFreshness(unittest.TestCase):
                                                           dict(game=self.game), imported=imported)
             service = map_import.Imports(viewer.Live(catalogue, runner), imported)
             service.game = lambda: self.game
-            return service, catalogue['maps']['Place']
+            return service, catalogue['maps'].get('Place')
 
         def prepare():
             import map_sources
@@ -178,6 +178,12 @@ class ExportFreshness(unittest.TestCase):
         service.remove('place')
         self.assertTrue(service.start(dict(file=str(source)))['map']['ready'])
         service.remove('PLACE')
+        service, hidden = restart()
+        self.assertIsNone(hidden)
+        request = dict(file=str(source))
+        request['preview'] = service.read(request)['preview']
+        self.assertTrue(service.start(request)['map']['ready'])
+        service.remove('Place')
         records.write_text(library_record('Place', mission='eMission_TerrorSite', streams=()), encoding='ascii')
         answer = service.start(dict(file=str(source)))['map']
         self.assertEqual(answer['missions'][0]['type'], 'TerrorSite')
@@ -190,6 +196,20 @@ class ExportFreshness(unittest.TestCase):
         self.assertEqual(row['root'], new)
         selected, data = compiler.find_export(self.cache, binding, game=self.game, imported=imported)
         self.assertEqual((selected, data['missions'][0]['type']), (new / 'scene.json', 'TerrorSite'))
+        sidecar = imported / 'Place' / 'map.json'
+        original = sidecar.read_bytes()
+        changed = dict(json.loads(original), records=[library_record('Place', streams=())])
+        sidecar.write_text(json.dumps(changed), encoding='utf-8')
+        service.live.exports.recheck()
+        self.assertEqual((row['root'], row['missions'][0]['type']), (old, 'Abduction'))
+        changed['records'] = [library_record('Place', streams=(), display='A different place')]
+        sidecar.write_text(json.dumps(changed), encoding='utf-8')
+        service.live.exports.recheck()
+        self.assertEqual((row['ready'], row['missions'][0]['type'], row['groups']), (False, 'Abduction', ['abduction']))
+        self.assertEqual(row['missions'][0]['display'], 'A different place')
+        sidecar.write_bytes(original)
+        service.live.exports.recheck()
+        self.assertEqual((row['ready'], row['missions'][0]['type']), (True, 'TerrorSite'))
         # A legacy generation without evidence cannot be used for this import.
         (new / IMPORT_RECEIPT).unlink()
         self.assertFalse(restart()[1]['ready'])
@@ -201,6 +221,14 @@ class ExportFreshness(unittest.TestCase):
         self.package = folder / 'Place.upk'
         self.begin(imported=imported)
         self.assertEqual(self.finish()['state'], 'ready')
+        intro = self.game / 'XEW/XComGame/CookedPCConsole/CIN_DropshipIntros.upk'
+        original = intro.read_bytes()
+        intro.write_bytes(b'changed game stream')
+        self.runner.recheck()
+        self.assertFalse(self.entry['ready'])
+        intro.write_bytes(original)
+        self.runner.recheck()
+        self.assertTrue(self.entry['ready'])
         (folder / 'Local.upk').write_bytes(b'new stream')
         self.runner.recheck()
         self.assertFalse(self.entry['ready'])

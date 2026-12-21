@@ -131,6 +131,14 @@ def read_scene(folder):
 
 
 def read_map(cache, name, digest, key, *, minimum=1, preferred=None, paired=False):
+    """The selected scene's path and parsed contents for a build or a map-making command."""
+    selected = matching_scene(cache, name, digest, key, minimum=minimum, preferred=preferred, paired=paired)
+    if selected:
+        entry, data = selected
+        return entry['root'] / 'scene.json', data
+
+
+def matching_scene(cache, name, digest, key, *, minimum=1, preferred=None, paired=False):
     """Read one map's best usable scene. Rank generations before parsing, then check every
     claim in the folder name against the complete scene, including the full package digest."""
     if key == '' or not isinstance(name, str) or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_-]*', name):
@@ -164,7 +172,7 @@ def read_map(cache, name, digest, key, *, minimum=1, preferred=None, paired=Fals
         except (OSError, ValueError):
             continue
         if entry['sha256'] and eligible(entry, name, digest, key, minimum):
-            return entry['root'] / 'scene.json', data
+            return entry, data
     return None
 
 

@@ -291,6 +291,19 @@ class Reading(Scratch):
 
 
 class Importing(Scratch):
+    def test_import_from_a_game_folder_leaves_the_original_alone(self):
+        cooked = self.game / 'XEW/XComGame/CookedPCConsole'
+        path = self.put(cooked, 'GameExample')
+        before = {p.name: p.read_bytes() for p in cooked.iterdir()}
+        read = map_import.read(path, self.game, self.library)
+        self.assertEqual(read['name']['suggestion'], 'GameExample_2')
+        request = dict(name=read['name']['suggestion'], preview=read['preview'], missions=['Abduction'])
+        entry = map_import.import_map(path, request, self.game, self.library)
+        self.assertEqual(entry['package'].read_bytes(), before[path.name])
+        self.assertEqual(entry['sha256'], hashlib.sha256(before[path.name]).hexdigest())
+        self.assertEqual(mapsini.field(entry['records'][0], 'Name'), 'GameExample_2')
+        self.assertEqual({p.name: p.read_bytes() for p in cooked.iterdir()}, before)
+
     def test_import_rejects_a_changed_preview_and_a_bad_copy(self):
         import shutil
         path = self.pack()

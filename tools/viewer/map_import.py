@@ -883,8 +883,10 @@ class Imports:
         game = self.game()
         entry = import_map(request.get('file'), request, game, self.imported, refresh_taken=self.taken)
         import catalogue
+        from export import EXPORT_VERSION
         fresh = self.listed(entry)
-        shown = catalogue.public_catalogue(dict(defaultMap=None, maps={entry['name']: fresh}))['maps'][0]
+        current = EXPORT_VERSION if self.live.exports else None
+        shown = catalogue.public_catalogue(dict(defaultMap=None, maps={entry['name']: fresh}), current)['maps'][0]
         return dict(map=shown, notes=entry['notes'], folder=str(entry['folder']), library=self.lend(entry))
 
     def lend(self, entry):
@@ -912,6 +914,18 @@ class Imports:
                 return digests.digest(entry['package'])
             except OSError:
                 return None
+        # A restart while this map was removed hides its cached generations from the
+        # live list. Only reconsider a matching generation under this map's own name.
+        if (prepared is None and info.get('importSource') and digests and getattr(exports, 'cache', None)
+                and (Path(exports.cache) / entry['name']).is_dir() and entry['name'].casefold() not in self.removed):
+            try:
+                sha, _ = digests.digest(entry['package'])
+                key = catalogue.import_key(info.get('importSource'), digests)
+                cached = catalogue.matching_scene(exports.cache, entry['name'], sha, key)
+                if cached:
+                    prepared = cached[0]
+            except (OSError, ValueError):
+                pass  # leave it for first open
         with lock:
             maps = self.live.catalogue['maps']
             known = next((n for n in maps if n.casefold() == entry['name'].casefold()), None)

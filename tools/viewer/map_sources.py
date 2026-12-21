@@ -129,6 +129,9 @@ def library_entry(imported, name):
     """The library's entry for the map `name` (any case), or None."""
     if imported is None or not isinstance(name, str) or not NAME.fullmatch(name):
         return None
+    direct = Path(imported) / name
+    if direct.is_dir():
+        return read_entry(direct)
     try:
         folder = next((c for c in Path(imported).iterdir() if c.is_dir() and _key(c.name) == _key(name)), None)
     except OSError:
@@ -140,11 +143,10 @@ def library_entry(imported, name):
     return None
 
 
-def listing(entry, game=None):
-    """A library entry as maplist.lwr_maps gives an install's map: name, family, label, groups, missions, package, and
-    `imported` True. A map with no record has no missions and no groups (the map list shows it under Other)."""
+def mission_rows(records):
+    """Fields shown in the map list, including while a changed import waits for preparation."""
     missions, groups = [], []
-    for line in entry['records']:
+    for line in records:
         group, mission, label = maplist.mission_of(line)
         if mission in maplist.LEFT_OUT:
             continue
@@ -152,6 +154,13 @@ def listing(entry, game=None):
         if group not in groups:
             groups.append(group)
     groups.sort(key=[g for g, _ in maplist.GROUPS].index)
+    return missions, groups
+
+
+def listing(entry, game=None):
+    """A library entry as maplist.lwr_maps gives an install's map: name, family, label, groups, missions, package, and
+    `imported` True. A map with no record has no missions and no groups (the map list shows it under Other)."""
+    missions, groups = mission_rows(entry['records'])
     family = next((mapsini.field(r, 'MapFamily') for r in entry['records'] if mapsini.field(r, 'MapFamily')), None)
     return dict(name=entry['name'], family=family or entry['name'], label=entry['label'], groups=groups,
                 missions=missions, package=entry['package'], imported=True,
