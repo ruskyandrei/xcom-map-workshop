@@ -1,4 +1,4 @@
-# XCOM Map Workshop (preview)
+# XCOM Map Workshop
 
 A map editor for **XCOM: Enemy Within**, made for **Long War Rebalance**. It opens one of the game's maps in your
 browser, lets you change it, and builds the result into a new map, a *variant*, that the game plays like its own.
@@ -31,7 +31,14 @@ The editor builds into a separate folder and leaves the game's files alone until
 - **Build** bakes the lighting for where things now stand. **Play in game** starts a battle on your variant straight
   away, with no campaign to start.
 
-This is an early preview. Some edits don't build yet, and projects saved with it may not open in a later version.
+## New in 1.0.0
+
+Import static models, give a prop a wreck and paint paths across the ground. Exchange
+models and materials with another map maker in an asset pack. Players only need the built map pack.
+
+**Upgrading from 0.11.1?** Back up projects and prefabs before saving them in 1.0.
+Version 0.11.1 cannot open the new files. Workshop prepares each map again on first use.
+See the [release notes](tools/release/notes/1.0.0.md) for the full list of changes and known limits.
 
 ## Download
 

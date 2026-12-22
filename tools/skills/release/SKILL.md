@@ -60,7 +60,7 @@ sits on the commit it was built from, so main is pushed before the release is cr
 3. **Raise the version** in [version.py](../../../tools/viewer/version.py). Then search `tools` for the old version
    string; nothing else should hold it, apart from the earlier notes and the guide's older "New in" tables.
 4. **Write the notes**, `tools/release/notes/<version>.md`.
-   - Copy the previous file's structure: the preview line, Download, **Upgrading from <last>**, New features, Changes,
+   - Copy the previous file's structure: the release headline, Download, **Upgrading from <last>**, New features, Changes,
      Bugs fixed, Known limits, Checksums.
    - Write for testers: what they can do now and where in the editor it is. Leave out code names, file names, finding
      IDs and EXP numbers.
@@ -116,7 +116,7 @@ sits on the commit it was built from, so main is pushed before the release is cr
 10. **Publish**, only after the user's yes.
     - `git push origin main`, and check that `git rev-parse origin/main` is the commit the release was built from.
     - Then:
-      `gh release create v<version> dist/release/XCOM-Map-Workshop-<version>-Setup.exe dist/release/XCOM-Map-Workshop-<version>.zip --repo ruskyandrei/xcom-map-workshop --title "XCOM Map Workshop <version> (preview)" --notes-file tools/release/notes/<version>.md --target main --latest`
+      `gh release create v<version> dist/release/XCOM-Map-Workshop-<version>-Setup.exe dist/release/XCOM-Map-Workshop-<version>.zip --repo ruskyandrei/xcom-map-workshop --title "XCOM Map Workshop <version>" --notes-file tools/release/notes/<version>.md --target main --latest`
 11. **Check what was published.**
     - Each file's size and digest: `gh release view v<version> --repo ruskyandrei/xcom-map-workshop --json assets --jq '.assets[] | "\(.size) \(.digest) \(.name)"'`.
       Both must equal the local ones.

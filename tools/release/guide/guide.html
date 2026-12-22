@@ -226,7 +226,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <h1>User guide</h1>
   <p class="lede">XCOM Map Workshop is a map editor for XCOM: Enemy Within. It opens one of the game's maps in your browser,
     lets you rearrange it, and builds the result into a new map the game plays like its own.</p>
-  <p class="version">Preview release <span id="guideVersion"></span> · for Long War Rebalance and plain Enemy Within</p>
+  <p class="version">Version <span id="guideVersion"></span> · for Long War Rebalance and plain Enemy Within</p>
 </header>
 
 <h2 id="what">What it does</h2>
@@ -5288,7 +5288,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <p>The mouse: drag to orbit, right-drag to pan, scroll to zoom, click to select, <kbd>Ctrl</kbd> or <kbd>Shift</kbd>+click to add to the selection.</p>
 
 <h2 id="limits">What it can't do yet</h2>
-<p>This is a preview. Before you plan a map around it, these are the things it does not do.</p>
+<p>Check these limits before choosing a layout or planning a mission.</p>
 <div class="limits">
   <section>
     <h3>Maps and pieces</h3>
@@ -5441,8 +5441,27 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 </ul>
 
 <h2 id="new">New in this version</h2>
-<p>Follow the links for details of each addition since version 0.4.1. The latest changes are in 0.11.1, followed by 0.11.0,
-  0.10.0, 0.9.3, 0.9.2, 0.9.1, 0.9.0, 0.8.3, 0.8.2, 0.8.1, 0.8.0, 0.7.2, 0.7.1, 0.7.0, 0.6.0, 0.5.3, 0.5.2, 0.5.1 and 0.5.0.</p>
+<p>The first full release adds custom models, ground painting and asset packs.
+  For changes since version 0.4.1, follow the links below.</p>
+<table class="wrapfirst">
+  <tr><th>New in 1.0.0</th><th>What it is</th></tr>
+  <tr><td><a href="#files">Upgrading from 0.11.1</a></td><td>Back up projects and prefabs before saving.
+    Version 0.11.1 cannot open files saved in 1.0. Workshop prepares each map again on first use.</td></tr>
+  <tr><td><a href="#model-import">Import a model</a></td><td>Bring in a static <code>.glb</code> from Blender.
+    Check its size, collision and cover before placing it.</td></tr>
+  <tr><td><a href="#model-breaking">Breakable props</a></td><td>Set hit points, line up a wreck and
+    compare the cover soldiers get before and after the break.</td></tr>
+  <tr><td><a href="#ground-paint">Paint the ground</a></td><td>Brush paths across patches, blocks and gentle ramps.
+    On flat Long War Rebalance starters, one stroke can cross several original ground planes.</td></tr>
+  <tr><td><a href="#asset-share">Share assets</a></td><td>Send another map maker the models, wrecks and
+    materials your project needs. Players need only the <a href="#map-packs">map pack</a>.</td></tr>
+  <tr><td><a href="#map-sound">Sound and weather</a></td><td>Choose a background sound or try
+    <a href="#fog-colour">continuous rain</a> in battle.</td></tr>
+  <tr><td><a href="#build">Build size</a></td><td>Check the build and install sizes, find the largest
+    assets and choose a resolution for ground paint.</td></tr>
+  <tr><td><a href="#agent-maps">Map making with an agent</a></td><td>Use <code>mapmaker</code> to check
+    imported assets, paint terrain and compare estimated sizes with a finished build.</td></tr>
+</table>
 <table class="wrapfirst">
   <tr><th>New in 0.11.1</th><th>What it is</th></tr>
   <tr><td><a href="#new-map">Resized maps</a></td><td>Rebuild any map you created with <b>New map</b>

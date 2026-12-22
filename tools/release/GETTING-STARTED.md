@@ -1,11 +1,11 @@
-# XCOM Map Workshop (preview)
+# XCOM Map Workshop
 
 A map editor for XCOM: Enemy Within. Open a game map in your browser or press **M** and choose **New map…**
 to start from scratch. Move and copy pieces, add buildings and landing zones, and bake the lighting.
 Build a variant of a game map or give your project its own campaign identity with **Independent map**.
 
-This is a preview: [What builds](#what-builds-in-this-preview) lists what the Build makes, and projects saved with
-it may not open in a later version.
+**Back up projects and prefabs before saving them in 1.0.** Version 0.11.1 cannot open the new files.
+For the edits you can take into the game, see [What builds](#what-builds).
 
 **The user guide** is `User Guide.html`, beside this file: every control explained with pictures, typical tasks,
 and what the editor can't do yet. Setup offers to open it when it finishes; later it is in the Start menu
@@ -67,6 +67,19 @@ Pick a folder or use **Browse…**, then select **Use this install**. Expand **C
 ## New in this version
 
 Each of these has its own section in the user guide, most with pictures.
+
+New in 1.0.0:
+- **Upgrade from 0.11.1.** Back up projects and prefabs before saving. Workshop prepares each map again
+  on first use. Rebuild older maps and replace installed copies or export new packs to pick up fixes.
+- **Assets → Import…** brings in a static `.glb`. Check size, collision and cover, choose a wreck
+  for a breakable model and place it from **Add → Models**.
+- **Paint** a path across ground pieces. On a flat Long War Rebalance starter, choose
+  **Starter ground → Use Ground Forest Dirt** to paint across the original planes.
+- **Assets → Export pack…** collects models, wrecks and materials for other map makers.
+  Players only need the built map pack.
+- Choose a background sound or try **Continuous rain** in battle.
+- In **Build**, review the **Size breakdown** and choose the resolution of ground paint.
+  With `mapmaker`, check imported assets and compare estimated sizes with the finished build.
 
 New in 0.11.1:
 - **Upgrading from 0.11.0** keeps prepared maps usable. Back up projects and prefabs before saving
@@ -450,7 +463,7 @@ Build writes a record for each. A cleared map is asked **What is this map for?**
 config lines its `README.txt` lists. Getting a variant into the normal mission rotation is up to you: as built, its
 records are out of rotation.
 
-## What builds in this preview
+## What builds
 
 - **Builds:**
   - moving, rotating, deleting and copying scenery, props, breakable props (windows among them) and collectibles

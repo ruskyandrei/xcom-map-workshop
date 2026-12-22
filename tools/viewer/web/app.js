@@ -1165,7 +1165,7 @@ async function open() {
   setMapCatalogue(catalogue);
   // A first run: no game install set and nothing exported yet. Ask for the install before anything else.
   const setup = await setupApi.status(false).catch(() => null);
-  if (setup) $('helpVersion').textContent = `${setup.name} ${setup.version} (preview)`;
+  if (setup) $('helpVersion').textContent = `${setup.name} ${setup.version}`;
   if (setup && !setup.game.folder && !mapCatalogue.maps.some(map => map.ready)) {
     loadingState('Choose your game install to start.');
     $('status').textContent = 'No game install';

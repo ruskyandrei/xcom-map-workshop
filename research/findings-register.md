@@ -12722,6 +12722,13 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
 
 ## Toolchain
 
+### F-1050 · The installed editor's map pack survived a tactical reload
+
+**Battle verified** (22 December 2026, [EXP-239](experiments/EXP-239-installed-map-pack.md)).
+LWR 3.00.01 read the 1.0.0 map pack and its landing record. The painted path, both
+imported models, the moved soldier and rain survived a tactical save and reload.
+Control returned on turn two. The Abduction was launched directly.
+
 ### F-1049 · The experimental wall helper failed in play
 
 **Failed battle check** (22 December 2026, [EXP-236](experiments/EXP-236-release-battles.md#a-wall-and-invisible-high-cover)).

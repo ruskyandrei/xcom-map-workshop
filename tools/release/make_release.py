@@ -1,4 +1,4 @@
-"""The release (preview checklist items 6 and 9): the editor's own tools with everything they need bundled, as a
+"""Package the editor's own tools with everything they need, as a
 Windows installer and as a portable zip. No Python, no internet and no UDK are needed on a tester's computer.
 - XCOM-Map-Workshop-<version>-Setup.exe: a standard installer wizard (installer.iss, Inno Setup) with a page for the
   game folder and one for where to install; it writes the editor's settings and makes the shortcuts.

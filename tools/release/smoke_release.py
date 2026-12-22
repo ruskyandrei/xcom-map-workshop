@@ -25,7 +25,7 @@ anything is published. Nothing is installed in the game and nothing outside dist
    names the version and the editor; / and /maps.json answer; the map is listed, and ready when the browser checks
    are asked for (a map that isn't fails them, saying why).
 4. In a headless browser (the same selection as mapmaker doctor): the map opens, the help names
-   "XCOM Map Workshop <v> (preview)", and the page logs no errors; then tools/viewer/tests/browser_smoke.py --only
+   "XCOM Map Workshop <v>", and the page logs no errors; then tools/viewer/tests/browser_smoke.py --only
    <checks> (read-only checks: light-grid and text-select by default) against the same server.
 5. The map maker, as an agent runs it: the unpacked mapmaker.cmd, from folders outside the release, in an
    environment with no development Python (no PYTHON* variables, no folder holding a Python on PATH) and the scratch
@@ -202,7 +202,7 @@ def browser_check(url, version):
         page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
         page.goto(url)
         page.wait_for_function("window.viewer && document.querySelector('#loading').hidden", timeout=180000)
-        help_ok = page.evaluate('v => document.body.textContent.includes(`XCOM Map Workshop ${v} (preview)`)', version)
+        help_ok = page.locator('#helpVersion').text_content() == f'{NAME} {version}'
         status = page.evaluate("document.getElementById('status')?.textContent || ''")
         browser.close()
     return help_ok, status, errors
@@ -665,7 +665,7 @@ def main(argv=None):
                 try:
                     help_ok, status, errors = browser_check(url, v)
                     step('map opens in the browser', bool(status) and not errors, status + ('; errors: %s' % errors[:3] if errors else ''))
-                    step('help names %s %s (preview)' % (NAME, v), help_ok)
+                    step('help names %s %s' % (NAME, v), help_ok)
                 except Exception as e:  # noqa: BLE001 - reported as a failed step
                     step('map opens in the browser', False, str(e).splitlines()[0])
                 if args.only:
