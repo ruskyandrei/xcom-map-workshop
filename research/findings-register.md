@@ -377,7 +377,11 @@ Statuses:
   LWR's `UFOFogLiftStart` patched to return before starting its fog timer (no fog viewers), the pack map's mission
   started (14,149 tiles queued; save +2.49 to +2.65 s). That save took 0.16 s with the big rebuild running, so the
   rebuild does not simply slow the save; why the pack map lost every time (the fog 0.19 to 0.22 s after the save
-  began, against 0.27 s on the game map's one success) is not settled. Open (KB-27).
+  began, against 0.27 s on the game map's one success) is not settled.
+  On 22 December [EXP-238](experiments/EXP-238-deep-woods-checkpoint.md) confirmed LWR 3.00.01 waits for a
+  campaign save. With 14,149 tiles queued, UFO fog hit a busy save, waited four checks and added 76 viewers
+  after completion. Stock, empty-slot and large rebuild cases all reached turn two. The campaign used a Scout
+  Trap assigned to the Crashed Raider record. An ordinary Raider remains unchecked (KB-27).
 - F-170 (24 November, the same boat in a hidden run): a building the Build makes is cloned from one of the map's own
   floor volumes and building volumes and stretched, and nothing makes sure their brushes are boxes. On the hive map
   the floor volumes came out as a triangle and the building volume notched, so on the boat's bow tiles the cursor

@@ -169,15 +169,16 @@ line, and its finding in the [findings register](research/findings-register.md) 
   [F-371](research/findings-register.md) (EXP-136: an area moved off a mark, or sized down past it, leaves the mark its
   cover).
 
-### KB-27: An LWR 3 campaign's UFO crash site can crash at its start; a built map with a large start-up rebuild makes it certain
+### KB-27: A campaign UFO crash site can crash the game during the opening save on LWR 3.00.00 beta 17
 
 - **What happens.** A campaign's Crashed Raider mission under LWR 3.00.00 beta 17 crashes the game a few seconds
   after the map comes up. With a drop-in pack's `RaiderDeepWoodsFixed` (a variant of `CLrgScout_DeepWoods`, builds of
   0.6.0 and 0.7.0) it crashed every time (4 of 4); with no pack, on the game's own `CLrgScout_DeepWoods`, the same
   save started the mission once and crashed the next time. A battle opened directly (Play in game, no campaign) never
   crashes: it makes no mission-start save.
-- **Since.** Seen 25 November 2026. The race is LWR's; our builds make it far more likely.
-- **Workaround.** With a pack map: take the pack's folder out of `CookedPCConsole` for that mission and put it back
+- **Since.** Seen 25 November 2026 on beta 17. A large initial tile rebuild made the timing more likely.
+- **Workaround.** Use LWR 3.00.01, which waits for the opening save. On beta 17, take the pack's folder
+  out of `CookedPCConsole` for that mission and put it back
   afterwards. On the game's own map it is a matter of timing: load the save and launch again (an Ironman campaign
   always makes the mission-start save; others make it only with Autosave on). A copy of LWR's `LWRebalance.u` whose
   `RebalanceMutator.UFOFogLiftStart` returns before starting its fog timer (the 19-byte `SetTimer` statement replaced
@@ -193,8 +194,11 @@ line, and its finding in the [findings register](research/findings-register.md) 
   the Build's start rebuilds reach several times past what the changes need (plan written, not built).
 - **LWR 3.00.00 beta 18** (26 November) changes `UFOFogLiftStart` (its timer is now 0.1 s) and adds
   `UFOFogSaveBusy` and `m_iUFOFogSaveWaits` to `LWRebalance.u`, by their names a wait for a save in progress; read
-  from the package, not seen in a campaign yet. The fog-off copy above is beta 17's and does not apply to beta 18.
-- **Finding.** [F-171](research/findings-register.md).
+  from the package. The fog-off copy above applies only to beta 17.
+- **LWR 3.00.01** (22 December) waited for the busy save before adding all 76 fog viewers with 14,149 tiles
+  queued. The large rebuild, the pack without those volumes and the stock map all reached turn two. The campaign
+  used a Scout Trap on the Crashed Raider Deep Woods record. An ordinary Raider with its own crew remains unchecked.
+- **Finding.** [F-171](research/findings-register.md) and [EXP-238](research/experiments/EXP-238-deep-woods-checkpoint.md).
 
 ### KB-31: On URB_Bar given another time of day, the sun does not shade the soldiers
 
