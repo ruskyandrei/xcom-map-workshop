@@ -1630,7 +1630,7 @@ class Compiler:
             return
         self.originals_gone[target['actor']] = 'moved'
         new = self.boxes(parts, loc, rot, size=size)
-        self.floor_edits.floor_note(name, src, new, where, old, family=extra.get('family'))
+        self.floor_edits.floor_note(name, src, new, where, old, family=extra.get('family'), label='move:' + name)
         self.light_edits.owner_edits.append(('move', target['actor'], target['actor'],
                                  full_move(src['location'], src['rotation'], loc, rot, size), where))
         self.copies.append(dict(order=(0, target['actor']), source=name, label='move:' + name, location=loc, rotation=rot, box=new,
@@ -2078,7 +2078,7 @@ class Compiler:
             if not (made and made['kind'] in ('ground', 'shell')):
                 # The ground and made shapes use their own bounds and have no inherited floor listing.
                 self.floor_edits.floor_note(whole or short(out), src, new, where, self.boxes(parts, src['location'], src['rotation']),
-                                            family=extra.get('family'))
+                                            family=extra.get('family'), label=short(out))
             self.light_edits.owner_edits.append(('copy', rec['from']['actor'], out,
                                      full_move(src['location'], src['rotation'], loc, rot, size), where))
         # (`tag`: its source's, which a copy keeps; the EXALT cleanup's rows read it, stream_edits.cleanup_rows)

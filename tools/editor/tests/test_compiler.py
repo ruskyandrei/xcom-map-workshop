@@ -2493,6 +2493,44 @@ class BuildingTests(unittest.TestCase):
         _, report = self.run_buildings([self.hut(), dict(self.hut([[576, 0, 0, 960, 576, 176]]), id='b2')])
         self.assertEqual(warned(report, 'building-o'), [])
 
+    def test_floor_note_waits_for_the_written_hut(self):
+        s = scene()
+        s['tileGrid'].update(dimensions=[52, 39, 12], size=[96, 96, 64])
+        s['buildings'] = [dict(id='7', name=PL + 'XComBuildingVolume_7', floors=[
+            dict(boxes=[dict(min=[-100, -100, 0], max=[100, 100, 192])])])]
+        src = s['objects'][0]
+        src['floors'] = [dict(building='7', floor=0, cutdownFloor=0)]
+        hut = self.hut([[800, 800, 0, 1100, 1100, 192]])
+        shallow = dict(self.hut([[800, 800, 0, 1100, 1100, 20]]), id='shallow')
+
+        def notes(*buildings, x=960, move=False, force=False):
+            at = [x, 960, 0]
+            edits = (dict(overrides=[dict(target=target('XComLevelActor_1'), location=at)]) if move else
+                     dict(added=[add('XComLevelActor_1', 1, at)]))
+            if force:
+                next(iter(edits.values()))[0]['hidesWithFloor'] = True
+            _, report = compile_project(document(buildings=list(buildings), schemaVersion=14, **edits), s)
+            self.assertFalse(report['errors'], report['errors'])
+            return [n for n in report['notes'] if n['code'] == 'building-floor']
+
+        miss, = notes()
+        self.assertEqual(notes(hut, x=1200), [miss])
+        self.assertEqual(notes(shallow), [miss])
+        self.assertEqual(notes(dict(hut, floors=[])), [miss])
+        self.assertEqual(notes(hut), [])
+        self.assertEqual(notes(hut, move=True), [])
+        # The 96-wide piece ends 2 units short of the box. An extra fraction is outside.
+        self.assertEqual(notes(shallow, hut, x=1150, move=True), [])
+        self.assertEqual(len(notes(hut, x=1150.01, move=True)), 1)
+        src['collides'] = False
+        self.assertEqual(len(notes(hut, move=True)), 1)
+        self.assertEqual(notes(hut, move=True, force=True), [])
+        # A copy carries the source building's saved inclusion or exclusion if the rules agree.
+        self.assertEqual(notes(hut), [])
+        src.update(collides=True, floors=[dict(building='other', floor=0, cutdownFloor=0)])
+        self.assertEqual(notes(hut), [miss])
+        self.assertEqual(notes(hut, force=True), [])
+
     def test_a_mirrored_copy_keeps_its_authored_floor_listing(self):
         """A copy mirrored (sizeBy -1 on its own Y) and turned: the source building is found from the boxes carried by
         its full move, so the map's hand-made listing (the roof on its roof floor) goes with it."""

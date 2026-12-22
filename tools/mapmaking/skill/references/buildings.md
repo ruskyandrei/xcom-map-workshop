@@ -63,10 +63,13 @@ join the storeys they claim to. For pasting a game building whole, read [prefabs
   outside it down to its ground storey: the storey being looked at vanished whenever the mouse reached the bridge's
   end. A skybridge is a slab, two glazed walls and a lid between the buildings, with a box of its own on each of one
   building's floors (ground too, so it cuts away over a soldier under it).
-- **In a base building the project leaves alone, the editor hides a made wall, floor or ground shape by its donor's
-  floors,** while the Build lists it by its own box. Trust the built lists.
-- **The compile note that a copy inside a building the project adds "stands in no building floor" is wrong** for
-  buildings the project adds; the Build lists such copies. Read the built lists instead.
+- **Drawn walls, slabs and ground pieces use their own bounds.** A ground block has collision even when the
+  original scenery had none. A shape with the Ground role stays off the list. Forcing a piece to hide still
+  requires it to touch a floor box within two units and pass the 20-unit test above.
+- **Check copies against every building that could list them.** Run `mapmaker compile <key> --json` and read
+  the run's `compile-report.json`. A `building-floor` note about a copy outside every floor can indicate a
+  missed box, a shallow overlap or an exclusion carried from the source. Confirm the result with the Floors
+  buttons and `mapmaker check build <key> --only floors` after building. The check can miss a ground-floor omission.
 - **Check:** `mapmaker check build <key>` reads the built floor lists: large pieces on two floors' lists, pieces
   inside a building's box that no floor lists (also furniture through a wall, and flat pieces that need
   `hidesWithFloor`). Then look: `mapmaker shots floors <key>` at each floor setting, where every storey must show its

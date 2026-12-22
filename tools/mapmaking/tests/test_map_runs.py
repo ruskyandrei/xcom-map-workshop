@@ -700,6 +700,28 @@ class Building(fx.Computer):
         self.assertTrue({'landing-zone', 'flags-walking-risk'} <= warnings, answer['findings'])
         self.assertEqual(code, 0, answer['findings'])
 
+    def test_compile_report_names_only_the_copy_outside_the_hut(self):
+        path = game_scene_path(self.ws)
+        scene = map_runs.read_json(path)
+        for index, b in enumerate(scene['buildings']):
+            b['id'] = str(index)
+        donor = scene['objects'][1]
+        donor.update(layer='base', sourcePackage=sf.MAP, floors=[dict(building='0', floor=0, cutdownFloor=0)])
+        map_runs.write_json(path, dict(scene, lights=[], lightMetadata=dict(version=1, areaMatcher=1), diagnostics=[]))
+        copies = [dict(id='00000000-0000-4000-8000-%012d' % i, actor=donor['actor'] + '_copy%d' % i,
+                       components=[donor['component']], location=[300, y, -32], rotation=[0, 0, 0],
+                       **{'from': dict(package=sf.MAP, level='base', actor=donor['actor'])})
+                  for i, y in enumerate([3200, 3600], 1)]
+        hut = dict(id='hut', name='Hut', kind='building', floors=[dict(boxes=[[200, 3100, -32, 600, 3300, 160]])])
+        self.stand.projects.store.save(self.id, dict(self.base, added=copies, buildings=[hut]), self.base['revision'])
+        with self.stand.serving():
+            code, answer, _ = sf.run_main('compile', 'yard', '--workspace', self.ws.root)
+        self.assertEqual(code, 0, answer)
+        report = map_runs.read_json(self.folder.run(answer['run']).path('compile-report.json'))
+        self.assertEqual(report['counts']['added'], 2)
+        note, = [n for n in report['notes'] if n['code'] == 'building-floor']
+        self.assertIn('copy2', note['message'])
+
     def test_compile_keeps_its_report_and_an_error_fails_it(self):
         calls = []
         report = dict(errors=[dict(code='missing-piece', message='a piece has no source', entity='Crate_copy3')],

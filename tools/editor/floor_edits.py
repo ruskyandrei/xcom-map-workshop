@@ -32,6 +32,7 @@ from compiler_tables import FLOOR_THICK, HEADROOM, STOREY, TILE, short, tile_cor
 import ladders
 import made_cursors
 import piece_flags
+import floor_listing
 
 # the map's own low scenery past its far sides, on a grid the project grows, is made walkable by the Build (F-100;
 # piece_flags.SCENERY_LOW, shell.py scenery_to_walk): a level actor no taller than this, within the grid's levels
@@ -55,6 +56,7 @@ class FloorEdits:
         # own where they stand ({target, name, box}: the spec's floorListings), the copies' labels to mark, and what the
         # notes are said of once the buildings are known (floor_listing_notes)
         self.floor_listings, self.listed_labels, self.listing_checks = [], set(), []
+        self.outside_copies = []   # in no stock building, may still be listed in a project building
         # the building floors' boxes as the project has them (floor_boxes_now), made the first time they are asked for,
         # then kept
         self._floor_boxes_now = None
@@ -408,7 +410,7 @@ class FloorEdits:
         self._floor_boxes_now = out
         return out
 
-    def floor_note(self, name, src, box, where, old, family=None):
+    def floor_note(self, name, src, box, where, old, family=None, label=None):
         """The building-floor warning for the copy of `src` (a moved piece's, or an added one) standing in `box`, its
         original in `old`: the Build puts the copy of a piece in a floor's cutaway in the cutaway of the floor it stands
         in (plan step G7), or keeps the original's when neither stands in a floor volume (a ladder on an outer wall).
@@ -422,8 +424,7 @@ class FloorEdits:
             return
         there = self.floor_at(box)
         if src.get('floors') and there is None and self.floor_at(old, now=False) is not None:
-            self.c.note('building-floor', "%s is in a building floor's cutaway; its copy stands in no building floor, so no "
-                      "cutaway hides it" % name, **where)
+            self.outside_copies.append((len(self.c.notes), name, label, src, box, where))
         elif not src.get('floors') and there is not None:
             building = next((b for b in self.c.scene.get('buildings') or [] if b.get('name') == there[0] and b.get('van')), None)
             if building:
@@ -547,11 +548,39 @@ class FloorEdits:
             if c.get('label') in self.listed_labels:
                 c['hidesWithFloor'] = True
 
+    def listed_in_project(self, label, src, box):
+        """Would buildings.members list this copy in any accepted new building? Use its per-label
+        source match, including a source's hand-made exclusions where the old and new rules agree."""
+        if src.get('actorClass') not in floor_listing.LISTED:
+            return False
+        forced = label in self.listed_labels
+
+        def rule(floors):
+            if not forced and src.get('collides') is False:
+                return []
+            touched = floor_listing.touched(box, floors, slack=floor_listing.SLACK)
+            return floor_listing.listing(touched, src.get('cutout'))
+
+        for building in self.c.building_edits.new_buildings:
+            entries = rule([f['boxes'] for f in building['floors']])
+            carry = building.get('carry', {}).get(label)
+            if carry is not None:
+                entries = floor_listing.with_source(carry, rule(carry['floors']), entries, forced)
+            if entries:
+                return True
+        return False
+
     def floor_listing_notes(self):
         """Notes (no warnings: neither can do harm in the game) for a piece asked to be listed with its floor: one that
         stands in no building floor has nothing to be listed with (floor-listing-none); one that collides may still
         inherit an empty list (floor-listing-collides). The buildings as the project has them: the map's (floor_at) and the
         ones made from nothing."""
+        # Restore genuine misses at their original positions, even when other notes came between them.
+        for pos, name, label, src, box, where in reversed(self.outside_copies):
+            if not self.listed_in_project(label, src, box):
+                message = ("%s is in a building floor's cutaway; its copy stands in no building floor, "
+                           "so no cutaway hides it" % name)
+                self.c.notes.insert(pos, dict(code='building-floor', message=message, **where))
         made = [[[*b[:3]], [*b[3:]]] for building in self.c.building_edits.new_buildings
                 for f in building.get('floors') or [] for b in f.get('boxes') or []]
         for name, box, src, where in self.listing_checks:

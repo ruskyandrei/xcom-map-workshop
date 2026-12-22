@@ -43,7 +43,7 @@ import native_lights  # noqa: E402
 import props as legacy_props  # noqa: E402
 
 PL = native_copy.PL
-SLACK = 2.0
+SLACK = floor_listing.SLACK
 # A building whose floors are the cursor's (cursorFloors) has each floor volume written this far under its box. The
 # cursor's floor over a box starts 2 under the box's bottom (made_cursors.UNDER), and the game takes the floor volume
 # that holds that height for the storey the camera's cut-out box stands on: written on the box itself, the volume
@@ -55,9 +55,7 @@ DEEP = 12.0
 # a box of a map building is unchanged when every coordinate is within this of its volume's
 # (building_edits.BUILDING_SAME)
 SAME = 0.01
-# the classes the game's buildings list (F-86); a StaticMeshActor has no floor component and never hides
-LISTED = ('XComLevelActor', 'XComOpacityFadeLevelActor', 'XComDestructibleActor', 'XComFracLevelActor', 'XComDecoFracLevelActor',
-          'XComInteractiveLevelActor', 'XComLadder', 'XComCollectible', 'KAsset')
+LISTED = floor_listing.LISTED
 KINDS = ('building', 'ufo')
 
 
@@ -292,11 +290,7 @@ def members(p, floors, pieces, meshes=None, carry=None):
             # collision, `collides`, is its own)
             old, new = (rule(p, piece['source'], box, c['floors'], forced),
                         rule(p, piece['source'], box, floors, forced, piece.get('collides'))) if box else ([], [])
-            entries, _ = carried([tuple(x) for x in c['saved']], old, new, dict(enumerate(c['floor_map'])))
-            if forced and not c['saved']:
-                # (a piece listed with its floor though it collides with nothing, F-148: its map saved no listing to
-                # carry, so the rule's answer, as for a copy of no source building)
-                entries = sorted(new)
+            entries = floor_listing.with_source(c, old, new, forced)
             for k, cut in entries:
                 out[k].append((piece, cut))
             continue
@@ -400,26 +394,7 @@ def make(g, p, buildings, pieces):
 
 
 # ---------------------------------------------------------------- the map's own buildings edited in place
-def carried(saved, old_rule, new_rule, floor_map):
-    """A piece's entries in an edited building (map buildings plan, section 3): the rule (listing()) worked out with
-    the old boxes at its old pose (`old_rule`, old floor indices) and with the new boxes at its new pose (`new_rule`,
-    new indices). Where the two agree, once the old floors are carried to the new by `floor_map` ({old index: new
-    index or None}, floors compared by their volumes), the piece keeps what the map saved (`saved`: [(floor,
-    CutdownFloor)], old indices, carried the same way); else the new rule's answer is used. Returns (entries, kept).
-    web/floors.js carriedListing is the twin; both pass tests/carried_listing_cases.json."""
-    def mapped(entries):
-        out = []
-        for k, cut in entries:
-            if floor_map.get(k) is None or (cut and floor_map.get(cut) is None):
-                return None
-            out.append((floor_map[k], floor_map[cut] if cut else 0))
-        return sorted(out)
-    old = mapped(old_rule)
-    if old is not None and old == sorted(new_rule):
-        kept = mapped(saved)
-        if kept is not None:
-            return kept, True
-    return sorted(new_rule), False
+carried = floor_listing.carried
 
 
 def floor_map(old_volumes, new_volumes):
