@@ -740,7 +740,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 </table>
 <h4 id="map-menu">The Map menu</h4>
 <div class="split">
-  <figure><img src="shots/map-menu.webp" width="354" height="450" alt="The Map menu with map settings and Open, including A map, A prefab and An asset"></figure>
+  <figure><img src="shots/map-menu.webp" width="376" height="545" alt="The Map menu with map settings, Maps, Prefabs, Assets, new map and prefab commands, and Clear map"></figure>
   <ol class="legend">
     <li data-n="1"><b>This map:</b> the name of the map that is open.</li>
     <li data-n="2"><b>Map settings…</b> sets the map's time of day and sky, its fog and colour, its background sound,
@@ -750,18 +750,17 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
       <a href="#map-picture">More</a></li>
     <li data-n="5"><b>Map grid</b> shows the play area's handles, as the last row of the tool strip's Views list
       does. <a href="#mapgrid">More</a></li>
-    <li data-n="6"><b>Clear map…</b> takes parts of the map off it, or all of them. <a href="#clearmap">More</a></li>
-    <li data-n="7"><b>Open:</b> <b class="ui">Maps…</b> (<kbd>M</kbd>) opens the Open window on its
-      <a href="#maps">Maps side</a>, the map browser; <b class="ui">Prefabs…</b> on its
-      <a href="#open-prefabs">Prefabs side</a>, your prefabs with their pictures, to open one in the prefab builder;
-      <b class="ui">Assets…</b> on its <a href="#assets">Assets side</a>, your models, materials and saved looks.
-      Each says how many there are.</li>
-    <li data-n="8"><b>New prefab</b> opens an empty <a href="#prefab-builder">prefab builder</a>.
-      <b>New map…</b> starts an <a href="#new-map">independent map</a> on flat ground.</li>
+    <li data-n="6"><b>Open</b> shows the number of maps, prefabs and assets. <b class="ui">Maps…</b>
+      (<kbd>M</kbd>) opens the <a href="#maps">map browser</a>. <b class="ui">Prefabs…</b> opens your
+      <a href="#open-prefabs">prefabs</a> with their pictures. <b class="ui">Assets…</b> opens your
+      <a href="#assets">models, materials and saved looks</a>.</li>
+    <li data-n="7"><b>New map…</b> starts an <a href="#new-map">independent map</a> on flat ground.
+      <b>New prefab</b> opens an empty <a href="#prefab-builder">prefab builder</a>.</li>
+    <li data-n="8"><b>Clear map…</b> takes parts of the map off it, or all of them. <a href="#clearmap">More</a></li>
   </ol>
 </div>
-<p>Items 2 to 6 are the map's own. In the prefab builder the button reads Prefab and its menu holds the prefab's own
-  items instead, with the same Open and New prefab: <a href="#prefab-menu">the Prefab menu</a>.</p>
+<p>In the prefab builder the button reads Prefab. The <a href="#prefab-menu">Prefab menu</a> shows the
+  prefab's own commands, followed by Open and New prefab.</p>
 
 <h3 id="tools">Tool strip</h3>
 <div class="split">
@@ -4312,7 +4311,13 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>A map whose colour a post-process volume sets</b> says so under the folds, naming the volume and its values,
     which can't be changed here. Where the game's camera is inside such a volume, the game shows the volume's value, and
     the Build warns of a value you changed that a volume sets.</li>
-  <li><b>The Build writes the fog and colour on the map,</b> in a quick build as in a baked one.</li>
+  <li><b>Fog of war</b> colours unexplored ground. New maps start with dark blue. Height fog
+    controls the haze in the distance. Changing it does not change what the squad can see.</li>
+  <li><b class="ui">Continuous rain</b> is experimental and available on maps created with
+    <a href="#new-map">New map</a>. It adds a storm in battle, including thunder and intermittent
+    lightning flashes. The editor does not play the storm. Check your choice of
+    <a href="#map-sound">background sound</a> separately to avoid doubling the rain.</li>
+  <li><b>Quick build</b> and <b>Bake lighting</b> both include the weather, fog and colour settings.</li>
 </ul>
 <h4 id="map-sound">Background sound and Long War Rebalance</h4>
 <ul>
@@ -4372,10 +4377,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <p>A project is your set of edits on one base map. Until you save one, edits are a trial that a reload loses (the
   browser asks first).</p>
 <div class="split">
-  <figure><img src="shots/project-menu.webp" width="354" height="388" alt="The Project menu, its items numbered"></figure>
+  <figure><img src="shots/project-menu.webp" width="376" height="472" alt="The Project menu with save and open commands, recent projects, Project details, and Manage projects"></figure>
   <ol class="legend">
-    <li data-n="1">The menu shows the <b>open project</b>, revision, save status and last build.
-      Expand <b>Project details</b> for the build name and exact save and build times.</li>
+    <li data-n="1">The menu shows the <b>open project</b>, revision, save status and last build.</li>
     <li data-n="2"><b>Save</b> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) saves the next revision. With no project open, it asks for a name.</li>
     <li data-n="3"><b>Save as…</b> saves what is on screen under a name: a new project, with a map name of its own, or
       in place of another, which keeps its map name. <a href="#save-as">More</a></li>
@@ -4383,7 +4387,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
       or closing the prefab open in the builder.</li>
     <li data-n="5"><b>Close project</b> goes back to the original map.</li>
     <li data-n="6"><b>Recent:</b> the last three projects. Click one to open it.</li>
-    <li data-n="7"><b>Manage projects…</b> lists every project with its last build, to build several one after
+    <li data-n="7">Expand <b>Project details</b> for the build name, exact save time and last build time when available.</li>
+    <li data-n="8"><b>Manage projects…</b> lists every project with its last build, to build several one after
       another, install them in the game for campaigns or export them as a map pack.
       <a href="#manage-projects">More</a></li>
   </ol>
@@ -4575,14 +4580,13 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <h3 id="game-menu">The Game menu</h3>
 <p>The arrow joined to Play opens the Game menu: what a play lands with, and what the editor has done in the game.</p>
 <div class="split">
-  <figure><img src="shots/game-menu.webp" width="374" height="330" alt="The Game menu under Play's arrow: Test squad setup, Game maps, the squad's line and the Installs"></figure>
+  <figure><img src="shots/game-menu.webp" width="374" height="422" alt="Game options under Play, with the test squad, launch target and expanded Installs"></figure>
   <ol class="legend">
-    <li data-n="1"><b>Test squad setup…</b>: the squad every play lands with. Under the items, a line says which
-      (<i>Squad: Test squad · 6 units</i>).</li>
-    <li data-n="2"><b>Game maps…</b> shows the game's map records and what the editor changed of them, and undoes
-      it.</li>
-    <li data-n="3"><b>Installs:</b> the game folder the editor reads, the one it plays in, how the game is started
-      there, and what the editor has installed in it.</li>
+    <li data-n="1"><b>Test squad setup…</b> edits the squad every play lands with.</li>
+    <li data-n="2"><b>Game maps…</b> shows the game's map records and lets you undo the editor's changes to them.</li>
+    <li data-n="3">The status lines show the squad and its size, followed by how and where the game starts.</li>
+    <li data-n="4">Expand <b>Installs</b> to see the game folder the editor reads, the one it plays in, how it starts
+      the game, and what the editor has installed there.</li>
   </ol>
 </div>
 <h4 id="squad">Test squad setup</h4>
@@ -5805,9 +5809,10 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li>the open project as saved, with its unsaved changes, and its last build's logs.</li>
 </ul>
 <p><b class="ui">Save ZIP</b> puts it in <code>Documents\XCOM Map Workshop\bug reports</code>;
-  <b class="ui">Show in folder</b> selects it in Windows Explorer. It is kept small enough to attach on Discord. Every
-  folder of your computer in it is written as a placeholder (<code>&lt;projects&gt;</code>, <code>&lt;game&gt;</code>,
-  ...), and the editor sends nothing itself. Send the zip with a screenshot if you have one.</p>
+  <b class="ui">Show in folder</b> selects it in Windows Explorer. The editor sends nothing automatically.</p>
+<p><b>Check the ZIP before sharing it.</b> The editor replaces local paths in its diagnostics with
+  placeholders such as <code>&lt;projects&gt;</code>. It keeps your text and any original model
+  files you include unchanged. These can contain paths and other metadata.</p>
 <p>For something slow, tick <b class="ui">Record detailed log</b> in the <b class="ui">Settings</b> menu first, do it again,
   then save the report: until the editor restarts, its log keeps every request to the editor's server and the frame
   times every five seconds. The log is kept in <code>Documents\XCOM Map Workshop\logs</code>, one file for each start of

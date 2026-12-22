@@ -480,14 +480,16 @@ records are out of rotation.
   - a project's missions, its own map picture, and a map pack of several projects: a folder for Long War Rebalance
     3.00.00 beta 18 or later (copied into `CookedPCConsole\LWRMapPacks`, its lines in `XComLWRMapPacks.ini`), which
     its Install.cmd puts into any other install the classic way;
-  - a mission's own objects moved (not copied or deleted).
-- **Shown for reference, not editable:** what a mission streams into the map besides its objects (LWR's patches).
+  - supported mission objects moved as a group
+  - edits to Long War patch levels in **Patches** (Shift+P), including hidden cover and ladders.
+- **Mission scenery** can be inspected. Use **Spawns** or **EXALT** to move supported mission objects.
 
 ## Known limits
 
 - **Start a fresh mission after installing.** A tactical save from before the install ignores the new pieces' cover.
-- **LWR's invisible cover stays put.** It doesn't move when the piece it covers moves. Untick "Hide patch helpers"
-  to see it.
+- **Check hidden cover in Patches** (Shift+P). When you move or delete all the scenery backed by
+  a linked Long War block, the build removes the block. A copy does not inherit it. Check the new
+  position and add cover if needed.
 - **A mission's own objects can be moved, not copied or deleted.** Pick one's marker (hover the Normal view's button
   and tick **Spawn points and objectives**) and drag its arrows: it moves with its group, in the Build's own copy of the mission's stream. Under Long War the bomb and its power nodes go where its bomb rules put them anyway.
 - **The squad may land on a new piece.** Keep copies off the soldier tiles, or move the landing zone (Shift+Z).
@@ -495,7 +497,7 @@ records are out of rotation.
 - **Choose Bake lighting for light edits.** Without it, a build makes them in the map but doesn't bake them. A deleted
   or changed light's old pool stays on the floor and walls, and a new light has no pool of its own.
 - **The test squad on plain Enemy Within** holds soldiers only (no MECs or SHIVs).
-- **Projects may not open in the next version.** Keep your builds: those play regardless.
+- **Keep backups** of editable projects, prefabs and your asset library before upgrading.
 - **Removing an imported map leaves its pieces out of builds.** Projects and prefabs that place its pieces still
   open and show them, but a Build leaves each one out with a message until the map is imported again. Remove… names
   them first. Importing the same file again brings everything back.
@@ -535,9 +537,11 @@ Say which version you have: it is in the ? panel, in `VERSION.txt` and in each b
 box, the editor's log of this session and the one before (what was done, what went wrong and how long things took),
 the settings with the Game install and checks, and the open project with its last build's logs. It goes into
 `Documents\XCOM Map Workshop\bug reports`; **Show in folder** selects it in Windows Explorer. Send that zip, with what
-you saw (a screenshot helps). Every folder of your computer in it is written as a placeholder, and nothing is sent by
-the editor itself. When something is slow, tick **Record detailed log** in the Settings menu, do it again, then save the
-report: the log then keeps every request and the frame times every five seconds, until the editor restarts.
+you saw (a screenshot helps). The editor masks folder paths in its diagnostics. It keeps your text
+and any original files you include unchanged. Review the ZIP before sharing it. Nothing is sent automatically.
+
+When something is slow, tick **Record detailed log** in the Settings menu first. Repeat the slow step,
+then save the report. Until the editor restarts, the log records requests and frame times every five seconds.
 
 The log itself is kept in `Documents\XCOM Map Workshop\logs`, one file per start of the editor (the last 20).
 

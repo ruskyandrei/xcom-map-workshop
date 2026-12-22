@@ -223,6 +223,7 @@ def typical(page):
             lwr=dict(setting=GAME_FOLDER, folder=GAME_FOLDER, note=GAME_FOLDER, kind='Long War Rebalance'),
             install=dict(folder=GAME_FOLDER, note=GAME_FOLDER, source='the game install', sameAsLwr=True, ready=True, why=None),
             launch=dict(how='steam', why=None),
+            squad=dict(name='Test squad', units=6, playable=True, warnings=0),
             game=dict(installed=[], intro=None, playFile=False, configKept=False, lastPlay=None, anything=False))
         body.pop('gameError', None)
         route.fulfill(response=answer, json=body)
@@ -568,24 +569,26 @@ class Shots:
         page.wait_for_selector('#projectRecent > *')
         page.wait_for_timeout(600)
         rows = [(1, '#projectInfo'), (2, '#projectSave'), (3, '#projectSaveAs'), (4, '#projectLoad'), (5, '#projectClose'),
-                (6, '#projectRecent'), (7, '#projectManage')]
+                (6, '#projectRecent'), (7, '#projectDetails summary'), (8, '#projectManage')]
         self.shot('project-menu', self.panel_rows('#projectMenu', rows, side='right'),
                   clip=self.around('#projectButton', '#projectMenu', pad=(10, 6, 44, 12)))
         self.close_pops()
-        self.save_prefabs(*PREFABS)            # (Open's A prefab… counts them)
+        self.save_prefabs(*PREFABS)            # (Open's Prefabs… counts them)
         page.locator('#mapButton').click()
         page.wait_for_function("/^[1-9]/.test(document.getElementById('openPrefabsCount').textContent)")     # (the library's count)
         page.wait_for_timeout(300)
-        # (Open's two buttons stand side by side: one mark for the pair)
         rows = [(1, '#docInfo'), (2, '#mapSettingsOpen'), (3, '#projectMissions'), (4, '#projectPicture'), (5, '#projectSize'),
-                (6, '#projectClear'), (7, '#mapMenu .openpair'), (8, '#docNewPrefab')]
+                (6, '#mapMenu .openpair'), (7, '#mapMenu .menufoot'), (8, '#projectClear')]
         self.shot('map-menu', self.panel_rows('#mapMenu', rows, side='right'),
                   clip=self.around('#mapButton', '#mapMenu', pad=(10, 6, 44, 12)))
         self.close_pops()
         page.locator('#playButton').click()
         page.wait_for_function("document.querySelectorAll('#installInfo dd').length === 4")
-        page.wait_for_timeout(300)
-        rows = [(1, '#settingsSquad'), (2, '#projectMaps'), (3, '#installInfo')]
+        installs = page.locator('#installInfo')
+        if not installs.is_visible():
+            page.locator('#playMenu details > summary').click()
+        installs.wait_for(state='visible')
+        rows = [(1, '#settingsSquad'), (2, '#projectMaps'), (3, '#settingsSquadLine'), (4, '#playMenu details > summary')]
         self.shot('game-menu', self.panel_rows('#playMenu', rows, side='left'),
                   clip=self.around('#playButton', '#playMenu', pad=(44, 6, 10, 12)))
         self.close_pops()

@@ -18,7 +18,7 @@ The editor builds into a separate folder and leaves the game's files alone until
   **Mission default** preserves each mission's original text.
 
 - **Edit a map's pieces and lights:** move, turn, delete and copy them, and add pieces from any other map.
-- **Bring your own assets.** Use **Map → An asset…** to import a static `.glb` model or make a
+- **Bring your own assets.** Use **Map → Assets…** to import a static `.glb` model or make a
   material from pictures. Place a model from **Add a piece → Models** (P). Reuse a wall finish
   by saving a look. For Blender, see [Models from Blender](tools/release/BLENDER-EXPORT.md).
 - **Shape the map:** prefabs you save and reuse, buildings whose floors cut away, invisible cover blocks, floors
@@ -89,8 +89,9 @@ instructions. The getting-started page and the guide say more; from a clone the 
 Open an issue on the **[Issues](https://github.com/ruskyandrei/xcom-map-workshop/issues)** tab. Say which version you
 have (it is in the editor's **?** menu). **Save a bug report…** in the **?** menu (or in the build window, after a
 build) makes one zip of the editor's log (what was done, what went wrong and how long things took), its setup, and the
-open project with its last build: attach it, with what you saw (a screenshot helps). Every folder of your computer in
-it is written as a placeholder, and nothing is sent by the editor itself.
+open project with its last build. Workshop masks local folder paths in diagnostics. It keeps your text
+and any original model files you include unchanged. Review the ZIP before sharing it.
+Workshop sends nothing automatically.
 
 ## This repository
 
