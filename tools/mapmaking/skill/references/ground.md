@@ -70,8 +70,11 @@ the game shows.
 
 ## Paint the original New map ground
 
-Quick and baked builds correct lightmap edges on intact LWR starter planes even when no palette is assigned.
-Keep the original grass if that is the intended finish. Check shadows in a full bake.
+You can keep the original grass. On intact LWR starter planes, Quick checks the existing lightmaps
+before correcting a join. If removed scenery left a shadow, Quick looks for a clear patch with
+matching light on the same textures. Without a match the plane keeps its original lighting.
+Use a full bake to check a new prop's shadow. Look across the join and under the prop when the
+game camera fades it out.
 
 An LWR New map has one map-wide target, `starter:ground`. Use
 `mapmaker paint inspect <key> starter:ground --json` to see the world XY bounds, active

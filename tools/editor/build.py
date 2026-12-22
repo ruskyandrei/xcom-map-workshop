@@ -2103,7 +2103,10 @@ class Build:
         import starter_draw
         target = self.work / 'starter' / self.source.name
         try:
-            result = starter_draw.write(self.source, target, self.doc, self.starter_layout)
+            result = starter_draw.write(self.source, target, self.doc, self.starter_layout, quick=self.quick)
+            if result is None:
+                self.echo('Keeping the original ground chart. No matching clear Quick lightmap rectangle.')
+                return
             edit = json.loads(self.copies.read_bytes())
             edit.setdefault('starterGround', {})['actors'] = [row['actor'] for row in result['placements']]
             compiler.write_json(self.copies, edit)

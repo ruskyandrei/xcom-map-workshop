@@ -4,6 +4,7 @@ Run through tools/run_tests.py mapmaking --pre-release -k test_blank_workspace. 
 are disposable workspaces. No user project, installation or campaign receives anything.
 """
 import hashlib
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -191,7 +192,11 @@ class NewMap(unittest.TestCase):
             from package import Package
             self.assertEqual(start['storedLinks'], 18556 + 214)
             self.assertFalse(self.command('paint', 'inspect', 'plain', 'starter:ground')['assigned'])
-            package = Package(self.ws.builds / name / settings.COOKED / (name + '.upk'))
+            built = self.ws.builds / name
+            charts = json.loads((built / 'manifest.json').read_bytes())['starterCharts']
+            self.assertEqual(charts['blocks'], 30)
+            self.assertTrue(any('quickBias' in row for row in charts['placements']))
+            package = Package(built / settings.COOKED / (name + '.upk'))
             original = gen_mesh.read(package, package.by_name[starter_surface.PLANE])
             drawn = gen_mesh.read(package, package.by_name['XComStarterGeo.Starter_Grass'])
             for field in ('bodySetup', 'kdop', 'bounds'):

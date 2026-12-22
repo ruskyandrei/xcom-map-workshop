@@ -69,6 +69,75 @@ def separate(src, dst):
     return count
 
 
+def _grass_samples(p, indices, scale, bias, corners):
+    """The complete bilinear footprint of the inset top in both stock lightmaps."""
+    import numpy as np
+    samples, sides = [], []
+    for index in indices:
+        _, width, height = lightmap_textures.top_mip_raw(p, index)
+        size = np.array([width, height])
+        # The stock chart occupies a 64-texel square with a one-texel border.
+        origin = size * bias
+        if (not np.array_equal(size * scale, [62, 62]) or not np.array_equal(origin, np.floor(origin))
+                or not np.all((origin >= 1) & (origin + 62 < size))):
+            return None
+        points = corners * 62 - .5
+        lo, hi = np.floor(points.min(axis=0)).astype(int), np.ceil(points.max(axis=0)).astype(int) + 1
+        if not (np.all(lo >= 0) and np.all(hi <= 62)):
+            return None
+        x, y = origin.astype(int)
+        rgb = lightmap_textures.top_mip_rect(p, index, x, y, x+62, y+62)
+        samples.append(rgb[lo[1]:hi[1], lo[0]:hi[0]].reshape(-1, 3))
+        # A bias redirects the whole chart. Exclude the original top (before
+        # the two-texel inset) when comparing the side and bottom lighting.
+        other = np.ones((62, 62), bool)
+        other[max(0, lo[1]-2):hi[1]+2, max(0, lo[0]-2):hi[0]+2] = False
+        sides.append(rgb[other])
+    rgb = np.hstack(samples)
+    median = np.median(rgb, axis=0)
+    # Only an actual dark patch in the directional map justifies changing a reader's bias.
+    shadow = np.any(samples[1].mean(axis=1) < .2)
+    return median, float(np.abs(rgb - median).max()), shadow, np.hstack(sides)
+
+
+def quick_biases(p, records, corners):
+    """Select a clean rectangle on the same atlases for a Quick build's original grass.
+
+    Some stock rectangles retain the shadows of scenery removed when preparing the starter.
+    Moving the chart on those would move the shadows too. A reader with no verified match
+    keeps the original drawing mesh. Repeated planes share one measurement.
+    """
+    import numpy as np
+    corners = np.asarray(corners, np.float16).astype(float)  # as written in the drawing mesh
+    groups = {}
+    for ci, lm in records.items():
+        indices = tuple(s['index'] for s in lm['slots'])
+        if len(indices) == 3 and min(indices[:2]) > 0 and indices[2] == 0:
+            key = indices[:2], tuple(lm['coordinateScale'])
+            groups.setdefault(key, {}).setdefault(tuple(lm['coordinateBias']), []).append(ci)
+    chosen = {}
+    for (indices, scale), biases in groups.items():
+        try:
+            samples = {b: _grass_samples(p, indices, scale, b, corners) for b in biases}
+        except (OSError, KeyError, ValueError, struct.error):
+            continue
+        # An open rectangle can differ by one DXT1 interpolation step in red (214 to 217).
+        clear = sorted((s[1], b) for b, s in samples.items()
+                       if s is not None and np.min(s[0]) > .5 and s[1] <= 3.01 / 255)
+        for bias, sample in samples.items():
+            if sample is None:
+                continue
+            median, _, shadow, sides = sample
+            if shadow:
+                matches = [b for _, b in clear if np.max(np.abs(samples[b][0] - median)) <= 1/255]
+                target = min(matches, key=lambda b: np.abs(samples[b][3] - sides).mean(), default=None)
+            else:
+                target = bias if any(b == bias for _, b in clear) else None
+            if target is not None:
+                chosen.update((ci, target) for ci in biases[bias])
+    return chosen
+
+
 def pad_top(images, points):
     """Keep the bilinear footprint of the private grass chart clear of the thin side charts.
 

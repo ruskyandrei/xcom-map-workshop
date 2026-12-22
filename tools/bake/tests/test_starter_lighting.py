@@ -29,6 +29,106 @@ BLANK, NO_BLANK = labpaths.install_map('CB2_MP_Blank')
 BAR, NO_BAR = labpaths.install_map('URB_Bar')
 
 
+class QuickGround(unittest.TestCase):
+    def setUp(self):
+        self.uv = np.array([[.04, .96], [.46, .96], [.46, .54], [.04, .54]])
+        self.images = {k: np.full((64, 128, 3), .9) for k in (1, 2, 3)}
+        self.images[2][45, 20] = 0
+        self.left, self.right = (1/128, 1/64), (65/128, 1/64)
+
+    def reader(self, bias, other=2):
+        return dict(coordinateScale=(62/128, 62/64), coordinateBias=bias,
+                    slots=[dict(index=k, scale=(1, 1, 1)) for k in (1, other, 0)])
+
+    def rect(self, p, k, x0, y0, x1, y1):
+        return self.images[k][y0:y1, x0:x1]
+
+    def plan(self, records):
+        with mock.patch.object(starter.lightmap_textures, 'top_mip_raw', return_value=(None, 128, 64)), \
+                mock.patch.object(starter.lightmap_textures, 'top_mip_rect', side_effect=self.rect) as read:
+            result = starter.quick_biases(None, records, self.uv)
+        return result, read.call_count
+
+    def test_match_both_atlases_and_measure_each_rectangle_once(self):
+        left = self.reader(self.left)
+        result, calls = self.plan({4: left, 5: self.reader(self.right), 6: left})
+        self.assertEqual(result, {4: self.right, 5: self.right, 6: self.right})
+        self.assertEqual(calls, 4)
+        self.assertEqual(left['coordinateBias'], self.left)
+
+    def test_choose_the_clear_top_that_preserves_thin_side_lighting(self):
+        self.images = {k: np.pad(v, ((0, 0), (0, 64), (0, 0)), constant_values=.9)
+                       for k, v in self.images.items()}
+        self.images[2][40:60, 32:34] = .02
+        self.images[2][40:60, 160:162] = .02
+        biases = [(x/192, 1/64) for x in (1, 65, 129)]
+        readers = {i: dict(self.reader(b), coordinateScale=(62/192, 62/64)) for i, b in enumerate(biases)}
+        with mock.patch.object(starter.lightmap_textures, 'top_mip_raw', return_value=(None, 192, 64)), \
+                mock.patch.object(starter.lightmap_textures, 'top_mip_rect', side_effect=self.rect):
+            self.assertEqual(starter.quick_biases(None, readers, self.uv)[0], biases[2])
+
+    def test_mismatched_or_unreadable_lighting_keeps_the_stock_chart(self):
+        left, right = self.reader(self.left), self.reader(self.right)
+        for donor in (self.reader(self.right, 3), dict(right, coordinateScale=(.1, .1)),
+                      dict(right, coordinateBias=(1., 1.)), dict(right, coordinateBias=(66/128, 1/64)),
+                      dict(right, coordinateBias=(65.25/128, 1/64)),
+                      dict(right, slots=right['slots'][:2] + [dict(index=-1)])):
+            self.assertNotIn(4, self.plan({4: left, 5: donor})[0])
+        self.images[1][:, 64:] = .8
+        self.assertNotIn(4, self.plan({4: left, 5: right})[0])
+        self.images[1][:, 64:] = .9
+        self.images[1][45, 85] = 0
+        self.assertFalse(self.plan({4: left, 5: right})[0])
+        with mock.patch.object(starter.lightmap_textures, 'top_mip_raw', side_effect=OSError):
+            self.assertFalse(starter.quick_biases(None, {4: left}, self.uv))
+
+    def test_a_different_lighting_gradient_is_not_a_removed_obstacle(self):
+        self.images[2][45, 20] = .7
+        result, _ = self.plan({4: self.reader(self.left), 5: self.reader(self.right)})
+        self.assertEqual(result, {5: self.right})
+
+    @unittest.skipUnless(BLANK and BLANK.exists() and BAR and BAR.exists(), NO_BLANK or NO_BAR)
+    def test_quick_readback_on_partial_planes_retains_the_world_and_lightmap_slots(self):
+        import gen_mesh
+        import new_map
+        import starter_draw
+        import world_grid
+        recipe = dict(version=2, game='lwr', ground='flat', mission='Abduction', grid=[26, 34, 8],
+                      inputs={'CB2_MP_Blank': 'a'*64, 'URB_Bar': 'b'*64})
+        doc = dict(blankBase=recipe, source=new_map._source(new_map.source_name(recipe), 'c'*64))
+        blocks = [dict(block=k, actor=None) for k in starter_draw.surface._blocks(*recipe['grid'])]
+        with tempfile.TemporaryDirectory() as d:
+            src, dst = Path(d) / 'Flat.upk', Path(d) / 'out' / 'Inset.upk'
+            report = shell.equip(BLANK, d, grid=recipe['grid'][:2], levels=recipe['grid'][2])
+            blank_source._trim(Path(report['shelled']), src)
+            before = lighting_records.Package(src)
+            records = dict(starter.planes(before))
+            layout = dict(blocks=blocks, skipped=[])
+            result = starter_draw.write(src, dst, doc, layout, quick=True)
+            after = lighting_records.Package(dst)
+            self.assertEqual(world_grid.container_of(before)[1], world_grid.container_of(after)[1])
+            self.assertEqual(result['blocks'], len(blocks))
+            self.assertTrue(any('quickBias' in row for row in result['placements']))
+            mesh = gen_mesh.read(after, after.by_name['XComStarterGeo.Starter_Grass'])
+            uv = np.array([v[2][1] for v in mesh['lods'][0]['vertices'][4:8]])
+            for row in result['placements']:
+                ci = after.by_name[row['component']]
+                old = records[ci]
+                lm = starter.lightmap_fields.component_fields(after, ci)['lods'][0]['lightmap']
+                self.assertEqual(lm['coordinateScale'], old['coordinateScale'])
+                self.assertEqual(lm['coordinateBias'], row.get('quickBias', old['coordinateBias']))
+                indices = [s['index'] for s in lm['slots'][:2]]
+                _, variation, shadow, _ = starter._grass_samples(after, indices, lm['coordinateScale'], lm['coordinateBias'], uv)
+                self.assertFalse(shadow)
+                self.assertLessEqual(variation, 3.01 / 255)
+                for previous, current in zip(old['slots'], lm['slots']):
+                    self.assertEqual((previous['index'], previous['scale']), (current['index'], current['scale']))
+            with mock.patch.object(starter, 'quick_biases', return_value={}):
+                missing = dst.with_name('Skipped.upk')
+                self.assertIsNone(starter_draw.write(src, missing, doc, layout, quick=True))
+                self.assertFalse(missing.exists())
+
+
 class StarterLighting(unittest.TestCase):
     @unittest.skipUnless(BLANK, NO_BLANK)
     def test_stock_chart_only_changes_top_uv1_and_rejects_a_second_inset(self):

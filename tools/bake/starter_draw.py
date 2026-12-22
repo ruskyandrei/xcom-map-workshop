@@ -130,7 +130,7 @@ def colours(block, strokes):
     return WHITE*4 + result[:4].tobytes() + WHITE*16 + result[4:].tobytes()
 
 
-def owners(p, layout, dimensions):
+def owners(p, layout, dimensions, records=None):
     """Check actual ownership after shell.resize, before any placement redirects."""
     import native_copy
     import starter_lighting
@@ -141,7 +141,7 @@ def owners(p, layout, dimensions):
     floors = grid['stores'][world_grid.FLOOR_STORE]
     active = {tuple(b['block']): b for b in layout['blocks']}
     found = {}
-    for ci, _ in starter_lighting.planes(p):
+    for ci, lm in starter_lighting.planes(p):
         ai = p.exports[ci-1]['outer']
         key = surface.block_at(p.effective(ai, 'Location'))
         block = active.get(key)
@@ -158,6 +158,8 @@ def owners(p, layout, dimensions):
                 or native_copy.static_mesh(p, ci) != p.by_name[surface.PLANE]):
             raise ValueError('A starter block has a different actor, component, mesh or transform.')
         found[key] = (ai, ci)
+        if records is not None:
+            records[ci] = lm
     for key in active:
         if key not in found:
             raise ValueError('Starter block %s has no live ground component.' % (key,))
@@ -170,7 +172,7 @@ def owners(p, layout, dimensions):
     return found
 
 
-def _redirect(grow, p, walker, ci, idx, mat, data):
+def _redirect(grow, p, walker, ci, idx, mat, data, bias=None):
     import lighting_records
     import native_lights
     import props
@@ -179,6 +181,9 @@ def _redirect(grow, p, walker, ci, idx, mat, data):
     start = props.props_start(p.data, e, p.names) - off
     raw = bytearray(grow.export_data(ci))
     if mat is None:
+        if bias:
+            at, pair = bias
+            struct.pack_into('<2f', raw, at - off, *pair)
         raw = native_lights.set_property(walker, grow, raw, start, 'StaticMesh', 'ObjectProperty', None, struct.pack('<i', idx))
         grow.relocate(ci, bytes(raw))
         return
@@ -196,7 +201,7 @@ def _redirect(grow, p, walker, ci, idx, mat, data):
     grow.relocate(ci, bytes(raw))
 
 
-def write(src, dest, doc, layout):
+def write(src, dest, doc, layout, *, quick=False):
     """Redirect only the checked components in a scratch copy before the native edit and lighting."""
     import frac_walls
     import material_source
@@ -204,22 +209,31 @@ def write(src, dest, doc, layout):
     import package_grow
     from package import Package, link_caches
     p = Package(src)
-    actual = owners(p, layout, surface.dimensions(doc))
     assigned = 'starterSurface' in doc
+    records = {} if quick and not assigned else None
+    actual = owners(p, layout, surface.dimensions(doc), records)
     mat = None
     if assigned:
         mat = material_source.find(p, surface_paint.MATERIAL)
         frac_walls.check_ground_material(p, mat)
-    grow = package_grow.Grower(str(src))
-    walker = native_copy.Walker(p, grow)
     stock = p.by_name[surface.PLANE]
     original = gen_mesh.read(p, stock)
+    grass = None if assigned else stock_geometry(original)
+    skipped = list(layout['skipped'])
+    if records is not None:
+        import starter_lighting
+        uv = [v[2][1] for v in grass['lods'][0]['vertices'][4:8]]
+        targets = starter_lighting.quick_biases(p, records, uv)
+        if not targets:
+            return None
+    grow = package_grow.Grower(str(src))
+    walker = native_copy.Walker(p, grow)
     phases = sorted({phase(b) for b in layout['blocks']}) if assigned else [None]
     names = ['Starter_%d_%d' % (2*u, 2*v) for u, v in phases] if assigned else ['Starter_Grass']
     parent = frac_walls._package(grow, p, names, package=PACKAGE, bodies=False)
     meshes = {}
     for n, (offset, name) in enumerate(zip(phases, names), 1):
-        m = geometry(original, mat, offset) if assigned else stock_geometry(original)
+        m = geometry(original, mat, offset) if assigned else grass
         head = struct.pack('<i', n) + grow.export_data(stock)[4:original['start']]
         data = head + gen_mesh.write(m, grow.next_offset()+len(head), licensee=grow.h['lic'])
         idx = grow.add_export(stock, data, number=0, name_index=grow.name(name))
@@ -230,8 +244,16 @@ def write(src, dest, doc, layout):
     for b in layout['blocks']:
         ai, ci = actual[tuple(b['block'])]
         data = colours(b, local_strokes(b, areas)) if assigned else None
-        _redirect(grow, p, walker, ci, meshes[phase(b) if assigned else None], mat, data)
         binding = dict(actor=p.name(ai), component=p.name(ci), block=b['block'])
+        bias = None
+        if records is not None:
+            if ci not in targets:
+                skipped.append(dict(b, reason='No matching clear Quick lightmap rectangle.'))
+                continue
+            if targets[ci] != tuple(records[ci]['coordinateBias']):
+                bias = records[ci]['coordinateBiasOffset'], targets[ci]
+                binding['quickBias'] = list(targets[ci])
+        _redirect(grow, p, walker, ci, meshes[phase(b) if assigned else None], mat, data, bias)
         if assigned:
             binding['colours'] = hashlib.sha256(data).hexdigest()
         bindings.append(binding)
@@ -239,5 +261,5 @@ def write(src, dest, doc, layout):
     grow.write(str(dest))
     link_caches(dest.parent, src.parent)
     if not assigned:
-        return dict(stock=True, meshes=1, placements=bindings, blocks=len(bindings), skipped=layout['skipped'])
+        return dict(stock=True, meshes=1, placements=bindings, blocks=len(bindings), skipped=skipped)
     return dict(meshes=len(meshes), placements=bindings, skipped=layout['skipped'], **layout['forecast'])
