@@ -18,6 +18,7 @@ import patch_fixtures as pf
 import spine_fixtures as sf
 from editor_client import EditorError
 from map_runs import MapFolder, read_json, write_json
+import catalogue
 import map_sources
 import page_runner
 import page_steps
@@ -457,15 +458,20 @@ class UsersLibrary(pf.Steps, pf.TwoEditors):
         self.assertEqual(code, 0, answer)
         self.assertEqual(self.folder_files(ws.imported / name), self.folder_files(self.user_ws.imported / name))
         self.assertEqual([p.name for p in ws.imported.iterdir()], [name])                    # no scratch left
-        self.assertEqual(map_sources.library_entry(ws.imported, name)['package'].name, '%s.upk' % name)
+        entry = map_sources.library_entry(ws.imported, name)
+        self.assertEqual(entry['package'].name, '%s.upk' % name)
         kept = read_json(ws.state / 'fetched-maps' / ('%s.json' % name))
         self.assertEqual((kept['sha256'], sorted(kept['files'])), (digest, sorted(self.folder_files(ws.imported / name))))
         self.assertEqual(answer['next'], 'mapmaker prepare %s' % name)
         self.assertEqual(self.stores(), before)
-        # now the workspace's own: prepared from there; once its export is in the cache, present
+        # The local copy needs preparation until the export covers the current companion files too.
         code, answer = self.run_in(ws, 'fetch', '--from-key', 'on-import', '--editor', self.editor_url)
         self.assertEqual(answer['data']['needs'][0]['next'], 'mapmaker prepare %s' % name)
-        sf.write_scene(ws.cache, sf.scene_data(name=name, sha=digest))
+        scene = sf.write_scene(ws.cache, sf.scene_data(name=name, sha=digest))
+        code, answer = self.run_in(ws, 'needs', 'on-import')
+        self.assertEqual((code, answer['data']['needs'][0]['state']), (0, 'missing'), answer)
+        key = catalogue.import_key((entry['package'], entry['records'], self.game))
+        (scene.parent / catalogue.IMPORT_RECEIPT).write_text(key, encoding='ascii', newline='\n')
         code, answer = self.run_in(ws, 'fetch', '--from-key', 'on-import', '--editor', self.editor_url)
         self.assertEqual(answer['data']['needs'][0]['state'], 'present')
         # settled: asked again, all of it is here, and nothing more is to be made

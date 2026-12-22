@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 class Element {
   constructor(tag) { this.tagName = tag; this.children = []; this.dataset = {}; this.listeners = {}; }
   append(...c) { this.children.push(...c); }
+  querySelector(selector) { return this.children.find(c => c.className?.split(' ').some(name => '.' + name === selector)) ?? null; }
   getContext() { return { drawImage: () => {} }; }
   addEventListener(type, f) { (this.listeners[type] ??= []).push(f); }
 }
@@ -17,6 +18,7 @@ const asked = [];
 const els = { box: new Element('div'), list: new Element('div'), note: new Element('p'), foot: new Element('p'), tag: new Element('select'),
               sort: new Element('select'), favourites: new Element('input'), inMap: new Element('input'), all: new Element('button'),
               filter: new Element('input') };
+els.box.append(Object.assign(new Element('details'), { id: 'modelDetails', className: 'fold librarydetails', hidden: true }));
 const tab = createModelsTab({ els, listing: async () => ({ models: [] }), onChoose: () => {}, prepare: async id => { asked.push(id); return null; },
                               paint: () => true, release: { holding: false, snapshot: () => ({}), releaseWhenIdle: async () => {} },
                               placements: () => 0, onAll: () => {} });
