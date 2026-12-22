@@ -1101,6 +1101,8 @@ For every change, including fixes, answer these questions during design and befo
    Check the affected shipped examples, workspace updates and release files too.
 4. Does the ledger entry give the discovery path and evidence, or explain why there is no agent impact?
    Missing support for a changed task leaves the work unfinished.
+5. If anything a user sees or does changed, did the [UI review](UI-GUIDELINES.md#5-review-every-ui-change)
+   cover every affected surface, with fixes rechecked and the outcome in the ledger?
 
 Before a commit that adds a module, a function longer than a screen, or a reader or writer of a format:
 

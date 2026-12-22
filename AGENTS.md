@@ -71,11 +71,12 @@
   checklist (section 6) before a commit that adds a module, a long function, or a reader or writer of a format. The
   `repo` suite's structure test holds the rules a test can (the page's and the release's imports, the import path,
   the compiler's families); sizes are guidance, listed by `python -B tools/repo/tests/test_structure.py --sizes`.
-- **A change to what the editor's user sees or does follows [UI-GUIDELINES.md](UI-GUIDELINES.md):** edit in the 3D
-  view with handles and gizmos where that can be done, without crowding it; one way to do a thing, in the stylesheet's
-  parts; short panels, and buttons that look like buttons. For a larger change (a new window, panel or view, or one
-  laid out anew) show the user a few mock designs first and build the one chosen (its section 4). Every thing in the view takes
-  the same controls (its section 2's table); a view's gizmo is made by `view_gizmo.js`.
+- **Review every change to what the editor's user sees or does**, including small fixes, text and shared styles.
+  Follow [UI-GUIDELINES.md](UI-GUIDELINES.md). For larger changes, show a few mock designs first and build the
+  one the user chooses (section 4). Keep the 3D view clear, use the common controls (section 2) and make each
+  view's gizmo with `view_gizmo.js`. Before committing, have a separate agent inspect and try every affected
+  surface. If none is available, follow the fallback in the [review procedure](UI-GUIDELINES.md#5-review-every-ui-change).
+  Act on the findings, recheck the fixes and record the outcome in the ledger.
 - **Every change, fix and new feature must work for agents and be discoverable from the installed editor.**
   Apply [the agent checklist](ARCHITECTURE.md#6-a-checklist-for-a-change) when planning and before committing.
   Deliver the affected `mapmaker` command or API, help, shipped skill guidance and behaviour tests with the change.

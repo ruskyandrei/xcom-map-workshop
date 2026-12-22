@@ -3,7 +3,7 @@
 This is for anyone who changes what the editor's user sees or does, person or agent: a control, a panel, a window, a
 marker in the view. [ARCHITECTURE.md](ARCHITECTURE.md) says where the code goes; this says what the result should be
 like. Section 1 is editing in the 3D view, section 2 keeping the interface one thing, section 3 panels, messages and
-buttons, section 4 what to do before a larger change, and section 5 is a checklist.
+buttons, section 4 what to do before a larger change, and section 5 how to review every UI change.
 
 It describes the interface as it is meant to be. A change that sets a new pattern (a new kind of handle, a new place
 for controls, a new style) writes the pattern here in the same commit.
@@ -181,9 +181,14 @@ for controls, a new style) writes the pattern here in the same commit.
 
 - **A panel holds what is needed to act on the thing, and no more:** its name, what state it is in, its controls. It
   does not repeat what the view shows or what another section says.
-- **Explanation is kept out of the way.** How a panel works goes behind its info button (`.howbutton`, with the text
-  in `.how`); what a control does goes in its tooltip (`title`), with its key. Sections used less fold, with their
-  value on the shut line.
+- **Lead with the decision.** Put the current selection, the values that matter and the primary action together.
+  Keep consequences visible before committing an action. Put longer instructions behind the info button
+  (`.howbutton`, with the text in `.how`). Only fold secondary material with multiple useful rows of information
+  or controls. Show its value on the closed line. Put a single useful detail in the parent and remove filler.
+- **Make comparisons easy.** Use a bar, diagram or chart when it makes the answer quicker to see. Give the
+  units, the reference for each bar and the source or revision. Mark estimates and stale data. In Build and Play,
+  show disk size, custom asset share and estimated custom asset memory up front. Pair axis letters with the
+  view's colours even when unselected (X red, Y blue, Z green). Keep Turn neutral.
 - **State is shown short:** a chip, a count, a mark on the control that changed. A sentence is for what the user has
   to know before acting.
 - **A message says what will happen in the game, in one sentence.** A warning is for what can cause a problem in the
@@ -192,8 +197,9 @@ for controls, a new style) writes the pattern here in the same commit.
   an icon where the editor has one for the action. The action a panel or a dialog is there for is in the accent
   colour (`.primary`, `.labelled`). Bare text that acts on a click (the `.link` style) is not used for a new control;
   the few there are get a button's look when their panel is next changed.
-- A panel is looked at in a narrow window too (1280, 1024 and 800 wide): it stays clear of the other panels, and its
-  rows still read.
+- Use compact icons for familiar actions. Give them accessible names and short text tips on hover and keyboard
+  focus, including shortcuts. Let Escape dismiss custom tips. Leave space between targets and keep a text
+  label where the icon could be ambiguous.
 
 ## 4. Before a larger change: mock designs
 
@@ -213,9 +219,32 @@ For a larger change, before any of it is built:
 The mock designs are working material, kept in `private/` with every other picture: they do not go into the
 repository.
 
-## 5. A checklist for a change
+## 5. Review every UI change
 
-Before a commit that changes what a user sees:
+This applies to new UI and to every change in appearance or interaction, including a label, a style, a shortcut
+or a bug fix. Review the affected surfaces, including other users of a shared part. Section 4's design choice
+still applies to larger changes.
+
+1. **Capture the task.** List the affected panels, dialogs, menus and views. Save comparable before and after
+   renders with realistic data in `private/shots/`. For new UI show the entry point and the new state. Include
+   relevant variants such as map and prefab, empty and busy lists, errors, long names and expanded details.
+2. **Get an independent pass before committing.** Give a second agent who did not make the change the task,
+   existing capabilities, this guide, the renders and steps to try the interaction. Ask them to inspect and
+   try each affected surface, then report a finding with its impact and a suggested fix, or a pass. Only if
+   a separate reviewer is unavailable, do a distinct visual and interaction pass yourself and record why.
+3. **Check the result.** Can someone tell at a glance what is selected, what matters and what to do next?
+   Check the items below. Try the task with pointer and keyboard, including focus, tooltips, disabled states,
+   scrolling and dismissal where relevant. For affected layouts, check widths of 1280, 1024 and 800 pixels
+   and a short window. For a shortcut or wording fix, exercise the task that uses it.
+   Inspect at actual size. Keep signed decimals intact and actions reachable. Check that existing capabilities
+   such as selecting a whole folder or just the visible results still work and have clear scope. Check that
+   resizing or opening details preserves the selection and any edits.
+4. **Resolve findings.** Assess each suggestion against the task and the existing behaviour. Apply worthwhile
+   fixes, repeat the interaction, capture the revised result and run the targeted checks. Summarise the scope,
+   independent review or fallback, evidence, fixes and remaining gaps in the change's ledger entry. Keep images
+   private and log any unresolved editor bug in [KNOWN-BUGS.md](KNOWN-BUGS.md).
+
+Use these questions in the review.
 
 1. Could this be edited or shown in the 3D view rather than in fields (section 1)?
 2. With it on, can every handle and marker near it still be told apart and clicked?
