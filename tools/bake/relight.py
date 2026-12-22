@@ -1208,15 +1208,19 @@ def assemble_component(p, work, parts, scene=None, after=None, exact=False):
     delta = None
     only_changed = False
     ours = np.ones(len(world), bool)
+    grass = None
     if fresh:
         # nothing of the textures' own is kept: black where our light doesn't reach
         black = np.zeros_like(orig_dmc)
         images, scale, rest, ours = absolute_images(coef, geo, covered, black, black, [1.0, 1.0, 1.0], None, ours)
         if work['mesh']['mesh'] == 'XComStarterGeo.Starter_Grass':
+            import starter_joins
             import starter_lighting
             mesh = lightmap_texels.component_mesh(p, work['ci'])
             corners, _ = lightmap_texels._texel_space(mesh, fields, work['size'])
-            starter_lighting.pad_top(images, corners[4:8] - [x0, y0])
+            top = corners[4:8] - [x0, y0]
+            starter_lighting.pad_top(images, top)
+            grass = starter_joins.capture(lightmap_texels.world_matrix(p, work['ci']), top, covered, images, scale)
         flat = codec.encode(coef)['dmcLinear'].sum(1)
         delta = dict(maxFlatChange=float(flat.max(initial=0.0)), texelsChanged=int(len(world)))
     elif mode == 'delta':
@@ -1298,7 +1302,7 @@ def assemble_component(p, work, parts, scene=None, after=None, exact=False):
                   bounce=stats,
                   lightList=[{k: v for k, v in l.items() if k not in ('guid', 'guids')} for l in active])
     return dict(report=report, images=images, before=before, after=relit_flat, covered=covered, scale=out['dmcScale'],
-                fields=fields, onlyChanged=only_changed)
+                fields=fields, onlyChanged=only_changed, **({'grass': grass} if grass else {}))
 
 
 def relight_component(p, path, scene=None, checker=None, after=None, source=None, fresh=False, reach=None,
@@ -2242,6 +2246,8 @@ def run_pieces(args, p, scene, after, scene_args, before_args, after_args, optio
     bt.phase('tracing')
     bt.progress('Relighting pieces', len(taken), len(todo))
 
+    grass = []
+
     def on_piece(path, r, error, failed, spent, memory):
         if isinstance(path, tuple):         # a shadow map
             shadow_results[path[1]] = (r, error)
@@ -2252,6 +2258,8 @@ def run_pieces(args, p, scene, after, scene_args, before_args, after_args, optio
         if r is not None and r.get('unchanged'):
             if kept is not None and path in keys:
                 kept.save(keys[path], r, True)
+        elif r is not None and r.get('grass'):
+            grass.append(r)     # fresh starter planes need their neighbours before the preview
         elif r is not None:
             # the previews are written as the pieces come in; the rest is put in the map's order below
             preview(r['before'], r['after'], r['covered'], args.out / f"{args.variant}-{path.split('.')[-2]}.png")
@@ -2284,6 +2292,16 @@ def run_pieces(args, p, scene, after, scene_args, before_args, after_args, optio
             bt.count('privateScenes')
     start_args = (None, None, None) if prepared is not None else (scene_args, before_args, after_args)
     peak_memory = run_jobs(queue, jobs, (str(args.src), *start_args, args.checker, options, prepared), on_piece, memory)
+    if grass:
+        import starter_joins
+        starter_joins.join(grass)
+        for r in grass:
+            before, covered = r.pop('before'), r.pop('covered')
+            relit = flat_light(r['images']['nac'], r['images']['dmc'], r['scale'])
+            r.pop('after')
+            report = r['report']
+            report['flatLight'] = flat_light_stats(before[covered].sum(1), relit[covered].sum(1))
+            preview(before, relit, covered, args.out / f"{args.variant}-{report['component'].split('.')[-2]}.png")
     for path in taken:      # a kept piece's preview
         r = results[path][0]
         if not r.get('unchanged'):
