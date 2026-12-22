@@ -39,8 +39,9 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Since.** Recorded on the 26 × 34 blank in F-872 and reproduced on 45 × 54 in Workshop 0.11.1.
 - **Workaround.** Check the listed coordinates and keep critical starting positions clear of them.
   Test deployment in battle. There is no verified fix in the editor.
-- **Cause.** Some original floors have empty outgoing link lists. Connecting newly built floors
-  leaves those untouched records in place.
+- **Cause.** Some original floors have no incoming or outgoing steps. Connecting replacement
+  floors leaves those untouched records in place. On 22 December, fresh Quick builds on both
+  the default 54 × 54 × 12 grid and a 26 × 34 × 8 grid each had 18 such unreachable stops.
 - **Finding.** [F-1007 and F-872](research/findings-register.md), [EXP-216](research/experiments/EXP-216-starter-ground-colours.md).
 
 ### KB-208 · Dark lines across the ground on a New map
@@ -49,11 +50,13 @@ line, and its finding in the [findings register](research/findings-register.md) 
   the grass and any change of colour. The floor is continuous.
 - **Since.** Seen on 20 December 2026 with Workshop 0.11.1 and LWR 3.00.01. The original blank
   mesh already samples the edge of its lighting.
-- **Workaround.** There is no verified editor setting for the line. Changing the texture repeat
-  leaves the lightmap coordinates alone. The trial with an inset chart has not shipped.
+- **Workaround.** On a flat LWR New map, **Starter ground → Use Ground Forest Dirt**
+  applies the lighting correction to intact starter planes. This also changes their finish.
+  Changing texture repeat alone leaves the lightmap coordinates unchanged.
 - **Cause.** The stock top's lightmap coordinates sample neighbouring dark texels. Insetting the
   top's chart before lighting removed the line in a test package.
-- **Finding.** [F-1008](research/findings-register.md), [EXP-216](research/experiments/EXP-216-starter-ground-colours.md).
+- **Finding.** [F-1008](research/findings-register.md), [EXP-216](research/experiments/EXP-216-starter-ground-colours.md)
+  and [EXP-222](research/experiments/EXP-222-starter-ground-paint.md).
 
 ### KB-136 · A model that burned before it blew burns again after a load, as the game's own cars do
 
@@ -62,7 +65,7 @@ line, and its finding in the [findings register](research/findings-register.md) 
   rest of the battle; its blast's damage is also run again at the load (nobody was hurt). This is the game's own
   behaviour: its cars are built the same way and go through the same load, so a car that burned and blew relights
   too. It is left as the game has it.
-- **Since.** 19 December 2026 (the asset library's stage B1 trial, EXP-198), on the asset library branch only.
+- **Since.** Seen on 19 December 2026 in EXP-198. The asset library is now on main.
 - **Workaround.** Turn off **Burns first** or use `mapmaker asset set <id> --burns-first off` before building.
   This avoids the returning fire. The game can still replay blast damage. The asset panel and
   `model-burn-replay` warning flag the risk without changing the chosen preset.
@@ -315,14 +318,15 @@ line, and its finding in the [findings register](research/findings-register.md) 
   boxes of every building, the added ones too.
 - **Finding.** [F-290](research/findings-register.md).
 
-### KB-55: A bush copied under another copy is warned of as a floor without standing room
+### KB-55 · A copied bush can count as a floor in compile checks
 
 - **What happens.** The compile report warns that a copied bush, fern or rubble pile "has" another copy "less than
   150 units over" its tiles, so they "won't be walked on". This happens when a copy hangs over it within 150, for
-  example a bush on a crest whose box reaches over a bush at the foot. The game's bushes and rubble give no floor and
-  block no one, so nothing in the game changes.
+  example a bush on a crest whose box reaches over a bush at the foot. The same mistake can hide
+  the `mission-capture` warning for an EXALT hold area with no floor. The bush provides no footing.
 - **Since.** The floor-headroom warning (F-71, November 2026).
-- **Workaround.** Read it as a note for such pieces, or keep the higher piece's box off the lower one's tile middles.
+- **Workaround.** Check for a real floor in the built hold area and a route to a stop on it.
+  On a working copy, remove the decoration and compile again to check for a missing warning.
 - **Cause.** The compiler, and the page's added floors, take every copy 40 or less high as a floor unless a flag
   edit turns its floor off. They never read the donor's own flags, which give these pieces no floor.
 - **Finding.** [F-314](research/findings-register.md).
@@ -349,8 +353,8 @@ line, and its finding in the [findings register](research/findings-register.md) 
   floor tiles, and the view highlights none of the added ones. The panel can say no unit can stand in it while the
   Build counts the added floor and plays it.
 - **Since.** The hold area's floor tiles in the EXALT view (EXALT missions plan, 5 December 2026).
-- **Workaround.** Trust the compile's checks over the panel's count: the compiler counts the added floors, and warns
-  (mission-capture) only where a hold area has no floor tile left.
+- **Workaround.** The compiler counts added floors, but a decorative copy can also pass that check
+  (KB-55). Check the built floor and a route into the area before relying on the objective.
 - **Cause.** `holdTilesOf` (exalt_wiring.js) reads the export's `tactical.floorTiles` alone, while the compiler
   (`mission_edits` capture check) adds the project's floors (`floor_edits.added_floors`, `floor_now`).
 - **Finding.** None: read from the code (the EXALT branch's Codex review, its finding 14).

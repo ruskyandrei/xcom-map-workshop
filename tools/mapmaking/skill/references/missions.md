@@ -53,8 +53,11 @@ of them are checked in the compile report first and confirmed in the game.
   no base mission uses that level, even when its donor objects are available. Prepare the map again
   after an editor upgrade and rebuild older variants before exporting a pack. Unplaced donor parts leave
   the variant's copy (`mission-exalt-unplaced`). Hold areas go by whole tiles.
-- **A hold area on a floor the project adds** shows no floor tiles in the EXALT view's panel, though the Build counts
-  the added floor. Trust the compile's check (`mission-capture` warns only where a hold area has no floor tile).
+- **Check a hold area on an added floor after building.** The EXALT panel can miss the floor.
+  The compiler counts added floors, but a low decoration such as a copied bush can also clear
+  `mission-capture`. Check that a unit can stop inside the area at its intended height and
+  [trace a route](cover-audit.md) to that tile. If in doubt, remove the decoration on a working
+  copy and compile again.
 - **What EXALT removes:** the map's terror dressing and fog pods are tagged for removal by every EXALT level's
   script. The project's EXALT cleanup (game rules, or Keep dressing, and per-actor choices) decides what stays.
 - **Inspect the impact sites in both missions.** EXALT's rules take the abduction's pods and vapour, but loose floor

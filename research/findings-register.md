@@ -754,7 +754,9 @@ no separate grass normal. Check the active inputs and preserve the receiver's ph
 The line on starter ground disappeared with lighting off. Insetting each end of the trial top's
 lightmap UV range by 2/62 lifted mean brightness along the join from 51.98 to 65.31 against 66.43
 nearby. Applied before relighting, the change let a single caster shade a four-block junction
-without repeating the shadow. This trial chart correction has not shipped. KB-208.
+without repeating the shadow. The [starter drawing](../tools/bake/starter_draw.py) now applies
+that inset to assigned starter ground. [EXP-222](experiments/EXP-222-starter-ground-paint.md)
+found a continuous path across four planes. Unassigned ground retains the stock chart (KB-208).
 
 ### F-1007 · A starter road can retain the original actors and their stored routes
 
@@ -764,7 +766,12 @@ through four starter blocks. A soldier crossed the joins. Both blank recipes, a 
 a grown layout kept the same owners and world data in the plain, assigned and painted cases.
 On 45 × 54, 18 stops lacked outgoing links even on unmodified ground. The predicted graph reached
 all 2,430. This repeats the bare case of F-872 and differs from losing all links on replacement.
-KB-209.
+
+**Rechecked offline** (22 December 2026, KB-209). Create two untouched LWR maps with
+`mapmaker blank`, one at the default size and one with `--size 26 34 8`. Compile, build with
+`--quick` and run `mapmaker check build <key> --only start`. The default grid reached 2,898
+stops over saved links and 2,916 after the predicted rebuild. The smaller grid reached 866 and
+884 respectively. Both reported `start-cut-off`. These counts do not establish a failed deployment.
 
 ### F-1006 · A native winding dirt track crossed made ground in both Build modes
 
@@ -6780,9 +6787,17 @@ flags read offline. No game run.)
   and Floor off in the piece flags roles. A crest bush whose box hangs over a foot bush's tile middle therefore
   raises a warning about a floor that is never there. The page's `selection.js` takes its added floors by the same
   rule.
-- **What follows.** A warning only: the Build makes the same map either way. The fix would read the donor's floor
-  role for a copy with no flag edit, in both the compiler and the page (their added-floor cases are shared in
-  `tools/viewer/tests/added_floor_cases.json`). The S8 generator keeps its dressing clear of the rule instead.
+- **Rechecked offline** (22 December 2026, export 66). On URB_Bar use a Data Recovery mission
+  from URB_PoliceStation_CNH. Place a one-tile hold area and its target over (40, 10) from
+  Z 512 to 704. The original floor is at Z 0. With the other objectives placed, the compiler
+  gave `mission-capture` for the empty area. An invisible floor at Z 512 cleared the warning.
+  Replacing that floor with only a copy of StaticMeshActor_30, a bush with collision and floor
+  off, also cleared it. The [capture check](../tools/editor/mission_edits.py) includes the
+  [estimated added floors](../tools/editor/floor_edits.py). The EXALT panel has the separate
+  limitation in KB-59. This check measured compilation only.
+- **What follows.** The estimate can mask a missing floor as well as raise a false headroom warning.
+  The compiler and page should read the donor's floor role for a copy with no flag edit. They share cases in
+  `tools/viewer/tests/added_floor_cases.json`. The S8 generator keeps its dressing clear of the rule instead.
 
 ### F-670 · A model's tile forecast turns with it about a tile corner: its four quarter turns give one answer, turned
 **Read** (19 December 2026, asset library stage L2b: [`test_asset_tiles.py`](../tools/viewer/tests/test_asset_tiles.py)).
