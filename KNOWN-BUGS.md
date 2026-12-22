@@ -31,19 +31,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   light and shadow textures and original plane transforms.
 - **Finding.** [F-1018](research/findings-register.md), [EXP-224](research/experiments/EXP-224-painted-surfaces.md).
 
-### KB-209 · Some starter tiles have no stored route to the squad
-
-- **What happens.** `mapmaker check build` can report `start-cut-off` even for a bare New map.
-  The spawn check uses the saved routes before the battle rebuilds them. The rebuilt graph
-  reaches all the tested tiles.
-- **Since.** Recorded on the 26 × 34 blank in F-872 and reproduced on 45 × 54 in Workshop 0.11.1.
-- **Workaround.** Check the listed coordinates and keep critical starting positions clear of them.
-  Test deployment in battle. There is no verified fix in the editor.
-- **Cause.** Some original floors have no incoming or outgoing steps. Connecting replacement
-  floors leaves those untouched records in place. On 22 December, fresh Quick builds on both
-  the default 54 × 54 × 12 grid and a 26 × 34 × 8 grid each had 18 such unreachable stops.
-- **Finding.** [F-1007 and F-872](research/findings-register.md), [EXP-216](research/experiments/EXP-216-starter-ground-colours.md).
-
 ### KB-208 · Dark lines across the ground on a New map
 
 - **What happens.** A straight dark line can run along a join between starter planes. It crosses

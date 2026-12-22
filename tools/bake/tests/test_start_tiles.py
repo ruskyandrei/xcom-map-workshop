@@ -37,6 +37,49 @@ def value(store, t, fmt='<I'):
     return struct.unpack_from(fmt, v[0], 0) if v and v[1] else None
 
 
+class StarterSteps(unittest.TestCase):
+    def setUp(self):
+        from types import SimpleNamespace
+        self.left, self.hole, self.right = tiles = [(x, 1, 0) for x in range(3)]
+        self.m = tile_links.Map.__new__(tile_links.Map)
+        self.m.dims = (3, 2, 2)
+        self.m.static = {t: FLOOR | start_tiles.tile_build.VALID for t in tiles}
+        self.m.floor = {t: dict(actor=1, loc=t, normal=(0, 0, 1), ramp=0, volume=4, links=[]) for t in tiles}
+        self.m.cover = {}
+        self.samples = {self.left: [tile_links.link(self.hole)],
+                        self.hole: [tile_links.link(self.left), tile_links.link(self.right)],
+                        self.right: [tile_links.link(self.hole, types=(4, 7))]}
+        self.predict = SimpleNamespace(tile=self.samples.get)
+
+    def plan(self, protected=()):
+        import starter_routes
+        return starter_routes.steps(self.m, self.predict, {self.hole}, set(self.m.floor), set(protected))
+
+    def test_only_mutual_steps_touching_the_hole_with_no_replacement(self):
+        special = tile_links.link(self.right, types=(5, 7))
+        self.m.floor[self.left]['links'].append(special)
+        plan = self.plan()
+        self.assertEqual(set(plan), {self.left, self.hole})
+        self.assertEqual(plan[self.left]['floor']['links'], [special, tile_links.link(self.hole)])
+        self.assertEqual(plan[self.hole]['floor']['links'], [tile_links.link(self.left)])
+        for t, row in plan.items():
+            self.assertTrue(row['linksOnly'])
+            self.m.floor[t] = row['floor']
+        self.assertFalse(self.plan())
+
+    def test_diagonal_occupied_missing_and_raised_tiles(self):
+        self.assertFalse(self.plan([self.left]))
+        self.m.static[self.left] |= tile_links.OCCUPIED
+        self.assertFalse(self.plan())
+        self.m.static[self.left] &= ~tile_links.OCCUPIED
+        self.m.floor[self.left]['loc'] = (0, 1, 8)
+        self.assertFalse(self.plan())
+        self.m.floor.pop(self.left)
+        self.assertFalse(self.plan())
+        start_tiles.clear_phantom_floors(self.m)
+        self.assertFalse(self.m.flag(self.left) & FLOOR)
+
+
 class Around(unittest.TestCase):
     def test_a_tile_round_a_change_reaches_one_each_way_a_level_under_and_two_over(self):
         out = start_tiles.around({(5, 5, 3)}, (10, 10, 12))

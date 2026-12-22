@@ -3071,6 +3071,16 @@ class Build:
         # an imported base's streams the install lacks ship with the build, under the variant's names
         replace.update(self.library_stream_copies(cooked_dir, records, replace))
         rain = self.add_rain(cooked_dir)
+        routes = None
+        if self.doc.get('blankBase'):
+            paths.use('bake')
+            import starter_routes
+            try:
+                routes = starter_routes.repair(self.install_base, cooked_dir / (self.variant + '.upk'), self.doc,
+                                                (self.diagonal or {}).get('marks', []), self.install_cooked)
+            except (OSError, ValueError, KeyError, struct.error) as error:
+                raise BuildError('Could not check starter routes: %s' % error) from None
+            self.stage('starterRoutes', **routes)
         self.compress(cooked_dir)
         # what the user's assets add to the map, read from the final package (model_weight.py; the plan's 10.8)
         self.asset_weight = self.weigh_assets(cooked_dir / ('%s.upk' % self.variant))
@@ -3151,6 +3161,7 @@ class Build:
                  # the game materials named on its made pieces' zones: where each came from, what it brought
                  # (build_materials.py; asset_pins.build_changes reads its maps' digests)
                  **({'namedMaterials': named} if named else {}),
+                 **({'starterRoutes': routes} if routes else {}),
                  **({'starterSurface': self.starter_result} if self.starter_result else {}),
                  # (and what they added to the package this one replaces: the Build window's change since the last build)
                  **({'assetWeightBefore': weight_before} if weight_before is not None else {}),

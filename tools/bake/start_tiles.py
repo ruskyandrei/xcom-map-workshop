@@ -164,6 +164,14 @@ def relink_steps(m, planned, fresh, predictor):
     return made
 
 
+def clear_phantom_floors(m):
+    # A grown strip can inherit a level's common floor bit without a floor record. The link
+    # sweeps need a height at both ends. Ignore these flags only in the predictor's copy.
+    for t, flags in m.static.items():
+        if flags & tile_rule.FLOOR and t not in m.floor:
+            m.static[t] = flags & ~tile_rule.FLOOR
+
+
 def link_new_floors(ld, planned):
     """Join the new floors in time for the spawn check. Repair stale steps (KB-74).
     Overlay all the changes before predicting any link, including both ends of stairs and ladders."""
@@ -183,11 +191,7 @@ def link_new_floors(ld, planned):
             m.coverloc.pop(t, None)
         else:
             m.coverloc[t] = r['location']
-    # A grown strip can inherit a level's common floor bit without a floor record. The link
-    # sweeps need a height at both ends. Ignore these flags only in the predictor's copy.
-    for t, flags in m.static.items():
-        if flags & tile_rule.FLOOR and t not in m.floor:
-            m.static[t] = flags & ~tile_rule.FLOOR
+    clear_phantom_floors(m)
     predictor = tile_links.Predictor(m, ld.world, ld.p)
     bt.count('linkSources', len(fresh))
     links = {}

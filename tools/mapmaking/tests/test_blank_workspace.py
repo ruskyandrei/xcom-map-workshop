@@ -172,6 +172,15 @@ class NewMap(unittest.TestCase):
         self.command('generate', 'dock')
         self.assertNotIn('postProcess.XComFogOfWarColor', colours())
 
+    def test_untouched_starter_stores_mutual_steps_before_the_rebuild(self):
+        workspace_server.start(self.ws, ports=[8794])
+        self.command('blank', 'Plain', '--key', 'plain', '--size', '45', '54', '12')
+        self.command('compile', 'plain')
+        self.command('build', 'plain', '--quick')
+        start = self.command('check', 'build', 'plain', '--only', 'start')['coverage']['start']
+        self.assertEqual((start['cutOff'], start['reachedStored']), (0, 45 * 54))
+        self.assertEqual(start['storedLinks'], 18556 + 214)
+
     def test_new_map_ground_keeps_startup_routes(self):
         workspace_server.start(self.ws, ports=[8794])
         self.command('blank', 'Field', '--key', 'field', '--size', '26', '34', '8')

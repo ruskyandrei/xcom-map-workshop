@@ -27,7 +27,9 @@ the game shows.
   - For a decorative skin, keep the plates and set `flags={'floor': False}` on `d.ground`. Place the skin's
     top at least 2 units above the plates' drawn top (2 units) so they don't show through at a distance.
   - Run `mapmaker build <key> --quick` and `mapmaker check build <key> --only start`. Investigate
-    `start-cut-off` along the replacement's edges. The starter plates themselves can have gaps at their seams.
+    `start-cut-off` along the replacement's edges. Quick and baked builds reconnect isolated stops on intact
+    starter plates only where ordinary steps are legal both ways. A remaining warning identifies a difference
+    in the routes available during the spawn check. Verify deployment separately in a fresh battle.
 - **Laid ground reaches every wall.** Snow laid in rectangles left bare asphalt in strips beside buildings, and its
   edge stood over it as a ledge. Tuck a patch a few units into the wall it ends at, and look at the foot of every
   building on all four sides at ground level.

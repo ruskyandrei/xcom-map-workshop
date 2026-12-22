@@ -12714,6 +12714,15 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
 
 ## Toolchain
 
+### F-1040 · Missing steps on starter maps
+
+**Verified in packages** (22 December 2026). On the [EXP-234](experiments/EXP-234-release-rechecks.md)
+blank, [starter routes](../tools/bake/starter_routes.py) added 214 ordinary steps across 52 rows
+without changing old links, floor fields or other stores. Checking the final Quick and full packages
+reached all 2,430 destinations. The same test passed on 54 × 54, 37 × 41, 26 × 34 and an 18 × 19
+crop with four isolated stops. No second pass changed the result. This closes the stored gap
+in KB-209. No fresh deployment was attempted.
+
 ### F-1039 · Release checks on starter maps, ladders, cover and building floors
 
 **Open** (22 December 2026, [EXP-234](experiments/EXP-234-release-rechecks.md)).
