@@ -1,0 +1,23 @@
+[
+  {"label":"Low","actor":"XComDecoFracLevelActor_17","location":[-1152,864,16],"rotation":[0,49152,0],
+   "generated":{"kind":"fracWall","version":1,"wall":{"x0":-384,"x1":192,"openings":[],"seed":2,"storeys":1}},
+   "box":[-1164,-1140,680,1240,0,208],"listed":[["XComBuildingVolume_0",0,1]]},
+  {"label":"Tall","actor":"XComDecoFracLevelActor_17","location":[-1056,864,16],"rotation":[0,49152,0],
+   "generated":{"kind":"fracWall","version":1,"wall":{"x0":-384,"x1":192,"openings":[],"seed":1}},
+   "box":[-1068,-1044,680,1240,0,400],"listed":[["XComBuildingVolume_0",0,2]]},
+  {"label":"Block","actor":"XComLevelActor_131","location":[-1000,600,220],"rotation":[0,0,0],
+   "generated":{"kind":"ground","version":1,"ground":{"shape":"block","x0":0,"x1":96,"y0":0,"y1":96,"height":64,"look":"dirt"}},
+   "box":[-1000,-904,600,696,220,284],"listed":[["XComBuildingVolume_0",1,0]]},
+  {"label":"Slab","actor":"XComFracLevelActor_3","location":[1300,1270,240],"rotation":[0,0,0],
+   "generated":{"kind":"fracSlab","version":1,"slab":{"x0":0,"x1":384,"y0":0,"y1":288,"seed":4}},
+   "box":[1300,1684,1270,1558,238,242],"listed":[]},
+  {"label":"Raised","actor":"XComFracLevelActor_3","location":[1300,1270,252],"rotation":[0,0,0],
+   "generated":{"kind":"fracSlab","version":1,"slab":{"x0":0,"x1":384,"y0":0,"y1":288,"seed":4}},
+   "box":[1300,1684,1270,1558,250,254],"listed":[["XComBuildingVolume_8",1,0]]},
+  {"label":"OutsideSlab","actor":"XComFracLevelActor_3","location":[980,1300,270],"rotation":[0,0,0],"hidesWithFloor":true,
+   "generated":{"kind":"fracSlab","version":1,"slab":{"x0":0,"x1":384,"y0":0,"y1":288,"seed":4}},
+   "box":[980,1364,1300,1588,268,272],"listed":[]},
+  {"label":"OutsideWall","actor":"XComDecoFracLevelActor_17","location":[1500,960,32],"rotation":[0,49152,0],"hidesWithFloor":true,
+   "generated":{"kind":"fracWall","version":1,"wall":{"x0":0,"x1":96,"openings":[],"seed":2,"storeys":1}},
+   "box":[1488,1512,872,952,16,224],"listed":[]}
+]

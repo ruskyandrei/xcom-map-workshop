@@ -1963,6 +1963,8 @@ def add_walls(g, p, items, grid, bake=True, assets=None, cache=None, report=None
                                 label=item.get('label'), mesh=made[name], meshName=name, bodySetup=made[name] + 1,
                                 fragments=0, vertices=out['counts']['vertices'], triangles=out['counts']['triangles'],
                                 solids=len(out['solids']), columns=0, painted=False, box=wall_box,
+                                # ground_collision turns collision on even for backdrop donors.
+                                **({'collides': True} if item['generated']['kind'] == 'ground' else {}),
                                 **({'skins': len(item['skinMaterials']), 'simpleCollision': simple_flags(item),
                                     'role': made_shell.role_of(item['generated']['shell']),
                                     'collides': made_shell.collision_mode(item['generated']['shell']) != 'none'}

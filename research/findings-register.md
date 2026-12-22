@@ -12714,6 +12714,15 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
 
 ## Toolchain
 
+### F-1044 · Reading back the generated building lists
+
+**Verified offline** (22 December 2026). Rebuilt the [EXP-234 cases](experiments/EXP-234-release-rechecks.md#building-lists)
+in Quick and baked form. Generated ground now lists on volume 3 floor 0 in Commercial Street
+and volume 3 floor 1 in Military Ammo, with both donors on each map. A forced block outside
+the volume no longer joins it. The prefab stage listed its generated block on the upper floor.
+Inspect the actual entries when checking ground. A missing ground-floor entry can escape
+the agent's floor report.
+
 ### F-1043 · A wall column can list a hidden helper
 
 **Package trial only** (22 December 2026). Repeated the [Bar wall case](experiments/EXP-234-release-rechecks.md#cover-and-objectives)

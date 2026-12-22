@@ -389,20 +389,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   flag it needs, has not been read.
 - **Finding.** [F-316](research/findings-register.md).
 
-### KB-63: A made ground shape on a backdrop piece is in no building's floor list
-
-- **What happens.** A ground shape made from numbers on a donor that collides with nothing (a backdrop plane, a
-  decoration) and standing inside a building is not put on that building's floor lists by the Build, so the game's
-  cutaway never hides it with its floor. A made shape (kind `shell`) is listed by its own collision; the older ground
-  kind still goes by its donor's.
-- **Since.** Ground shapes (November 2026). Confirmed in built package records on 22 December.
-- **Workaround.** Make the ground shape on a donor that collides.
-- **Cause.** `native_copy.list_made_walls` hands `buildings.rule` the donor, whose collision the rule tests; a ground
-  shape's own copy always collides. A made copy set to hide with its floor (`hidesWithFloor`) is also measured by
-  its donor's mesh at the copy's pose rather than its own box (`native_copy.list_forced`).
-- **Finding.** [F-1039](research/findings-register.md#toolchain),
-  [generated ground and forced floor lists](research/experiments/EXP-234-release-rechecks.md#building-lists).
-
 ### KB-64: A made piece on a sized donor whose mesh is set off from its actor is drawn beside where it is built
 
 - **What happens.** A wall, floor, ground shape or made shape made on a donor actor that is itself sized, and whose

@@ -133,6 +133,100 @@ class TodaysDonors(unittest.TestCase):
         self.assertEqual(mc.main_colour([bytes.fromhex('00000010'), bytes.fromhex('ff000010')], [1.0, 3.0]), 'ff000010')
 
 
+class GroundFloors(unittest.TestCase):
+    """KB-63. Ground blocks have their own geometry, class and collision in every building pass."""
+    def check_blocks(self, name, donor, control, at, offset, floor, mode='stock'):
+        import buildings
+        import native_copy
+        from package import Package
+        from test_model_floors import edit_of
+        path, why = labpaths.install_map(name)
+        if not (path and path.exists()):
+            self.skipTest(why)
+        p = Package(path)
+        original = p.by_name[native_copy.PL + donor]
+        self.assertFalse(native_copy.collides(p, original))
+        building = 'XComBuildingVolume_3'
+        before = {b['name']: b for b in buildings.survey(p)}
+        edit = edit_of(before, building)
+        if mode == 'resized':
+            edit['floors'][0]['boxes'][0][3] -= 96
+        x, y, z = at
+
+        def block(label, actor, loc, **extra):
+            shape = dict(shape='block', x0=0, x1=96, y0=0, y1=96, height=64, look='dirt')
+            return dict(actor=actor, label=label, location=loc, rotation=[0, 0, 0],
+                        generated=dict(kind='ground', version=1, ground=shape), **extra)
+
+        copies = [block('Block', donor, at), block('Control', control, [x + offset, y, z]),
+                  block('Outside', donor, [640, -960, 32], hidesWithFloor=True)]
+        if name == 'URB_CommercialStreet':
+            copies.extend([dict(block('Turned', donor, [768, 384, 128]), rotation=[0, 8192, 0]),
+                           block('End', donor, [1560, 256, 32])])
+        with tempfile.TemporaryDirectory() as tmp:
+            result = native_copy.build(native_copy.BuildState(path, Path(tmp), 'Blocks', copies, tiles=False,
+                                                              building_edits=[] if mode == 'stock' else [edit]))
+            q = Package(Path(tmp) / 'Blocks.upk')
+            names = {c['label']: q.name(c['export']).split('.')[-1] for c in result['nativeCopies']['copies']}
+            floors = {b['name']: b['floors'] for b in buildings.survey(q)}
+
+            def listed(label):
+                return [k for k, f in enumerate(floors[building]) for m in f['members'] if m['actor'] == names[label]]
+
+            self.assertEqual(q.cls(original), p.cls(original))
+            self.assertFalse(native_copy.collides(q, original))
+            self.assertTrue(native_copy.collides(q, q.by_name[native_copy.PL + names['Block']]))
+            self.assertEqual(listed('Control'), [floor])
+            self.assertEqual(listed('Block'), [floor])
+            if name == 'URB_CommercialStreet':
+                self.assertEqual(listed('Outside'), [])
+                self.assertEqual(listed('Turned'), [0, 1])
+                self.assertEqual(listed('End'), [] if mode == 'resized' else [0])
+
+    def test_ground_in_stock_and_edited_buildings(self):
+        for mode in ('stock', 'reprocessed', 'resized'):
+            with self.subTest(mode=mode):
+                self.check_blocks('URB_CommercialStreet', 'XComLevelActor_129', 'XComLevelActor_28',
+                                  [256, 256, 32], 192, 0, mode)
+
+    def test_retyped_ground_in_a_building(self):
+        self.check_blocks('URB_MilitaryAmmo', 'StaticMeshActor_2', 'XComLevelActor_12', [-1536, -576, 220], 384, 1)
+
+    def test_bar_listings_match_the_views_examples(self):
+        import buildings
+        import native_copy
+        from package import Package
+        from test_model_floors import edit_of
+        path, why = labpaths.install_map('URB_Bar')
+        if not (path and path.exists()):
+            self.skipTest(why)
+        cases = json.loads((HERE.parents[1] / 'viewer/tests/generated_listing_cases.json').read_text())
+        copies = [{k: v for k, v in c.items() if k not in ('box', 'listed')} for c in cases]
+        edits = [edit_of({b['name']: b for b in buildings.survey(Package(path))}, 'XComBuildingVolume_0')]
+        # The two segments of the four-storey wall the page draws as one mesh.
+        tower = dict(id='tower', floors=[dict(boxes=[[800, -1200, z, 1400, -480, z + 192]])
+                                         for z in range(0, 960, 192)])
+        copies.extend(dict(copies[1], location=[1000, -900, z], label=label)
+                      for label, z in [('Lower', 16), ('Upper', 416)])
+        copies.append(dict(copies[2], location=[1200, -720, 220], label='Landing'))
+        with tempfile.TemporaryDirectory() as tmp:
+            result = native_copy.build(native_copy.BuildState(path, Path(tmp), 'BarFloors', copies, tiles=False,
+                                                              building_edits=edits, buildings=[tower]))
+            q = Package(Path(tmp) / 'BarFloors.upk')
+            rows = buildings.survey(q)
+            names = {c['label']: q.name(c['export']).split('.')[-1] for c in result['nativeCopies']['copies']}
+            boxes = {r['label']: r['box'] for r in result['nativeCopies']['generatedWalls']}
+            for c in cases:
+                with self.subTest(c['label']):
+                    self.assertEqual([round(v, 4) for v in boxes[c['label']]], c['box'])
+                    self.assertEqual([[b['name'], k, m['cutdown']] for b in rows for k, f in enumerate(b['floors'])
+                                      for m in f['members'] if m['actor'] == names[c['label']]], c['listed'])
+            floors = next(b['floors'] for b in rows if b['name'] == result['nativeCopies']['buildings'][0]['copy'])
+            for label, want in [('Lower', (0, 2)), ('Upper', (2, 4)), ('Landing', (1, 0))]:
+                self.assertEqual([(k, m['cutdown']) for k, f in enumerate(floors)
+                                  for m in f['members'] if m['actor'] == names[label]], [want])
+
+
 class StaticMeshActorDonor(unittest.TestCase):
     """(F-130, EXP-78 run F) a ground shape copied from a StaticMeshActor (URB_MilitaryAmmo's dirt, StaticMeshActor_67) is
     made an XComLevelActor: the game's 3D cursor never picks a StaticMeshActor, and went through a made block's top."""
