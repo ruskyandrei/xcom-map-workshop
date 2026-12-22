@@ -12714,6 +12714,16 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
 
 ## Toolchain
 
+### F-1041 · Protecting original ladder descents after broad rebuilds
+
+**Verified offline** (22 December 2026). Repeated the [four Wildfire cases](experiments/EXP-234-release-rechecks.md#ladders).
+The original had no lost descent. The sight, block and combined edits initially lost two, three and two.
+Reopening Quick and baked builds after prioritising those tops gave zero losses across 19 ladders in
+each. The work sets retained 12,486, 11,238 and 13,370 tiles respectively. World data stayed identical
+during the order change. Another pass added no volume. Two incomplete stored climbs and three startup
+route warnings remained in each build. A top queued without its foot has no safe ordering repair.
+Streamed volumes, mission changes and movement after loading a save are outside this test.
+
 ### F-1040 · Missing steps on starter maps
 
 **Verified in packages** (22 December 2026). On the [EXP-234](experiments/EXP-234-release-rechecks.md)

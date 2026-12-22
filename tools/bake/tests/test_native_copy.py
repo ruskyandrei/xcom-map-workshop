@@ -29,6 +29,29 @@ sys.path.insert(0, str(HERE.parents[1] / 'lab'))
 import labpaths  # noqa: E402
 import fixtures  # noqa: E402
 
+class OriginalLadders(unittest.TestCase):
+    def test_stacked_climbs_share_one_priority_and_keep_unrelated_order(self):
+        import ladder_rebuild as lr
+        foot, middle, top = (0, 0, 0), (1, 0, 3), (2, 0, 6)
+        climbs = {a: dict(foot=f, top=t, stored=(True, True)) for a, f, t in
+                  [(1, foot, middle), (2, middle, top), (3, foot, middle)]}
+        order = {foot: 0, top: 1, middle: 2}
+        self.assertEqual(lr.priorities(climbs, order, {1, 3}), [top, middle])
+        self.assertEqual(lr.priorities(climbs, {top: 0, middle: 1, foot: 2}, {1, 2, 3}), [])
+        self.assertEqual(lr.priorities(climbs, order, {2}), [])
+
+    def test_top_only_never_widens_the_queue_and_missing_stored_links_need_a_foot(self):
+        import ladder_rebuild as lr
+        foot, top = (4, 3, 0), (4, 4, 3)
+        row = dict(top=top, foot=foot, stored=(True, True))
+        self.assertEqual(lr.after(row, {top: 0}), (True, False))
+        self.assertEqual(lr.priorities({8: row}, {top: 0}, {8}), [])
+        row['stored'] = (False, False)
+        self.assertEqual(lr.after(row, {}), (False, False))
+        self.assertEqual(lr.after(row, {foot: 0}), (True, True))
+        self.assertEqual(lr.priorities({8: row}, {foot: 0, top: 1}, {8}), [top])
+
+
 # URB_Bar as shipped: XCOM_BAR_UPK, else the LWR install's (tools/viewer/settings.py); without it the tests skip
 BAR, NO_BAR = labpaths.test_file('XCOM_BAR_UPK', labpaths.lwr_cooked('URB_Bar.upk'), 'URB_Bar.upk')
 # a map with no trigger volume at all (F-59), from the LWR install
@@ -1137,7 +1160,17 @@ class NativeCopy(unittest.TestCase):
             self.assertEqual([c.get('assembly') for c in sec], [move['id']] * 3 + [None])
             self.assertEqual([c['tiles'] is not None for c in sec], [True, False, False, True])
             self.assertEqual(m['nativeCopies']['assemblies'], [move])
-            self.assertEqual(m['nativeCopies']['level']['actorsAfter'] - m['nativeCopies']['level']['actorsBefore'], 3 + 1 + 1 + 1)
+            # The assembly's broad rebuild also reaches a stock ladder. Verify the extra
+            # volume separately from the four actors and two volumes belonging to the edit.
+            import ladder_rebuild
+            report = m['nativeCopies']['originalLadders']
+            volume, = report['added']
+            path = Path(d) / 'URB_BarCars.upk'
+            built = lighting.Package(path)
+            self.assertEqual(built.cls(volume), 'XComRebuildWorldDataVolume')
+            self.assertEqual(m['nativeCopies']['level']['actorsAfter'] - m['nativeCopies']['level']['actorsBefore'], 7)
+            self.assertTrue(any(r['topPlace'] == 0 and r['after']['down'] for r in report['climbs']))
+            self.assertFalse(ladder_rebuild.protect(p, path, []))
 
     # the ladder's copy of the test below
     LADDER = dict(actor='XComLadder_3', location=[-1680.0, 528.0, 16.0], rotation=[0, 0, 0],

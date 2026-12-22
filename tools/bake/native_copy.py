@@ -2985,7 +2985,7 @@ def hide_van_buildings(g, p, gone, edited=()):
     return out
 
 
-def add_to_level(g, p, actors, *, before_rebuild=()):
+def add_to_level(g, p, actors, *, before_rebuild=(), reordering=()):
     """Append actors and place any priority volumes before the first existing rebuild volume. A rebuild volume made
     as several (add_rebuild_volume's `fitted`) is listed with the others right after it."""
     more = getattr(g, 'rebuild_more', {})
@@ -2995,7 +2995,7 @@ def add_to_level(g, p, actors, *, before_rebuild=()):
     level, at, listed = actor_list(p, data)
     count = len(listed)
     tail = at + 8 + 4 * count
-    original = tuple(listed)
+    original = tuple(a for a in listed if a not in reordering)
     where = next((k for k, a in enumerate(original) if a > 0 and p.cls(a) == 'XComRebuildWorldDataVolume'),
                  count) if before_rebuild else count
     after = original[:where] + tuple(before_rebuild) + original[where:] + tuple(actors)
@@ -3474,6 +3474,7 @@ class BuildState:
     report: object = filled()           # the growing writer's report of the write
     q: object = filled()                # the written map, read again
     diagonal: object = filled()         # the diagonal cover tiles next to a change, written (diagonal_keep.write)
+    original_ladders: dict = filled(dict)   # final queue and descents checked after rewriting tiles
     start_tiles: object = filled()      # the tiles near the changes written as the rebuild leaves them (start_tiles)
     forgot: object = filled()           # the tiles' references to actors taken out of the level, cleared (F-156)
     # what build makes between its steps
@@ -3582,6 +3583,7 @@ def manifest_parts(st, q, bake):
     common = dict(level=level, writer=report, source=str(src), sourceSha256=lighting.digest(src), tool=tool,
                   breakGroups={str(k): [q.name(i).split('.')[-1] for i in v] for k, v in groups.items()},
                   hidden=hidden, assemblies=list(assemblies), ladders=ladders, columns=columns,
+                  **({'originalLadders': st.original_ladders} if st.original_ladders else {}),
                   carriedEffects=[dict(r, copy=q.name(r['copy']).split('.')[-1]) if 'copy' in r else r
                                   for r in effect_record],
                   **{key: [dict({k: v for k, v in r.items() if k not in ('export', 'mapping', 'template')},
@@ -4637,6 +4639,9 @@ def write_and_verify(st):
     # or a sized copy's loops set again where it changes them (ladder_parapets)
     bt.phase('ladders', 'Checking ladder exits')
     st.parapets = ladder_parapets(st, dst)
+    if st.tiles:
+        import ladder_rebuild
+        st.original_ladders = ladder_rebuild.protect(p, dst, ladders)
     if st.start_tiles:
         print('tiles: %s near the changes written as the battle\'s rebuild will leave them (%s)'
               % (st.start_tiles['written'], ', '.join('%s %s' % (k, v) for k, v in st.start_tiles.items()
@@ -4646,6 +4651,8 @@ def write_and_verify(st):
               'the level: cleared (a link or interact point dropped)')
     bt.phase('verification', 'Verifying the map')
     q = lighting.Package(dst)
+    if st.original_ladders:
+        level['actorsAfter'] = len(level_actors(q))
     for m in made:
         check_vertex_lightmaps(q, m['info']['mapping'])
     check_sizes(q, made)

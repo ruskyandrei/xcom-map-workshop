@@ -404,10 +404,23 @@ class Predictor:
             return mtx, max(float(z.max()) + 1.0, loc_z) - min(float(z.min()) - 1.0, loc_z)
         return None, None
 
+    def ladder_ends(self, mtx, h):
+        """World points and raw tiles. The game checks Z only and tries one level below the top."""
+        m = self.m
+        nz = m.dims[2]
+        top, foot = ladder_points(mtx, h)
+        tt, bt = m.at(top), m.at(foot)
+        if not (-1 < tt[2] < nz and m.raw_flag(tt) & FLOOR):
+            tt = (tt[0], tt[1], tt[2] - 1)
+            if not (0 < tt[2] < nz and m.raw_flag(tt) & FLOOR):
+                tt = None
+        if not (-1 < bt[2] < nz and m.raw_flag(bt) & FLOOR):
+            bt = None
+        return top, foot, tt, bt
+
     def ladders(self, lists):
         import native_copy
         m, p = self.m, self.p
-        nz = m.dims[2]
         for a in native_copy.level_actors(p):
             if a <= 0 or p.cls(a) != 'XComLadder':
                 continue
@@ -415,15 +428,8 @@ class Predictor:
             if h is None:
                 self.notes['ladder without mesh'] += 1
                 continue
-            top, foot = ladder_points(mtx, h)
-            # (only z is checked against the grid; x and y are read as they come)
-            tt = m.at(top)
-            ok = -1 < tt[2] < nz and m.raw_flag(tt) & FLOOR
-            if not ok:
-                tt = (tt[0], tt[1], tt[2] - 1)
-                ok = 0 < tt[2] < nz and m.raw_flag(tt) & FLOOR
-            bt = m.at(foot)
-            if not ok or not (-1 < bt[2] < nz and m.raw_flag(bt) & FLOOR):
+            top, foot, tt, bt = self.ladder_ends(mtx, h)
+            if tt is None or bt is None:
                 self.notes['ladder without both floors'] += 1
                 continue
             down = link(bt, 1.0, (LADDER, LANDING), a, (top, foot))

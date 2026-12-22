@@ -76,9 +76,9 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ### KB-105 · Rebuilding a wide roof can cost an untouched ladder its way down
 
-- **What happens.** Changing roof sight or adding long cover blocks can make Check build
-  predict a climb up but no climb down on distant ladders. Either edit alone reproduced
-  the prediction on Wildfire. A drop may still work.
+- **What happens.** A rebuild that queues a ladder top alone can still lose the descent.
+  Rebuilding Wildfire with the current writer now preserves all 19 predicted descents after
+  sight and cover edits. The outcome in battle still needs verification. A drop may still work.
 - **Since.** Seen on 19 December 2026 in Workshop 0.11.1. The first affected version is unknown.
 - **Workaround.** Check every ladder on the built map. On the tested ship, centring the affected
   ladders on their existing tiles with Snap off put their tops first in the rebuild. Recheck the
@@ -88,7 +88,8 @@ line, and its finding in the [findings register](research/findings-register.md) 
   ordering. Rebuilding the foot before the top can lose the link down.
 - **Finding.** [F-426](research/findings-register.md#tiles-cover-and-placement),
   [EXP-180](research/experiments/EXP-180-wildfire-roof-sight.md) and the
-  [separate controls](research/experiments/EXP-234-release-rechecks.md#ladders).
+  [separate controls](research/experiments/EXP-234-release-rechecks.md#ladders). See also
+  [F-1041](research/findings-register.md#toolchain) for the ordering correction.
 
 ### KB-76 · A battle on a large grid can stop before the first turn
 

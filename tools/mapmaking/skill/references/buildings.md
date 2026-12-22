@@ -355,3 +355,8 @@ this way:
   needs a floor at its new top (`ladder-climb` warns otherwise). Its climb can still end up to half a storey off, and
   one sized to a roof behind a parapet may stop up to a storey short: prefer a copied ladder of the right height.
 - **Walk a deck ladder in both directions** in the build's links, and check cover at its rail.
+  Run `mapmaker check build <key> --only ladders start` after changing cover or sight, even far away.
+  The writer puts affected original tops before their feet when both are queued. A missing stored link
+  (`ladder-not-stored`) matters before rebuilding. A predicted loss afterwards (`ladder-lost`) can
+  persist if the top alone is queued. Streamed volumes and mission-specific changes can affect the
+  actual order. In battle check a climb down separately from a drop, then check again after loading.
