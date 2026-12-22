@@ -1140,8 +1140,12 @@ class StagedFromAnImportedMap(unittest.TestCase):
             staged, new_edit, report = transplant.stage_edit(BAR, Path(d) / 'out', edit, schema=game_schema(),
                                                              imported=library)
             donor, = report['donors']
-            self.assertEqual((donor['map'], donor['file'], donor['pieces'], donor['cut']),
-                             ('Imp_Police', str(own / 'Imp_Police.upk'), 1, []))
+            # Direct lookup can keep the request's folder spelling on a case-insensitive filesystem.
+            # The manifest still supplies the exact map and package names, and the same file must be staged.
+            package = Path(donor['file'])
+            self.assertEqual((donor['map'], package.name, donor['pieces'], donor['cut']),
+                             ('Imp_Police', 'Imp_Police.upk', 1, []))
+            self.assertTrue(package.samefile(own / 'Imp_Police.upk'), package)
             lamp, = new_edit['copies']
             q = Package(staged)
             self.assertEqual(q.name(q.own(next(i for i in q.children[q.by_name[PL + lamp['actor']]]

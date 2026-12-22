@@ -414,10 +414,8 @@ class KeptPieces(unittest.TestCase):
             self.assertEqual(len({key, *others}), 7)
 
     def test_the_key_follows_the_code_the_images_depend_on_and_the_release(self):
-        # (review finding 42) every file of the list is there, and every module of the tools the relight loads is in
-        # it but the variant writer, the diagnostic clock (only times and progress), and paths.py, which only puts
-        # folders on the import path (review finding 54; test_names.py keeps which file a name finds from depending
-        # on it)
+        # Every listed source must exist. Keep the exceptions below limited to tools that cannot change
+        # the baked image (review findings 42 and 54).
         tools = HERE.parents[1]
         self.assertEqual([n for n in relight.TOOL_FILES if not (tools / n).is_file()], [])
         script = ('import sys; from pathlib import Path; t = Path(sys.argv[1]); sys.path.insert(0, str(t / "bake")); '
@@ -428,7 +426,9 @@ class KeptPieces(unittest.TestCase):
         loaded = subprocess.run([sys.executable, '-B', '-c', script, str(tools)], capture_output=True, text=True,
                                 check=True).stdout.split()
         self.assertTrue(loaded)
-        outside_bake = {'bake/lightmap_writer.py', 'bake/build_timing.py', 'paths.py'}
+        # The writer packages finished images. Timing, worker counts and memory reports leave pixels
+        # unchanged. paths.py only sets up imports, whose resolution is checked by test_names.py.
+        outside_bake = {'bake/lightmap_writer.py', 'bake/build_timing.py', 'bake/worker_memory.py', 'paths.py'}
         self.assertEqual(sorted(set(loaded) - set(relight.TOOL_FILES) - outside_bake), [])
         with tempfile.TemporaryDirectory() as d:
             args = ('P', self.FIELDS, [self.LAMP], [self.LAMP], [[['box', True]], []])
