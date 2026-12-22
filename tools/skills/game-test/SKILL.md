@@ -301,6 +301,12 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
 - **Next soldier**: `key TAB`. **End the turn**: `console EndTurn`, then wait about 25 seconds. A soldier out of
   moves (after a dash or a grenade) leaves Tab's round, so `key TAB 6` lands on someone else and a `goto` then walks
   him: read `getall XComTacticalController m_kActiveUnit` and press TAB one at a time.
+  A missing reply and an explicit `m_kActiveUnit = None` need different checks. If there are
+  no replies at all on lab3, check for a console reset before typing more commands. If the
+  console answers but no soldier is selected, take a shot. When soldiers are still in the
+  evacuation area, a prompt to abort the mission can hold the turn open. On that prompt
+  use `key ESCAPE` to continue, wait for the next XCOM turn and read the active unit again.
+  In a Wildfire test this recovered the original soldier without a restart.
 - **From above**: with `SetOverheadCameraParameters <fov> 1256 -89 | SetCameraYaw 295` on URB_Bar +Y is up and +X is
   LEFT in the picture (Unreal's left-handed world). Put a soldier on a known tile in the picture to be sure.
 - **Tiles from a quicksave.** The session restores the lab's saves on exit. For tile evidence,
