@@ -1,9 +1,8 @@
 # Hidden game runs: everything needed to set them up and use them
 
-This file is for a Claude agent (or any coding agent) that has to make the `game-test` skill work: run XCOM by
-itself, off screen, with nobody at the keyboard, play a battle by commands, and come back with pictures and log lines
-that answer a question. It covers what the pieces are, how they work, the one-time setup of a new computer, a first
-run that proves the setup, the way a test is run and reported, and what to do when something goes wrong.
+This guide describes how to set up the `game-test` skill for unattended XCOM battles.
+The runner uses the game's commands, pictures and log to answer a question. The sections below
+cover installation, the first test, evidence, reporting and recovery.
 
 [SKILL.md](SKILL.md), beside this file, is the day-to-day how-to for playing a test (every command and trick). This
 file is what has to be true before SKILL.md works, and why it works. Read this one first on a computer where hidden
@@ -386,13 +385,11 @@ DXVK settings). `-k <part of a test name>` runs some of them.
 With Steam running and the lab copy's game closed (the copy named with `--game`; it may be parked):
 
 ```
-python tools/lab/hidden_game.py --game lab --map URB_Bar --squad tools/viewer/tests/squad_default_lwr.txt \
-    --out <lab>\hidden-runs\first --timeout 600 \
-    --step "waitlog 240 m_bTacticalIntroDone" --step "wait 50" --step "shot start"
+python -B tools/lab/hidden_game.py --game lab3 --map URB_Bar --squad tools/viewer/tests/squad_default_lwr.txt --out "<lab>/hidden-runs/first" --timeout 600 --step "waitlog 240 m_bTacticalIntroDone" --step "wait 50" --step "key 0x91" --step "shot start"
 ```
 
-`m_bTacticalIntroDone` is a line the game logs when the landing's intro is over. What a working setup prints (times
-vary):
+The log mentions `m_bTacticalIntroDone` early. Wait for the battle to finish loading before
+enabling the lab3 console with `key 0x91`. A working setup prints something like the following.
 
 ```
 [   0.0] started XComEW.exe -FROMLAUNCHER -EXEC=XComMapWorkshop-hidden.txt ...
@@ -410,8 +407,8 @@ Then:
 
 1. Look at `<out>\start.png` (Read it: agents can see PNG files). It should show URB_Bar at turn 1 with the squad and
    the interface drawn.
-2. Check nothing is left behind: `tasklist /FI "IMAGENAME eq XComEW.exe"` finds nothing, and no `d3d9.dll` (or
-   `dinput8.dll`) is in `<game>\XEW\Binaries\Win32`.
+2. Verify that the lab copy's process has exited by executable path, and that its temporary
+   `d3d9.dll` and `dinput8.dll` are gone. A personal game may still be running.
 3. Prove a session: start one in the background (section 7.1), wait for `<out>\inbox`, then
    `python tools/lab/hidden_game.py send <out> "console getall XGUnit Location"` (every unit's place should print),
    a `goto` two tiles from a soldier (it should answer "stands on"), and `send <out> quit`.
@@ -434,10 +431,11 @@ If any of this fails, section 10 lists what each failure has meant so far.
      packages and records into the lab copy and writes `<game>\XEW\Binaries\XComMapWorkshop-play.txt` (and
      `XComMapWorkshop-start.txt` when saving is on) without starting the game.
   4. Stop the test server (by its port; a Python server started from Bash can outlive its shell).
-  5. Start the run with `--game lab` (or `lab3`) and `--play-file "<game>\XEW\Binaries\XComMapWorkshop-play.txt"`
+  5. Start the run with `--game lab3` and `--play-file "<game>\XEW\Binaries\XComMapWorkshop-play.txt"`
      instead of `--map` (plus `--saving` when the start file was staged).
-- `tools/lab/lab_install.py install <package folder> --game lab` is an older way, through the game's intro-mission
-  slot; prefer Play in game.
+- For the test slot, see [the staging and map pack precautions](SKILL.md#before-a-run) before using
+  `python -B tools/lab/lab_install.py install <package folder> --game lab3`. Independent maps use
+  their own records. Restore the lab's package and configuration state after the run.
 
 ## 7. Using it
 
@@ -448,14 +446,11 @@ SKILL.md has the full playing guide. The essentials:
 A session for a test (start it in the background; it is ready when `<out>\inbox` exists, about two minutes in):
 
 ```
-python tools/lab/hidden_game.py --game lab --map <Map> --squad tools/viewer/tests/squad_default_lwr.txt \
-    --out <lab>\hidden-runs\<name> --timeout 3400 \
-    --step "waitlog 240 m_bTacticalIntroDone" --step "wait 50" --serve 1800
+python -B tools/lab/hidden_game.py --game lab3 --map "<Map>" --squad tools/viewer/tests/squad_default_lwr.txt --out "<lab>/hidden-runs/<name>" --timeout 3400 --step "waitlog 240 m_bTacticalIntroDone" --step "wait 50" --step "key 0x91" --serve 1800
 ```
 
-- **Always give `--game`** (`lab`, LWR 2.x; `lab3`, LWR v3 beta): with none the run takes the folder Steam runs
-  only while it is a lab copy, else it stops and names the copies there. The session's commands then read the copy
-  from `<out>\game.txt`.
+- **Use `--game lab3`** for LWR 3. Use `--game lab` only for a requested LWR 2.x check, omitting
+  the lab3 console toggle. The session's commands read the copy from `<out>\game.txt`.
 - **Always give `--squad`.** The game's own squad on this path cannot walk (their animation trees lack the movement
   node), and the first move order then hangs the game and its console.
 - `--no-aliens` for an empty map; `--saving` for a test that saves or loads; `--play-file <file>` instead of
@@ -463,8 +458,10 @@ python tools/lab/hidden_game.py --game lab --map <Map> --squad tools/viewer/test
 - `--timeout` is the whole run's limit in seconds, `--serve` the session's idle limit.
 - A battle that never logs `m_bTacticalIntroDone` (some mission kinds) starts fine with
   `--step "waitlog 240 Mission Started" --step "wait 60"`.
-- In the Bash tool, run it with `run_in_background`; wait for the inbox with a polling loop rather than a long sleep.
-  Use forward slashes in paths in Bash (Python takes them), or quote backslash paths.
+- In Codex, start the driver with `exec_command` and keep the returned session ID. The first yield
+  means the process is running. Check for the inbox, then use separate commands to play. Collect the
+  driver's final output and exit status with `write_stdin` after quitting.
+- In Bash use `run_in_background` and poll for the inbox. Use forward slashes or quote backslash paths.
 - One hidden game at a time. The user's own game of another copy may be open meanwhile (section 9).
 
 Exit codes: 0 done; 1 the game ended by itself (a crash) or opened no window; 2 the run could not start (the message
@@ -493,8 +490,7 @@ says why); 3 a `waitlog` or `shot` ran out of time; 124 the `--timeout` ended it
 | List the sounds playing at a place | `python tools/lab/hidden_game.py listen <out> <x> <y> <z> [--distance <d>]` |
 | End the session | `python tools/lab/hidden_game.py send <out> quit` |
 
-`send` waits up to 300 seconds for its steps; give the Bash tool a timeout longer than that (the tool's default is
-two minutes). Readbacks that answer most questions: `console getall XGUnit Location`, `getall
+`send` can wait up to 300 seconds for its steps. Allow that time in the calling tool. Readbacks that answer most questions: `console getall XGUnit Location`, `getall
 XComTacticalController m_kActiveUnit`, `getall XGUnit m_bInCover`, `getall XGUnit m_iCurrentCoverValue`, `getall
 XCom3DCursor Location`; an array property prints nothing. Read every picture you take.
 
@@ -502,8 +498,8 @@ XCom3DCursor Location`; an array property prints nothing. Read every picture you
 
 The skill splits the work between two agents, so that the one who asked can go on with its own work:
 
-- **The requester** writes a brief and starts the **test agent** as a background subagent: the Agent tool with
-  `model: "opus"` and `effort: "high"`.
+- **The requester** starts one background test agent using [the runner instructions](SKILL.md#who-runs-it).
+  Give it the brief, checkout and skill paths, scope of authorization and cleanup instructions.
 - **The brief** names: the map and how it gets into the lab copy (section 6); each check, with what counts as passed
   and what as failed; the tiles or objects involved, in world units; the out folder; the skill's name (`game-test`);
   that each check gets one pass and at most one second take; and the pause protocol (below).
@@ -513,14 +509,10 @@ The skill splits the work between two agents, so that the one who asked can go o
   two. No retakes for a better-framed picture, no confirming by a second method what the first showed, no chasing
   side observations (a line in the report instead).
 - **Reporting while it runs.** After every check the test agent appends to `<out>\report.md`: the commands, the log
-  lines that answer, each picture's file and what it shows in words. It ends its turn with a report, **leaving the
-  game running**, and names the out folder.
-- **More tests** go to the same test agent with the SendMessage tool (load it with ToolSearch first if it is listed
-  as deferred), addressed to the agent's id from the Agent call's result; it continues in the same game. A new Agent
-  call would start from nothing.
-- **Ending.** The test agent sends `quit` only when the requester says the tests are over (or before the session
-  would idle out), and says in its last report that the game is closed. Then it checks that no `XComEW.exe` runs and
-  no `d3d9.dll` is left beside the game.
+  lines that answer, each picture's file and what it shows in words. Report the out folder.
+- **More tests** go to the same agent. Keep the session open when the brief requests that.
+- **Ending.** Send `quit` when the agreed batch ends or before the session would idle out.
+  Wait for the driver to restore the lab copy. Confirm cleanup by executable path and file comparison (section 9).
 - **Checking the report.** The requester reads the pictures and log lines in `<out>` before telling the user that
   something is verified: the test agent's words are a report, not proof.
 - **The pause protocol** (for usage limits): on a pause instruction or a usage-limit error, the test agent finishes
@@ -530,12 +522,12 @@ A brief, in outline:
 
 ```
 Use the game-test skill (tools/skills/game-test/SKILL.md). Map: <how it gets into the lab copy>.
-Out folder: <lab>\hidden-runs\<name>. Start one session with --squad and --serve 1800 and keep it open.
+Out folder: <lab>\hidden-runs\<name>. Use --game lab3, --squad and --serve 1800 for this batch.
 Checks:
 1. <what to do> at <x>,<y> (storey <n>). Passed if <...>; failed if <...>.
 2. ...
 One pass for every check, then at most one second take for the unclear ones. One picture per item.
-After each check append to <out>\report.md. End your turn with a report, leaving the game running.
+After each check append to <out>\report.md. At the end of this batch quit, verify restoration and report.
 On a usage limit or a pause instruction: finish the step in hand, send quit, write where you stood in report.md.
 ```
 

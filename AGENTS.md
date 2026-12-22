@@ -4,6 +4,11 @@
   or testing work when the environment supports it. Cap every subagent's reasoning effort at
   **Extra High** (`xhigh`), including any further delegation. Assign clear ownership, coordinate
   shared files and test servers, and verify the integrated result.
+- **Use [game-test](tools/skills/game-test/SKILL.md) for in-game verification.** When a Workshop
+  change needs a battle check, use the marked lab copy and one hidden runner. Reuse existing
+  authorization for lab testing. Keep the player's game, saves and installation untouched.
+  Check the current run's evidence and restoration before reporting results. This is a developer
+  workflow. Keep ordinary builds, offline suites and the installed mapmaker independent of it.
 - **Keep the change ledger.** Each change adds one entry file to [changelog/entries](changelog/entries/README.md) in
   the same commit: `<YYYY-MM-DD>-<what>.md`, starting with a `### <title>` line. Say what changed, where (link the
   files, relative to the entry file: `../../tools/...`), how it was checked, and any known gaps. Never edit another

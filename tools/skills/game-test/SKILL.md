@@ -1,6 +1,6 @@
 ---
 name: game-test
-description: Run an unattended game test - start the lab copy's XCOM on a hidden desktop with tools/lab/hidden_game.py, play it by console, keys and tile moves (walk soldiers to tiles, climb, go indoors, drop aliens, shoot, throw grenades, end turns), read answers from the game's log and its own screenshots, and report. The test is run by an Opus 5.5 agent at high effort that keeps the game open, reports while it runs and takes further tests from whoever asked. Use when a change needs a look or a check in the real game and nobody has to play it by hand - a map loads, a piece gives cover, a tile can be walked, a ladder climbs, an effect shows - or when the user asks for an unattended, hidden, off-screen or automatic game test.
+description: Run an unattended game test - start the lab copy's XCOM on a hidden desktop with tools/lab/hidden_game.py, play it by console, keys and tile moves (walk soldiers to tiles, climb, go indoors, drop aliens, shoot, throw grenades, end turns), read answers from the game's log and its own screenshots, and report. One runner owns staging, play, reporting and restoration. Use when a change needs a look or a check in the real game and nobody has to play it by hand - a map loads, a piece gives cover, a tile can be walked, a ladder climbs, an effect shows - or when the user asks for an unattended, hidden, off-screen or automatic game test.
 ---
 
 # Unattended game tests
@@ -12,19 +12,22 @@ behave as written.
 
 ## Who runs it
 
-- **The test is run by a subagent on Opus 5.5 at high effort**: the Agent tool with `model: "opus"` and
-  `effort: "high"`, started in the background. The session that wants the test (the requester) writes the brief and
-  goes on with its own work.
-- **The requester gets feedback while the game runs, and can ask for more.** The agent:
-  - starts one session and keeps it open (`--serve 1800`) until the requester says the tests are over;
-  - after every test, appends what it did and saw to `<out>\report.md` (commands, the log lines that answer, the shot
-    files and what each shows in words), so the requester can read progress at any time;
-  - ends its turn with a report when the asked tests are done or when it needs a decision, **leaving the game
-    running**, and names the out folder;
-  - takes further tests by `SendMessage` to the same agent, which continues in the same game; a new Agent call would
-    start from nothing;
-  - sends `quit` only when the requester says so, or when the session would otherwise idle out, and says in its last
-    report that the game is closed.
+- **Use one background runner.** The requester writes a self-contained brief and checks the evidence.
+  The runner does the work directly. An agent preparing fixtures or reviewing evidence never
+  starts another runner. Reuse the existing permission for unattended lab checks within its
+  scope. Keep the player's own installation and campaign outside the run.
+  - In Codex, use `collaboration.spawn_agent` with `fork_turns="none"`, `model="gpt-6.2-sol"` and
+    `reasoning_effort="high"` when available. Give the runner the checkout path and this guide.
+    Use `collaboration.send_message` while it works or `collaboration.followup_task` to resume it.
+  - In Claude Code, use the Agent tool with `model: "opus"` and `effort: "high"`. Continue through
+    `SendMessage`. In another host use its equivalent runner and keep the same isolation rules.
+- **Keep the requester informed.** The runner
+  - starts one session for checks on the same build (`--serve 1800` for interactive checks),
+  - appends the commands, relevant log lines, picture names and observations to `<out>\report.md` after each check,
+  - reports the out folder and keeps the session available for agreed follow-ups on that map,
+  - sends `quit` when the brief's batch is complete unless asked to hold for more checks.
+
+  Close before the idle limit or before switching builds. Verify restoration before starting another map.
 - The requester checks the report against the shots and log in the out folder before telling the user a thing is
   verified: the agent's words are a report, not proof.
 - The brief says: the map and how it gets into the lab copy, each thing to check and what would count as passed or
@@ -78,9 +81,10 @@ Each check ends as **passed**, **failed** or **unclear**, with the evidence in a
   lets it run beside a hidden run: T-52, SETUP.md section 9). Never close or touch that game or its copy; tell it
   from the run's by the exe's folder. If the tool says another copy's game holds the one-instance mutex, ask the
   user to start it with `XComSideBySide.exe`.
-- Staging a project's map into the lab copy: `python -B tools/lab/lab_install.py install <package folder> --game lab`
-  (or `--game lab3`; `status` and `uninstall` take `--game` too). It refuses only while the named copy's own game is
-  open (told by the exe's folder and bytes, a renamed copy of the exe too), not while the user plays another copy.
+- For a test-slot map, follow the pack precautions below before running
+  `python -B tools/lab/lab_install.py install <package folder> --game lab3`.
+  Use `status` and `uninstall` with the same `--game`. Check the existing slot before staging.
+  Preserve earlier deployments and restore only files and records owned by the test.
 - **An independent map (a New map's build) has no test slot**: stage it by its package's README: its two files into
   `CookedPCConsole`, its `Maps=` line into `DefaultMaps.ini`'s `[XComGame.XComMapManager]` list and its `LZArray` line
   into `DefaultLZMutator.ini` (keep each file's CRLF; keep copies of both first and copy them back after, comparing
@@ -106,7 +110,7 @@ Each check ends as **passed**, **failed** or **unclear**, with the evidence in a
 - A mission of a kind (EXALT's, a UFO, terror, a Council mission, a project's variant) is played from the editor's
   own commands: stage it with Play in game on a test server started with `--dry-play --install "<game>"`, the lab
   copy's folder (it writes everything and starts no game; the `install` setting may name the user's own copy), then
-  start with `--game lab` (or `lab3`) and `--play-file <game>\XEW\Binaries\XComMapWorkshop-play.txt` (with `--saving` when
+  start with `--game lab3` and `--play-file <game>\XEW\Binaries\XComMapWorkshop-play.txt` (with `--saving` when
   the play staged `XComMapWorkshop-start.txt` too). `--map` opens the map bare: the squad and Sectoid pods, none of
   the mission's commands.
 - One hidden game at a time. A run takes about 75 seconds to reach turn 1.
@@ -114,15 +118,13 @@ Each check ends as **passed**, **failed** or **unclear**, with the evidence in a
 ## Starting
 
 ```
-python tools/lab/hidden_game.py --game lab3 --map <Map> --squad tools/viewer/tests/squad_default_lwr.txt \
-    --out <lab>\hidden-runs\<name> --timeout 7000 \
-    --step "waitlog 240 m_bTacticalIntroDone" --step "wait 50" --serve 1800
+python -B tools/lab/hidden_game.py --game lab3 --map "<Map>" --squad tools/viewer/tests/squad_default_lwr.txt --out "<lab>/hidden-runs/<name>" --timeout 7000 --step "waitlog 240 m_bTacticalIntroDone" --step "wait 50" --step "key 0x91" --serve 1800
 ```
 
 (`--game lab` only when the requester asks for LWR 2.x.)
 
-On `lab3` the console is off until a key turns it on (T-54): send `key 0x91` **after** the battle has loaded (after
-the wait for the intro's end, as a `send`, or as a `--step` behind the `wait 50`). Sent earlier it is undone as the
+On `lab3` the console is off until a key turns it on (T-54). The example sends `key 0x91`
+once **after** the battle has loaded. Do not send it a second time while the console works. Sent earlier it is undone as the
 battle loads, and console and `shot` steps are then typed into the game as hotkeys. The `waitlog` above matches an
 early line about 12 seconds in; the `wait 50` after it does the real waiting. A loaded save turns it off again
 (`LWRSET console off` in the log): send `key 0x91` after every load's wait too, before any console or `shot` step
@@ -212,8 +214,10 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
 - **Which ladder he climbed**: "moved N tiles" for a climb grows with its height (on LWR 2.x: 1 storey 1, 2 storeys
   1, 3 storeys 2, 5 storeys 3, 6 storeys 4, 10 storeys 6). Order a soldier up the map's own ladder of the same height
   and compare: a way round by another ladder reads more. Going down, the game's drops reach 10 storeys, so only a
-  climb down from higher than that tells a ladder from a drop. A soldier left on a ladder's top tile blocks the next
-  climb there.
+  climb down from higher than that rules out a drop by height alone. A soldier left on a ladder's top tile blocks
+  the next climb there. To identify a shorter descent, compare new `XGAction_ClimbLadder` instances with their
+  `m_kLadder` and `m_bAscending` during the move. Check `XGAction_DropDown` as well. If the action cannot be
+  identified, report the destination reached and leave the method of descent unclear.
 - **Storeys**: `--floor 0` is the ground and the inside of a building (its roof is cut away for the pick); roofs and
   upper storeys need a higher one, and the game takes the ladder or stairs by itself. Read the height `aim` reports
   to see which storey a number is on that map. Aim at an upper storey from within about ten tiles. The count stops at
@@ -299,8 +303,15 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
   him: read `getall XComTacticalController m_kActiveUnit` and press TAB one at a time.
 - **From above**: with `SetOverheadCameraParameters <fov> 1256 -89 | SetCameraYaw 295` on URB_Bar +Y is up and +X is
   LEFT in the picture (Unreal's left-handed world). Put a soldier on a known tile in the picture to be sure.
-- **Tiles from a quicksave during the session**: the run's save is `<lab copy>\XEW\XComGame\SaveData\save<n>` until
-  the session ends; `tools/lab/save_tiles.py <save> <map.upk> --box ...` reads what the game made of the tiles.
+- **Tiles from a quicksave.** The session restores the lab's saves on exit. For tile evidence,
+  wait for F10 to finish, verify that the new file belongs to this battle and copy only that
+  save into the private out folder before another save or exit. Use distinct names before
+  and after reload. `python -B tools/lab/save_tiles.py <save> <map.upk> --tiles <x0> <x1> <y0> <y1> <z>`
+  compares the game's tiles with the built map.
+  Use `python -B tools/lab/save_tiles.py <save> <map.upk> --links <x> <y> <z>` for outgoing links.
+  Repeat `--links` for the other end. Match each destination, the two points and the reference pair
+  in that save. Check for `ClimbLadder Landing` versus `DropDown Landing`. Saved links prove available
+  routes. Only a live action or animation identifies which route a soldier took.
 - Menus go by the arrow keys and Enter, `key ESCAPE` backs out.
 - **Save** (a `--saving` session): `key F10` is the quicksave; wait 8. **Load**: `key ESCAPE` (the pause menu),
   `key DOWN 2`, `key RETURN` (Load Game: the newest save of the tab it opens on is first and selected; take a shot
@@ -349,7 +360,7 @@ aliens crashed with it (T-46).
 
 - No real mouse: no clicking on the interface, no dragging. Controller mode stops the game at a reconnect box.
 - Without `--saving` the battle cannot be saved or loaded.
-- Not tried: stairs inside a building, a climb down, plain Enemy Within, the LWR install.
+- This workflow uses an LWR test squad. Plain Enemy Within needs separate squad and setup verification.
 
 ## Afterwards
 
@@ -357,4 +368,5 @@ aliens crashed with it (T-46).
   one to `private/shots/` only when the check's record needs it). Nothing from a run is committed.
 - A finding goes into the findings register, a tool change into the change ledger, as for any check.
 - End a session with `send <out> quit`, not by killing it, so the game's sound is unmuted again.
-- Check that no game is left running (`tasklist` for `XComEW.exe`) and that no `d3d9.dll` stays beside the game.
+- Check the lab process by executable path. Verify that the lab copy's configuration, saves, staged
+  packages, map packs and temporary DLLs match their pre-run state. Leave any other game alone.
