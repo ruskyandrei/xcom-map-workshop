@@ -12714,6 +12714,14 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
 
 ## Toolchain
 
+### F-1042 · Startup advice follows the effective grid
+
+**Verified in the editor** (22 December 2026). The two failures in [EXP-160](experiments/EXP-160-startup-grid.md)
+and [EXP-220](experiments/EXP-220-terrain-costs.md) now trigger one warning on either game path.
+The same dimensions one level shorter do not. A saved 128 × 128 × 9 blank kept its size on
+reopen and warned on compile. The smaller observed failure had 144,480 cells. This is a
+conservative advisory threshold. The underlying engine limit in KB-76 remains unknown.
+
 ### F-1041 · Protecting original ladder descents after broad rebuilds
 
 **Verified offline** (22 December 2026). Repeated the [four Wildfire cases](experiments/EXP-234-release-rechecks.md#ladders).

@@ -174,6 +174,18 @@ class NewMap(unittest.TestCase):
         self.assertEqual(new_map._warnings(dict(game='lwr', grid=[5, 39, 20])), [])
         self.generator.assert_not_called()
 
+    def test_startup_advice_on_both_games_does_not_change_dimensions(self):
+        for grid, code in json.loads(Path(__file__).with_name('startup_grid_cases.json').read_bytes()):
+            with self.subTest(grid=grid):
+                plan = self.ask(name='Jetty', grid=grid, preview=True)
+                self.assertEqual(plan['grid'], grid)
+                self.assertEqual(len(plan['warnings']), int(bool(code)))
+                self.assertEqual(plan['warnings'], new_map._warnings(dict(game='ew', grid=grid)))
+                if code:
+                    for word in (' × '.join(map(str, grid)), 'LWR', 'crash', 'Quick', 'roof'):
+                        self.assertIn(word, plan['warnings'][0])
+        self.generator.assert_not_called()
+
     def test_bad_inputs_and_implicit_writes_fail_before_preparing_any_files(self):
         for values in ({'grid': [4, 20, 12]}, {'grid': [7, 7, 12]}, {'grid': [20, 4, 12]},
                        {'grid': [257, 20, 12]}, {'grid': [64, 257, 12]}, {'grid': [54, 54, 2]},

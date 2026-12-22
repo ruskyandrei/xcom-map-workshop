@@ -1419,6 +1419,26 @@ class StageTests(unittest.TestCase):
             self.assertEqual(codes(report), ['stage-grid'], levels)
         self.assertEqual(compiler.STAGE_LEVELS_MAX, 30)
 
+    def test_startup_advice_uses_only_the_validated_grid_even_without_a_resize(self):
+        for dims, request, code in [
+            ([52, 39, 8], [128, 128, 9], 'stage-grid-volume'),
+            ([52, 39, 9], [128, 128], 'stage-grid-volume'),
+            ([52, 39, 8], [128, 128], None),
+            ([52, 39, 8], [128, 128, 31], None),
+            ([86, 80, 21], None, 'stage-levels-tall'),
+            ([86, 80, 21], [86, 80], 'stage-levels-tall'),
+            ([86, 80, 21], [80, 80, 20], 'stage-levels-tall'),
+            ([128, 128, 9], [1, True], 'stage-grid-volume'),
+        ]:
+            with self.subTest(dims=dims, request=request):
+                _, report = self.run_stage(dict(grid=request) if request else None, dims=dims)
+                self.assertTrue(report['ok'], refused(report))
+                warnings = [w for w in report['warnings'] if w['code'] in ('stage-levels-tall', 'stage-grid-volume')]
+                self.assertEqual([w['code'] for w in warnings], [code] if code else [])
+                if code:
+                    self.assertEqual(warnings[0]['grid'], report['stageGrid'] or dims)
+                    self.assertEqual(warnings[0]['own'], dims)
+
     def test_new_map_resize_keeps_pieces_and_landing_and_checks_the_new_edges(self):
         s = clear_scene()
         s['exporterVersion'] = 22
@@ -1506,14 +1526,15 @@ class StageTests(unittest.TestCase):
         self.assertEqual(codes(report), ['stage-grid'])
 
     def test_a_grid_past_the_limit_is_refused_and_a_large_one_taken(self):
-        """Up to 256 tiles a side (16 November 2026; 128 before), with no warning."""
+        """Up to 256 tiles a side. The volume advisory leaves a valid resize in place."""
         self.assertEqual(compiler.STAGE_GRID_MAX, 256)
         _, report = self.run_stage({'grid': [257, 39]})
         self.assertEqual(codes(report), ['stage-grid'])
         for grid in ([100, 39], [200, 39], [256, 256]):
             _, report = self.run_stage({'grid': grid})
             self.assertTrue(report['ok'], (grid, refused(report)))
-            self.assertEqual(warned(report, 'stage-'), [])
+            self.assertEqual(report['stageGrid'], grid + [12])
+            self.assertEqual(warned(report, 'stage-'), ['stage-grid-volume'] if grid == [256, 256] else [])
 
     def test_a_map_past_the_limit_at_its_own_size_still_grows(self):
         """A map past the limit at its own size keeps its own as its limit on that axis, and the other axes keep 256

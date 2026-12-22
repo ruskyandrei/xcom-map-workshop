@@ -2,7 +2,13 @@
 // (project.js) and the page's plain functions. Run: node tools/viewer/tests/clear_map_test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { validLandingZone, tidyLandingZone, sortState, stateKey, validStage, stageMax, stageMin } from '../web/project.js';
+import { validLandingZone, tidyLandingZone, sortState, stateKey, validStage, stageMax, stageMin, startupAdvice } from '../web/project.js';
+
+for (const [grid, code] of JSON.parse(readFileSync(new URL('./startup_grid_cases.json', import.meta.url)))) {
+  const message = startupAdvice(grid);
+  assert.equal(Boolean(message), Boolean(code), grid.join(' × '));
+  if (code) for (const word of [grid.join(' × '), 'LWR', 'crash', 'Quick', 'roof']) assert.ok(message.includes(word), message);
+}
 
 // ---- C1: the records
 const zone = { id: 'z1', location: [719, -1681, 64], direction: 'north', kind: 'normal' };

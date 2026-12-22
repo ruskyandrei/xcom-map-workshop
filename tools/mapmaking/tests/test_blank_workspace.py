@@ -37,6 +37,7 @@ class BlankCommand(fx.Computer):
         self.assertEqual(shown.exception.code, 0)
         self.assertIn('Skyranger or Rope', out.getvalue())
         self.assertIn('5 to 256 tiles', ' '.join(out.getvalue().split()))
+        self.assertIn('144,480 cells', ' '.join(out.getvalue().split()))
         self.assertIn('blue fog of war', ' '.join(out.getvalue().split()))
         self.assertNotIn('experimental', out.getvalue().lower())
         self.assertIn('generates mission names automatically', out.getvalue())
@@ -64,6 +65,11 @@ class BlankCommand(fx.Computer):
         self.assertEqual(code, 0, (tall, err))
         self.assertEqual(tall['data']['grid'], [47, 53, 21])
         self.assertTrue(any(f['code'] == 'blank-grid' and 'crash' in f['message'] for f in tall['findings']))
+        code, wide, err = sf.run_main('blank', 'Trial', '--size', '128', '128', '9', '--preview', '--workspace', ws.root)
+        self.assertEqual(code, 0, (wide, err))
+        self.assertEqual(wide['data']['grid'], [128, 128, 9])
+        warning, = [f for f in wide['findings'] if f['code'] == 'blank-grid']
+        self.assertIn('128 × 128 × 9', warning['message'])
         plan = preview['data']
         request = dict(name='Jetty', grid=plan['grid'], ground='flat', mission='Abduction')
         journal = ws.maps / 'jetty' / 'blank.json'

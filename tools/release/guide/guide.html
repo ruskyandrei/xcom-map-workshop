@@ -1074,8 +1074,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li>Name the project. The editor generates its mission names. Enter width and depth
     in whole tiles, or pick a square preset. Each side can be 5 to 256 tiles. One side needs at
     least 8 tiles for the squad and evacuation area. Choose 3 to 30 levels. The default is
-    54 × 54 × 12. Small grids can leave too little room for enemies. At 21 levels and above,
-    check the <a href="#mapgrid">startup warning</a>.</li>
+    54 × 54 × 12. Small grids can leave too little room for enemies. A wide grid can trigger the
+    <a href="#mapgrid">startup warning</a> even below 21 levels.</li>
   <li>Check the proposed family and mission name. <b class="ui">Back</b> returns to your filtered list.
     <b class="ui">Create map</b> saves the new project and opens it. If you have unsaved changes on the
     current map, you can save, discard or cancel before creating anything.</li>
@@ -3245,9 +3245,11 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
         between the two.</li>
     </ul>
     On the new levels the cursor goes by storeys the Build adds over the whole grid, above the map's own.</li>
-  <li><b>Leave a little space above the highest walkable roof.</b> Remove unused levels. At 21 levels
-    and above the panel and Build warn of a startup crash. One 86 by 80 map played at 20 and failed
-    at 21. Other layouts may differ. Try a Quick Build in the game before adding detail.</li>
+  <li><b>Leave room above the highest walkable roof.</b> Remove unused levels. The editor warns
+    at 21 levels or 144,480 cells (width × depth × levels), even on a map you haven't resized.
+    In LWR, 86 × 80 × 20 and 128 × 128 × 8 reached battle. Both failed one level higher.
+    Large grids can run out of memory at startup. The exact limit is unknown. On either game,
+    play a Quick Build before adding detail.</li>
   <li><b>The map's scenery in the new area is made walkable.</b> The ground and pavements a map is seen against
     beyond its play area are saved so the game ignores them: no floor. The Build turns that on for the low ones the
     grown grid takes in, so units walk on them as on the map's own ground, at whatever height they stand (the

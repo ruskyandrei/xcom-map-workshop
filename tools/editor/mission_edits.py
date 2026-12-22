@@ -71,6 +71,22 @@ def stage_max(own):
             for k, limit in enumerate((STAGE_GRID_MAX, STAGE_GRID_MAX, STAGE_LEVELS_MAX))]
 
 
+def startup_advice(grid):
+    """One advisory (code, message) for an effective grid, or None. The page mirrors it in project.js.
+
+    The smaller observed LWR failure (EXP-160, EXP-220) had 86 × 80 × 21 cells. Neither this volume
+    nor 21 levels is a known engine limit. Keep the original tall-grid code when both apply.
+    """
+    if not grid or len(grid) < 3:
+        return None
+    x, y, z = grid[:3]
+    if z < 21 and x * y * z < 144_480:
+        return None
+    code = 'stage-levels-tall' if z >= 21 else 'stage-grid-volume'
+    return code, (f'{x} × {y} × {z} may need too much memory. Large grids can crash before the first turn '
+                  'in LWR. Remove unused levels, leave room above the highest roof and play a Quick Build.')
+
+
 # LWR's pod mutator keeps only map sections this many tiles from the squad's middle (F-90): stage-small
 POD_DISTANCE = 29
 
@@ -167,9 +183,14 @@ class MissionEdits:
         problem it reports)."""
         self.stage_grid = None
         stage = self.c.doc.get('stage')
+        grid, own, problem = self.stage_asked()
+        original = own or (self.c.scene.get('tileGrid') or {}).get('dimensions')
+        effective = grid or original
+        advice = startup_advice(effective)
+        if advice:
+            self.c.warn(*advice, grid=effective[:3], own=original[:3])
         if stage is None:
             return
-        grid, own, problem = self.stage_asked()
         if problem:
             kind, code, words, more = problem
             if kind == 'error':
@@ -185,10 +206,6 @@ class MissionEdits:
             self.c.note('stage-ground', '"ground" does nothing on a cleared map: it lays no ground')
         if grid != list(own[:3]):
             self.stage_grid = grid
-            if grid[2] >= 21:  # EXP-160: advisory only, not a known engine limit
-                self.c.warn('stage-levels-tall', 'A tall grid can crash before the first turn (seen at 86 × 80 × 21). '
-                            'Remove unused levels above the highest roof and test a Quick Build in game.',
-                            grid=grid, own=own[:3])
             if grows_only and not bare:
                 words = []
                 if grid[:2] != list(own[:2]):

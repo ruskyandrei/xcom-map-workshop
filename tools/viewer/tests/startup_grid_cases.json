@@ -1,0 +1,13 @@
+[
+  [[86, 80, 21], "stage-levels-tall"],
+  [[86, 80, 20], null],
+  [[128, 128, 9], "stage-grid-volume"],
+  [[128, 128, 8], null],
+  [[128, 128, 12], "stage-grid-volume"],
+  [[54, 54, 12], null],
+  [[41, 172, 20], null],
+  [[42, 172, 20], "stage-grid-volume"],
+  [[43, 172, 20], "stage-grid-volume"],
+  [[54, 54, 21], "stage-levels-tall"],
+  [[256, 256, 30], "stage-levels-tall"]
+]

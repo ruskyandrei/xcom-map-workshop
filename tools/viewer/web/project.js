@@ -275,6 +275,11 @@ export const tidyLandingZone = z => ({ id: z.id, location: z.location.map(tidyLo
 export const stageMax = (own = null) => [STAGE_GRID_MAX, STAGE_GRID_MAX, STAGE_LEVELS_MAX].map((v, k) => Math.max(v, own?.[k] ?? 0));
 // A New map project keeps its source recipe even after a resize. The stock blank has no recipe.
 export const stageMin = (own, cleared, blankBase) => cleared || blankBase ? [1, 1, 1] : [...own];
+// Advisory only. The compiler and New map use mission_edits.startup_advice (startup_grid_cases.json).
+export function startupAdvice([x, y, z]) {
+  if (z >= 21 || x * y * z >= 144480) return `${x} × ${y} × ${z} may need too much memory. Large grids can crash before the first turn in LWR. Remove unused levels, leave room above the highest roof and play a Quick Build.`;
+  return null;
+}
 // A stage's shape, whatever its size
 const stageShape = s => typeof s === 'object' && s !== null && !Array.isArray(s) && Array.isArray(s.grid) && [2, 3].includes(s.grid.length)
   && s.grid.every(v => Number.isInteger(v) && v >= 1) && [undefined, true, false].includes(s.ground)

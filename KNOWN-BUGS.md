@@ -99,7 +99,8 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Since.** Seen on 13 December 2026 in direct Long War Rebalance battles. Earlier builds are untested.
 - **Workaround.** Remove unused height levels. The landed version reached player control at 18, 19
   and 20 levels. Both 128 × 128 trials reached battle at eight levels. Keep space above the highest
-  walkable roof. The warning from 21 levels misses the wider example.
+  walkable roof. The editor now warns at 21 levels or 144,480 cells, including unchanged grids.
+  These are advisory thresholds. Always test a large map in a Quick Build.
 - **Cause.** The failure depends on the grid dimensions in this example. The engine limit is unknown.
 - **Finding.** [F-394 and F-1014](research/findings-register.md), [EXP-150](research/experiments/EXP-150-quarry-heights.md),
   [EXP-160](research/experiments/EXP-160-startup-grid.md) and [EXP-220](research/experiments/EXP-220-terrain-costs.md).

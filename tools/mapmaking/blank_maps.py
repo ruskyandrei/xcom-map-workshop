@@ -164,7 +164,9 @@ def add_command(commands):
     p.add_argument('--title', help=argparse.SUPPRESS)
     p.add_argument('--size', type=int, nargs=3, default=[54, 54, 12], metavar=('WIDTH', 'DEPTH', 'LEVELS'),
                    help='5 to 256 tiles per side, at least one side 8 or more, and 3 to 30 levels '
-                        '(default 54 54 12). Grids of 21 levels or more can crash at mission start.')
+                        '(default 54 54 12). Startup memory warning at 21 levels or 144,480 cells '
+                        '(width × depth × levels). LWR can crash before turn one. Leave roof clearance '
+                        'when removing levels and play a Quick Build.')
     p.add_argument('--ground', default='flat', choices=['flat'])
     p.add_argument('--mission', default='Abduction', choices=['Abduction'], help='initial mission before editing')
     p.add_argument('--preview', action='store_true', help='check local inputs and names without writing any files')

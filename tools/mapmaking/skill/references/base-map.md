@@ -21,7 +21,7 @@ log. Keep installation and game tests under the user's control.
    `mapmaker blank "Pier 7" --key pier --size 47 53 14 --ground flat --mission Abduction --preview --json`.
    Width and depth take whole tiles from 5 to 256. At least one side must be 8 or longer to fit
    the squad and evacuation area. Choose 3 to 30 levels. The default is 54 by 54 by 12. Read
-   the preview warnings before creating a small or tall grid.
+   the preview warnings before creating a small, wide or tall grid.
 2. Create it with `mapmaker blank "Pier 7" --key pier --size 47 53 14`. After an interruption repeat
    the same command. The starter is kept in `maps/pier/base.json` for later generations.
 3. Use `mapmaker settings show pier --json` and `mapmaker inspect pier` to check the grid, mission,
@@ -147,11 +147,13 @@ So pick the base for those things first, and for the layout second:
   the new project takes its map names and builds and publishes under them. Where a page keeps unsaved changes of the
   old project it stays in the store with its names, and the answer warns of it. Check that the generator's tiles
   still fit the new grid.
-- **Leave headroom above the highest roof, but no more than needed.** A very tall grid can stop a battle before the
-  first turn. `mapmaker compile <key>` warns with `stage-levels-tall` from 21 levels. One 86 by 80 grid
-  played at 18, 19 and 20 levels and failed at 21. The limit may vary. Keep a storey or two over the
-  highest walkable roof and remove the rest. Test the grid height with an early quick build and a play of the bare
-  structure, before dressing it.
+- **Leave room above the highest walkable roof and remove unused levels.** Large grids can exhaust
+  memory before turn one. LWR reached battle at 86 x 80 x 20 and 128 x 128 x 8. Both failed one level
+  higher. The exact limit is unknown, and smaller grids can still fail. Both game settings show this
+  advice. Check `mapmaker blank Trial --size 128 128 9 --preview --json` for `blank-grid` and
+  `mapmaker compile <key> --json` for `stage-levels-tall` from 21 levels or `stage-grid-volume` on
+  shorter grids from 144,480 cells (width x depth x levels). The warning leaves the size unchanged.
+  Ask the map maker to try a Quick Build in battle before adding detail.
 
 ## Keeping parts of the base
 

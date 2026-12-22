@@ -37,7 +37,7 @@ import { survivesClear } from './effects_rules.js';
 import { createMapPicture } from './map_picture.js';
 import { ADDED_KINDS, addedMission, kindKey } from './missions.js';
 import { createMissionsPanel } from './missions_panel.js';
-import { validLandingZone, zoneLevels } from './project.js';
+import { startupAdvice, validLandingZone, zoneLevels } from './project.js';
 import { evacBox, groundOf, ownLandings, startingZones } from './spawns.js';
 import { deletedEntry, spawnEditable, spawnKey, spawnNamed } from './spawns_view.js';
 import { exaltList } from './exalt_list.js';
@@ -111,7 +111,8 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
   function sizeNotes([nx, ny, nz], zoneList = null) {
     const notes = [], [ox, oy, oz] = data.tileGrid.origin, [sx, sy, sz] = data.tileGrid.size ?? [TILE, TILE, LEVEL];
     const box = [ox, oy, oz, ox + nx * sx, oy + ny * sy, oz + nz * sz];
-    if (nz >= 21) notes.push('A tall grid can crash before the first turn (seen at 86 × 80 × 21). Remove unused levels above the highest roof and test a Quick Build in game.');
+    const risk = startupAdvice([nx, ny, nz]);
+    if (risk) notes.push(risk);
     const zones = zoneList ?? zonesNow();
     const inside = p => p[0] >= box[0] && p[0] <= box[3] && p[1] >= box[1] && p[1] <= box[4] && p[2] >= box[2] && p[2] <= box[5];
     const st = zoneState(), outside = zones.filter(z => {
@@ -305,6 +306,9 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
     const asked = tickedParts(), counts = windowCounts, has = k => asked.includes(k);
     const left = k => !has(k) && !partCleared(clearedParts, k) && counts[k].count > 0;
     const notes = [], warn = [];
+    // Clear keeps the current grid, even when it removes all the pieces.
+    const risk = startupAdvice(data.tileGrid.dimensions);
+    if (risk) warn.push(risk);
     if (has('pieces')) {
       if (!has('zones') && zonesNow().length) notes.push('The landing zones stay where they are, with no ground under them: lay floor there or move them in the Landing zones view.');
       if (left('lights')) notes.push('The map\'s lights stay where they are, lighting what you build there.');

@@ -306,15 +306,13 @@ def _source(name, sha):
 
 def _warnings(recipe):
     """Map grid's advisories at the actual starter landing, before any files are prepared."""
-    nx, ny, nz = recipe['grid']
-    warnings = []
-    if nz >= 21:
-        warnings.append('A tall grid can crash before the first turn (seen at 86 × 80 × 21). '
-                        'Remove unused levels above the highest roof and test a Quick Build in game.')
+    paths.use('bake', 'editor')
+    from mission_edits import POD_DISTANCE, TILE, startup_advice
+    advice = startup_advice(recipe['grid'])
+    warnings = [advice[1]] if advice else []
     if recipe['game'] == 'lwr':
-        paths.use('bake', 'editor')
-        from mission_edits import POD_DISTANCE, TILE
         import starter_landing
+        nx, ny = recipe['grid'][:2]
         zone = starter_landing.starting_zone(dict(ox=0, oy=0, oz=0, nx=nx, ny=ny))
         soldiers = spawns.place(zone)['soldiers']
         mx, my = (sum(p[k] for p, _ in soldiers) / len(soldiers) for k in (0, 1))

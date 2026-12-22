@@ -637,14 +637,19 @@ class Building(fx.Computer):
 
     # ---- compile, and the runs command ----------------------------------------------------------------------------
     def test_compile_reports_the_quarry_height_without_lowering_it(self):
-        grid = [86, 80, 21]
+        self.compile_grid([86, 80, 21], 'stage-levels-tall')
+
+    def test_compile_reports_wide_grids_and_preserves_the_saved_size(self):
+        self.compile_grid([128, 128, 12], 'stage-grid-volume')
+
+    def compile_grid(self, grid, warning):
         path = game_scene_path(self.ws)
         scene = map_runs.read_json(path)
         map_runs.write_json(path, dict(scene, lights=[], lightMetadata=dict(version=1, areaMatcher=1), diagnostics=[]))
         self.stand.projects.store.save(self.id, dict(self.base, stage=dict(grid=grid)), self.base['revision'])
         with self.stand.serving():
             code, answer, _ = sf.run_main('compile', 'yard', '--workspace', self.ws.root)
-        self.assertIn('stage-levels-tall', [f['code'] for f in answer['findings'] if f['level'] == 'warning'], answer)
+        self.assertIn(warning, [f['code'] for f in answer['findings'] if f['level'] == 'warning'], answer)
         self.assertEqual(json.loads(self.project_bytes())['stage']['grid'], grid)
 
     def test_compile_warns_on_a_deleted_frame_and_a_backdrop_fence(self):

@@ -466,6 +466,8 @@ class StageTests(unittest.TestCase):
         wide['light'].update(innerConeAngle=0, outerConeAngle=100)
         cases = [
             (snapshot(buildings=[floor([0, 0, 0, 128 * 96, 96, 768])]), [128, 36], 1, 0),
+            # The stage grows beyond the footprint for the squad's reserved tiles.
+            (snapshot(buildings=[floor([0, 0, 0, 128 * 96, 128 * 96, 768])]), [128, 151], 1, 0),
             (snapshot(pieces=[light(), light('spot'), wide]), [36, 36], 0, 3),
         ]
         for doc, grid, buildings, lights in cases:
@@ -477,6 +479,8 @@ class StageTests(unittest.TestCase):
                         self.skipTest(error.message)
                     raise
                 self.assertEqual(result['placement']['grid'], grid)
+                self.assertEqual([i['code'] for i in result['issues'] if i['code'] == 'stage-grid-volume'],
+                                 ['stage-grid-volume'] if grid == [128, 151] else [])
                 self.assertEqual(len(result['report']['buildings']), buildings)
                 self.assertEqual(result['report']['counts']['lights']['added'], lights)
                 self.assertEqual(result['report']['counts']['deleted'], len(stage.STOCK_PROPS))
