@@ -1,5 +1,7 @@
 """Native paint via the installed commands and generators. No game or real editor needed."""
+import contextlib
 import copy
+import io
 from types import SimpleNamespace
 import unittest
 import uuid
@@ -10,6 +12,7 @@ import prefab_fixtures as pf
 import spine_fixtures as sf
 import map_doc
 import map_runs
+import mapmaker
 import paint_ops
 import prefab_doc
 import project_edits
@@ -36,6 +39,18 @@ def prefab():
 def tile_patch():
     return dict(kind='ground', version=2,
                 ground=dict(shape='patch', x0=0, x1=768, y0=0, y1=768, look=dict(LOOK, measure=1)))
+
+
+class Help(unittest.TestCase):
+    def test_paint_help_points_to_map_prefab_and_generator_edits(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), self.assertRaises(SystemExit) as stop:
+            mapmaker.main(['paint', '--help'])
+        self.assertEqual(stop.exception.code, 0)
+        text = ' '.join(output.getvalue().split())
+        self.assertIn('mapmaker patch apply for saved maps', text)
+        self.assertIn('mapmaker api paint for generators', text)
+        self.assertIn('paint apply --prefab for saved prefabs', text)
 
 
 class Generators(unittest.TestCase):

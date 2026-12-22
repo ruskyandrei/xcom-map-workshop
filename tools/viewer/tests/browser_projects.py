@@ -744,6 +744,17 @@ def check_prepare_routes(browser, url):
     assert started['count'] == 1
     assert 'Prepare the map again, then build' in page.locator('#buildResult').inner_text(), page.locator('#buildResult').inner_text()
     assert 'primary' not in (page.locator('#buildClose').get_attribute('class') or '').split()
+    # The report must receive clicks above Build, not merely have a visible DOM node.
+    page.locator('#buildReport').click()
+    words = page.locator('#bugReportWords')
+    words.click(timeout=5000)
+    words.fill('Build stopped')
+    page.keyboard.press('Control+a')
+    page.keyboard.type('Report')
+    assert words.input_value() == 'Report'
+    page.keyboard.press('Escape')
+    page.locator('#bugReportModal').wait_for(state='hidden')
+    assert page.locator('#buildModal').is_visible()
     asked['count'] = 0
     page.locator('#buildPrepare').click()
     page.locator('#buildModal').wait_for(state='hidden')

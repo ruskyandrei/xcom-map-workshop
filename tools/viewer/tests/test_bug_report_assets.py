@@ -112,6 +112,19 @@ class AssetReports(unittest.TestCase):
         self.assertEqual(sorted(manifest['assets'][0]['files']), ['model.glb', 'source/1'])
         self.assertNotIn('originals', answer.get('files', []))
 
+    def test_readme_describes_redacted_diagnostics_and_unchanged_attachments(self):
+        self.reports.settings = lambda: dict(projects=self.root)
+        words = f'I opened a project in {self.root}.'
+        answer = self.reports.make(dict(words=words, parts=['setup', 'originals'], project=ID))
+        with zipfile.ZipFile(answer['zip']) as z:
+            readme = ' '.join(z.read('README.txt').decode('utf-8').split())
+            self.assertIn('replaces local folder paths in its diagnostics', readme)
+            self.assertIn('Paths in the text you enter are kept.', readme)
+            self.assertIn('copies those files unchanged, including any embedded metadata', readme)
+            self.assertEqual(json.loads(z.read('setup.json'))['settings']['projects'], '<projects>')
+            self.assertEqual(z.read('what-happened.txt').decode('utf-8'), words)
+            self.assertEqual(z.read('assets/post/model.glb'), self.store.read_file('model', 'post', 'model.glb'))
+
     def test_the_original_files_are_offered_off_and_an_oversized_one_is_left_out_whole(self):
         parts = {p['key']: p for p in self.reports.parts(ID)['parts']}
         offered = parts['originals']

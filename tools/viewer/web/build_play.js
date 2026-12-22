@@ -400,7 +400,7 @@ export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNo
   // While the build window is open the editor takes no keys (Ctrl shortcuts included); the window's buttons keep theirs,
   // and Esc closes it once the build has ended.
   window.addEventListener('keydown', e => {
-    if ($('buildModal').hidden) return;
+    if ($('buildModal').hidden || !$('bugReportModal').hidden) return;
     e.stopImmediatePropagation();
     if (e.key === 'Escape' && !$('buildClose').hidden) { e.preventDefault(); closeBuildWindow(); }
     else if ((e.ctrlKey || e.metaKey) && !['c', 'r'].includes(e.key.toLowerCase())) e.preventDefault();

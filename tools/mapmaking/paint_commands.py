@@ -233,7 +233,8 @@ def run_apply(args, result):
 
 
 def add_commands(commands):
-    commands.group('paint', 'Inspect ground textures and floor strokes and edit workspace prefabs')
+    commands.group('paint', 'Inspect ground textures and floor strokes. Use mapmaker patch apply for saved maps '
+                   'and mapmaker api paint for generators. Use paint apply --prefab for saved prefabs.')
     p = commands.leaf('inspect', run_inspect, 'Inspect ground, a floor, a shell top or New map starter ground',
                       group='paint', description='Show the bounds, layers, protected channels, cost and saved controls. '
                       'Use mapmaker looks material --on paint or --mine for brush pictures. '

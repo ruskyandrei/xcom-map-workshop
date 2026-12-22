@@ -55,9 +55,11 @@ What it holds:
   assets/             the files of those models as your library keeps them, if you ticked them
   report.json         what is in the zip, and what was left out to keep it small
 
-Every folder of your computer is written as a placeholder: <projects>, <builds>, <cache>, <game>, <workshop>,
-<editor>, <user>, <folder>. The log also names your browser, graphics card and Windows version, the maps and
-projects you opened and what you did with them. Nothing was sent anywhere: the editor only wrote this file.
+The editor replaces local folder paths in its diagnostics with placeholders such as <projects> and <game>.
+Paths in the text you enter are kept. If you include original model files and their sources, the report copies
+those files unchanged, including any embedded metadata. The log also names your browser, graphics card and
+Windows version, the maps and projects you opened and what you did with them. The editor only writes this ZIP
+on your computer.
 """
 
 

@@ -1208,6 +1208,8 @@ body.tactical .buildrail .buildfly { display: none; }
 @media (max-width: 640px) { .setupfolder { grid-template-columns: minmax(0, 1fr) auto; } .setupfolder label { grid-column: 1 / -1; } .setupfolder .primary { grid-column: 1 / -1; } .checkrow { grid-template-columns: 56px minmax(0, 1fr); } .checkrow .cdetail, .checkrow .cfix { grid-column: 1 / -1; } }
 /* The build window: over the whole editor while a build runs (it takes no clicks or keys), then the result. */
 #buildModal, #prefabTestModal { z-index: 60; outline: none; }
+/* A finished build stays open behind its report. */
+#bugReportModal { z-index: 61; }
 #prefabTestIssues li { display: block; }
 #prefabTestIssues li.leftout, .buildleft li { color: #ffb59f; }
 #prefabTestIssues li.head, .buildleft .head { font-weight: 600; }
