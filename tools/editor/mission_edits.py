@@ -850,9 +850,18 @@ class MissionEdits:
         if not origin or not kept:
             return
         size = grid.get('size') or [TILE, TILE, STOREY]
-        before = {tuple(f['tile']) for f in ((self.c.scene.get('tactical') or {}).get('floorTiles') or [])}
-        added, _ = self.c.floor_edits.added_floors()
-        now = self.c.floor_edits.floor_now() | set(added)
+        exported = (self.c.scene.get('tactical') or {}).get('floorTiles') or []
+        before = {tuple(f['tile']) for f in exported}
+        known = {tuple(f['tile']): f['location'][2] for f in exported if f.get('location')}
+        heights = {}
+        added, _ = self.c.floor_edits.added_floors(heights)
+        kept_floor = self.c.floor_edits.floor_now()
+        now = kept_floor | set(added)
+        for t in kept_floor:
+            # A fresh strip of starter ground lies on the bottom of the grid.
+            z = known.get(t) if t in before else origin[2]
+            if z is not None:
+                heights[t] = max(heights.get(t, z), z)
         corner = tile_corner(grid)      # an object's tile as the game counts it
         tile = lambda p, dz=0: (int(math.floor((p[0] - corner[0]) / size[0])), int(math.floor((p[1] - corner[1]) / size[1])),  # noqa: E731
                                 int(math.floor((p[2] - corner[2]) / size[2])) + dz)
@@ -885,14 +894,20 @@ class MissionEdits:
                     sized = any(m.get('box') for m in self.c.stream_moves.get(name) or [] if m['actor'] == short)
                     if donor and offset is None and not sized:
                         continue        # (a donor's hold area where the donor's map has it: its actor is warned of)
-                    # a floor tile a unit's body touches the box from (F-362: 14 round its tile's middle, from its
-                    # floor to 128 over it), by levels: any floor of the level under the top and less than 128 under
-                    # the bottom (stream_records.js holdTiles, by the floor's own height)
-                    inside = lambda t: (b['min'][0] - PAWN_RADIUS <= origin[0] + (t[0] + 0.5) * size[0] <= b['max'][0] + PAWN_RADIUS  # noqa: E731
-                                        and b['min'][1] - PAWN_RADIUS <= origin[1] + (t[1] + 0.5) * size[1] <= b['max'][1] + PAWN_RADIUS
-                                        and b['min'][2] - PAWN_HEIGHT - size[2] < origin[2] + t[2] * size[2] < b['max'][2])
-                    had = [t for t in before if inside(t)] if offset is None and not sized else [None]
-                    if had and not any(inside(t) for t in now):
+                    # Match stream_records.holdTiles. A legacy row without its exact height could be
+                    # anywhere in its level, so warn only if the whole level misses the volume.
+                    def inside(t, tops):
+                        x, y = (origin[k] + (t[k] + 0.5) * size[k] for k in (0, 1))
+                        z = tops.get(t)
+                        low, high = b['min'][2] - PAWN_HEIGHT, b['max'][2]
+                        if z is None:
+                            z = origin[2] + t[2] * size[2]
+                            low -= size[2]
+                        return (b['min'][0] - PAWN_RADIUS <= x <= b['max'][0] + PAWN_RADIUS
+                                and b['min'][1] - PAWN_RADIUS <= y <= b['max'][1] + PAWN_RADIUS
+                                and low < z < high)
+                    had = [t for t in before if inside(t, known)] if offset is None and not sized else [None]
+                    if had and not any(inside(t, heights) for t in now):
                         # (EXALT takes a hold area by standing in it with no XCOM there; the squad blocks it so:
                         # F-334, seen in EXP-55)
                         self.c.warn('mission-capture', ("%s: %s (%s) has none of its %d floor tiles left: no unit can "

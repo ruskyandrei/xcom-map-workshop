@@ -142,7 +142,7 @@ class FloorEdits:
                                                   new[2] if k == count - 1 else bottom + CURSOR_STOREY]))
         return out
 
-    def added_floors(self):
+    def added_floors(self, heights=None):
         """The floor the copies made so far are expected to give (prefab plan, stage B2): ({tile: the copy's label},
         {tile: (the copy's label, what hangs over it, or None for one of the map's own pieces)}). A copy counts when
         it is flat (no more than FLOOR_THICK high), and a placed model that is a deck by each of its tops however tall
@@ -153,7 +153,8 @@ class FloorEdits:
         moved piece of the map stood, or one whose flags change, is not asked of the map's flags (they are the map's
         before the edit), nor is any on a map whose pieces are cleared. Only the tiles of the grid as the project has
         it count: a tile outside it is none of the game's. It is a guess from the drawn boxes and the map's flags: the
-        game goes by the piece's collision, and whether a piece can be stood on is the piece's own."""
+        game goes by the piece's collision, and whether a piece can be stood on is the piece's own.
+        If supplied, heights receives the highest usable top per tile, in world units for a hold volume."""
         grid = self.c.scene.get('tileGrid') or {}
         origin, dims = grid.get('origin'), grid.get('dimensions')
         if not origin:
@@ -161,23 +162,27 @@ class FloorEdits:
         # the grid as the project has it: a grid grown has floor on its new tiles and levels too (once stage() has
         # run). A flat piece far larger than the map (a prefab's sea plane, 200 tiles square) is walked only where it
         # lies over the grid: walking all of it made a reported project's compile take minutes (a prefab with twenty)
-        stage = self.c.mission_edits.stage_grid or [0, 0, 0]
-        span = [max(dims[k], stage[k]) for k in range(3)] if dims else None
+        span = self.c.mission_edits.stage_grid or dims
         levels = span[2] if span else None
         waiting = {id(job[0]) for job in self.ladder_jobs}
-        # (a copy whose flags make it no floor, and that collides, gives none: piece flags plan, 6.1)
-        flat = [c for c in self.c.copies if c.get('box') and not c.get('ladder') and c.get('actorClass') != 'XComLadder'
-                and id(c) not in waiting and c.get('floorAfter') != 'off']
+        # Solid pieces can take standing room even with Floor off. Nothing with collision disabled can
+        # provide either a surface or a ceiling. A missing floor role on an old export keeps the box estimate.
+        solid = [c for c in self.c.copies if c.get('box') and not c.get('ladder') and c.get('actorClass') != 'XComLadder'
+                 and id(c) not in waiting and c.get('collidesAfter') is not False]
+        flat = [c for c in solid if c.get('floorAfter') not in ('off', 'closed')]
         # the map's own pieces the project's flags make floor where they stand
-        flat += [dict(box=[b[0], b[1], b[2], b[3], b[4], b[5]], label=name) for name, b in self.c.flag_edits.floor_on.values()]
+        flat += [dict(box=[b[0], b[1], b[2], b[3], b[4], b[5]], label=name) for a, (name, b) in self.c.flag_edits.floor_on.items()
+                 if a not in self.c.state_edits.floor_off]
         # an invisible floor is made to carry floor (EXP-32): a plate with its top at its place
         flat += [c for c in self.c.covers if c.get('kind') == 'floor']
         # a placed model that is a deck: each top a soldier stands on, over the tiles it is a floor on (its request's
         # tops, model_edits.deck_tops: the Build's cursor floors break under the same), however tall its box (F-980)
-        flat += [dict(box=[b[0], b[3], b[1], b[4], b[5], b[5]], label=c['label']) for c in self.c.copies
-                 if (c.get('generated') or {}).get('kind') == 'model' and c.get('floorAfter') != 'off'
+        flat += [dict(box=[b[0], b[3], b[1], b[4], b[5], b[5]], label=c['label']) for c in flat
+                 if (c.get('generated') or {}).get('kind') == 'model'
                  for b in c['generated'].get('build', {}).get('tops') or []]
-        full = self.map_full_tiles(origin, span or dims)
+        obstacles = flat + [c for c in solid if c.get('floorAfter') in ('off', 'closed')]
+        obstacles += [c for c in self.c.covers if c.get('kind') != 'floor']
+        full = self.map_full_tiles(origin, span)
         tiles, blocked = {}, {}
         for c in flat:
             b = c['box']
@@ -194,7 +199,7 @@ class FloorEdits:
                 continue
             # what may hang over it: the pieces whose bottom is in its standing room and whose box meets its own (a
             # tile's centre is in its box; a unit spare for rounding), in their order, so the first found is the same
-            near = [o for o in flat if o is not c and b[5] + 8.0 < o['box'][4] < b[5] + HEADROOM
+            near = [o for o in obstacles if o is not c and b[5] + 8.0 < o['box'][4] < b[5] + HEADROOM
                     and o['box'][0] <= b[1] + 1.0 and o['box'][1] >= b[0] - 1.0
                     and o['box'][2] <= b[3] + 1.0 and o['box'][3] >= b[2] - 1.0]
             for x in range(x0, x1 + 1):
@@ -206,7 +211,10 @@ class FloorEdits:
                     elif (x, y, z) in full or (x, y, z + 1) in full:
                         blocked[(x, y, z)] = (c['label'], None)
                     else:
-                        tiles[(x, y, z)] = c['label']
+                        tile = (x, y, z)
+                        tiles[tile] = c['label']
+                        if heights is not None:
+                            heights[tile] = max(heights.get(tile, b[5]), b[5])
         return tiles, blocked
 
     def map_full_tiles(self, origin, dims):
@@ -272,7 +280,7 @@ class FloorEdits:
         new, _ = self.added_floors()
         # (the floor of a piece deleted or moved, or that the project's flags make no floor, is gone: floor_now, as the
         # other floor checks count it; a moved piece's copy gives floor where it lands, in `new`)
-        floors = self.c.floors & self.floor_now()
+        floors = self.floor_now()
         e = ladders.ends(loc, rot, height, tile_corner(grid), floors | set(new))
         if e['climbs']:
             counted = sorted({new[t] for t in (tuple(e['footTile']), tuple(e['linkedTop'])) if t not in floors})
@@ -598,9 +606,10 @@ class FloorEdits:
         with it (a moved one's copy gives floor where it lands: added_floors)."""
         floors = {tuple(f['tile']) for f in self.floor_records_now()}
         grid = self.c.mission_edits.stage_grid
-        if grid and self.c.doc.get('blankBase') and not self.c.mission_edits.pieces_cleared:
+        if grid:
             nx, ny, nz = grid
             floors = {(x, y, z) for x, y, z in floors if x < nx and y < ny and z < nz}
+        if grid and self.c.doc.get('blankBase') and not self.c.mission_edits.pieces_cleared:
             # New map uses planes across the entire source. The shell fills only the new strips.
             if self.c.doc['stage'].get('ground') is not False:
                 ox, oy, _ = self.c.scene['tileGrid']['dimensions']
@@ -611,4 +620,8 @@ class FloorEdits:
         """The export's floor tile records (tactical.floorTiles: tile, location, actor) of floor_now."""
         gone = ({e['target'] for e in self.c.entities if e['kind'] in ('delete', 'move')} | self.c.flag_edits.floor_off
                 | self.c.state_edits.floor_off)
+        # A clear writes deletes, except for pieces explicitly kept or restored. Unattributed legacy
+        # rows cannot survive a clear by themselves.
+        if self.c.mission_edits.pieces_cleared:
+            gone.add(None)
         return [f for f in ((self.c.scene.get('tactical') or {}).get('floorTiles') or []) if f.get('actor') not in gone]

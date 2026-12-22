@@ -78,13 +78,14 @@ class FlagEdits:
         raw, assumed = piece_flags.raw_of(record)
         if box is None:
             box = self.c.boxes([src], src['location'], src['rotation']) if src.get('mesh') in self.c.meshes else None
-        # (a made shape is never low scenery: the Build's floor for it passes made shapes by, so one that collides with
+        # (a made shape or model is never low scenery: the Build's floor for it passes made shapes by, so one that collides with
         # nothing stays so; review finding 6c)
-        scenery = scenery and made != 'shell' and piece_flags.low_scenery(cls, record.get('collides'), box)
+        scenery = scenery and made not in ('shell', 'model') and piece_flags.low_scenery(cls, record.get('collides'), box)
         if scenery:
             raw, collides, scenery = piece_flags.scenery_floor(raw, flags)
             record = dict(record, collides=collides)
         plan = piece_flags.plan(cls, raw, flags, assumed)
+        plan['collides'] = record.get('collides')
         plan['scenery'] = scenery or None      # the Build's floor for low scenery: 'on', 'off' (Floor off), or None
         for role, why in sorted(plan['unsupported'].items()):
             self.c.note('flags-unsupported', '%s: %s is not built (%s)' % (name, piece_flags.LABELS.get(role, role), why),
@@ -182,14 +183,14 @@ class FlagEdits:
         applied, plan = self.flag_plan(src, flags, name, where, box, scenery=self.c.floor_edits.scenery_reaches(box))
         if applied is None:
             return
-        if plan['after']['floor'] == 'off' and plan['before']['floor'] == 'on':
+        if plan['after']['floor'] in ('off', 'closed') and plan['before']['floor'] == 'on':
             self.floor_off.add(target['actor'])
             owned = sum(1 for f in ((self.c.scene.get('tactical') or {}).get('floorTiles') or []) if f.get('actor') == target['actor'])
             if owned:
                 self.c.warn('flags-floor', '%s is no floor now: the %d tiles it is the floor of lose it unless another piece '
                           'gives floor there; the landing, mission and ladder checks count without it' % (name, owned),
                           tiles=owned, **where)
-        elif plan['after']['floor'] == 'on' and plan['before']['floor'] != 'on':
+        elif plan['after']['floor'] == 'on' and plan['before']['floor'] != 'on' and plan['collides'] is not False:
             self.floor_on[target['actor']] = (name, box)
         self.edits.append(dict(name=name, target=target['actor'], flags=applied, box=[tidy(v, 3) for v in box],
                                     tiles=plan['tiles'], actorClass=src['actorClass']))
@@ -225,10 +226,13 @@ class FlagEdits:
         # (a placed model's facts stand for a made shape's numbers: model_edits.facts)
         shell = (self.c.model_edits.facts(copy['generated']) if kind == 'model'
                  else (copy.get('generated') or {}).get('shell'))
-        applied, plan = self.flag_plan(src, flags, name, where, copy.get('box'), made=kind,
-                                       scenery=self.c.floor_edits.scenery_reaches(copy.get('box'), copy=True),
-                                       shell=shell)
+        box = copy.get('box')
+        reached = self.c.floor_edits.scenery_reaches(box, copy=True)
+        applied, plan = (self.flag_plan(src, flags, name, where, box, made=kind, scenery=reached, shell=shell)
+                         if flags else (None, None))
         if applied is None:
+            # No effective request. Read the same defaults without creating a flag edit or reporting an omission.
+            self.default_floor(copy, src, kind, shell, reached)
             return
         # A StaticMeshActor has only one tile setting, Floor. Keep all five explicit off values together so the
         # writer can distinguish decoration from a copy that only asked to stop giving floor.
@@ -236,16 +240,29 @@ class FlagEdits:
             copy['flags'] = dict(flags)
         else:
             copy['flags'] = applied
-        # (low scenery the Build gives collision collides: its Floor on, piece_flags.scenery_floor; a made shape collides
-        # by its collision mode, piece_flags.shell_collides: one of mode 'none' gets no floor of its flags, and
-        # made_edits.shell_floor makes it none)
-        if kind == 'shell':
-            collides = piece_flags.shell_collides((copy.get('generated') or {}).get('shell'))
-        elif kind == 'model':
-            collides = piece_flags.model_collides(shell)
-        else:
-            collides = kind == 'ground' or plan['scenery'] == 'on' or src.get('pieceFlags', {}).get('collides') is not False
-        # (a piece that closes its tile is no floor: 'off' to the floor checks)
-        copy['floorAfter'] = ('off' if plan['after']['floor'] == 'closed' else plan['after']['floor']) if collides else None
+        copy['collidesAfter'] = plan['collides']
+        copy['floorAfter'] = plan['after']['floor']
         copy['flagPlan'] = dict(before=plan['before'], after=plan['after'], companions=plan['companions'],
                                 writes=[list(w) for w in plan['writes']])
+
+    @staticmethod
+    def default_floor(copy, src, kind, shell, reached):
+        """A copy's floor and collision with no flag writes. Unknown legacy floors retain the box estimate.
+        Model and shell roles are set by their own families once the flag request is known."""
+        if kind in ('shell', 'model'):
+            copy['collidesAfter'] = (piece_flags.shell_collides(shell) if kind == 'shell'
+                                     else piece_flags.model_collides(shell))
+            return
+        cls, record = src.get('actorClass'), src.get('pieceFlags') or {}
+        if kind and record:
+            cls, record = piece_flags.made(cls, record, kind)
+        collides = True if kind == 'ground' else record.get('collides', src.get('collides'))
+        floor = (record.get('roles') or {}).get('floor')
+        if floor is None and record.get('raw') and piece_flags.family_of(cls):
+            floor = piece_flags.states(cls, piece_flags.raw_of(record)[0])['floor']
+        if reached and piece_flags.low_scenery(cls, collides, copy.get('box')):
+            raw, _ = piece_flags.raw_of(record)
+            raw, collides, _ = piece_flags.scenery_floor(raw, {})
+            floor = piece_flags.states(cls, raw)['floor']
+        copy['collidesAfter'] = collides
+        copy['floorAfter'] = floor

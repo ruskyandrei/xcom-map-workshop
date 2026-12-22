@@ -188,7 +188,8 @@ export const PAWN_RADIUS = 14, PAWN_HEIGHT = 128, BORDER_INSET = 16;
  * it, and whose floor is under the box's top and less than a unit's height (128) under its bottom; the map's saved
  * floor tiles (export: tactical.floorTiles, {tile, location, actor}) whose piece stays (`gone(actor)`: deleted or
  * moved), each tile once. grid: {origin, size} (the tile grid's box corner). The compiler's test of a hold area with
- * no floor tile is the same rule, by levels (mission_edits.mission_objects). */
+ * no floor tile is the same rule (mission_edits.mission_objects). Old exports without an exact
+ * height get the benefit of the whole level. */
 export function holdTiles(box, floorTiles, grid, gone = () => false) {
   if (!box || !grid?.origin) return [];
   const [ox, oy, oz] = grid.origin, [sx, sy, sz] = grid.size ?? [96, 96, 64], seen = new Set(), out = [];
@@ -197,7 +198,8 @@ export function holdTiles(box, floorTiles, grid, gone = () => false) {
     const [tx, ty, tz] = f.tile, key = `${tx},${ty},${tz}`;
     if (seen.has(key) || (f.actor && gone(f.actor))) continue;
     const x = ox + (tx + 0.5) * sx, y = oy + (ty + 0.5) * sy, z = f.location?.[2] ?? oz + tz * sz;
-    if (box[0] - r <= x && x <= box[3] + r && box[1] - r <= y && y <= box[4] + r && box[2] - PAWN_HEIGHT < z && z < box[5]) {
+    const low = box[2] - PAWN_HEIGHT - (f.levelOnly || !f.location ? sz : 0);
+    if (box[0] - r <= x && x <= box[3] + r && box[1] - r <= y && y <= box[4] + r && low < z && z < box[5]) {
       seen.add(key); out.push(f);
     }
   }

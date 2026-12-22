@@ -298,19 +298,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   likely place.
 - **Finding.** [F-283](research/findings-register.md).
 
-### KB-55 · A copied bush can count as a floor in compile checks
-
-- **What happens.** The compile report warns that a copied bush, fern or rubble pile "has" another copy "less than
-  150 units over" its tiles, so they "won't be walked on". This happens when a copy hangs over it within 150, for
-  example a bush on a crest whose box reaches over a bush at the foot. The same mistake can hide
-  the `mission-capture` warning for an EXALT hold area with no floor. The bush provides no footing.
-- **Since.** The floor-headroom warning (F-71, November 2026).
-- **Workaround.** Check for a real floor in the built hold area and a route to a stop on it.
-  On a working copy, remove the decoration and compile again to check for a missing warning.
-- **Cause.** The compiler, and the page's added floors, take every copy 40 or less high as a floor unless a flag
-  edit turns its floor off. They never read the donor's own flags, which give these pieces no floor.
-- **Finding.** [F-314](research/findings-register.md).
-
 ### KB-56: Break by a made wall's doorway or window can take a piece out of its reach and leave one in it
 
 - **What happens.** Break on a made wall near one of its gaps (a doorway, a window) can knock out a piece of wall on
@@ -325,20 +312,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   the mesh of every made wall with a gap, so it waits for a change that rebuilds them anyway.
 - **Finding.** None: read from the code (a review of the holding floors branch, its finding 5, asked whether gaps on
   main do as its strips did).
-
-### KB-59: A hold area on a floor the project adds shows no floor tiles in the EXALT view
-
-- **What happens.** Pick a data recovery's hold area that stands on floor the project adds (a made floor, a copy of a
-  floor piece, an invisible floor on a cleared map): its panel and its face handles' drag count only the map's own
-  floor tiles, and the view highlights none of the added ones. The panel can say no unit can stand in it while the
-  Build counts the added floor and plays it.
-- **Since.** The hold area's floor tiles in the EXALT view (EXALT missions plan, 5 December 2026).
-- **Workaround.** The compiler counts added floors, but a decorative copy can also pass that check
-  (KB-55). Check the built floor and a route into the area before relying on the objective.
-- **Cause.** `holdTilesOf` (exalt_wiring.js) reads the export's `tactical.floorTiles` alone, while the compiler
-  (`mission_edits` capture check) adds the project's floors (`floor_edits.added_floors`, `floor_now`).
-- **Finding.** [F-1039](research/findings-register.md#toolchain),
-  [EXALT panel and compiler checks](research/experiments/EXP-234-release-rechecks.md#cover-and-objectives).
 
 ### KB-60: On plain EW, a kept Skyranger can be silent in a battle at a map's second or third landing
 

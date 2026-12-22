@@ -26,7 +26,7 @@
 import * as THREE from 'three';
 import { LEVEL, TILE } from './constants.js';
 import { onHub } from './edit_hub.js';
-import { data, missionMoves, missionPickValue, nextCopySerial, pickedSpawn, pickedWaveSet, roots, setPickedWaveSet,
+import { data, missionMoves, missionPickValue, nextCopySerial, pickedSpawn, pickedWaveSet, setPickedWaveSet,
          setPlaceBanner, setSpawnPlacing, spawnPicks, spawnsMode, spawnsOn, streamSet } from './editor_state.js';
 import { EARLY_CAPTURE, EXALT_KINDS, exaltKind, kindKey, servesExalt, stageColour, stageOrder, stagePlain, stageUnits, stageWhen,
          stageWords } from './missions.js';
@@ -40,7 +40,7 @@ import { floorQuad, tileGridOf } from './view_layout.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
-export function createExaltWiring({ $, cleanupFlyout, arrayTemplate, copySpawn, deleteSpawn, editLevel, flashHint, gizmo, groundAt, headerMissions,
+export function createExaltWiring({ $, cleanupFlyout, arrayTemplate, currentFloors, spawnPanel, copySpawn, deleteSpawn, editLevel, flashHint, gizmo, groundAt, headerMissions,
                                     lightButton, numberField, pickSpawns, pickZone, placedLevel, placeHit, placeLevelLanding,
                                     placeMissionGizmo, projectsAvailable, renderer, restingHint, sequenceNow, setMissionMoves,
                                     setPickedSpawn, setSpawnsShown, setZonesShown, shownSpawns, spawnBoxNow, spawnAt,
@@ -459,19 +459,12 @@ export function createExaltWiring({ $, cleanupFlyout, arrayTemplate, copySpawn, 
 
   // ---------------------------------------------------------------- a hold area's floor tiles
   const holdLayer = new THREE.Group(); world.add(holdLayer);
-  // the map's pieces the project deletes or moves, whose saved floor tiles go with them
-  function goneActors() {
-    const out = new Set();
-    for (const r of roots.values()) { const o = r.userData.source; if (!o.added && o.layer === 'base' && (r.userData.deleted || r.userData.edit)) out.add(o.actor); }
-    return out;
-  }
   /** The floor tiles a hold area's box takes in now that a unit can stand on (stream_records.js holdTiles: the
    * compiler's count; standingTiles: none under a raised floor). */
   function holdTilesOf(e, box = spawnBoxNow(e)) {
     const grid = data?.tileGrid;
     if (!grid?.origin) return [];
-    const gone = goneActors(), size = grid.size ?? [TILE, TILE, LEVEL];
-    return standingTiles(holdTiles(box, data.tactical?.floorTiles ?? [], { origin: grid.origin, size }, a => gone.has(a)));
+    return standingTiles(holdTiles(box, currentFloors().rows, grid));
   }
   /** What a face handle's drag of a hold area says: its size and the floor tiles it takes in. */
   function holdBoxWords(e, box) {
@@ -510,7 +503,15 @@ export function createExaltWiring({ $, cleanupFlyout, arrayTemplate, copySpawn, 
   }
 
   // The project's missions or the header's changed (an edit, an undo, a project opened): the row and its view.
-  onHub('edit', 'exalt', () => { if (data) syncExaltRow(); });
+  onHub('edit', 'exalt', () => {
+    if (!data) return;
+    syncExaltRow();
+    // Flag, damage and floor edits can be undone while a hold is picked. Its marker hasn't moved.
+    if (exaltOn() && spawnPicks.length === 1 && sizedByBox(spawnEntry(pickedSpawn)?.record)) {
+      spawnPanel();
+      drawHoldTiles();
+    }
+  });
   onHub('mission', 'exalt', () => { if (data) syncExaltRow(); });
 
   return { exaltHidden, exaltOn, exaltPlace, exaltSection, exaltServed, holdBoxWords, holdTilesOf, listNow, markersDrawn, pickWaveSet,

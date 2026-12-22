@@ -23,26 +23,88 @@ export function fullTiles(tactical) {
   return out;
 }
 
-/** The floor the project's own pieces are expected to give: a Set of 'x,y,z' tiles. `boxes`: the world boxes
- *  [x0, x1, y0, y1, z0, z1] of the pieces the project adds or moves (no ladders). A flat one gives each tile whose
- *  centre it covers, at the level of its top, unless another hangs less than HEADROOM over it there, or `full` (a Set
- *  of the map's fully occupied 'x,y,z' tiles the project leaves as they are: fullTiles) holds that tile or the one
- *  over it (F-71; floor_edits.py added_floors). */
-export function addedFloors(boxes, origin, dimensions, full = null) {
-  const flat = boxes.filter(Boolean), out = new Set();
-  for (const b of flat) {
-    if (b[5] - b[4] > FLOOR_THICK) continue;
+// A model can be a thin deck on tall legs. Probe its actual collision at tile centres after
+// scaling and rotation, using the same grid corner as model_tiles.tops. Keep separate heights
+// in one column only with standing room. The returned flat boxes feed the ordinary floor checks.
+export function deckFloors(grid, corner, solids) {
+  const columns = new Map(), dims = grid.dimensions;
+  for (const { box, spanAt } of solids) {
+    const low = k => Math.max(0, Math.ceil((box[k*2] - corner[k]) / 96 - 0.5));
+    const high = k => Math.min((dims?.[k] ?? Infinity) - 1, Math.floor((box[k*2+1] - corner[k]) / 96 - 0.5));
+    for (let x = low(0); x <= high(0); x++) for (let y = low(1); y <= high(1); y++) {
+      const cx = corner[0] + (x + 0.5)*96, cy = corner[1] + (y + 0.5)*96;
+      const span = spanAt(cx, cy);
+      if (!span) continue;
+      const key = `${x},${y}`;
+      if (!columns.has(key)) columns.set(key, { x, y, spans: [] });
+      columns.get(key).spans.push(span);
+    }
+  }
+  const pieces = [];
+  for (const { x, y, spans } of columns.values()) {
+    const ax = grid.origin[0] + x*96, ay = grid.origin[1] + y*96;
+    for (const { top, walkable } of spans) {
+      if (!walkable || spans.some(s => s.top > top + 1 && s.bottom < top + HEADROOM)) continue;
+      pieces.push({ box: [ax, ax + 96, ay, ay + 96, top, top] });
+    }
+  }
+  return pieces;
+}
+
+// A solid with Floor off can still take a tile's standing room. A missing role on a legacy
+// export retains the flat-box estimate. The compiler's twin is FloorEdits.added_floors.
+export function floorTops(pieces, origin, dimensions, full = null) {
+  const solid = pieces.filter(p => p.box && p.collidesAfter !== false), tops = new Map();
+  for (const p of solid) {
+    const b = p.box;
+    if (p.floorAfter === 'off' || p.floorAfter === 'closed' || b[5] - b[4] > FLOOR_THICK) continue;
     const z = Math.floor((b[5] + 2 - origin[2]) / 64);
     if (z < 0 || (dimensions && z >= dimensions[2])) continue;
-    for (let x = Math.ceil((b[0] - origin[0]) / 96 - 0.5); x <= Math.floor((b[1] - origin[0]) / 96 - 0.5); x++) {
-      for (let y = Math.ceil((b[2] - origin[1]) / 96 - 0.5); y <= Math.floor((b[3] - origin[1]) / 96 - 0.5); y++) {
-        const cx = origin[0] + 96 * (x + 0.5), cy = origin[1] + 96 * (y + 0.5);
-        const over = flat.some(o => o !== b && o[0] <= cx && cx <= o[1] && o[2] <= cy && cy <= o[3] && b[5] + 8 < o[4] && o[4] < b[5] + HEADROOM);
-        if (!over && !(full && (full.has(`${x},${y},${z}`) || full.has(`${x},${y},${z + 1}`)))) out.add(`${x},${y},${z}`);
+    const low = k => Math.max(0, Math.ceil((b[k*2] - origin[k]) / 96 - 0.5));
+    const high = k => Math.min((dimensions?.[k] ?? Infinity) - 1, Math.floor((b[k*2+1] - origin[k]) / 96 - 0.5));
+    const near = solid.map(o => o.box).filter(o => b[5] + 8 < o[4] && o[4] < b[5] + HEADROOM);
+    for (let x = low(0); x <= high(0); x++) {
+      for (let y = low(1); y <= high(1); y++) {
+        const cx = origin[0] + 96 * (x + 0.5), cy = origin[1] + 96 * (y + 0.5), key = `${x},${y},${z}`;
+        if (full && (full.has(key) || full.has(`${x},${y},${z + 1}`))) continue;
+        if (near.some(o => o[0] <= cx && cx <= o[1] && o[2] <= cy && cy <= o[3])) continue;
+        tops.set(key, Math.max(b[5], tops.get(key) ?? -Infinity));
       }
     }
   }
-  return out;
+  return tops;
+}
+
+export function addedFloors(boxes, origin, dimensions, full = null) {
+  return new Set(floorTops(boxes.map(box => ({ box })), origin, dimensions, full).keys());
+}
+
+/** The ladder and EXALT snapshot. Keep actual floor positions and slope normals. A new flat top
+ * carries its real height at the tile centre. The source of a real row may have moved or gone. */
+export function floorSnapshot(grid, exported, gone, pieces, full, grownFrom = null) {
+  const { origin, dimensions } = grid, size = grid.size ?? [96, 96, 64], rows = new Map();
+  const at = tile => tile.map((v, k) => origin[k] + (v + (k === 2 ? 0 : 0.5)) * size[k]);
+  for (const f of exported ?? []) {
+    if (gone.has(f.actor) || f.tile.some((v, k) => v < 0 || (dimensions && v >= dimensions[k]))) continue;
+    const key = f.tile.join(',');
+    if (!rows.has(key)) rows.set(key, { ...f, location: f.location ?? at(f.tile), normal: f.normal ?? [0, 0, 1],
+                                        ...(!f.location && { levelOnly: true }) });
+  }
+  const base = new Set(rows.keys()), tops = floorTops(pieces, origin, dimensions, full);
+  if (grownFrom && dimensions) {
+    for (let x = 0; x < dimensions[0]; x++) for (let y = x < grownFrom[0] ? grownFrom[1] : 0; y < dimensions[1]; y++) {
+      const key = `${x},${y},0`;
+      if (!tops.has(key)) tops.set(key, origin[2]);
+    }
+  }
+  for (const [key, z] of tops) {
+    const existing = rows.get(key);
+    if (existing && !existing.levelOnly && existing.location[2] >= z) continue;
+    const tile = key.split(',').map(Number), location = at(tile);
+    location[2] = z;
+    rows.set(key, { tile, location, normal: [0, 0, 1] });
+  }
+  return { base, floors: new Set(rows.keys()), rows: [...rows.values()] };
 }
 
 /** A ladder's height (ladders.py height, the game's GetHeight): its mesh's bounds box (the export's seven floats:

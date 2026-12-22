@@ -2309,7 +2309,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     pointing to the tile it climbs to. Click it to pick the ladder.</li>
   <li data-n="2"><b>Its top handle:</b> drag it up or down to set how high it climbs.</li>
   <li data-n="3"><b>Its ends:</b> the tile at its foot and the tile it climbs to, green where there is a floor and red
-    where there is none, as for one of the game's ladders.</li>
+    where there is none, as for one of the game's ladders. These are estimates. An invisible floor can
+    support an end. A decoration without collision cannot. Check both directions after building.</li>
   <li data-n="4"><b>How soldiers climb it:</b> <b class="ui">Ladder</b>, <b class="ui">Drain pipe</b> (hand over
     hand) or <b class="ui">Alien lift</b> (the aliens' float up a beam).</li>
   <li data-n="5"><b>Height</b> in units, with its storeys beside it (a storey is 64).</li>
@@ -3725,7 +3726,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     the second, as here.</li>
   <li data-n="3"><b>A side's white handle:</b> drag it to move that side in the Snap setting's steps. Each side has
     one.</li>
-  <li data-n="4"><b>The floor tiles it takes in,</b> filled: as many as the Build counts.</li>
+  <li data-n="4"><b>The floor tiles it takes in</b> are filled. The estimate includes added flat floors with
+    standing room. Check that a soldier can reach a filled tile after building.</li>
   <li data-n="5"><b>Its capture point,</b> the transmitter the area holds, drawn as the game shows it: it moves with
     the area, and picked by itself its arrows move it within the area.</li>
   <li data-n="6"><b>A reinforcement point</b>, where a wave of EXALT comes in, in its stage's colour: amber for the
@@ -3746,7 +3748,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     game shows it: a click on the model picks it, and its arrows then move it within the area, with its camera point,
     in the Snap setting's steps; the model stays inside the box, and a side stops at it.
     A unit counts once its body touches the box: the filled tiles take in a tile whose middle is up to 14 units
-    outside a side, and a floor up to 128 under the box's bottom. The game draws the area's border 16 units inside
+    outside a side. The floor must lie below the top and less than 128 units under the bottom.
+    The game draws the area's border 16 units inside
     the box, so on an area whose sides are still part way across tiles (the map's own, or one placed by an older
     version) a unit just outside the border can count; a side dragged goes to a tile line. A data recovery keeps its two hold areas, in their order: they are moved
     and sized, not copied, deleted or put in the other order (the mission's script ties its events to each area, so

@@ -333,10 +333,10 @@ class LeggedDecks(DeckCompiles, unittest.TestCase):
         ladder = {'id': '00000000-0000-4000-8000-000000000009', 'actor': PL + 'InvisibleLadder_copy9',
                   'template': dict(kind='ladder', version=1), 'ladder': dict(type='ladder', height=192.0),
                   'location': [1300.0, 0.0, 16.0], 'rotation': [0, 0, 0]}
-        for floor, climbs in ((True, True), (False, False)):
-            with self.subTest(floor=floor):
+        for yaw, floor, climbs in ((0, True, True), (0, False, False), (8192, True, True), (8192, False, False)):
+            with self.subTest(yaw=yaw, floor=floor):
                 self.compiled('deck', (ox + 96 * 44, oy + 96 * 21, 16.0), scene=copy.deepcopy(s), added=[ladder],
-                              revision=2, flags=dict(floor=floor))
+                              revision=2, rotation=[0, yaw, 0], flags=dict(floor=floor))
                 warned = fx.warned(self.report)
                 self.assertEqual('ladder-climb' not in warned, climbs, warned)
                 self.assertEqual('ladder-new-floor' in warned, climbs, warned)

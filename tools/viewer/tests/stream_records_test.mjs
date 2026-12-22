@@ -141,6 +141,12 @@ assert.deepEqual(held([62, 0, 16, 192, 192, 160]), ['0,0,1', '1,0,1', '1,1,3']);
 assert.deepEqual(held([63, 0, 16, 192, 192, 160]), ['1,0,1', '1,1,3']);
 assert.deepEqual(held([400, 400, 0, 600, 600, 100], a => a === 'C'), []);
 assert.deepEqual(holdTiles(null, floor, grid), []);
+const raisedBox = [0, 0, 512, 96, 96, 704];
+for (const [height, count] of [[384, 0], [385, 1], [512, 1], [703, 1], [704, 0]]) {
+  const row = { tile: [0, 0, Math.floor(height / 64)], location: [48, 48, height] };
+  assert.equal(holdTiles(raisedBox, [row], { origin: [0, 0, 0] }).length, count, height);
+}
+assert.equal(holdTiles(raisedBox, [{ tile: [0, 0, 6] }], { origin: [0, 0, 0] }).length, 1);
 const past = box => pastBorder(box, holdTiles(box, floor, grid), grid).map(f => f.tile.join(','));
 assert.deepEqual(past([0, 0, 16, 226, 192, 160]), ['2,0,1']);      // its middle 240 is past 226 - 16
 assert.deepEqual(past([0, 0, 16, 192, 192, 160]), []);             // sides on tile lines: none

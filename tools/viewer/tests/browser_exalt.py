@@ -337,8 +337,50 @@ def police_station(browser, base, open_viewer, errors):
     keys(page, 'Escape')
     assert page.evaluate('viewer.pickedSpawn()') is None
     page.locator('#floor button[data-value="all"]').click()
+    out['addedFloor'] = added_floor_hold(page, vol)
     page.close()
     return out
+
+
+def added_floor_hold(page, vol):
+    """Move a hold above the car park and open the saved state again. The added plate is its only floor."""
+    x, y, z = 2016, -1536, 464
+    key = vol['key']
+    box = [x, y, z, x+96, y+96, z+192]
+    edit = dict(target=dict(package=vol['stream'], level='stream', actor=vol['actor']), box=box)
+    plate = dict(id='0c0ffee0-0000-4000-8000-000000000001', actor='TheWorld.PersistentLevel.Cover_copy1',
+                 template=dict(kind='cover', version=1), cover=dict(type='floor', size=[192, 96]),
+                 location=[x, y, z], rotation=[0, 0, 0])
+
+    def show(parts):
+        page.evaluate("""async state => {
+            await viewer.applyState({ ...viewer.editState(), ...state });
+            viewer.setExaltShown(true);
+        }""", dict(overrides=[edit], added=parts))
+        page.evaluate('k=>viewer.pickSpawn(k)', key)
+        return page.evaluate('k=>viewer.holdTiles(k)', key)
+
+    assert show([]) == []
+    assert show([plate]) == [[39, 10, 8]]
+    info = page.evaluate('viewer.spawnPanelText().info')
+    assert '1 floor tile (filled)' in info and 'all at 464 up' in info, info
+    # The second tile of the same plate comes in as the white handle crosses it.
+    assert screen_point_inside(page, box, key)
+    page.evaluate("viewer.setSnapMode('tile')")
+    h = page.evaluate("viewer.spawnVolumeHandles().x1")
+    a, b = [page.evaluate('p=>viewer.screenOf(p)', [x+dx, y+48, z+96]) for dx in (96, 192)]
+    page.mouse.move(*h)
+    page.mouse.down()
+    page.mouse.move(h[0]+b[0]-a[0], h[1]+b[1]-a[1], steps=12)
+    assert '2 floor tiles' in hint_of(page), hint_of(page)
+    page.mouse.up()
+    for keypress, expected in (('Control+z', 1), ('Control+y', 2)):
+        keys(page, keypress)
+        assert len(page.evaluate('k=>viewer.holdTiles(k)', key)) == expected
+    page.evaluate('async () => { await viewer.applyState(viewer.editState()); viewer.setExaltShown(true); }')
+    assert page.evaluate('k=>viewer.holdTiles(k)', key) == [[39, 10, 8], [40, 10, 8]]
+    assert show([]) == []
+    return 2
 
 
 def clickable_pair(page, points):

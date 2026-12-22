@@ -12714,6 +12714,20 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
 
 ## Toolchain
 
+### F-1045 · Current floor estimates and building readback
+
+**Verified offline** (22 December 2026). Repeated the [decoration and hold checks](experiments/EXP-234-release-rechecks.md#cover-and-objectives)
+using a Police Station hold and the Bar bush. The bush supplied neither a floor nor a low ceiling.
+A raised plate supplied a stop at (39, 10, 8), linked to the adjacent foot in both directions
+in the prediction. The new ladder had a separate stored-link warning. A hold drag changed the
+highlight from one tile to two and survived undo, redo and reload. A turned model deck counted
+with Floor enabled and lost its landing with Floor disabled.
+
+Bar’s new Hut listed the inside copy on floor 0 in both builds. Only the outside copy drew
+the no-building note. The [generated cases](../tools/viewer/tests/generated_listing_cases.json)
+matched the reopened lists. The four-storey split wall clipped at 192, 384, 576 and 768 units
+on successive floors and showed whole above them. See F-1044 for ground donor controls.
+
 ### F-1044 · Reading back the generated building lists
 
 **Verified offline** (22 December 2026). Rebuilt the [EXP-234 cases](experiments/EXP-234-release-rechecks.md#building-lists)

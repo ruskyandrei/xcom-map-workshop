@@ -700,6 +700,43 @@ class Building(fx.Computer):
         self.assertTrue({'landing-zone', 'flags-walking-risk'} <= warnings, answer['findings'])
         self.assertEqual(code, 0, answer['findings'])
 
+    def test_compile_checks_the_saved_hold_against_a_decoration_and_a_real_floor(self):
+        path = game_scene_path(self.ws)
+        scene = map_runs.read_json(path)
+        x, y, z = [sf.ORIGIN[i] + [432, 432, 128][i] for i in range(3)]
+        donor = sf.placed('StaticMeshActor_601', '601', 'StaticMeshActor', [x, y, z-128],
+                          layer='base', sourcePackage=sf.MAP, pieceFlags=dict(collides=False, roles=dict(floor='off')))
+        scene['objects'].append(donor)
+        scene['meshes']['601'] = dict(name='Plants.Meshes.Bush', bounds=[0, 0, -18, 40, 40, 18, 60])
+        level = sf.MAP + '_CNH'
+        area = dict(actor=sf.P+'Hold_0', actorClass='XComCapturePointVolume', kind='capturePoint', role='volume',
+                    location=[x, y, z], rotation=[0, 0, 0], group='capture:Hold_0', referencedBy=[],
+                    box=dict(min=[x-48, y-48, z-128], max=[x+48, y+48, z]))
+        mission = dict(type='CaptureAndHold', label='Data recovery', group='exalt', display='', streams=[level])
+        map_runs.write_json(path, dict(scene, lights=[], lightMetadata=dict(version=1, areaMatcher=1), diagnostics=[],
+                                       tactical=dict(floorTiles=[]), missions=[mission],
+                                       streams={level: dict(kind='mission', objects=[], lights=[], missionObjects=[area])}))
+        box = [x-48, y-48, z, x+48, y+48, z+128]
+        edit = dict(target=dict(package=level, level='stream', actor=area['actor']), box=box)
+        bush = dict(id='00000000-0000-4000-8000-000000000001', actor=donor['actor']+'_copy1', components=[donor['component']],
+                    location=[x, y, z], rotation=[0, 0, 0], **{'from': dict(package=sf.MAP, level='base', actor=donor['actor'])})
+        plate = dict(id='00000000-0000-4000-8000-000000000002', actor=sf.P+'Cover_copy2',
+                     template=dict(kind='cover', version=1), cover=dict(type='floor', size=[96, 96]),
+                     location=[x-48, y-48, z], rotation=[0, 0, 0])
+        for added, warns in (([bush], True), ([bush, plate], False)):
+            doc = dict(self.base, overrides=[edit], added=added, missions=[dict(record=0)])
+            doc.pop('cleared', None)
+            store = self.stand.projects.store
+            store.save(self.id, doc, store.load(self.id)['revision'])
+            with self.stand.serving():
+                code, info, _ = sf.run_main('features', 'yard', 'exalt', '--workspace', self.ws.root)
+                self.assertEqual(code, 0, info)
+                self.assertEqual(info['data']['exalt'][level]['parts'][0]['edit']['box'], box)
+                code, answer, _ = sf.run_main('compile', 'yard', '--workspace', self.ws.root)
+            self.assertEqual(code, 0, answer)
+            self.assertEqual('mission-capture' in [i['code'] for i in answer['findings']], warns, answer)
+            self.assertEqual(answer['data']['counts']['flags']['requested'], 0)
+
     def test_compile_report_names_only_the_copy_outside_the_hut(self):
         path = game_scene_path(self.ws)
         scene = map_runs.read_json(path)

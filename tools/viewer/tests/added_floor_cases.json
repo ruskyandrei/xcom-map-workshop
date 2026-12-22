@@ -35,6 +35,33 @@
       "boxes": [[-808, -712, 692, 788, 30, 34]],
       "fullTiles": [[3, 2, 1, 2]],
       "floors": [[2, 2, 1]]
+    },
+    {
+      "why": "a non-colliding decoration over a floor is neither floor nor ceiling",
+      "origin": [0, 0, 0], "dimensions": [2, 2, 12],
+      "boxes": [[0, 96, 0, 96, 510, 512], [0, 96, 0, 96, 577, 612.77]],
+      "facts": [{}, {"collidesAfter": false, "floorAfter": "off"}],
+      "fullTiles": [], "floors": [[0, 0, 8]]
+    },
+    {
+      "why": "an explicit Floor on needs collision and a closed piece gives no floor",
+      "origin": [0, 0, 0], "dimensions": [2, 2, 12],
+      "boxes": [[0, 96, 0, 96, 510, 512], [96, 192, 0, 96, 510, 512]],
+      "facts": [{"collidesAfter": false, "floorAfter": "on"}, {"collidesAfter": true, "floorAfter": "closed"}],
+      "fullTiles": [], "floors": []
+    },
+    {
+      "why": "a solid with Floor off still obstructs the lower tile",
+      "origin": [0, 0, 0], "dimensions": [2, 2, 12],
+      "boxes": [[0, 96, 0, 96, 510, 512], [0, 96, 0, 96, 577, 612.77]],
+      "facts": [{}, {"collidesAfter": true, "floorAfter": "off"}],
+      "fullTiles": [], "floors": []
+    },
+    {
+      "why": "legacy collision with no Floor role uses the old box estimate clipped to this grid",
+      "origin": [0, 0, 0], "dimensions": [1, 1, 12],
+      "boxes": [[-96, 192, -96, 192, 510, 512]],
+      "facts": [{"collidesAfter": true}], "fullTiles": [], "floors": [[0, 0, 8]]
     }
   ]
 }

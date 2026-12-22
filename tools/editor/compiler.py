@@ -1640,8 +1640,7 @@ class Compiler:
         self.moved_from['move:' + name] = old
         if 'durability' in rec:
             self.copies[-1]['durability'] = rec['durability']
-        if rec.get('flags'):
-            self.flag_edits.copy_flags(self.copies[-1], src, rec['flags'], name, where)
+        self.flag_edits.copy_flags(self.copies[-1], src, rec.get('flags'), name, where)
         self.cover_gap_warning(name, src, self.copies[-1], size, where)
         if rec.get('state'):
             # (a moved prop built broken: its copy carries its state)
@@ -2157,8 +2156,7 @@ class Compiler:
                                if made['kind'] == 'fracSlab' and 'durability' not in rec
                                else battle_words(src.get('keepsPieces'), made.get('breaksFurther'), rec.get('durability')))),
                           **where)
-        if rec.get('flags'):
-            self.flag_edits.copy_flags(self.copies[-1], src, rec['flags'], short(out), where)
+        self.flag_edits.copy_flags(self.copies[-1], src, rec.get('flags'), short(out), where)
         if (rec.get('generated') or {}).get('kind') == 'shell':
             # (each mesh of a made shape: its floor, and whether it is a deck, once its flags are planned)
             self.made_edits.shell_floor(self.copies[-1], where)

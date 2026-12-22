@@ -177,6 +177,8 @@ class StateEdits:
             copy['state'] = state
         elif self.builds(name, parts, state, where, in_place=False, durability=copy.get('durability')):
             copy['state'] = state
+            if (self.look(parts, state) or {}).get('collisionOff'):
+                copy['collidesAfter'] = False
 
     # ---------------------------------------------------------------- cars and vans
     @staticmethod

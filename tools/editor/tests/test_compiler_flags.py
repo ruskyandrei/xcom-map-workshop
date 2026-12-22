@@ -372,6 +372,42 @@ class FlagsOnMadePiecesTests(unittest.TestCase):
 
 
 class FlagsAndFloorTests(unittest.TestCase):
+    def test_decorative_copies_neither_give_nor_obstruct_floor(self):
+        s = flagged(assembly_scene(), collides=False, StaticMeshActor_3=dict(bPathColliding=False))
+        s['meshes']['m'] = dict(bounds=[0, 0, -17.885, 112, 112, 17.885, 170])
+        p = [s['tileGrid']['origin'][0] + 96 * 33.5, 48, 512]
+        bush = add('StaticMeshActor_3', 1, p)
+        high = add('StaticMeshActor_3', 2, [*p[:2], 624])
+        move = dict(target=target('StaticMeshActor_3'), location=p, rotation=[0, 0, 0])
+        for overrides, copies in (([], [bush, high]), ([move], [high]), ([], [dict(bush, flags=dict(floor=False))])):
+            c = compiler.Compiler(document(overrides, copies), s)
+            spec, report = c.run()
+            self.assertTrue(report['ok'], refused(report))
+            if not any('flags' in a for a in copies):
+                counts = report['counts']['flags']
+                self.assertEqual((counts['requested'], counts['leftOut'], counts['onCopies']), (0, 0, 0))
+                self.assertEqual(noted(report, 'flags'), [])
+                self.assertTrue(all('flags' not in o for o in spec['objects']))
+            self.assertEqual(c.added_floors(), ({}, {}))
+            self.assertEqual(warned(report, 'floor-headroom'), [])
+            c.covers.append(dict(label='floor', kind='floor', box=[p[0]-48, p[0]+48, 0, 96, 510, 512]))
+            self.assertEqual(c.added_floors(), ({(33, 20, 8): 'floor'}, {}))
+
+    def test_flat_level_copy_uses_its_own_floor_and_scenery_rules(self):
+        for collides, height, flags, supports in (
+                (True, 36, {}, False), (True, 36, dict(floor=True), True),
+                (False, 36, dict(floor=True), False), (False, 32, {}, True),
+                (False, 32, dict(floor=False), False)):
+            s = flagged(assembly_scene(), collides=collides, XComLevelActor_1=dict(bPathColliding=False))
+            s['meshes']['m'] = dict(bounds=[0, 0, -height/2, 46, 46, height/2, 72])
+            a = add('XComLevelActor_1', 1, [48, 48, 512])
+            if flags:
+                a['flags'] = flags
+            c = compiler.Compiler(document(added=[a]), s)
+            _, report = c.run()
+            self.assertTrue(report['ok'], refused(report))
+            self.assertEqual(bool(c.added_floors()[0]), supports, (collides, height, flags))
+
     def test_a_piece_made_no_floor_takes_its_saved_floor_and_says_so(self):
         s = flagged(scene())
         s['tactical'] = dict(floorTiles=[dict(tile=[28, 19, 0], actor=PL + 'XComLevelActor_1'),

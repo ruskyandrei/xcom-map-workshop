@@ -3313,7 +3313,8 @@ class FamilyTests(unittest.TestCase):
                 s['tactical'] = {k: v for k, v in (s.get('tactical') or {}).items() if k != 'fullTiles'}
             c = compiler.Compiler(document(), s)
             c.index_export()
-            c.copies += [dict(box=b, label='piece%d' % k) for k, b in enumerate(case['boxes'])]
+            facts = case.get('facts', [{}] * len(case['boxes']))
+            c.copies += [dict(box=b, label='piece%d' % k, **facts[k]) for k, b in enumerate(case['boxes'])]
             self.assertEqual(sorted(list(t) for t in c.added_floors()[0]), case['floors'], case['why'])
 
     def test_a_moved_or_deleted_ladder_takes_its_patch_helper_with_it(self):

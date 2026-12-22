@@ -285,7 +285,12 @@ joinGizmo(gizmo);
 // scene's tables, a placement's shape, its template, and a mirror's or a size's change of its numbers.
 const models = createModelWiring({ buildRoot, gizmo, gltfLoader, loaded, material, materialCache, materialKey, pickables, track,
   // (made further down: called through, since they are not made yet while this runs)
-  flashHint: message => flashHint(message), sceneChanged: () => sceneChanged(), select: (id, add, keep) => select(id, add, keep),
+  flashHint: message => flashHint(message), select: (id, add, keep) => select(id, add, keep),
+  sceneChanged: () => {
+    sceneChanged();
+    // A deferred deck mesh can arrive after the ladder or EXALT hold was picked.
+    if (pickedSpawn || roots.get(selected)?.userData.source.actorClass === 'XComLadder') editChanged();
+  },
   startPlacing: (clip, entry) => startPlacing(clip, entry), stopPlacing: () => stopPlacing() });
 // a placed model's baked light (model_light.js): its light layout asked for, each placement lit by the last Build's
 // light part by part or live and why (decided in the Game look's plan, build_light.js)
@@ -321,7 +326,7 @@ const groupChip = document.createElement('span');
 groupChip.hidden = true;
 // The Flags group of the piece panel and its chip (flags_panel.js): a piece's flags as the project has them,
 // the chip, the group's rows and a change of them (one undo step).
-const { flagContract, flagKey, flagSource, resetFlags } = createFlagsPanel({
+const { flagContract, flagKey, flagView, resetFlags } = createFlagsPanel({
   $, boxOf, gizmo, tileCorner, allBuildings: () => allBuildings(), flashHint: message => flashHint(message),
   // (made further down: called through, since they are not made yet while this runs)
   ownSize: () => ownSize(), listingsNow: root => listingsNow(root), select: (id, add, keep) => select(id, add, keep),
@@ -831,6 +836,7 @@ const { cleanupFlyout, cleanupGhostly, cleanupHidden } = createCleanupWiring({ $
 const { exaltHidden, exaltOn, exaltPlace, exaltSection, exaltServed, holdBoxWords, holdTilesOf, listNow: exaltListNow, markersDrawn,
         pickWaveSet, pointColours, setExaltShown, startExaltPlacing, syncExaltRow } = createExaltWiring({
   $, cleanupFlyout, arrayTemplate, copySpawn, deleteSpawn, editLevel, flashHint, gizmo, headerMissions, pickSpawns, placedLevel, placeHit,
+  currentFloors: () => currentFloors(), spawnPanel,
   placeMissionGizmo, projectsAvailable, renderer, restingHint, sequenceNow, setMissionMoves, setPickedSpawn, setSpawnsShown, shownSpawns,
   spawnAt, spawnBoxNow, spawnDeleted, spawnDonor, spawnEntry, startSpawnPlacing, stopSpawnPlacing, streamObjects, world,
   // (made further down: called through)
@@ -906,11 +912,11 @@ const { addVolumes, allBuildings, buildingsFromVolumes, copyVolumes, deleteVolum
 // The selection (selection.js): select and the piece panel it fills, a cover piece's too, the selected piece's marks
 // (its highlight, its ladder's ends, its grid chip), and the selection's pieces that can be copied, lined up or
 // grouped; after the Buildings view, the last factory whose functions it calls (nothing of it runs as the page loads).
-const { actorIndex, findActor, renderActorSearch, copyable, copyablePieces, gridNow, groupables, ladderNow, refreshHighlight, select, selectActors,
+const { actorIndex, findActor, renderActorSearch, copyable, copyablePieces, currentFloors, gridNow, groupables, ladderNow, refreshHighlight, select, selectActors,
         selectedBoxes, selectStepped } = createSelection({
-  $, actorPose, allBuildings, AREA_SHOWN, areaOwner, boxOf, editChanged, effectViewOnly, flagContract, flagSource,
+  $, actorPose, allBuildings, AREA_SHOWN, areaOwner, boxOf, editChanged, effectViewOnly, flagContract, flagView,
   flashHint, foreignCost, foreignNote, gizmo, gridOrigin, groupChip, highlight, isLanding, ladderMarks, lightViewOnly,
-  listingsNow, missionName, ownSize, pickEffect, pickZone, recipeOf, setEffectsShown, setLightsShown, setPickedSpawn,
+  listingsNow, missionName, modelDeck: root => modelDeck(root), ownSize, pickEffect, pickZone, recipeOf, setEffectsShown, setLightsShown, setPickedSpawn,
   setVolumesShown, setZonesShown, showPop, tileCorner,
   // (the Diagonal cover view and the Patches view are made after the views: called through)
   setDiagonalShown: on => setDiagonalShown(on), patchesAside: id => patchesAside(id), tacticalAside: id => { if (id) tactical.toggle(false); },
@@ -954,7 +960,7 @@ const { kindButton, selectKind } = createSelectKind({
 // picked cover piece and their drags; an invisible ladder's template, its section and its top handle (after the
 // selection, whose ladder ends its section reads).
 const { askLineCollision, collisionMesh, commitCover, coverEntries, coverFacesNow, coverHandleNear, coverHandlePoint,
-        coverOf, coverPanel, coverRecipe, coverVersion, endCoverDrag, fitFloor, groundAt,
+        coverOf, coverPanel, coverRecipe, coverVersion, endCoverDrag, fitFloor, groundAt, modelDeck,
         handleCover, hoverCoverHandle, ladderOf, moveCoverDrag, placedFloorTop, setCover, setLadder, startCoverDrag,
         updateCoverHandles } = createCoverWiring({
   $, alongLine, camera, editChanged, gizmo, gridOrigin, HANDLE_PICK, ladderNow, materialCache, pickables, projector, renderer,

@@ -38,6 +38,7 @@ import { LADDER_KIND, LADDER_VERSIONS, heightHint, ladderGameWords, ladderName,
          ladderStart, markerBox, markerLines, resizedHeight, storeyWords, typedHeight, validLadder } from './ladder_path.js';
 import { scaleMarker } from './lights_view.js';
 import { tileCorner } from './map_grid.js';
+import { deckFloors } from './ladders.js';
 import { stepWords } from './snap_steps.js';
 import { segmented } from './dom_words.js';
 
@@ -328,6 +329,25 @@ export function createCoverWiring({ $, alongLine, camera, editChanged, gizmo, gr
     }
     return modelSolids.get(mesh);
   }
+  // The same convex meshes and slope limit as the ground trace. Check the placed hulls
+  // individually so the gap under a deck and the corners outside a turned plate stay empty.
+  function modelDeck(root) {
+    const collision = modelCollision(root.userData.source.mesh);
+    if (!collision) return [];
+    root.updateMatrixWorld(true);
+    return deckFloors(data.tileGrid, tileCorner(), collision.solids.map(solid => {
+      const mesh = solid.mesh;
+      mesh.matrixWorld.copy(root.matrixWorld);
+      const { min, max } = mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld);
+      return { box: [min.x, max.x, min.z, max.z], spanAt(x, y) {
+        groundRay.ray.origin.set(x, max.y + 1, y);
+        groundRay.ray.direction.set(0, -1, 0);
+        const hits = groundRay.intersectObject(mesh, false);
+        return hits.length ? { top: hits[0].point.y, bottom: hits.at(-1).point.y, walkable: outwardY(hits[0], solid) > 0.7 } : null;
+      } };
+    }));
+  }
+
   // Each piece's box (drawn mesh, a little wider, as its hulls may be), kept while it doesn't move.
   const groundBoxes = new WeakMap();
   function groundBox(root) {
@@ -644,7 +664,7 @@ export function createCoverWiring({ $, alongLine, camera, editChanged, gizmo, gr
   onHub('select-cover', 'cover', root => { if (root.userData.source.ladder) ladderPanel(root); else coverPanel(root); });
 
   return { askLineCollision, collisionMesh, commitCover, coverEntries, coverFacesNow, coverHandleNear, coverHandlePoint,
-           coverOf, coverPanel, coverRecipe, coverVersion, endCoverDrag, fitFloor, FLOOR_CLEARANCE, groundAt,
+           coverOf, coverPanel, coverRecipe, coverVersion, endCoverDrag, fitFloor, FLOOR_CLEARANCE, groundAt, modelDeck,
            handleCover, hoverCoverHandle, ladderOf, ladderPanel, moveCoverDrag, placedFloorTop, setCover,
            setLadder, startCoverDrag, updateCoverHandles };
 }

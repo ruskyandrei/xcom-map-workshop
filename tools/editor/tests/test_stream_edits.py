@@ -54,6 +54,30 @@ class StreamEdits(unittest.TestCase, MissionScenes):
         self.s, self.at = self.mission_scene()
         self.doc = lambda overrides=(), added=(): document(list(overrides), list(added), missions=[dict(record=1)])
 
+    def test_hold_touches_the_floor_at_its_height(self):
+        x, y, _ = self.at(40, 10)
+        area = dict(target=stream('XComCapturePointVolume_0'), box=[x-40, y-40, 512, x+40, y+40, 704])
+
+        def check(added, warns):
+            _, report = compile_project(self.doc([area], added), self.s)
+            self.assertTrue(report['ok'], report['errors'])
+            self.assertEqual('mission-capture' in warned(report), warns, (added, report['warnings']))
+
+        def plate(z, kind='floor'):
+            return dict(id='0c0ffee0-0000-4000-8000-000000000001', actor=PL + 'Cover_1', template=dict(kind='cover', version=1),
+                        cover=dict(type=kind, size=[96, 96], **({} if kind == 'floor' else dict(heights=[-12, 96]))),
+                        location=[x-48, y-48, z], rotation=[0, 0, 0])
+
+        check([], True)
+        check([plate(512, 'high')], True)
+        for z, warns in ((512, False), (385, False), (384, True), (703, False), (704, True)):
+            self.s['tactical']['floorTiles'] = []
+            check([plate(z)], warns)
+            self.s['tactical']['floorTiles'] = [dict(tile=[40, 10, z // 64], location=[x, y, z])]
+            check([], warns)
+        self.s['tactical']['floorTiles'] = [dict(tile=[40, 10, 6])]
+        check([], False)  # a legacy row could be anywhere in its level
+
     def test_a_hold_area_sized_by_its_box(self):
         c = self.at(10, 10, 0.0)
         box = [c[0] - 140, c[1] - 90, 0, c[0] + 140, c[1] + 90, 160]

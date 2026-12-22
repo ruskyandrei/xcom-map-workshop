@@ -30,15 +30,16 @@ import { copyText, field, plural, short, text } from './dom_words.js';
 import { modelBreaks, modelBreakWords } from './durability.js';
 import { onHub, PICK, runHub, STOP } from './edit_hub.js';
 import { recordName } from './effects_rules.js';
-import { allRoots, buildingMeta, data, effectRoots, effectsOn, families, lightRoots, lightsOn, lightsShown,
+import { activeMapId, allRoots, buildingMeta, data, mapCatalogue, stage, effectRoots, effectsOn, families, lightRoots, lightsOn, lightsShown,
          normalEffects, ownSet, pickedEffect, pickedSpawn, pickedZone, roots, selected, setAreaShown, setEffectsDirty, setOwnPickedValue,
          setPickedEffect, setSelected, setWallFocus, volumeRoots, volumesOn, wallFocus,
          zonesOn, diagonalOn, clearedParts, patchesOn, spawnsOn } from './editor_state.js';
 import { placedPose } from './gizmo.js';
 import { changedTiles, worldBox } from './floors.js';
-import { addedFloors, fullTiles, ladderEnds, ladderHeight, pathHeight } from './ladders.js';
+import { floorSnapshot, fullTiles, ladderEnds, ladderHeight, pathHeight } from './ladders.js';
 import { storeyWords, typeWords } from './ladder_path.js';
-import { plan as planFlags, rawOf as flagRaw, shellCollides, shellRoles } from './piece_flags.js';
+import { modelCollides, modelRoles, shellCollides, shellRoles } from './piece_flags.js';
+import { memberLook } from './prop_breaking.js';
 import { destructionNote, lootNote } from './pieces.js';
 import { isFree } from './made_free.js';
 import { isModel } from './made_models.js';
@@ -65,9 +66,9 @@ export const rootName = r => (r.userData.volume ? `Floor box of ${buildingMeta.g
   : short(data.meshes[r.userData.source.mesh].name));
 
 export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOwner, boxOf, editChanged,
-                                  effectViewOnly, flagContract, flagSource, flashHint, foreignCost, foreignNote, frame,
+                                  effectViewOnly, flagContract, flagView, flashHint, foreignCost, foreignNote, frame,
                                   gizmo, gridOrigin, groupChip, highlight, isLanding, ladderMarks, lightViewOnly,
-                                  listingsNow, missionName, ownSize, patchesAside, tacticalAside, pickEffect, pickZone, recipeOf,
+                                  listingsNow, missionName, modelDeck, ownSize, patchesAside, tacticalAside, pickEffect, pickZone, recipeOf,
                                   setDiagonalShown, setEffectsShown, setLightsShown, setPickedSpawn, setVolumesShown,
                                   setZonesShown, showPop, tileCorner }) {
   // The floor boxes selected with pieces in the normal view (View options' Floor boxes): each building's, whole.
@@ -372,65 +373,69 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
   // deleted or moved piece of the map, or one whose flags change, stood (floor_edits.py map_full_tiles); none of the
   // map's tiles count on a map whose pieces are cleared. An invisible ladder's height is its record's as the game reads
   // it (ladders.js pathHeight), its ends counted as a ladder's.
-  let floorSet = null, fullSet, ladderChip = null, gridChip = null;
+  let snapshot = null, ladderChip = null, gridChip = null;
+  // A hold-area drag changes only the volume. All its readouts can reuse the same floor rows until
+  // the next project edit. The map grid mutates in place during a resize.
+  function currentFloors() {
+    const grid = data.tileGrid, dims = grid.dimensions, key = dims?.join(',');
+    if (snapshot?.grid === grid && snapshot.key === key) return snapshot;
+    const pieces = [], gone = new Set(), stale = [], clear = Boolean(clearedParts?.pieces);
+    if (clear) { gone.add(undefined); gone.add(null); }
+    for (const r of roots.values()) {
+      const u = r.userData, s = u.source;
+      if (isStream(s) || s.actorClass === 'XComLadder') continue;
+      const copy = s.added || u.edit;
+      const state = u.propState && memberLook(s, u.propState);
+      const lost = u.deleted || state?.draw === 'gone' || state?.look?.collisionOff;
+      if (!s.added && (lost || u.edit)) gone.add(s.actor);
+      if (!s.added && (u.deleted || u.edit || u.flags || u.propState)) stale.push(worldBox([s], data.meshes));
+      if (lost || (!copy && !u.flags)) continue;
+      const { before, after, collides } = floorPlan(r);
+      if (!copy) {
+        if (before === 'on' && ['off', 'closed'].includes(after)) gone.add(s.actor);
+        if (after !== 'on' || before === 'on') continue;
+      }
+      if (isModel(s) && collides && after === 'on') {
+        for (const top of modelDeck(r)) pieces.push(top);
+      } else pieces.push({ box: boxOf(r), floorAfter: after, collidesAfter: collides });
+    }
+    let full = clear ? null : fullTiles(data.tactical);
+    if (full && dims && stale.length) {
+      const changed = changedTiles(stale.filter(b => Number.isFinite(b[0])), grid.origin, dims);
+      full = new Set([...full].filter(t => !changed.has(t)));
+    }
+    const starter = mapCatalogue?.maps.find(m => m.id === activeMapId)?.blankBase;
+    const grown = starter && !clear && stage?.grid && stage.ground !== false ? ownSize()?.dims : null;
+    snapshot = { grid, key, ...floorSnapshot(grid, data.tactical?.floorTiles, gone, pieces, full, grown) };
+    return snapshot;
+  }
+
   function ladderNow(root) {
     const o = root?.userData.source;
     if (!o || o.actorClass !== 'XComLadder' || isStream(o) || !data.tileGrid || !data.tactical?.floorTiles) return null;
-    floorSet ??= new Set(data.tactical.floorTiles.map(f => f.tile.join(',')));
-    if (fullSet === undefined) fullSet = fullTiles(data.tactical);
-    const boxes = [], off = new Set(), gone = new Set(), stale = [];
-    for (const r of roots.values()) {
-      const s = r.userData.source;
-      if (isStream(s) || s.actorClass === 'XComLadder') continue;
-      if (!s.added && (r.userData.deleted || r.userData.edit)) gone.add(s.actor);
-      if (!s.added && (r.userData.deleted || r.userData.edit || r.userData.flags)) stale.push(worldBox([s], data.meshes));
-      if (r.userData.deleted) continue;
-      const floor = floorPlan(r);
-      if (!s.added && !r.userData.edit) {
-        // the map's own piece where it stands: its flags may take its floor away, or give it floor
-        if (floor?.before === 'on' && floor.after === 'off') off.add(s.actor);
-        else if (floor?.after === 'on' && floor.before !== 'on') boxes.push(boxOf(r));
-        continue;
-      }
-      // a cover block is no floor, bar the invisible floor, which is made to carry one (EXP-32); a copy whose flags make
-      // it no floor (and that collides) gives none, and a made shape that is no floor gives none whether or not it
-      // collides (made_edits.py shell_floor)
-      if ((s.cover && s.cover.type !== 'floor')
-          || (floor?.after === 'off' && (floor.collides || s.added?.generated?.kind === 'shell'))) continue;
-      boxes.push(boxOf(r));
-    }
-    const dims = data.tileGrid.dimensions, own = ownSize()?.dims;
-    let full = clearedParts?.pieces ? null : fullSet;
-    if (full && dims && stale.length) {
-      const changed = changedTiles(stale.filter(b => Number.isFinite(b[0])), data.tileGrid.origin, dims);
-      full = new Set([...full].filter(t => !changed.has(t)));
-    }
-    const added = addedFloors(boxes, data.tileGrid.origin, dims && [dims[0], dims[1], Math.max(dims[2], own?.[2] ?? 0)], full);
-    const floors = off.size || gone.size ? new Set(data.tactical.floorTiles.filter(f => !off.has(f.actor) && !gone.has(f.actor)).map(f => f.tile.join(',')))
-      : floorSet;
+    const { floors, base } = currentFloors();
     const pose = placedPose(o, root.matrix, root.userData.sizeBy ?? null);
     const height = o.ladder ? pathHeight(o.ladder.height) : ladderHeight(data.meshes[o.mesh].bounds, root.userData.sizeBy ?? null);
-    const ends = ladderEnds(pose.location, pose.rotation, height, tileCorner(), new Set([...floors, ...added]));
-    ends.newFloor = ends.climbs && [ends.footTile, ends.linkedTop].some(t => !floors.has(t.join(',')));
+    const ends = ladderEnds(pose.location, pose.rotation, height, tileCorner(), floors);
+    ends.newFloor = ends.climbs && [ends.footTile, ends.linkedTop].some(t => !base.has(t.join(',')));
     return ends;
   }
-  // A piece's Floor before and after its flags (piece_flags.js plan, as the compiler's flag_plan), with whether it
-  // collides, or null when it has no flags request (or they can't be planned).
-  // A made shape's floor is its role's, its flags over it, whether or not it has flags (piece_flags.js shellRoles; the
-  // compiler's made_edits.py shell_floor, review finding 10): a structure is no floor until its flags say so; it collides
-  // by its collision mode (shellCollides), and one that collides with nothing (mode 'none') is no floor whatever its
-  // flags (ladderNow).
+
+  // Use the Flags panel's source, scenery promotion and plan even with no request. Older exports
+  // can have a collision fact but no role. A generated piece uses its own role and collision.
   function floorPlan(r) {
-    const s = r.userData.source, c = flagContract(), kind = s.added?.generated?.kind, shell = s.added?.generated?.shell;
-    if (kind === 'shell' && !shellCollides(shell)) return { before: null, after: 'off', collides: false };
-    const own = kind === 'shell' && c ? { before: null, after: shellRoles(c, shell).floor ? 'on' : 'off', collides: true } : null;
-    if (!c || !r.userData.flags || !s.pieceFlags) return own;
-    const [cls, pf] = flagSource(s), { raw, assumed } = flagRaw(pf), p = planFlags(c, cls, raw, r.userData.flags, assumed);
-    if (Object.keys(p.conflicts).length) return own;
-    // (a piece that closes its tile, piece_flags.js 'closed', is no floor: 'off' here)
-    const plain = v => (v === 'closed' ? 'off' : v);
-    return { before: plain(p.before.floor), after: plain(p.after.floor),
-             collides: kind === 'ground' || (kind === 'shell' ? shellCollides(shell) : s.pieceFlags.collides !== false) };
+    const { source: s, flags } = r.userData, c = flagContract(), g = s.added?.generated;
+    if (s.cover) return { after: isFloor(s.cover) ? 'on' : 'off', collides: true };
+    if (c && s.pieceFlags && c.classes[s.actorClass]) {
+      const { plan, collides } = flagView({ source: s, roots: [r] });
+      const before = plan.before.floor, conflict = Object.keys(plan.conflicts).length;
+      return { before, after: conflict ? before : plan.after.floor, collides };
+    }
+    if (c && g?.kind === 'shell') return { after: shellRoles(c, g.shell).floor ? 'on' : 'off', collides: shellCollides(g.shell) };
+    if (c && g?.kind === 'model') return { after: modelRoles(c, s.model).floor ? 'on' : 'off', collides: modelCollides(s.model) };
+    if (g?.kind === 'ground') return { after: 'on', collides: true };
+    const before = s.pieceFlags?.roles?.floor;
+    return { before, after: flags?.floor === false ? 'off' : before, collides: s.pieceFlags?.collides ?? s.collides };
   }
   const LADDER_NOTE = 'The game makes a ladder\'s climb between floors: its foot tile, and its top tile or the one below '
     + 'it, must have floor (the squares: green has floor, red has none). The map\'s own floor counts, and so does a flat '
@@ -495,6 +500,7 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
   }
   // After an edit (the edit hub, edit_hub.js).
   onHub('edit', 'selection', () => {
+    snapshot = null;
     // A command (undo of a paste, a delete) can change the selection under us: follow the gizmo.
     if (data && selected !== gizmo.active) { select(gizmo.active, false, true); return STOP; }
   });
@@ -519,7 +525,7 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
   // The snap setting changed (the edit hub's snap run, edit_hub.js): the selected piece's grid chip.
   onHub('snap', 'grid', root => { refreshGrid(root); });
 
-  return { actorIndex, findActor, renderActorSearch, copyable, copyablePieces, gridNow, groupables, ladderNow, refreshGrid, refreshHighlight, select,
+  return { actorIndex, findActor, renderActorSearch, copyable, copyablePieces, currentFloors, gridNow, groupables, ladderNow, refreshGrid, refreshHighlight, select,
            selectActors, selectedBoxes, selectStepped };
 }
 

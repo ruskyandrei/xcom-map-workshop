@@ -362,5 +362,5 @@ export function createFlagsPanel({ $, allBuildings, boxOf, flashHint, gizmo, lis
   // As a piece is picked (the edit hub's select runs): its flags chip among its chips.
   onHub('select-chips', 'flags', (chips, root) => { flagChip(chips, root); });
 
-  return { flagContract, flagKey, flagSource, resetFlags };
+  return { flagContract, flagKey, flagSource, flagView, resetFlags };
 }
