@@ -3106,6 +3106,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     upstairs floor lands.</li>
   <li><b>The ground under the building</b> is listed on floor 1 with everything else that touches the box. That does
     no harm: the ground floor is never the one hidden.</li>
+  <li><b>Drawn walls, slabs and ground pieces</b> use their own dimensions, even in a building you leave unchanged.
+    A ground block can hide upstairs even if its material came from scenery with collision off. Check the piece's
+    <b class="ui">Floors</b> line and switch between storeys to see what hides.</li>
   <li>A few plain scenery pieces (the class StaticMeshActor) never hide in the game, whatever box they stand in.</li>
 </ul>
 <h4 id="cursor-floors">The cursor's floors: the yellow lines</h4>

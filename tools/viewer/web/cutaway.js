@@ -21,7 +21,7 @@ import { TILE } from './constants.js';
 import { onHub, STOP } from './edit_hub.js';
 import { tacticalOn, builderMode, cleared, clearedParts, data, floorTileLayer, loadErrorCount, pickBox, pickDrag, placing, pointer,
          projectPatches, roots, selected, setFloorTileLayer, setTileKey, setTipDirty, streamSet, tileKey } from './editor_state.js';
-import { stampSignature } from './floors.js';
+import { cutawayListings, stampSignature } from './floors.js';
 import { withLocalLights } from './lighting.js';
 import { floorTilesOverlay, focusBounds, footprintOf, interiorPlanes, tileGridAround } from './view_layout.js';
 import { plural, short, text } from './dom_words.js';
@@ -109,14 +109,9 @@ export function createCutaway({ $, cleanupGhostly, cleanupHidden, allBuildings, 
       let height = Infinity;
       if (requested !== 'all') {
         const idx = Number(requested)-1;
-        const groups = new Map();
-        for (const entry of listingsNow(root)) {
-          const old = groups.get(entry.building);
-          // The game's floor pass runs top to bottom: the lowest cache entry wins.
-          if (!old || entry.floor < old.floor) groups.set(entry.building,entry);
-        }
-        if (groups.size) {
-          const entries = [...groups.values()];
+        const splitWall = obj.added?.generated?.kind === 'fracWall' && root.children[0]?.userData.floorBoxes?.length > 1;
+        const entries = cutawayListings(listingsNow(root), splitWall);
+        if (entries.length) {
           root.visible &&= entries.some(f => f.floor <= idx);
           for (const f of entries) {
             if (obj.cutout && f.floor <= idx && f.cutdownFloor > idx) {

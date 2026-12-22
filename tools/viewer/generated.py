@@ -307,6 +307,10 @@ def joined(parts):
     out = dict(positions=[], normals=[], tangents=[], uvs=[[], []], colors=[], indices=[], sections=[])
     by_slot = {}
     for mesh, (dx, dy, dz) in parts:
+        # One drawn mesh may be several actors in the package. Keep their local cutaway bounds
+        # in game axes, including the offsets from made_split.
+        if 'floorBox' in mesh:
+            out.setdefault('floorBoxes', []).append([v + d for v, d in zip(mesh['floorBox'], (dx, dx, dy, dy, dz, dz))])
         base = len(out['positions']) // 3
         p = mesh['positions']
         for i in range(0, len(p), 3):
@@ -407,6 +411,9 @@ def viewer_mesh(built, gone=()):
         indices = list(lod['indices'][1])
         sections = [dict(slot=s['slot'], first=s['first'], count=3 * s['triangles']) for s in lod['sections']]
     out = dict(positions=[], normals=[], tangents=[], uvs=[[], []], colors=[], indices=indices, sections=sections)
+    if built['mesh'].get('fractured') and built.get('fragments'):
+        boxes = [f['box'] for f in built['fragments']]
+        out['floorBox'] = [(max if k % 2 else min)(b[k] for b in boxes) for k in range(6)]
     empty = [s for s in out['sections'] if not s['count']]
     for (x, y, z), (tangent, normal, uvs), colour in zip(lod['positions'], lod['vertices'], lod['colours']):
         t = [(v - 127.5) / 127.5 for v in tangent]

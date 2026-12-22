@@ -4,13 +4,14 @@
 //   stands, the map's own buildings changed carrying what the map saved (projectListings). Made shapes and placed
 //   models use their own box and collision in every building.
 // - where the map's own buildings that are not changed list it: its saved listings, or a copy's moved to the floor it
-//   stands in (mapListings), a made shape's and a placed model's by its own box (shellListings); both together
+//   stands in (mapListings), generated pieces by their own boxes (generatedListings); both together
 //   (listingsNow);
 // - the key of the pieces' edits (moved, deleted) that the cutaway and the ground grid follow (editedKey).
 //
 // createFloorListings takes what it needs of app.js as one argument object, when app.js makes it: the buildings and
 // the map's buildings changed, a piece's box and its original's carried to where it stands. It keeps no state of its
 // own: what it works out for a piece is kept on the piece's root (its listings and their key).
+import { Box3 } from 'three';
 import { buildings, buildingsVersion, data, foreignTemplates, roots } from './editor_state.js';
 import { carriedListing, copyFloors, floorAt, floorCandidate, floorMapOf, floorsOf, listCollides, madeShapeListings,
          ruleListing, sourceFloorMatch, touchedFloors } from './floors.js';
@@ -25,17 +26,11 @@ export function createFloorListings({ allBuildings, boxOf, mapEdits, mapIdOf, mo
   function projectListings(root) {
     const o = root.userData.source;
     if (!allBuildings().some(b => b.project) || o.hidden || !floorCandidate(o)) return [];
-    const independent = ['model', 'shell'].includes(o.added?.generated?.kind);
-    // A mesh can be loaded or replaced without moving the root. Its bounds and collision then change the answer.
-    const extent = independent && boxOf(root)?.slice();
-    const shapeKey = independent ? `${extent?.join(',')}|${listCollides(o.added.generated, o.collides)}` : '';
-    const key = `${buildingsVersion}|${root.matrix.elements.join(',')}|${root.userData.hidesWithFloor ? 'h' : ''}|${shapeKey}`;
+    if (MADE_KINDS.has(o.added?.generated?.kind)) return generatedListings(root, true);
+    const key = `${buildingsVersion}|${root.matrix.elements.join(',')}|${root.userData.hidesWithFloor ? 'h' : ''}`;
     if (root.userData.ownListingsKey === key) return root.userData.ownListings;
-    const out = [], rough = independent ? extent : boxOf(root)?.slice();
-    // (a piece made from numbers is not its donor: the rule lists it by its own box, and nothing its donor's map saved
-    // of the donor is carried, as the compiler's carry leaves it out: building_edits.py; F-278)
-    const made = MADE_KINDS.has(o.added?.generated?.kind);
-    const template = o.added && !made && (o.foreign ? foreignTemplates.get(`${targetKey(o.added.from)}|${o.component}`) : originalOf(o));
+    const out = [], rough = boxOf(root)?.slice();
+    const template = o.added && (o.foreign ? foreignTemplates.get(`${targetKey(o.added.from)}|${o.component}`) : originalOf(o));
     const sourceBuildings = template && (template.foreign?.buildings ?? data.buildings);
     const before = template && { location: template.floorLocation ?? template.location, rotation: template.rotation };
     const pose = before && placedPose(o, root.matrix, root.userData.sizeBy ?? null);
@@ -58,10 +53,9 @@ export function createFloorListings({ allBuildings, boxOf, mapEdits, mapIdOf, mo
       let box = null;
       for (const b of allBuildings()) {
         if (!b.project) continue;
-        if (b.map && !independent) {
+        if (b.map) {
           // one of the map's own, changed (map buildings plan, section 3): what the map saved where the rule's answer
           // did not change, with the old boxes at the piece's old pose against the new boxes at its new pose.
-          // Models and made shapes skip this step and use their own box below (KB-170, KB-201, KB-202).
           const original = o.foreign ? null : originalOf(o);
           const saved = (original?.floors ?? []).filter(l => l.building === b.map.id).map(l => [l.floor, l.cutdownFloor]);
           if (!saved.length && !touchedFloors(rough, b.floors, -Infinity).length) continue;
@@ -118,8 +112,7 @@ export function createFloorListings({ allBuildings, boxOf, mapEdits, mapIdOf, mo
   function mapListings(root) {
     const o = root.userData.source, edits = mapEdits(), keep = l => !edits.exportIds.has(l.building);
     if (!o.added && !root.userData.edit) return withForced(root, edits.exportIds.size ? (o.floors || []).filter(keep) : o.floors || []);
-    // (a placed model too: listed by its own box, never its donor's, as a made shape of the structure role)
-    if (['shell', 'model'].includes(o.added?.generated?.kind)) return shellListings(root, edits);
+    if (MADE_KINDS.has(o.added?.generated?.kind)) return generatedListings(root, false);
     const original = originalOf(o), listings = original?.floors ?? [];
     if (!listings.length || !(data.exporterVersion >= 15) || !data.buildings?.length) return withForced(root, []);
     const key = `${root.matrix.elements.join(',')}|${buildingsVersion}|${root.userData.hidesWithFloor ? 'h' : ''}`;
@@ -141,30 +134,52 @@ export function createFloorListings({ allBuildings, boxOf, mapEdits, mapIdOf, mo
     root.userData.listingsKey = key; root.userData.listings = withForced(root, result);
     return root.userData.listings;
   }
-  // A made shape in the map's own buildings that are not changed (floors.js madeShapeListings, the Build's
-  // list_made_walls): one of the structure role by the rule from the box of what is drawn of it, one of the ground role
-  // in none; never its donor's listings carried (review finding 14). The rule lists it when it collides by its own
-  // collision mode, whatever its donor (floors.js listCollides; finding 11c), or when it is listed with its floor
-  // (F-148). Kept on the root by its place, the buildings, its numbers and its drawn box (its mesh may load after it is
-  // placed).
-  function shellListings(root, edits) {
-    const o = root.userData.source, rough = boxOf(root);
-    if (!rough || !data.buildings?.length) return [];
-    const listed = listCollides(o.added.generated, o.collides) || root.userData.hidesWithFloor === true;
-    const key = `${root.matrix.elements.join(',')}|${buildingsVersion}|${listed ? 'l' : ''}|${rough.join(',')}|${[...edits.exportIds].join(',')}`;
-    if (root.userData.listingsKey === key) return root.userData.listings;
-    const near = data.buildings.some(b => !edits.exportIds.has(b.id) && touchedFloors(rough, b.floors, -Infinity).length);
-    const box = near ? boxOf(root, true)?.slice() : null;
-    root.userData.listingsKey = key;
-    root.userData.listings = madeShapeListings(o.added.generated.shell ?? null, box, data.buildings, edits.exportIds, listed, Boolean(o.cutout));
-    return root.userData.listings;
+  // The pose can stay the same across a reshape, undo or late mesh replacement. The mesh node changes
+  // even if the outer bounds are identical (e.g. a different split).
+  function shapeKey(root) {
+    const { source: o, hidesWithFloor } = root.userData, g = o.added.generated;
+    return [buildingsVersion, root.matrix.elements, root.children?.[0]?.uuid, boxOf(root), g.kind, g.shell?.role,
+            o.actorClass, listCollides(g, o.collides), Boolean(o.cutout), Boolean(hidesWithFloor)].join('|');
+  }
+  // The mesh server joins split pieces for display. List each by its own bounds, as in frac_walls.add_walls.
+  // Convert from local game axes to view axes and back. Older meshes have only the drawn box.
+  function shapeBoxes(root) {
+    const pieces = root.children?.[0]?.userData?.floorBoxes;
+    if (!pieces) return [boxOf(root, true)?.slice()];
+    const b = new Box3();
+    return pieces.map(([x0, x1, y0, y1, z0, z1]) => {
+      b.min.set(x0, z0, y0); b.max.set(x1, z1, y1);
+      b.applyMatrix4(root.matrix);
+      return [b.min.x, b.max.x, b.min.z, b.max.z, b.min.y, b.max.y];
+    });
+  }
+  function generatedListings(root, project) {
+    const u = root.userData, o = u.source, g = o.added.generated;
+    const candidates = project ? allBuildings().filter(b => b.project) : data.buildings;
+    if (!candidates?.length || o.hidden || !floorCandidate(o)) return [];
+    const edited = project ? new Set() : mapEdits().exportIds;
+    const field = project ? 'ownListings' : 'listings', key = shapeKey(root) + '|' + [...edited].join(',');
+    if (u[field + 'Key'] === key) return u[field];
+    const listed = listCollides(g, o.collides) || u.hidesWithFloor === true;
+    const entries = new Map();
+    for (const box of shapeBoxes(root)) {
+      for (const l of madeShapeListings(g.shell, box, candidates, edited, listed, Boolean(o.cutout)))
+        entries.set([l.building, l.floor, l.cutdownFloor].join('|'), l);
+    }
+    u[field + 'Key'] = key;
+    u[field] = [...entries.values()];
+    return u[field];
   }
   // After an edit ends (a drag let go, an undo): copies and moved pieces may stand in other floors now, and the Floor
   // tiles overlay hatches moved and deleted pieces' tiles. The cutaway follows when what it depends on changed.
   // (cutKey, the edits the cutaway last followed: cutaway.js)
   function editedKey() {
-    let key = '';
+    let key = `${buildingsVersion}|`;
     for (const r of roots.values()) {
+      if (MADE_KINDS.has(r.userData.source.added?.generated?.kind)) {
+        key += `${r.userData.source.id}:${r.userData.deleted ? 'x' : shapeKey(r)}|`;
+        continue;
+      }
       if (r.userData.edit || r.userData.deleted) key += `${r.userData.source.id}:${r.userData.deleted ? 'x' : r.matrix.elements.join(',')}|`;
       if (r.userData.hidesWithFloor) key += `${r.userData.source.id}:h|`;
     }

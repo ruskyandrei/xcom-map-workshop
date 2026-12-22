@@ -403,20 +403,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   bounds follow the Build.
 - **Finding.** None: read while fixing the made shapes branch's outside review (its finding 13).
 
-### KB-65: In a map building the project leaves alone, the editor hides a made wall, floor or ground shape by its donor's floors
-
-- **What happens.** In the editor's cutaway, a made wall, floor or ground shape standing in one of the map's own
-  buildings that the project does not change hides and shows with the floors its donor piece was listed on, not with
-  the floors its own box stands in. The Build lists it by its own box, so the game's cutaway can hide it on other
-  floors than the editor showed. A made shape (kind `shell`) is drawn by its own box.
-- **Since.** Made pieces in the map's buildings (November 2026). Confirmed against built packages on 22 December.
-- **Workaround.** Check the floor lists in the built package. For generated ground,
-  check the source piece's collision too (KB-63).
-- **Cause.** `floor_listings.js` `mapListings` gives an added copy its donor's saved listings, while
-  `native_copy.list_made_walls` applies the rule to the piece's own box.
-- **Finding.** [F-1039](research/findings-register.md#toolchain),
-  [page and package comparison](research/experiments/EXP-234-release-rechecks.md#building-lists).
-
 ### KB-66: A copied backdrop piece with Blocks walking on can be walked through
 
 - **What happens.** A piece copied from outside its own map's play area (a boundary fence panel, a far wall) can be

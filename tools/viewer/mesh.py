@@ -208,6 +208,8 @@ def glb_bytes(mesh):
         primitives.append(dict(attributes=attrs, indices=accessor,
                                extras=dict(materialSlot=section["slot"])))
     nodes=[dict(mesh=0)];skins=[]
+    if mesh.get('floorBoxes'):
+        nodes[0]['extras'] = dict(floorBoxes=mesh['floorBoxes'])
     if mesh.get('bones'):
         from skeletal import bone_matrix,inverse_rigid
         from export_math import multiply

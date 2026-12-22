@@ -194,7 +194,8 @@ export const LISTED_CLASSES = new Set(['XComLevelActor', 'XComOpacityFadeLevelAc
 export function floorCandidate(o) {
   if (o.cover || o.ladder) return false;
   const g = o.added?.generated;
-  if (g?.kind === 'shell') return g.shell?.role !== 'ground' && (o.actorClass === 'StaticMeshActor' || LISTED_CLASSES.has(o.actorClass));
+  if (g?.kind === 'shell' && g.shell?.role === 'ground') return false;
+  if (o.actorClass === 'StaticMeshActor') return ['ground', 'shell', 'model'].includes(g?.kind);
   return LISTED_CLASSES.has(o.actorClass);
 }
 // The game editor's own rule for which floors of a building list a piece (findings register F-87), as the Build
@@ -638,6 +639,7 @@ export function ruleListing(floors, mask) {
  *  export record's (`sourceCollides`, a copy's its donor's; false: it collides with nothing). `generated`: a copy's made
  *  request, or none. The cutout mask stays the donor's component's (`cutout`), as the Build's rule reads it. */
 export function listCollides(generated, sourceCollides) {
+  if (generated?.kind === 'ground') return true;   // native_copy.ground_collision
   // (a placed model's `collides` is its asset's collision mode's, its template's: model_wiring.js modelSource)
   return generated?.kind === 'shell' ? shellCollides(generated.shell) : sourceCollides !== false;
 }
@@ -656,6 +658,20 @@ export function madeShapeListings(shell, box, buildings, edited, listed, mask) {
     for (const l of ruleListing(touchedFloors(box, b.floors), mask)) out.push({ building: b.id, floor: l.floor, cutdownFloor: l.cutdownFloor });
   }
   return out;
+}
+
+/** The game's floor pass runs top to bottom, so the lowest listing wins for one actor. A split wall
+ *  draws several actors as one mesh. Keep their highest cut too, or the top section never cuts down. */
+export function cutawayListings(entries, splitWall) {
+  const groups = new Map();
+  for (const entry of entries) {
+    const old = groups.get(entry.building);
+    if (old && splitWall) {
+      groups.set(entry.building, { building: entry.building, floor: Math.min(old.floor, entry.floor),
+        cutdownFloor: Math.max(old.cutdownFloor, entry.cutdownFloor, old.floor, entry.floor) });
+    } else if (!old || entry.floor < old.floor) groups.set(entry.building, entry);
+  }
+  return [...groups.values()];
 }
 /** A project building's floors as the export has a building's: [{ index, bottom, top, boxes: [{min, max}] }]. */
 export const floorsOf = building => building.floors.map((f, index) => {

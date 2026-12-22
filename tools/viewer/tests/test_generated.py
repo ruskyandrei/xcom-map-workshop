@@ -231,6 +231,9 @@ class Pieces(unittest.TestCase):
         # as many triangles as its six pieces have
         pieces = generated.made_split.wall_pieces(wall, generated.wall_look_storeys, generated.wall_heights, ends=True)
         self.assertEqual(len(pieces), 6)
+        self.assertEqual([tuple(round(b[k], 6) for k in (0, 1, 4, 5)) for b in doc['nodes'][0]['extras']['floorBoxes']],
+                         [(x0, x1, z, z + 400) for z in (-16, 384)
+                          for x0, x1 in ((8, 1536), (1536, 3072), (3072, 3832))])
         want = sum(s['triangles'] for _, _, n in pieces for s in frac_wall.build(n)['mesh']['lods'][0]['sections'])
         got = sum(doc['accessors'][p['indices']]['count'] for p in prims) // 3
         self.assertGreaterEqual(got, want)
