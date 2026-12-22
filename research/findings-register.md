@@ -3474,6 +3474,9 @@ beta 19; not played). The voice lines were F-245's.
   whose `ResolveHang` resets the AI by a save and a load, which never finishes in a battle with saving off (F-89).
   Which one the report met needs its `Launch.log` ("LWR SAVE: Exalt first-load" or "AI reset") or its project file.
   Nothing is changed for it; no saving by map.
+- **Rechecked in play** (22 December 2026, [EXP-237](experiments/EXP-237-exalt-save-recheck.md)).
+  The rebuilt Abduction with saving off reached turn three. Two reveal delays cleared
+  without an AI reset or a save attempt. The original project's precise edits are unknown.
 
 ### F-246: A clear of the triggers reached only the map's own level; the missions' levels hold most voice lines
 **Verified** (28 November 2026; read offline from the install, LWR 3.00.00 beta 19, with

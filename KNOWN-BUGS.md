@@ -218,7 +218,8 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Cause.** Not settled. Long War's save and reload of an EXALT battle as it starts goes by the battle's mission type,
   which an abduction is not, and Long War 3 beta 18 took it out; Long War's reset of a hung alien turn saves and loads
   on any map, and a battle with saving off never finishes that save. Which one the report met needs its game log.
-- **Finding.** [F-247](research/findings-register.md).
+- **Finding.** [F-247](research/findings-register.md). The [LWR 3.00.01 recheck](research/experiments/EXP-237-exalt-save-recheck.md)
+  reached turn three with saving off. Neither reveal delay triggered an AI reset or a save.
 
 ### KB-41: In a quick Build, made ground and walls take one flat light from the nearest piece, deleted ones too, and no sun
 
