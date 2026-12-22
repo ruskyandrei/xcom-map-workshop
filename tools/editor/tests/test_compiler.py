@@ -718,8 +718,15 @@ class CompilerTests(MissionScenes, unittest.TestCase):
         pods = next(w for w in report['warnings'] if w['code'] == 'spawn-pod-places')
         self.assertEqual((pods['before'], pods['now']), (3, 0))
         self.assertIn('none of its 2 usable points', next(w['message'] for w in report['warnings'] if w['code'] == 'spawn-meld-group'))
-        # a cleared map's grid shrunk past the third pod and the easy point: they are outside (a note) and the pod's
-        # place is lost
+        # After a clear only the first pod and hard point have a known surviving floor.
+        _, report = compile_project(document(cleared=True), s)
+        pods = next(w for w in report['warnings'] if w['code'] == 'spawn-pod-places')
+        self.assertEqual((pods['before'], pods['now'], pods['actor']), (3, 1, PL + 'XComAlienPod_1'))
+        self.assertEqual(warned(report, 'spawn-meld'), [])
+        # Keep the entire floor this time. Shrinking the grid alone takes the third pod
+        # and easy point outside, leaving the other two pod places and the hard point.
+        for f in s['tactical']['floorTiles']:
+            f['actor'] = PL + 'XComLevelActor_1'
         _, report = compile_project(document(cleared=True, stage={'grid': [20, 20]}), s)
         self.assertTrue(report['ok'], refused(report))
         out = next(n for n in report['notes'] if n['code'] == 'spawn-outside')
