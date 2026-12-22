@@ -44,7 +44,8 @@ from package import Package
 import publication
 import settings
 
-FORMAT = 3                      # 2: a placed model's meshes (the manifest's modelLight), each part's component read;
+FORMAT = 4                      # 4: the four original ground corners and their baked UV1s
+                                # 2: a placed model's meshes (the manifest's modelLight), each part's component read;
                                 # 3: full trees use LOD 1's lightmap and sun shadow, as on the original map
 FOLDER = 'builds'               # <cache>/builds/<buildId>/
 URL = '/cache-builds/'          # where the page reads a Build's files (viewer.py translate_path)
@@ -118,6 +119,8 @@ def read(package_path, m, out, caches=None):
     p = Package(package_path, caches=caches)
     exporter = Exporter(p, Path(out), namespace='build', lightmaps=True)
     pieces = {}
+    charts = {r['component'] for r in (m.get('starterCharts') or {}).get('placements', [])}
+    corners = None
     for ci in components(p, m):
         try:
             mesh = p.effective(ci, 'StaticMesh', 0)
@@ -129,6 +132,16 @@ def read(package_path, m, out, caches=None):
             continue
         baked = exporter.baked(ci, mesh, 1 if tree else 0)
         if baked:
+            if p.name(ci) in charts and baked.get('lightmap'):
+                # The original plane is still the editor's shared drawing mesh. Read both
+                # sets of half floats from this build, including the exact rounding on disk.
+                if corners is None:
+                    from mesh import read_mesh
+                    from starter_surface import PLANE
+                    old = read_mesh(p, p.by_name[PLANE])['uvs'][1]
+                    new = read_mesh(p, mesh)['uvs'][1]
+                    corners = [old[i:i+2] + new[i:i+2] for i in range(8, 16, 2)]
+                baked['lightmap']['starterCorners'] = corners
             pieces[p.name(ci)] = baked
     models = model_components(p, m)
     return dict(format=FORMAT, buildId=m['buildId'], pieces=dict(sorted(pieces.items())),

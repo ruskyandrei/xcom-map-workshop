@@ -182,10 +182,26 @@ class NewMap(unittest.TestCase):
         workspace_server.start(self.ws, ports=[8794])
         self.command('blank', 'Plain', '--key', 'plain', '--size', '45', '54', '12')
         self.command('compile', 'plain')
-        self.command('build', 'plain', '--quick')
+        name = self.command('build', 'plain', '--quick')['variant']
         start = self.command('check', 'build', 'plain', '--only', 'start')['coverage']['start']
         self.assertEqual((start['cutOff'], start['reachedStored']), (0, 45 * 54))
-        self.assertEqual(start['storedLinks'], 18556 + 214)
+        if map_runs.map_of(self.ws, 'plain').base()['blankBase']['game'] == 'lwr':
+            import gen_mesh
+            import starter_surface
+            from package import Package
+            self.assertEqual(start['storedLinks'], 18556 + 214)
+            self.assertFalse(self.command('paint', 'inspect', 'plain', 'starter:ground')['assigned'])
+            package = Package(self.ws.builds / name / settings.COOKED / (name + '.upk'))
+            original = gen_mesh.read(package, package.by_name[starter_surface.PLANE])
+            drawn = gen_mesh.read(package, package.by_name['XComStarterGeo.Starter_Grass'])
+            for field in ('bodySetup', 'kdop', 'bounds'):
+                self.assertEqual(original[field], drawn[field])
+            old, new = original['lods'][0], drawn['lods'][0]
+            self.assertEqual(old, dict(new, vertices=old['vertices']))
+            for i, (a, b) in enumerate(zip(old['vertices'], new['vertices'])):
+                self.assertEqual(a[:2], b[:2])
+                self.assertEqual(a[2][0], b[2][0])
+                self.assertEqual(a != b, 4 <= i <= 7)
 
     def test_new_map_ground_keeps_startup_routes(self):
         workspace_server.start(self.ws, ports=[8794])

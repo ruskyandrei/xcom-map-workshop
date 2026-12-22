@@ -37,13 +37,14 @@ line, and its finding in the [findings register](research/findings-register.md) 
   the grass and any change of colour. The floor is continuous.
 - **Since.** Seen on 20 December 2026 with Workshop 0.11.1 and LWR 3.00.01. The original blank
   mesh already samples the edge of its lighting.
-- **Workaround.** On a flat LWR New map, **Starter ground → Use Ground Forest Dirt**
-  applies the lighting correction to intact starter planes. This also changes their finish.
-  Changing texture repeat alone leaves the lightmap coordinates unchanged.
+- **Workaround.** Rebuild flat LWR New maps. Quick and full builds now correct intact planes
+  without assigning paint. A prop casting across a join still needs an in-game shadow check.
+  Plain EW keeps its original layout pending verification.
 - **Cause.** The stock top's lightmap coordinates sample neighbouring dark texels. Insetting the
   top's chart before lighting removed the line in a test package.
 - **Finding.** [F-1008](research/findings-register.md), [EXP-216](research/experiments/EXP-216-starter-ground-colours.md)
-  and [EXP-222](research/experiments/EXP-222-starter-ground-paint.md).
+  and [EXP-222](research/experiments/EXP-222-starter-ground-paint.md). The new package and preview
+  checks are in [EXP-235](research/experiments/EXP-235-release-fix-checks.md).
 
 ### KB-136 · A model that burned before it blew burns again after a load, as the game's own cars do
 

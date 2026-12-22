@@ -3,6 +3,14 @@
 import assert from 'node:assert/strict';
 import { bakedLightAt, copyBlocks, packAtlases, packedBytes, packedUvs, readAtlases, scaleValues } from '../web/baked_rules.js';
 
+// A private baked chart can move one corner while the same U on a side face stays put.
+{
+  const record = { uvScale: [1, 1], uvBias: [0, 0], starterCorners: [[0, 1, 0.125, 0.875]] };
+  const atlas = { width: 64, height: 64 }, uv = new Float32Array([0, 1, 0, 0]);
+  assert.deepEqual([...packedUvs(uv, record, atlas, { x: 0, y: 0 }, atlas)], [0.125, 0.875, 1, 0, 0, 1]);
+  assert.deepEqual([...uv], [0, 1, 0, 0]);
+}
+
 // Large Builds used to exhaust browser requests. Read every key once, retaining order and skipping a spare.
 {
   const keys = Array.from({ length: 3000 }, (_, i) => i);

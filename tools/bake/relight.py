@@ -1212,6 +1212,11 @@ def assemble_component(p, work, parts, scene=None, after=None, exact=False):
         # nothing of the textures' own is kept: black where our light doesn't reach
         black = np.zeros_like(orig_dmc)
         images, scale, rest, ours = absolute_images(coef, geo, covered, black, black, [1.0, 1.0, 1.0], None, ours)
+        if work['mesh']['mesh'] == 'XComStarterGeo.Starter_Grass':
+            import starter_lighting
+            mesh = lightmap_texels.component_mesh(p, work['ci'])
+            corners, _ = lightmap_texels._texel_space(mesh, fields, work['size'])
+            starter_lighting.pad_top(images, corners[4:8] - [x0, y0])
         flat = codec.encode(coef)['dmcLinear'].sum(1)
         delta = dict(maxFlatChange=float(flat.max(initial=0.0)), texelsChanged=int(len(world)))
     elif mode == 'delta':

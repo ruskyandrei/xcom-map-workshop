@@ -69,6 +69,21 @@ def separate(src, dst):
     return count
 
 
+def pad_top(images, points):
+    """Keep the bilinear footprint of the private grass chart clear of the thin side charts.
+
+    points gives the four UV1 corners in texels of this component's local rectangle. Extend
+    the nearest top texels into just the empty gutter that the top actually samples.
+    """
+    import numpy as np
+    lo, hi = points.min(axis=0), points.max(axis=0)
+    xs, ys = [np.arange(math.floor(a), math.ceil(b)+1) for a, b in zip(lo, hi)]
+    u, v = [np.clip(axis, math.ceil(a), math.floor(b)) for axis, a, b in zip((xs, ys), lo, hi)]
+    for key in ('nac', 'dmc'):
+        img = images[key]
+        img[np.ix_(ys, xs)] = img[np.ix_(v, u)]
+
+
 def sky_environment(colour, brightness, sun):
     """Estimate the missing static sky from the runtime sky and the directional light, both in the authored pose.
 

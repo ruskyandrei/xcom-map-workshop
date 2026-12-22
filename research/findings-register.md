@@ -12714,6 +12714,15 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
 
 ## Toolchain
 
+### F-1046 · Unassigned starter grass at lightmap joins
+
+**Verified in LWR builds and the viewer** (22 December 2026,
+[EXP-235](experiments/EXP-235-release-fix-checks.md)). Private drawing meshes with an inset top
+chart and padding for the bilinear samples gave matching means at the four unshadowed joins
+and four-plane junction. The Game preview needed the built corners too. A full bake with
+a prop near the join still needs a battle check for shadow placement. Plain EW keeps its
+original lighting layout. KB-208 remains open for those checks.
+
 ### F-1045 · Current floor estimates and building readback
 
 **Verified offline** (22 December 2026). Repeated the [decoration and hold checks](experiments/EXP-234-release-rechecks.md#cover-and-objectives)

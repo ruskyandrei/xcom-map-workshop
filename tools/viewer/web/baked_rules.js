@@ -72,6 +72,12 @@ export function packedAffine(record, atlas, place, packed) {
           (record.uvBias[0] * atlas.width + place.x) / packed.width, (record.uvBias[1] * atlas.height + place.y) / packed.height];
 }
 
+/** Only the four original top corners move. The shared side UVs stay put. */
+export function starterUv(record, u, v) {
+  const corner = record.starterCorners?.find(([x, y]) => x === u && y === v);
+  return corner ? [corner[2], corner[3]] : [u, v];
+}
+
 /** A piece's lightmap UVs moved into the packed atlas: [u, v, 1] a vertex (the third the piece's mark: lightmapped),
  *  from its mesh's lightmap channel `uv` (pairs), the record's UV scale and bias, its atlas's size and place and the
  *  packed atlas's size. */
@@ -79,7 +85,9 @@ export function packedUvs(uv, record, atlas, place, packed) {
   const out = new Float32Array((uv.length / 2) * 3);
   const [sx, sy, bx, by] = packedAffine(record, atlas, place, packed);
   for (let i = 0, j = 0; i < uv.length; i += 2, j += 3) {
-    out[j] = uv[i] * sx + bx; out[j + 1] = uv[i + 1] * sy + by; out[j + 2] = 1;
+    let u = uv[i], v = uv[i + 1];
+    if (record.starterCorners) [u, v] = starterUv(record, u, v);
+    out[j] = u * sx + bx; out[j + 1] = v * sy + by; out[j + 2] = 1;
   }
   return out;
 }

@@ -31,7 +31,7 @@
 import * as THREE from 'three';
 import { bakedShared } from './lighting.js';
 import { SHADOW_SHAPE, bakedLightAt, copyBlocks, copyRows, dxt1Texel, liveFactor, liveLightAt, luminance, packAtlases,
-         packedAffine, packedBytes, packedUvs, readAtlases, scaleValues, srgbToLinear } from './baked_rules.js';
+         packedAffine, packedBytes, packedUvs, readAtlases, scaleValues, srgbToLinear, starterUv } from './baked_rules.js';
 import { modelBakedArrays } from './model_light_rules.js';
 import { canTake, readDds } from './texture_file.js';
 
@@ -286,7 +286,8 @@ export function createBakedLight({ data, roots, assetUrl, hasExtension, stage = 
     for (let i = 0; i < position.count; i += step) {
       p.fromBufferAttribute(position, i).applyMatrix4(matrix);
       n.fromBufferAttribute(normal, i).applyMatrix3(normals).normalize();
-      const u = uv.getX(i) * record.uvScale[0] + record.uvBias[0], v = uv.getY(i) * record.uvScale[1] + record.uvBias[1];
+      const [s, t] = starterUv(record, uv.getX(i), uv.getY(i));
+      const u = s * record.uvScale[0] + record.uvBias[0], v = t * record.uvScale[1] + record.uvBias[1];
       const baked = bakedLightAt(texel(colour, u, v), texel(directions, u, v), record.scale0, record.scale1);
       // (the view's axes are the game's x, z, y)
       out.push([luminance(baked), luminance(liveLightAt([p.x, p.z, p.y], [n.x, n.z, n.y], lights))]);

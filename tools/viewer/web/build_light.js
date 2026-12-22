@@ -82,7 +82,7 @@ export function createBuildLight({ $, bakedLight, editState, modelLight, reached
     sync(baked);
     if (!light || baked !== scene) { since(null); changed = 0; show(); modelsLive(); return { live: relitPieces(), built: null }; }
     const now = editState(), records = recordsByKey(light.project), differ = changedSince(now, light.project);
-    const changedGround = (now.starterSurface || light.project.starterSurface)
+    const changedGround = (now.starterSurface || light.project.starterSurface || project?.doc?.blankBase)
       && (!sameRecord(now.starterSurface, light.project.starterSurface) || !sameRecord(now.stage ?? null, light.project.stage ?? null));
     const live = new Set(), built = new Map(), pieceKeys = new Set(), models = [];
     for (const root of roots.values()) {

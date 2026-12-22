@@ -44,28 +44,49 @@ def phase(block):
     return ((y + 480) / 192) % 1, ((480 - x) / 192) % 1
 
 
-def geometry(original, material, offset):
-    """The two-section mesh written by Build and drawn by the editor."""
+def _stock_lod(original):
     lod, = original['lods']
     if (lod['vertexCount'] != 24 or len(lod['sections']) != 1 or len(lod['indices'][1]) != 36
             or lod['indices'][1][6:12] != [4, 5, 6, 6, 7, 4]
             or lod['positions'][4:8] != [(-432, -432, 2), (-432, 432, 2), (432, 432, 2), (432, -432, 2)]):
         raise ValueError('The starter mesh has an unexpected top or side section.')
+    return lod
+
+
+def _chart(lo, hi, i, j):
+    """Pad each edge of the stock top by two texels in its signed UV1 direction (EXP-216)."""
+    def axis(k, t):
+        margin = math.copysign(2 / 62, hi[k] - lo[k])
+        return lo[k] + margin + (hi[k] - lo[k] - 2 * margin) * (t / N)
+    return axis(0, j), axis(1, i)
+
+
+def stock_geometry(original):
+    """A private copy with only the four top UV1s changed. Keep stock colours, UV0 and body."""
+    lod = _stock_lod(original)
+    verts = lod['vertices'][:]
+    lo, hi = verts[4][2][1], verts[6][2][1]
+    expected = ((.010, .990), (.497, .990), (.497, .503), (.010, .503))
+    for k, (i, j) in enumerate(((0, 0), (0, N), (N, N), (N, 0)), 4):
+        tangent, normal, (texture, uv) = verts[k]
+        if any(abs(v - ref) > .001 for v, ref in zip(uv, expected[k-4])):
+            raise ValueError('The original starter lightmap chart has changed.')
+        verts[k] = (tangent, normal, [texture, _chart(lo, hi, i, j)])
+    return dict(original, lods=[dict(lod, vertices=verts)])
+
+
+def geometry(original, material, offset):
+    """The two-section mesh written by Build and drawn by the editor."""
+    lod = _stock_lod(original)
     count = surface.VERTICES
     positions = lod['positions'][:] + [None] * (count - 24)
     verts = lod['vertices'][:] + [None] * (count - 24)
     tangent, normal, (_, lo) = verts[4]
     hi = verts[6][2][1]
-    # Pad the original chart on both edges before relighting. The stock chart reaches a dark
-    # texel in the next rectangle. Express the inset in UV1 units (EXP-216, F-1008).
-    def chart(k, t):
-        margin = math.copysign(2 / 62, hi[k] - lo[k])
-        return lo[k] + margin + (hi[k] - lo[k] - 2 * margin) * (t / N)
-
     points, indices, _ = _top()
     for (i, j), idx in points:
         positions[idx] = (i * surface.STEP - HALF, j * surface.STEP - HALF, 2)
-        verts[idx] = (tangent, normal, [(offset[0] + j / 8, offset[1] - i / 8), (chart(0, j), chart(1, i))])
+        verts[idx] = (tangent, normal, [(offset[0] + j / 8, offset[1] - i / 8), _chart(lo, hi, i, j)])
     side = lod['indices'][1][:6] + lod['indices'][1][12:]
     sec = lod['sections'][0]
     sections = [dict(sec, triangles=10, fragments=[(0, 10)]),
@@ -157,6 +178,10 @@ def _redirect(grow, p, walker, ci, idx, mat, data):
     off = e['off']
     start = props.props_start(p.data, e, p.names) - off
     raw = bytearray(grow.export_data(ci))
+    if mat is None:
+        raw = native_lights.set_property(walker, grow, raw, start, 'StaticMesh', 'ObjectProperty', None, struct.pack('<i', idx))
+        grow.relocate(ci, bytes(raw))
+        return
     lod, = lighting_records.component_lods(p, ci)[0]['lods']
     if lod['overrideVertexColors'] or len(data) != surface.VERTICES * 4:
         raise ValueError('Unexpected starter ground colour array.')
@@ -180,32 +205,39 @@ def write(src, dest, doc, layout):
     from package import Package, link_caches
     p = Package(src)
     actual = owners(p, layout, surface.dimensions(doc))
-    mat = material_source.find(p, surface_paint.MATERIAL)
-    frac_walls.check_ground_material(p, mat)
+    assigned = 'starterSurface' in doc
+    mat = None
+    if assigned:
+        mat = material_source.find(p, surface_paint.MATERIAL)
+        frac_walls.check_ground_material(p, mat)
     grow = package_grow.Grower(str(src))
     walker = native_copy.Walker(p, grow)
     stock = p.by_name[surface.PLANE]
     original = gen_mesh.read(p, stock)
-    phases = sorted({phase(b) for b in layout['blocks']})
-    names = ['Starter_%d_%d' % (2*u, 2*v) for u, v in phases]
+    phases = sorted({phase(b) for b in layout['blocks']}) if assigned else [None]
+    names = ['Starter_%d_%d' % (2*u, 2*v) for u, v in phases] if assigned else ['Starter_Grass']
     parent = frac_walls._package(grow, p, names, package=PACKAGE, bodies=False)
     meshes = {}
     for n, (offset, name) in enumerate(zip(phases, names), 1):
-        m = geometry(original, mat, offset)
+        m = geometry(original, mat, offset) if assigned else stock_geometry(original)
         head = struct.pack('<i', n) + grow.export_data(stock)[4:original['start']]
         data = head + gen_mesh.write(m, grow.next_offset()+len(head), licensee=grow.h['lic'])
         idx = grow.add_export(stock, data, number=0, name_index=grow.name(name))
         grow.entries[idx-1].put('<i', 8, parent)
         meshes[offset] = idx
-    areas = regions(doc['starterSurface'], layout['bounds'])
+    areas = regions(doc['starterSurface'], layout['bounds']) if assigned else []
     bindings = []
     for b in layout['blocks']:
         ai, ci = actual[tuple(b['block'])]
-        data = colours(b, local_strokes(b, areas))
-        _redirect(grow, p, walker, ci, meshes[phase(b)], mat, data)
-        bindings.append(dict(actor=p.name(ai), component=p.name(ci), block=b['block'],
-                             colours=hashlib.sha256(data).hexdigest()))
+        data = colours(b, local_strokes(b, areas)) if assigned else None
+        _redirect(grow, p, walker, ci, meshes[phase(b) if assigned else None], mat, data)
+        binding = dict(actor=p.name(ai), component=p.name(ci), block=b['block'])
+        if assigned:
+            binding['colours'] = hashlib.sha256(data).hexdigest()
+        bindings.append(binding)
     dest.parent.mkdir(parents=True, exist_ok=True)
     grow.write(str(dest))
     link_caches(dest.parent, src.parent)
+    if not assigned:
+        return dict(stock=True, meshes=1, placements=bindings, blocks=len(bindings), skipped=layout['skipped'])
     return dict(meshes=len(meshes), placements=bindings, skipped=layout['skipped'], **layout['forecast'])

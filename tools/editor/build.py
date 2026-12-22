@@ -1240,14 +1240,17 @@ class Build:
         self.capture_assets()
         # (and the game materials its made pieces name on their zones: build_materials.py)
         self.named = build_materials.capture(self.doc, self.cache, self.lwr, self.imported)
-        if 'starterSurface' in self.doc:
+        if 'starterSurface' in self.doc or (self.doc.get('blankBase') or {}).get('game') == 'lwr':
+            paths.use('bake')
             import starter_surface
             try:
                 self.starter_layout = starter_surface.layout(self.doc, self.scene)
-                if self.starter_layout['blocks']:
+                if self.starter_layout['assigned'] and self.starter_layout['blocks']:
                     self.starter_source = build_materials.starter_source(settings_module.game_cooked(self.lwr))
             except (OSError, ValueError) as error:
-                raise BuildError(f'Cannot prepare starter paint. {error}') from None
+                if 'starterSurface' in self.doc:
+                    raise BuildError(f'Cannot prepare starter paint. {error}') from None
+                self.echo(f'Keeping the original ground lighting layout. {error}')
         if self.named is not None:
             self.echo('named materials: %d asked%s' % (
                 len(made_materials.document_paths(self.doc)), '' if self.named['indexed'] else
@@ -2095,19 +2098,22 @@ class Build:
 
     def apply_starter(self):
         """After the shell and donor staging, before any native edit or light calculation."""
-        if not self.starter_source:
+        if not self.starter_layout or not self.starter_layout['blocks']:
             return
         import starter_draw
         target = self.work / 'starter' / self.source.name
         try:
             result = starter_draw.write(self.source, target, self.doc, self.starter_layout)
             edit = json.loads(self.copies.read_bytes())
-            edit['starterGround']['actors'] = [row['actor'] for row in result['placements']]
+            edit.setdefault('starterGround', {})['actors'] = [row['actor'] for row in result['placements']]
             compiler.write_json(self.copies, edit)
         except (OSError, ValueError, KeyError, struct.error, RuntimeError) as error:
-            raise BuildError(f'Cannot apply starter paint. {error}') from None
+            raise BuildError(f'Cannot prepare starter ground. {error}') from None
         self.source, self.starter_result = target, result
-        self.echo('Starter ground painted on %d planes with %d drawing meshes' % (result['blocks'], result['meshes']))
+        if result.get('stock'):
+            self.echo('Starter lightmap edges inset on %d original planes' % result['blocks'])
+        else:
+            self.echo('Starter ground painted on %d planes with %d drawing meshes' % (result['blocks'], result['meshes']))
 
     def relight_result(self, failed=0):
         """Check the child report even after a successful exit. A failed receiver cannot be retried as a bad copy."""
@@ -3162,7 +3168,8 @@ class Build:
                  # (build_materials.py; asset_pins.build_changes reads its maps' digests)
                  **({'namedMaterials': named} if named else {}),
                  **({'starterRoutes': routes} if routes else {}),
-                 **({'starterSurface': self.starter_result} if self.starter_result else {}),
+                 **({('starterCharts' if self.starter_result.get('stock') else 'starterSurface'): self.starter_result}
+                    if self.starter_result else {}),
                  # (and what they added to the package this one replaces: the Build window's change since the last build)
                  **({'assetWeightBefore': weight_before} if weight_before is not None else {}),
                  **({'shell': self.shelled} if self.shelled else {}),

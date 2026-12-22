@@ -30,6 +30,36 @@ BAR, NO_BAR = labpaths.install_map('URB_Bar')
 
 
 class StarterLighting(unittest.TestCase):
+    @unittest.skipUnless(BLANK, NO_BLANK)
+    def test_stock_chart_only_changes_top_uv1_and_rejects_a_second_inset(self):
+        import gen_mesh
+        import starter_draw
+        p = lighting_records.Package(BLANK)
+        original = gen_mesh.read(p, p.by_name[starter.PLANE])
+        mesh = starter_draw.stock_geometry(original)
+        old, new = original['lods'][0], mesh['lods'][0]
+        self.assertEqual(dict(new, vertices=old['vertices']), old)
+        dense = starter_draw.geometry(original, 0, (0, 0))['lods'][0]['vertices']
+        for i, (v, other) in enumerate(zip(old['vertices'], new['vertices'])):
+            if 4 <= i <= 7:
+                self.assertEqual(other[:2], v[:2])
+                self.assertEqual(other[2][0], v[2][0])
+                self.assertEqual(other[2][1], dense[i][2][1])
+                self.assertNotEqual(other, v)
+            else:
+                self.assertEqual(other, v)
+        with self.assertRaises(ValueError):
+            starter_draw.stock_geometry(mesh)
+
+    def test_grass_chart_extends_its_own_edge_into_the_sampled_gutter_only(self):
+        images = {k: np.arange(64).reshape(8, 8, 1) for k in ('nac', 'dmc')}
+        starter.pad_top(images, np.array([[1.2, 5.7], [4.8, 5.7], [4.8, 2.2], [1.2, 2.2]]))
+        for img in images.values():
+            self.assertEqual(img[2, 1, 0], 3 * 8 + 2)
+            self.assertEqual(img[6, 5, 0], 5 * 8 + 4)
+            self.assertEqual(img[6, 6, 0], 6 * 8 + 6)
+            self.assertEqual(img[4, 3, 0], 4 * 8 + 3)
+
     def test_the_new_map_switch_never_reaches_stock_edits_or_preview_bakes(self):
         with tempfile.TemporaryDirectory() as d:
             for new, preview, enabled in ((False, None, False), (True, None, True),

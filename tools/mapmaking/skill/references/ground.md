@@ -70,6 +70,9 @@ the game shows.
 
 ## Paint the original New map ground
 
+Quick and baked builds correct lightmap edges on intact LWR starter planes even when no palette is assigned.
+Keep the original grass if that is the intended finish. Check shadows in a full bake.
+
 An LWR New map has one map-wide target, `starter:ground`. Use
 `mapmaker paint inspect <key> starter:ground --json` to see the world XY bounds, active
 blocks, skipped locations and the cost of assigning the palette. Use `earth`, `grass` or `leaves` on this surface.
