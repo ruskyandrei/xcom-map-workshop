@@ -16,6 +16,7 @@ import uuid
 
 import mapmaking_fixtures as fx
 import spine_fixtures as sf
+import catalogue
 import game_scene
 import map_runs
 import map_sources
@@ -157,8 +158,13 @@ class ImportedBuild(unittest.TestCase):
         else:
             bad = dict(self.base, name=entry['name'], source=dict(file=entry['package'].name, sha256=entry['sha256']))
             old = sf.write_scene(self.ws.cache, bad, version=60)
+            # Only the exporter version is stale. Without the receipt the catalogue has
+            # no matching generation for the imported map and its companion files.
+            key = catalogue.import_key((entry['package'], entry['records'], self.game))
+            (old.parent / catalogue.IMPORT_RECEIPT).write_text(key, encoding='ascii', newline='\n')
         self.start()
-        self.assertTrue(game_scene.listed(self.client, entry['name'])['outdated'])
+        listing = game_scene.listed(self.client, entry['name'])
+        self.assertTrue(listing['ready'] and listing.get('outdated'), listing)
         return old, digest(old)
 
     def check_page_upgrade(self, entry):
