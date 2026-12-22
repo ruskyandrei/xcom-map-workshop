@@ -184,10 +184,18 @@ export function createBuilderSession({ $, pendingPaint, SESSION, actorPose, addR
     const size = groundSize = measurePrefab(boxes, unknown), b = size.bounds;
     $('prefabRecover').hidden = !builderDocument().pieces.some(p => p.from && !p.kind);
     $('prefabRecover').disabled = builder.repairing;
-    $('builderSize').textContent = `${size.tiles[0]} × ${size.tiles[1]} tiles · height ${b[2].toFixed(0)}–${b[5].toFixed(0)}, grid 0–${PREFAB_GRID_TOP}`
-      + (size.warnings.length ? ' · larger than a map holds' : size.unknown.length ? ' · size unverified: missing pieces kept'
-        : size.outside.length ? ' · sticks out of the grid' : '');
-    $('builderSize').title = [...size.warnings.map(w => `${w}. It is saved and placed all the same.`),
+    const box = $('builderSize'), percent = z => Math.max(0, Math.min(100, 100 * z / PREFAB_GRID_TOP));
+    box.replaceChildren();
+    text(box, 'strong', `${size.tiles.join(' × ')} tiles`);
+    const height = `Height ${b[2]}–${b[5]} · Grid 0–${PREFAB_GRID_TOP}`;
+    text(box, 'span', height);
+    const range = text(box, 'span', '', 'prefabrange');
+    range.style.setProperty('--low', `${percent(b[2])}%`);
+    range.style.setProperty('--high', `${percent(b[5])}%`);
+    const warning = size.warnings.length ? 'larger than a map holds' : size.unknown.length ? 'size unverified: missing pieces kept'
+      : size.outside.length ? 'sticks out of the grid' : '';
+    if (warning) text(box, 'span', warning, 'warn');
+    $('builderSize').title = [height, ...size.warnings.map(w => `${w}. It is saved and placed all the same.`),
       `A map is at most ${PREFAB_TILES} by ${PREFAB_TILES} tiles; the tile grid is 0 to ${PREFAB_GRID_TOP} units high (${PREFAB_GRID_LEVELS} levels), `
       + `and anything may stick out to ${PREFAB_MIN_Z} under it and ${PREFAB_MAX_Z} over it, roofs and floor boxes `
       + 'included. Out of the grid there are no tiles: nothing can be stood on there or give cover.',
@@ -428,14 +436,13 @@ export function createBuilderSession({ $, pendingPaint, SESSION, actorPose, addR
     box.hidden = !builderMode || builder.loading;
     if (box.hidden) return;
     const issues = r?.issues ?? [], gone = r?.leftOut ?? 0, warnings = issues.length - gone;
-    chip.textContent = problems.running ? 'Checking…' : problems.error ? 'Not checked' : !r ? 'Check for problems'
-      : !r.ready ? 'Not checked yet' : r.refused ? 'Can\'t be tested'
-      : (gone || warnings ? [gone && `${gone} left out`, warnings && plural(warnings, 'warning')].filter(Boolean).join(' · ') : 'No problems')
-        + (stale ? ' (before the last edit)' : '');
+    const summary = gone || warnings ? [gone && `${gone} left out`, warnings && plural(warnings, 'warning')].filter(Boolean).join(' · ') : 'No problems';
+    chip.textContent = problems.running ? 'Checking…' : problems.error ? 'Not checked' : !r ? 'Check prefab'
+      : !r.ready ? 'Not checked yet' : r.refused ? 'Can\'t be tested' : stale ? 'Out of date' : summary;
     chip.classList.toggle('warn', Boolean(gone || r?.refused || problems.error));
     chip.title = problems.error ? `The check could not be run: ${problems.error}. Click to try again.`
       : !r ? 'What Test in game would say of this prefab, without building it: the pieces it would leave out and its warnings'
-      : !r.ready ? r.message : `${r.refused ? `${r.refused} ` : ''}Click to ${problems.open ? 'close' : 'open'} the list${stale ? '; it is from before the last edit: Check again in the list brings it up to date' : ''}.`;
+      : !r.ready ? r.message : `${summary}. ${r.refused ? `${r.refused} ` : ''}Click to ${problems.open ? 'close' : 'open'} the list${stale ? '; it is from before the last edit: Check again in the list brings it up to date' : ''}.`;
     list.hidden = !problems.open || !r?.ready;
     list.replaceChildren();
     if (list.hidden) return;

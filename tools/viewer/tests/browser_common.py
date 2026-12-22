@@ -43,6 +43,20 @@ def skip(check, reason, page=None, whole=False):
     return WHOLE if whole else None
 
 
+def library_filters(page, scope='libMap'):
+    """Expose this scope's filters without clearing search or changing the scope."""
+    fold = page.locator(f'#{scope} .libfilters')
+    if not fold.evaluate('d => d.open'):
+        fold.locator('summary').click()
+
+
+def open_damage(page):
+    """Expose the selected piece's Durability and Preview controls without closing a remembered open fold."""
+    fold = page.locator('#damageDetails')
+    if not fold.evaluate('d => d.open'):
+        fold.locator('summary').click()
+
+
 def value(page, id):
     """The value of a select or of a row of segmented buttons."""
     return page.evaluate("id => document.getElementById(id).value", id)
@@ -61,6 +75,9 @@ def choose(page, id, option):
 
 def check_option(page, id, on):
     open_view_options(page)
+    closed = page.locator(f'#viewOptions details:not([open]):has(#{id}) > summary')
+    if closed.count():
+        closed.click()
     page.locator('#'+id).set_checked(on)
 
 

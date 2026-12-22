@@ -33,7 +33,7 @@ def pick(page,map_id):
         page.locator('#mapButton').click()     # the menu of the map that is open, then its Open's A map…
         page.locator('#openMaps').click()
     page.locator('#mapSearch').fill('')
-    page.locator('#mapGroups [data-group="all"]').click()
+    page.locator('#mapGroups').select_option('all')
     page.locator(f'#mapList .maprow[data-id="{map_id}"]').first.click()
     with page.expect_navigation(wait_until='load'):page.locator('#mapOk').click()
 
@@ -126,16 +126,19 @@ def main():
         assert {'URB_Bar','TempleShip'}<=set(maps) and maps['URB_Bar']['ready'] and maps['TempleShip']['checked']
         assert page.locator('#scene').count()==0 and page.locator('#building').count()==0   # no layout or building menus
 
-        # The browser: sections by mission type, a map under each type it serves, search, the type chips.
+        # One result per map. Every served mission remains searchable and filterable.
         page.keyboard.press('m')
         assert page.locator('#mapDialog').is_visible()
         assert page.locator('#mapSearch').evaluate('e=>e===document.activeElement')
-        sections=page.locator('#mapList .mapgroup').all_text_contents()
+        sections=page.locator('#mapGroups option').all_text_contents()
+        maps={k:m for k,m in maps.items() if not m.get('blankBase')}
         groups={g for m in maps.values() for g in m['groups']}
-        # (a section of the prefab library's own comes first where there are prefabs: it is no mission type)
-        assert len([t for t in sections if not t.startswith('Prefabs')])==len(groups),(sections,groups)
+        assert rows(page).count()==len(maps)
         several=next((m for m in maps.values() if len(m['groups'])>1),None)
-        if several:assert page.locator(f'#mapList .maprow[data-id="{several["id"]}"]').count()==len(several['groups'])
+        if several:
+            match=page.locator(f'#mapList .maprow[data-id="{several["id"]}"]')
+            assert match.count()==1
+            assert all(x['label'] in match.inner_text() for x in several['missions'])
         assert page.locator('#mapList .maprow[data-id="URB_Bar"].on').count()>=1   # starts on the open map
         assert page.locator('#mapList .maprow[data-id="URB_Bar"] small').first.text_content()=='open'
         assert page.locator('#mapOk').is_disabled()
@@ -144,10 +147,10 @@ def main():
         assert 'Checked' in rows(page).first.locator('.mstate').text_content()
         page.locator('#mapSearch').fill('')
         for group in sorted(groups):
-            page.locator(f'#mapGroups [data-group="{group}"]').click()
+            page.locator('#mapGroups').select_option(group)
             shown={r.get_attribute('data-id') for r in rows(page).all()}
             assert shown=={m['id'] for m in maps.values() if group in m['groups']},group
-        page.locator('#mapGroups [data-group="all"]').click()
+        page.locator('#mapGroups').select_option('all')
         page.locator('#mapPrepared').check()
         assert {r.get_attribute('data-id') for r in rows(page).all()}&set(maps)=={m['id'] for m in maps.values() if m['ready'] and not m.get('outdated')}   # (prefabs' rows aside)
         page.locator('#mapPrepared').uncheck()
@@ -156,6 +159,7 @@ def main():
         assert page.locator('#mapDialog').is_hidden()
 
         if page.locator('#viewOptions').is_hidden():page.locator('#viewButton').click()   # Wireframe is in View options
+        page.locator('#viewOptions details:has(#wire) > summary').click()
         page.locator('#wire').check()
         requests.clear();pick(page,'TempleShip');ready(page,'TempleShip')
         assert 'scene=' not in page.url

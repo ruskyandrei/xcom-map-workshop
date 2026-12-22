@@ -16,6 +16,9 @@ and Shift+L turns it off for the Lights view; a piece selected from a list leave
 pieces (stage M5): the hull chunk moved, turned a quarter and 30 degrees, and deleted."""
 
 
+from browser_common import library_filters
+
+
 def check_diagonal(browser, url, open_viewer):
     errors = []
     page = open_viewer(browser, url.split('?')[0] + '?map=CSmallScout_Farm', errors)
@@ -125,6 +128,7 @@ def check_diagonal(browser, url, open_viewer):
     page.keyboard.press('p')
     page.wait_for_selector('#library:not([hidden])')
     if page.locator('#libMap').is_hidden(): page.locator('#libScope button[data-value="map"]').click()
+    library_filters(page)
     page.locator('#libKind').select_option('diagonal')
     entry = page.locator('#libList .libitem[data-id="diagonal-new"]')
     assert entry.count() == 1 and 'Diagonal cover' in entry.inner_text()
@@ -151,6 +155,7 @@ def check_diagonal(browser, url, open_viewer):
         page.wait_for_timeout(400)
         page.keyboard.press('p')
         page.wait_for_selector('#library:not([hidden])')
+        library_filters(page)
         page.locator('#libKind').select_option('diagonal')
         page.locator('#libList .libitem[data-id="diagonal-new"]').click()
         click([44, 26, 0], 1, floor)

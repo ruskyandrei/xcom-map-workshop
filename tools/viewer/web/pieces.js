@@ -4,7 +4,8 @@
 // tint) make one entry, with a count. Only pieces the map has placed can be listed: the export holds no others.
 // In the prefab builder the same list is This prefab: the pieces the prefab holds now, each as it stands (S19).
 import * as THREE from 'three';
-import { builderMode } from './editor_state.js';
+import { builderMode, data } from './editor_state.js';
+import { filterSummary, pieceLabel } from './library_controls.js';
 import { withoutLocalLights } from './lighting.js';
 import { pieceKind, inKind, setKindOptions } from './piece_categories.js';
 import { short } from './dom_words.js';
@@ -186,7 +187,7 @@ export function collectPieces({ roots, data, groups, frameOf, boundsOf, live = n
       ...(live ? { states: parts.map(r => stateOfRoot(r.userData)), inPrefab: true } : {}),
       // Viewer basis in the actor's frame: x is game X, y is up, z is game Y.
       frame, box, size: [size.x, size.z, size.y], extent: size.length(),
-      text: [...sources.map(s => data.meshes[s.mesh].name), ...sources.map(s => s.archetype).filter(a => a !== 'None'),
+      text: [prefab ?? short(mesh), pieceLabel(prefab ?? short(mesh)), ...sources.map(s => data.meshes[s.mesh].name), ...sources.map(s => s.archetype).filter(a => a !== 'None'),
              pivot.actorClass, kind, ...materials].join(' ').toLowerCase(),
     });
   }
@@ -215,8 +216,8 @@ function listRow(entry, pixelRatio, choose, { draw = null, sub, detail, tags, ti
     button.thumb = thumb;
   };
   const label = document.createElement('span');
-  label.append(Object.assign(document.createElement('strong'), { textContent: entry.name }),
-    Object.assign(document.createElement('small'), { textContent: sub }),
+  label.append(Object.assign(document.createElement('strong'), { textContent: entry.mesh ? pieceLabel(entry.name) : entry.name }),
+    ...(!entry.mesh ? [Object.assign(document.createElement('small'), { textContent: sub })] : []),
     Object.assign(document.createElement('small'), typeof detail === 'object' ? detail : { textContent: detail }));
   const box = Object.assign(document.createElement('span'), { className: 'tags' });
   box.append(...tags.map(tag => Object.assign(document.createElement('span'), { className: 'tag', ...tag })));
@@ -262,13 +263,13 @@ export function pieceRow(entry, pixelRatio, choose, size = THUMB) {
         ? { textContent: 'Any size: set once placed', title: 'Placed as one tile; its width and length are set in the piece panel' }
         : { textContent: 'Any size and height, high or low: set once placed',
             title: 'Placed as one tile of high cover; its width, length, height and cover are set in the piece panel' })
-      : { textContent: `${w} × ${d} × ${h}${entry.floor ? ` · floor, ${tiles(w)} × ${tiles(d)} tiles` : ''}`,
+      : { textContent: `${w} × ${d} × ${h}${parts}${entry.floor ? ` · floor, ${tiles(w)} × ${tiles(d)} tiles` : ''}`,
           title: 'Width × depth × height in game units (a floor tile is 96 across)' },
     // a cover block, invisible floor or invisible ladder (cover_wiring.js coverEntries) is the editor's own piece: none
     // in the map to count
     tags: [entry.cover || entry.ladder ? { textContent: 'Invisible', title: 'Hidden in the game' }
                        : { textContent: `×${entry.count}`, title: `${entry.count} in this ${entry.inPrefab ? 'prefab' : 'map'}` }],
-    title: entry.title ?? [entry.mesh, ...[...new Set(entry.materials)].map(m => `Material: ${m}`)].join('\n'),
+    title: entry.title ?? [entry.name, entry.mesh, `${entry.kind} · ${entry.pkg}`, entry.size.join(' × '), ...[...new Set(entry.materials)].map(m => `Material: ${m}`)].join('\n'),
   });
 }
 
@@ -320,8 +321,13 @@ export function createPieceBrowser({ els, renderer, preview, onChoose, prepare =
     const say = (n, of, what) => (n === of ? `${of} ${what}${of === 1 ? '' : 's'}` : `${n} of ${of} ${what}s`);
     const total = [count(shown, 'piece') && say(count(shown, 'piece'), count(entries, 'piece'), 'piece'),
                    count(shown, 'light') && say(count(shown, 'light'), count(entries, 'light'), 'light')].filter(Boolean).join(' and ');
-    els.foot.textContent = builderMode && !entries.some(e => e.inPrefab) ?'Nothing in the prefab yet: All maps has every piece of the game'
-      : shown.length ? `${total} · click one, then click in the view to place it` : 'No piece matches';
+    const empty = builderMode && !entries.some(e => e.inPrefab);
+    const heading = builderMode ? 'This prefab' : data?.name;
+    els.foot.replaceChildren(...(heading && !empty
+      ? [Object.assign(document.createElement('strong'), { textContent: pieceLabel(heading), title: heading })] : []),
+      empty ? 'Nothing in the prefab yet: All maps has every piece of the game'
+        : shown.length ? total || `${shown.length} shown` : 'No piece matches');
+    filterSummary(els.list.parentElement);
     windowPictures();
   }
   // Keep the lightweight buttons in keyboard and search order. Only the visible rows and

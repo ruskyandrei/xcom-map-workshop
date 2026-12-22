@@ -6,7 +6,7 @@
   with their counts and New prefab, no Change map and no prefab's items. A map… and M open the window on Maps, A prefab…
   on Prefabs; the switch in each head crosses over, the focus on its lit half, the two sides the same size and place;
   Esc closes either and gives the focus back to the button. The Maps side lists no prefab and counts maps alone; the
-  Prefabs side lists New prefab first and the library. With an unsaved edit New prefab asks to save, and Cancel leaves
+  Prefabs side offers New prefab alongside Import. With an unsaved edit New prefab asks to save, and Cancel leaves
   the map as it was. A piece copied in the map is placed by Ctrl+V in the prefab the window opens.
 - In the builder: Project says None, the button Prefab and the prefab's name, with the unsaved mark after an edit; the
   Project menu holds Open… and the recent projects, no Save; Ctrl+O opens the window on Prefabs and marks the open
@@ -43,7 +43,8 @@ def check_open_window(browser, url, open_viewer):
     shown(page, '#mapMenu')
     assert page.locator('#docHead').inner_text().strip().lower() == 'this map'
     labels = [t.strip() for t in page.locator('#mapItems button:visible span').all_inner_texts()]
-    assert labels == ['Map settings…', 'Missions…', 'Map picture…', 'Map grid', 'Clear map…'], labels
+    assert labels == ['Map settings…', 'Missions…', 'Map picture…', 'Map grid'], labels
+    assert page.locator('#projectClear').is_visible() and page.locator('#projectClear span').inner_text() == 'Clear map…'
     assert page.locator('#prefabItems').is_hidden() and page.locator('#mapChange').count() == 0
     page.wait_for_function("/^[0-9]+ prefabs?$/.test(document.getElementById('openPrefabsCount').textContent)")
     maps = page.evaluate("fetch('/maps.json').then(r => r.json()).then(j => j.maps.length)")
@@ -65,8 +66,7 @@ def check_open_window(browser, url, open_viewer):
     assert page.evaluate("document.activeElement?.closest('#openPrefabDialog .opensides') && document.activeElement.dataset.side") == 'prefabs'
     prefabs_box = page.evaluate(BOX, '#openPrefabForm')
     assert all(abs(a - b) <= 1 for a, b in zip(maps_box, prefabs_box)), (maps_box, prefabs_box)
-    page.wait_for_function("document.querySelectorAll('#openPrefabCards .card').length >= 1")
-    assert page.locator('#openPrefabCards .card').first.get_attribute('data-id') == 'new'
+    assert page.locator('#openPrefabNew').is_visible() and page.locator('#openPrefabImport').is_visible()
     listed = page.evaluate("fetch('/prefabs.json').then(r => r.json()).then(j => j.prefabs.filter(p => !p.error).length)")
     page.wait_for_function("n => document.querySelectorAll('#openPrefabCards .card:not(.newcard)').length === n", arg=listed)
     assert page.locator('#openPrefabPlace').is_visible()       # (placing is the Add panel's: said in a map)
@@ -101,16 +101,14 @@ def check_open_window(browser, url, open_viewer):
     assert page.evaluate("viewer.mapId") == 'URB_Bar' and page.evaluate('id => viewer.roots.get(id).userData.deleted', piece)
     page.keyboard.press('Control+z')
     assert page.evaluate('viewer.changes().total') == 0
-    # a piece copied here comes along to the prefab the window opens (New prefab, then Open)
+    # a piece copied here comes along to the prefab the window opens
     page.evaluate('id => viewer.select(id)', piece)
     page.keyboard.press('Control+c')
     page.evaluate('viewer.select(null)')
     page.locator('#mapButton').click(); page.locator('#openPrefabs').click()
     shown(page, '#openPrefabDialog')
-    page.locator('#openPrefabCards .card.newcard').click()
-    assert page.locator('#openPrefabOk').inner_text() == 'New prefab'
     with page.expect_navigation(wait_until='load'):
-        page.locator('#openPrefabOk').click()
+        page.locator('#openPrefabNew').click()
     ready(page)
     assert page.evaluate('viewer.builderMode')
     page.wait_for_function("document.getElementById('dragHint').textContent.includes('The copy came along')")
@@ -128,7 +126,7 @@ def check_open_window(browser, url, open_viewer):
     page.locator('#projectButton').click()
     labels = [t.strip() for t in page.locator('#projectMenu .menuitems button:visible span').all_inner_texts()]
     assert labels == ['Open…'], labels
-    assert page.locator('#projectRecent').is_visible()
+    page.locator('#projectRecent').wait_for(state='visible')
     page.keyboard.press('Escape')
     # saved through the menu's Save as…, then Ctrl+S saves its next revision
     page.locator('#mapButton').click(); page.locator('#docPrefabSaveAs').click()
@@ -173,7 +171,7 @@ def check_open_window(browser, url, open_viewer):
     assert 'No map called NoSuchMapForTheCheck' in page.locator('#mapMessage').inner_text(), page.locator('#mapMessage').inner_text()
     page.locator('#mapDialog .opensides button[data-side="prefabs"]').click()
     shown(page, '#openPrefabDialog')
-    page.locator('#openPrefabCards .card.newcard').dblclick()
+    page.locator('#openPrefabNew').click()
     page.wait_for_url('**prefab=new**', timeout=60000)
     ready(page)
     assert page.evaluate('viewer.builderMode')

@@ -675,6 +675,7 @@ export function createDiagonalWiring({ $, camera, controls, flashHint, gizmo, gr
       b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
       b.title = `Cover toward this corner of the tile (game axes ${p.d[0] > 0 ? '+' : '-'}X ${p.d[1] > 0 ? '+' : '-'}Y): ${on ? 'on' : 'off'}`;
       b.disabled = !editable();
+      b.setAttribute('aria-label', `Cover toward ${p.d[0] > 0 ? 'positive' : 'negative'} X and ${p.d[1] > 0 ? 'positive' : 'negative'} Y`);
       b.onclick = () => switchCorner(m.tile, p.i);
       return b;
     }));

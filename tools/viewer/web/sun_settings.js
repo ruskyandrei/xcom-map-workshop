@@ -17,7 +17,7 @@
 //   lights_wiring.js's buildLights fills it) and As the map has it.
 // The rules are sun_rules.js's; a change is made through sun_wiring.js (previewSun, endSunEdit, commitSun), which keeps
 // the view and the marker in step. map_settings.js makes the section with the window.
-import { compass, clock, gameTime, handSet, lightWords, partOfDay, phaseAt, sideAt, timeMarks, asTheMapHasIt, validSun,
+import { compass, clock, gameTime, handSet, lightWords, partOfDay, sideAt, timeMarks, asTheMapHasIt, validSun,
          barColours, DAY, skyAt, skyChoice, skyGroups, skySet } from './sun_rules.js';
 import { colourHex, hexColour } from './atmosphere_rules.js';
 import { data, projectAtmosphere, projectSun, snapMode } from './editor_state.js';
@@ -197,9 +197,7 @@ export function createSunSettings({ $, camera, projectsAvailable, sun }) {
     if (!c) { els.note.textContent = 'The time of day\'s curve can\'t be had: the editor\'s server did not give it.'; return; }
     paintBar();
     const can = editable(), r = record(), at = sunShown(), light = r?.light ?? { rotation: mine.rotation, color: mine.color, brightness: mine.brightness };
-    els.note.textContent = 'Drag the bar for the time of day: the sun or moon, the sky light and the fog and colour of the hour, '
-      + 'seen in the Game look (K). A Build writes them into the map and the game\'s time of day into its records.'
-      + (projectsAvailable() ? '' : ' It is set on a map opened from the map browser, not a preview.');
+    els.note.textContent = projectsAvailable() ? '' : 'Open the original map to change its lighting.';
     for (const el of [els.colour, els.strength, els.skyColour, els.skyStrength, els.reset, ...els.gameTime.querySelectorAll('button')]) el.disabled = !can;
     els.bar.setAttribute('aria-disabled', String(!can)); els.dial.setAttribute('aria-disabled', String(!can));
     els.bar.classList.toggle('changed', Boolean(r));
@@ -208,7 +206,9 @@ export function createSunSettings({ $, camera, projectsAvailable, sun }) {
     els.bar.setAttribute('aria-valuenow', String(Math.round(at.time * 60)));
     els.bar.setAttribute('aria-valuetext', clock(at.time));
     const custom = (r?.custom ?? []).map(k => CUSTOM_WORDS[k]);
-    els.time.textContent = `${clock(at.time)} · ${partOfDay(c, at.time)}${r ? '' : ' (the map\'s own)'}`;
+    els.time.textContent = clock(at.time) + ' · ' + partOfDay(c, at.time);
+    $('mapLightingSummary').textContent = r ? 'Lighting changed' : 'Map defaults';
+    $('mapSunBearing').textContent = 'Direction · ' + compass(at.heading) + ' · ' + Math.round(at.heading) + '°';
     els.words.textContent = lightWords(c, { time: at.time, light }) + (custom.length ? ` · ${custom.join(', ')} set by hand` : '');
     const turned = r && (r.light.rotation[0] !== mine.rotation[0] || r.light.rotation[1] !== mine.rotation[1]);
     els.side.hidden = !turned;
@@ -222,8 +222,7 @@ export function createSunSettings({ $, camera, projectsAvailable, sun }) {
     turn(viewMark, (Math.atan2(look.z, look.x) * 180 / Math.PI + 360) % 360);
     els.dial.setAttribute('aria-valuenow', String(Math.round(at.heading)));
     els.dial.setAttribute('aria-valuetext', `${Math.round(at.heading)}°, ${compass(at.heading)}`);
-    els.dial.title = `The side the ${phaseAt(c, at.time).light} stands at its highest: ${compass(at.heading)} (${Math.round(at.heading)}°; N is the map's X axis). `
-      + 'Drag it round, in the Snap setting\'s turns; the arrow keys turn it. One undo step';
+    els.dial.setAttribute('title', 'Drag to turn the light or use the arrow keys. North is the map’s X axis.');
     // More: the values as they are, which are set by hand, the game's time, the fog and colour of the hour
     els.colour.value = colourHex(light.color.map(v => v / 255));
     els.strength.value = String(light.brightness); els.strengthOut.textContent = String(Math.round(light.brightness * 100) / 100);

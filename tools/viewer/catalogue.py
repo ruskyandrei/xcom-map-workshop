@@ -332,6 +332,7 @@ def public_catalogue(catalogue, current=None):
         dict(id=entry['id'],name=entry['name'],label=entry['label'],ready=bool(entry.get('ready')),
              checked=bool(entry.get('checked')),groups=entry.get('groups') or ['other'],
              missions=entry.get('missions') or [],**({'outdated':True} if outdated(entry) else {}),
+             **({'packageBytes':entry['packageStamp'][1]} if entry.get('packageStamp') else {}),
              **({'imported':True} if entry.get('imported') else {}),
              **({'blankBase':True} if entry.get('blankBase') else {}))
         for entry in list(catalogue['maps'].values())])

@@ -2,11 +2,12 @@
    the search list while typing, the piece panel with a selection, edit controls once something moved. */
 :root {
   color-scheme: dark; font-family: Segoe UI, system-ui, sans-serif; font-size: 13px; color: #d8e1e8; background: #13191f;
-  --panel: #192129f0; --line: #2f3d47; --field: #121a21; --border: #34434e; --muted: #8a9da9; --accent: #82d5ce;
+  --panel: #18232bfa; --line: #344650; --field: #101920; --border: #3d505d; --muted: #a5b9c5; --accent: #82d5ce;
   --accent-text: #b4f0e7; --accent-bg: #25373e; --warn: #e7c594; --group: #e8bd5c;
   /* a blast's reach (blast_ring.js draws its ring and tiles in it): a colour nothing else in the editor has */
   --ember: #ff8a5c; --ember-text: #ffc6ad; --ember-bg: #2a1d17; --ember-line: #7a4a35;
 }
+
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
@@ -51,16 +52,14 @@ header { height: 46px; flex-shrink: 0; display: flex; align-items: center; gap: 
 .icon:disabled { opacity: .4; cursor: default; }
 .textbutton { border: 1px solid var(--border); border-radius: 4px; background: none; color: #c8d7df; padding: 4px 9px; font-size: 11px; cursor: pointer; white-space: nowrap; }
 .textbutton:hover:not(:disabled) { background: #25313a; }
-/* The header's Build and Play: Play with the Game menu's arrow joined to it. */
+/* Build and Play stay separate from the game menu, including in a narrow header. */
 .barbutton { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 11px; font-size: 12px; color: #dbe7ec; background: #1d2730; }
 .barbutton:disabled { opacity: .45; cursor: default; }
 .barbutton .i { width: 14px; height: 14px; }
 .barbutton.play { border-color: #3f7f83; color: #dff3f4; }
 .barbutton.play .i { fill: currentColor; stroke-width: 1; }
-.playsplit { display: inline-flex; }
-.playsplit .play:not([hidden]) { border-radius: 4px 0 0 4px; }
-.playsplit .playmore { padding: 0 5px; border-radius: 0 4px 4px 0; margin-left: -1px; }
-.playsplit.alone .playmore { border-radius: 4px; margin-left: 0; }
+.playsplit { display: inline-flex; gap: 5px; }
+.playsplit .playmore { padding: 0 6px; }
 .playsplit .playmore[aria-expanded=true] { border-color: #68b6ba; }
 .projectpick[data-pop]::after { content: ""; width: 5px; height: 5px; margin: 0 9px 3px -3px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); flex-shrink: 0; }
 .count { position: absolute; top: -2px; right: -5px; background: #3b4f5a; color: #dbe7ec; border-radius: 8px; font-size: 9px; line-height: 1; padding: 2px 4px; }
@@ -78,8 +77,8 @@ canvas { display: block; width: 100%; height: 100%; }
 .loaddetail { margin-top: 6px; font-size: 11px; color: var(--muted); min-height: 1em; }
 .mapbar { width: 100%; margin: 0; }
 /* (over the other panels, so its Build and Views lists show over the dock and the Add panel) */
-.rail { left: 12px; top: 12px; display: flex; flex-direction: column; gap: 2px; padding: 4px; z-index: 5; }
-.rail button { position: relative; width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 4px; background: none; color: #c8d7df; cursor: pointer; }
+.rail { left: 12px; top: 12px; display: flex; flex-direction: column; gap: 5px; padding: 5px; z-index: 5; }
+.rail button { position: relative; width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 4px; background: none; color: #c8d7df; cursor: pointer; }
 .rail button:hover:not(:disabled) { background: #25313a; }
 .rail button.on, #findButton[aria-expanded=true] { background: var(--accent-bg); color: var(--accent-text); box-shadow: inset 0 0 0 1px var(--accent); }
 .rail button:disabled { opacity: .35; cursor: default; }
@@ -89,13 +88,13 @@ canvas { display: block; width: 100%; height: 100%; }
 .rail button.dim { opacity: .35; }
 .actions button.dim, .row button.dim { opacity: .4; }
 .rail.idle .modifier:not(.on) { opacity: .5; }
-.rail kbd { position: absolute; right: 2px; bottom: 0; font-size: 8px; }
+.rail kbd { position: absolute; right: 2px; bottom: 0; font-size: 9px; }
 /* Keep Frame and Find reachable in a short editor window. */
 @media (max-height: 608px) {
   .rail > button, .rail > .railfly > button { height: max(24px, calc((100vh - 140px) / 13)); }
   #findButton kbd { display: none; }
 }
-.rail .badge { position: absolute; right: 1px; bottom: 0; font-size: 8px; font-weight: 600; color: var(--accent-text); }
+.rail .badge { position: absolute; right: 1px; bottom: 0; font-size: 9px; font-weight: 600; color: var(--accent-text); }
 /* The Normal view button's flyout, shown while the pointer is over the button or the flyout: its two switches */
 .railfly { position: relative; }
 .rail .flyout { display: none; left: 100%; top: -5px; margin-left: 9px; padding: 9px 14px 11px; white-space: nowrap; font-size: 12px; color: #c7d9e2; box-shadow: 0 8px 24px #0006; }
@@ -115,21 +114,26 @@ canvas { display: block; width: 100%; height: 100%; }
 .buildfly .flysub { font-weight: 400; color: var(--muted); font-size: 11px; }
 .rail .buildfly button { width: 100%; height: 28px; display: flex; align-items: center; justify-content: flex-start; gap: 9px; padding: 0 10px 0 8px; font: inherit; font-size: 12px; }
 .rail .buildfly hr { margin: 4px 6px; }
-/* The rail's Views button and its list (design A of the views' place, 23 November 2026, with each view's switches
-   under its own row as design C drew them; UI-GUIDELINES.md section 2): the list stands beside the button, as the Build
-   menu stands beside Add, lifted where it would run past the window's foot (views.js placeList); a click on the button
-   keeps it open (pinned) until a click elsewhere */
+/* The Views list keeps destinations together. Long active settings use a second column when it fits. */
 .rail .flyout.viewsflyout { padding: 8px 6px 6px; }
 .railfly.pinned .flyout.viewsflyout { display: block; }
 .viewsflyout .flyhead { padding: 0 8px 4px; }
 /* (the rows scroll in a short window, not the list itself: a list that scrolls clips the bridge over the gap from the
    button, and the list closed on the pointer's way to it) */
-.viewrows { display: flex; flex-direction: column; min-width: 236px; max-height: calc(100vh - 100px); overflow-y: auto; }
-.rail .viewrows > button { width: 100%; height: 28px; display: flex; align-items: center; justify-content: flex-start; gap: 9px; padding: 0 8px; font: inherit; font-size: 12px; color: #dbe7ec; }
+.viewrows { display: flex; flex-direction: column; gap: 3px; min-width: 230px; scrollbar-width: thin; max-height: calc(100vh - 100px); overflow-y: auto; }
+.rail .viewrows > button { width: 100%; flex: none; height: 31px; display: flex; align-items: center; justify-content: flex-start; gap: 9px; padding: 0 8px; font: inherit; font-size: 12px; color: #dbe7ec; }
 .rail .viewrows > button kbd { position: static; margin-left: auto; font-size: 11px; color: var(--muted); }
 .rail .viewrows > button.on kbd { color: var(--accent-text); }
 .rail .viewrows hr { margin: 4px 6px; }
-.viewsub { display: none; margin: 0 0 6px 35px; padding-right: 8px; }
+.viewsub { display: none; order: 1; margin: 5px; padding: 9px 9px 12px; border-radius: 6px; background: var(--field); }
+.viewsub > label.check { min-height: 21px; }
+.viewsub .flytext:first-child { color: var(--accent-text); font-weight: 600; }
+@media (min-width: 960px), (max-height: 675px) {
+  .viewrows:has(> button.on + .viewsub) { display: grid; grid-template-columns: 186px auto; align-content: start; }
+  .viewrows > :is(button, hr) { grid-column: 1; }
+  .viewrows > .viewsub { grid-column: 2; grid-row: 1 / span 17; align-self: start; margin: 0; min-width: 196px;
+    max-width: min(392px, calc(100vw - 304px)); max-height: calc(100vh - 112px); overflow-y: auto; white-space: normal; scrollbar-width: thin; }
+}
 .viewrows > button.on + .viewsub { display: block; }
 .viewsub .flytext { margin-top: 2px; }
 .viewsub hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0 2px; }
@@ -341,13 +345,13 @@ body.tactical .buildrail .buildfly { display: none; }
 #tacticalFlyout .seg { display: flex; margin: 4px 0 9px; }
 #tacticalFlyout .seg button { width: auto; height: 28px; flex: 1; font-size: 12px; }
 #tacEvidence > div { margin: 5px 0; }
-#tacticalPanel, #inspector, #volumePanel, #landingPanel, #skyrangerPanel, #spawnPanel, #effectPanel, #diagonalPanel, #patchPanel, #gridPanel { right: 12px; top: 12px; width: 300px; max-height: calc(100% - 84px); overflow: auto; padding: 12px 14px; }
+#tacticalPanel, #inspector, #volumePanel, #landingPanel, #skyrangerPanel, #spawnPanel, #effectPanel, #diagonalPanel, #patchPanel, #gridPanel { right: 12px; top: 12px; width: 332px; scrollbar-width: thin; max-height: calc(100% - 84px); overflow: auto; padding: 12px 14px; }
 #landingPanel, #skyrangerPanel, #gridPanel { display: grid; gap: 8px; }
 #gridPanel .row { margin: 0; }
 /* While a right-hand panel is shown (the Selected piece, the Buildings view's, a landing zone's, a spawn point's or an
    effect's), the Map grid's panel stands to its left: the tool keeps what is picked, and a panel opened while it is on
    stands beside the grid's, never over its Done or under it. */
-#viewport:has(:is(#inspector, #volumePanel, #landingPanel, #skyrangerPanel, #spawnPanel, #effectPanel, #diagonalPanel, #patchPanel):not([hidden])) #gridPanel { right: 324px; }
+#viewport:has(:is(#inspector, #volumePanel, #landingPanel, #skyrangerPanel, #spawnPanel, #effectPanel, #diagonalPanel, #patchPanel):not([hidden])) #gridPanel { right: 356px; }
 .buildmissions li.mission { margin-top: 4px; font-weight: 600; color: #e3eaef; }
 #spawnPanel { display: grid; gap: 8px; }
 /* The Diagonal cover view's panel (diagonal_wiring.js): its picked mark's corners as four buttons laid out as the view
@@ -516,10 +520,14 @@ body.tactical .buildrail .buildfly { display: none; }
 .trimsrow .seg button, .fragrow .seg button { padding: 2px 8px; font-size: 11px; }
 .trimsrow .trimsline { margin-top: 4px; }
 .fragrow .fragwords { display: block; font-size: 11px; color: var(--muted); margin-top: 3px; }
-/* with face rows, the Look row keeps Plain alone, at its end */
+/* Walls distinguish a change to the whole look from choosing a face or surface above it. */
 .lookrow.faced { justify-content: flex-end; }
 /* (a made wall's Save as look… stays beside Plain: stage M6) */
-.lookrow.faced .lookname, .lookrow.faced button:not([id$="Plain"]):not([id$="LookSave"]) { display: none; }
+.lookrow.faced .lookname, .lookrow.faced button:not([id$="Plain"],[id$="LookSave"],#wallLookChange) { display: none; }
+#wallBox .lookrow { flex-wrap: wrap; }
+#wallBox .lookrow button { padding-inline: 7px; }
+#modelActs { flex-wrap: wrap; }
+#modelSharing { width: 100%; margin: 0; }
 .alignto { align-items: center; margin: 0 0 8px; flex-wrap: wrap; }
 .alignto .alignlabel { font-size: 11px; color: var(--muted); margin-right: 2px; }
 .alignto button kbd { margin-left: 4px; }
@@ -676,6 +684,14 @@ body.tactical .buildrail .buildfly { display: none; }
 /* Menus from the header. */
 .pop { right: 12px; top: 8px; z-index: 6; width: 280px; max-height: calc(100% - 24px); overflow: auto; padding: 12px 14px; box-shadow: 0 8px 24px #0008; }
 #issues { width: 380px; }
+/* Import notes retain the exact copyable diagnostics. Single messages are always in the parent list. */
+#issues .note { overflow-wrap: anywhere; line-height: 1.45; }
+#issues .note > div + div { margin-top: 7px; }
+#issues #composition { margin-top: 12px; }
+#actorRows .matchid { position: absolute; top: 5px; right: 8px; color: var(--accent-text); font-variant-numeric: tabular-nums; }
+#actorRows button:has(.matchid) { padding-right: 62px; }
+#spawnAboutSum, #effectAboutSum { flex: 1; text-align: right; }
+#viewOptions .fold .slider { margin-top: 8px; }
 .pop.left { right: auto; width: 330px; }
 .projectinfo { font-size: 12px; line-height: 1.5; color: #a9bcc6; }
 .projectinfo strong { display: block; color: #eef3f6; font-weight: 500; font-size: 14px; }
@@ -738,9 +754,10 @@ body.tactical .buildrail .buildfly { display: none; }
 .filedialog { position: relative; width: 640px; max-width: 100%; max-height: 100%; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 16px; box-shadow: 0 16px 48px #000a; }
 /* (a window taller than the screen, at a large zoom or with long notes, scrolls under its buttons, which stay in view) */
 .filedialog > .buildoptionsfoot { position: sticky; bottom: -16px; z-index: 1; margin: -8px -16px -16px; padding: 8px 16px 16px; background: #192129; }
-.dialoghead { display: flex; align-items: center; justify-content: space-between; }
+.dialoghead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .dialoghead h2 { margin: 0; font-size: 14px; font-weight: 600; color: #eef3f6; }
-.dialoghead .icon { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 2px; display: flex; }
+.dialoghead .icon { border: 1px solid var(--border); background: #202e39; color: #c7dbe4; cursor: pointer; padding: 5px;
+  display: grid; place-items: center; flex: none; }
 .dialoghead .icon:hover { color: #eef3f6; }
 .lookin { display: flex; align-items: baseline; gap: 8px; font-size: 12px; color: #a9bcc6; min-width: 0; }
 .lookin small { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .8px; flex-shrink: 0; }
@@ -770,9 +787,9 @@ body.tactical .buildrail .buildfly { display: none; }
 .filefoot select:disabled { opacity: .6; }
 .filefoot input:focus, .filefoot select:focus { border-color: #68b6ba; }
 .filedialog button.primary, .filefoot button, .fileconfirm button { border: 1px solid var(--border); border-radius: 4px; background: #1b252e; color: #d3e2e8; padding: 5px 12px; cursor: pointer; font-size: 12px; white-space: nowrap; }
-.filedialog button.primary { background: #23474a; border-color: #3f7c7c; color: #e6fbf7; }
+.filedialog button.primary { background: var(--accent); border-color: var(--accent); color: #10282b; font-weight: 650; }
 .filefoot button:hover:not(:disabled), .fileconfirm button:hover { background: #31434d; }
-.filedialog button.primary:hover:not(:disabled) { background: #2c5a5d; }
+.filedialog button.primary:hover:not(:disabled) { background: #a2f0e5; color: #0a1d22; }
 .filefoot button:disabled { opacity: .4; cursor: default; }
 .filemessage { color: var(--warn); font-size: 12px; }
 /* The Save dialog's map name (output names plan): what the project builds as, and why when it is not the name as typed */
@@ -875,29 +892,14 @@ body.tactical .buildrail .buildfly { display: none; }
 .pmitemhead .fname { flex: 1; color: #e3eaef; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pmdrop { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 15px; line-height: 1; padding: 0 2px; }
 .pmdrop:hover { color: #eef3f6; }
-.pmseg { display: inline-flex; align-self: flex-start; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
-.pmseg button { border: 0; background: none; color: #a9bcc6; padding: 3px 10px; cursor: pointer; font-size: 11px; }
-.pmseg button + button { border-left: 1px solid var(--border); }
-.pmseg button:hover:not(.on) { background: #1f2b34; color: #e3eaef; }
-.pmseg button.on { background: var(--accent-bg); color: var(--accent-text); }
 .pmnote { color: var(--muted); }
 .pmwarn { margin: 0; padding: 0 0 0 14px; color: var(--warn); font-size: 11.5px; line-height: 1.4; }
-.pmactions, .pmexport { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--border); }
-.pmactions button, .pmexport button { border: 1px solid var(--border); border-radius: 4px; background: #1b252e; color: #d3e2e8; padding: 6px 12px; cursor: pointer; font-size: 12px; }
-.pmactions button:hover:not(:disabled), .pmexport button:hover:not(:disabled) { background: #31434d; }
-.pmactions button.primary { background: #23474a; border-color: #3f7c7c; color: #e6fbf7; }
-.pmactions button.primary:hover:not(:disabled) { background: #2c5a5d; }
-.pmactions button:disabled, .pmexport button:disabled { opacity: .4; cursor: default; }
-.pmexport label { display: flex; align-items: flex-start; gap: 7px; cursor: pointer; }
 .pmpack { display: flex; flex-direction: column; gap: 5px; }
-.pmexport label.pmfield { align-items: center; cursor: default; }
 .pmfield span { flex: 0 0 38px; color: var(--muted); font-size: 11px; }
 .pmfield select, .pmfield input { flex: 1; min-width: 0; border: 1px solid var(--border); border-radius: 4px; background: #121a20; color: #d3e2e8; padding: 4px 6px; font-size: 12px; }
 .pmpackinfo { color: var(--muted); font-size: 11px; line-height: 1.4; }
 .pmpackinfo .warn { color: var(--warn, #e0b060); }
 .pmpack button.link { align-self: flex-start; border: 0; background: none; padding: 0; }
-.pmexport label input { margin: 2px 0 0; accent-color: var(--accent); }
-.pmexport small { display: block; color: var(--muted); font-size: 11px; margin-top: 1px; }
 .mqueue.done { flex-direction: row; align-items: center; gap: 10px; }
 .mqueue.done .mqhead { flex: 1; min-width: 0; }
 .mqueue.done .mqbar, .mqueue.done .mqnote { display: none; }
@@ -953,8 +955,8 @@ body.tactical .buildrail .buildfly { display: none; }
 .managerdialog .mapfoot span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .managerdialog .mapfoot span.warn { color: var(--warn); }
 /* The Game maps window (gamemaps.js) */
-.ghead, .grow { display: grid; grid-template-columns: 26px 130px minmax(0, 1.6fr) 78px minmax(0, 1.2fr) 56px; gap: 10px; align-items: center; }
-.ghead { padding: 6px 10px; color: #9fb0bb; font-size: 11px; }
+.grow { display: grid; grid-template-columns: 26px 130px minmax(0, 1.6fr) 78px minmax(0, 1.2fr) 56px; gap: 10px; align-items: center; }
+
 .gmap { display: flex; align-items: baseline; gap: 8px; padding: 7px 10px 4px; background: #151d24; border-bottom: 1px solid #1f2a32; font-size: 12px; color: #e3eaef; position: sticky; top: 0; z-index: 1; }
 .gmap b { font-weight: 600; }
 .gmap span { color: var(--muted); font-size: 11px; }
@@ -1244,10 +1246,6 @@ body.tactical .buildrail .buildfly { display: none; }
 .buildsteps .time { text-align: right; font-variant-numeric: tabular-nums; color: #a9bcc6; }
 .stepbar { display: block; height: 4px; margin-top: 5px; border-radius: 2px; background: #22333c; overflow: hidden; }
 .stepbar > span { display: block; height: 100%; background: var(--accent); transition: width .8s linear; }
-.buildloghead { display: flex; align-items: center; justify-content: space-between; margin-bottom: -6px; }
-.buildloghead small { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .8px; }
-.buildloghead .link { border: 0; background: none; color: #8ccfd0; font-size: 11px; cursor: pointer; padding: 2px 0; }
-.buildloghead .link:hover { color: var(--accent-text); text-decoration: underline; }
 .buildlog { margin: 0; padding: 7px 10px; min-height: 58px; border: 1px solid var(--border); border-radius: 4px; background: #0e151b; color: #a9bcc6; font: 11px/1.45 Consolas, ui-monospace, monospace; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
 .buildlog.full { max-height: 220px; overflow: auto; }
 .buildresult { padding: 8px 10px; border: 1px solid #3f7c7c; border-radius: 4px; font-size: 12px; line-height: 1.45; color: #e3eaef; overflow-wrap: anywhere; }
@@ -1343,7 +1341,11 @@ body.tactical .buildrail .buildfly { display: none; }
    number each takes at the right; a script read as one dimmed under its row; its lights in one line that picks
    nothing), and the words of its panel and of the piece panel's Long War patch section: a change's sentence, its
    author's comment in quotes, what it touches, and the warning of rule 9. */
-#patchesFlyout { width: 380px; white-space: normal; }
+#patchesFlyout, #exaltFlyout { width: 380px; white-space: normal; }
+#exaltFlyout .exaltlist { gap: 4px; border: 0; background: none; }
+#exaltFlyout .exaltrow { min-height: 31px; border: 1px solid var(--line); border-radius: 5px; }
+#exaltFlyout .exaltrow > button { min-width: 27px; height: 25px; }
+#exaltFlyout .exaltname { overflow-wrap: anywhere; }
 .exaltrow.patchsub { padding-left: 26px; }
 .exaltrow.patchpart { padding-top: 2px; padding-bottom: 2px; color: #9eb0bb; }
 .exaltrow.patchdim, .exaltrow.patchdim .tickval { color: #7f95a1; }
@@ -1378,7 +1380,7 @@ body.tactical .buildrail .buildfly { display: none; }
 #diagnostics:empty::before { content: "No notes for this scene."; color: var(--muted); font-size: 11px; }
 
 /* Bottom: view controls and the optional stats line. */
-.dock { left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 5px; max-width: calc(100% - 24px); }
+.dock { left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 7px; max-width: calc(100% - 24px); }
 .dock > button { display: flex; align-items: center; gap: 6px; }
 .dock button { white-space: nowrap; }
 .dock .group > button:disabled { opacity: .45; cursor: default; }
@@ -1388,9 +1390,9 @@ body.tactical .buildrail .buildfly { display: none; }
 .dock .group { display: flex; align-items: center; gap: 6px; }
 .dock .label { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .8px; margin-left: 8px; }
 .dock select { background: #1b252e; border: 1px solid var(--border); color: #d3e2e8; border-radius: 4px; padding: 5px 6px; font: inherit; font-size: 12px; max-width: 170px; }
-.seg { display: flex; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
-.seg button { border: 0; border-right: 1px solid var(--border); background: #1b252e; color: #b9c9d1; padding: 5px 10px; cursor: pointer; font-size: 12px; }
-.seg button:last-child { border-right: 0; }
+.seg { display: flex; gap: 5px; min-width: 0; }
+.seg button { border: 1px solid var(--border); border-radius: 5px; background: #1b252e; color: #b9c9d1; padding: 5px 8px; cursor: pointer; font-size: 12px; }
+.seg button.on { border-color: #5aa69f; }
 .seg button:hover:not(:disabled) { background: #26323b; }
 .seg button.on { background: var(--accent-bg); color: var(--accent-text); }
 .seg button:disabled { opacity: .4; cursor: default; }
@@ -1440,11 +1442,7 @@ body.tactical .buildrail .buildfly { display: none; }
   /* the Project and Map buttons, which don't shrink, cap their names shorter, so a long name, the Mission picker and
      the edit buttons still fit the header at 1024 wide */
   header .projectpick span { max-width: 140px; } }
-@media (max-width: 800px) { .pick small { display: none; } #inspector { width: 250px; }
-  /* Keep the selection buttons on one line above Damage in the narrow inspector. */
-  #selectionPrefab span { display: none; }
-  #viewport:has(#inspector:not([hidden])) #gridPanel { right: 274px; }
-  header .projectpick span { max-width: 80px; } .brand { display: none; } }
+@media (max-width: 800px) { .pick small { display: none; } .brand { display: none; } }
 
 /* The map browser: every map LWR plays, in sections by mission type (a map is listed under each type it serves). */
 .mappick span { max-width: 220px; }
@@ -1463,7 +1461,6 @@ body.tactical .buildrail .buildfly { display: none; }
 .maprow { width: 100%; display: grid; grid-template-columns: minmax(0, 1.3fr) 190px minmax(0, 1fr) 120px; gap: 10px; align-items: center; border: 0; border-bottom: 1px solid #1f2a32; background: none; color: #e3eaef; text-align: left; padding: 6px 10px; cursor: pointer; font-size: 12px; }
 .maprow > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #a9bcc6; }
 .maprow > .mname { color: #e3eaef; }
-.maprow > .mpackage { font-family: Consolas, monospace; font-size: 11px; color: #7f95a1; }
 .maprow small { margin-left: 6px; padding: 0 5px; border-radius: 3px; background: #2a363f; color: #b9c8d0; font-size: 10px; }
 .maprow .mstate { font-size: 11px; text-align: right; }
 .maprow .mstate.checked { color: var(--accent); }
@@ -1482,7 +1479,7 @@ body.tactical .buildrail .buildfly { display: none; }
 .mapfoot button { border: 1px solid var(--border); border-radius: 4px; background: #1b252e; color: #d3e2e8; padding: 5px 12px; cursor: pointer; font-size: 12px; white-space: nowrap; }
 .mapfoot button:hover:not(:disabled) { background: #31434d; }
 .mapfoot button:disabled { opacity: .4; cursor: default; }
-@media (max-width: 760px) { .maprow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 96px; } .maprow > .mpackage { display: none; } }
+@media (max-width: 760px) { .maprow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 96px; } }
 /* Remove…'s question in the Maps side (the file dialog's confirm), its Remove the accent button */
 #mapConfirm button.primary { background: #23474a; border-color: #3f7c7c; color: #e6fbf7; }
 /* Import a map (map_import.js): the file read, its name and missions asked, what was found beside it, the notes */
@@ -1511,7 +1508,7 @@ body.tactical .buildrail .buildfly { display: none; }
 /* Prefab workspace: the editor tools, with map-only actions removed. */
 .prefab-builder #projectBuild, .prefab-builder #projectPlay, .prefab-builder #projectMaps,
 .prefab-builder #projectManage, .prefab-builder #projectClose, .prefab-builder #projectSize,
-.prefab-builder #projectSave, .prefab-builder #projectSaveAs, .prefab-builder #installInfo,
+.prefab-builder #projectSave, .prefab-builder #projectSaveAs,
 .prefab-builder #playMenu > h3:not(:first-child),
 .prefab-builder #notesButton, .prefab-builder #editResetAll, .prefab-builder #sceneryGroup,
 .prefab-builder #lighting, .prefab-builder #playAreaRow, .prefab-builder label:has(#floorTiles),
@@ -1757,29 +1754,15 @@ body:not(.materialmode) #materialFlyout { display: none !important; }
 .wbox { border: 1px solid var(--border); border-radius: 6px; background: #151e25; padding: 10px 12px; margin: 10px 0 4px; display: grid; gap: 7px; }
 .wbox[hidden] { display: none; }
 .wbox.warn { border-color: #8a6a2e; background: #231d12; }
-.wboxhead { display: flex; align-items: baseline; gap: 8px; }
-.wboxhead strong { font-size: 13px; color: #e3eaef; }
-.wboxhead .muted { font-size: 12px; }
-.wboxhead small { margin-left: auto; font-size: 11px; color: var(--muted); }
-.wfigs { display: flex; gap: 26px; }
-.wfig b { display: block; font-size: 20px; font-weight: 600; color: #eef3f6; line-height: 1.2; }
-.wfig small { font-size: 11px; color: var(--muted); }
-.wfig.hot b { color: #f0c070; }
-.wbar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: #0f161b; }
-.wbar span { height: 100%; }
 .wtexture { background: #5aa5c8; }
 .wmesh { background: #8fbf7a; }
 .wlight { background: #e2b85a; }
-.wkey { display: flex; gap: 12px; font-size: 11px; color: var(--muted); }
-.wkey span { display: inline-flex; align-items: center; gap: 4px; }
-.wkey i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
 .wbox .weighttable { margin: 0; }
 .wnote { margin: 0; font-size: 12px; color: #c8d7df; }
 .wnote.muted { color: var(--muted); }
 .wbox.warn .wnote:not(.muted) { color: #f3d9a6; }
-.wboxacts { display: flex; gap: 8px; margin: 0; }
 .wbox .weighttable small.muted { color: var(--muted); font-size: 11px; }
-.wbox .weighttable button, .wboxacts button { min-height: 26px; padding: 3px 10px; font-size: 12px; }
+.wbox .weighttable button { min-height: 26px; padding: 3px 10px; font-size: 12px; }
 .assetfold .cellrow { align-items: center; }
 /* (a model's found rows wrap, as design 1A's do: a collision's note is a sentence) */
 #assetImportFound .importrow .words { white-space: normal; }
@@ -1847,3 +1830,966 @@ body.assetmode .viewrows > button.on + #wreckFlyout { display: block !important;
 .openacts .exportnote { color: var(--muted); font-size: 11px; max-width: 420px; }
 .openacts .check { margin: 0; }
 .openacts .exportwith { white-space: nowrap; }
+
+/* Shared panel surfaces and keyboard focus. Panel owners keep their own heights and scrolling regions. */
+.panel {
+  color: #d9e5ed; border-radius: 10px; border-color: var(--border);
+  background: linear-gradient(150deg, #1b2731fa, var(--panel) 70%);
+  box-shadow: 0 8px 24px #04090e3d;
+  scrollbar-color: #526979 transparent; scrollbar-width: thin;
+}
+button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 1px;
+}
+input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(--accent); }
+:is(.panel,header) :is(button, input, select, textarea) { font-variant-numeric: tabular-nums; }
+:is(.panel,header) :is(button, input:not([type=checkbox],[type=radio],[type=range]), select, textarea):not(.chip,.swatch) { border-radius: 5px; }
+:is(.row,.actions,.menuitems,.seg) > button:enabled:hover { border-color: #61999c; }
+:is(.row,.actions) button.primary, #alignGo {
+  background: var(--accent); color: #10282b; font-weight: 650; border: 1px solid var(--accent);
+}
+#alignGo:disabled { opacity: .5; }
+#controlTip {
+  position: fixed; z-index: 200; max-width: min(360px, calc(100vw - 12px)); background: #0a141b;
+  color: #e6f2f6; padding: 7px 10px; border: 1px solid #506675; border-radius: 6px;
+  font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-line;
+  box-shadow: 0 5px 18px #0006; pointer-events: none;
+}
+header .icon, header .barbutton, .rail > button, .rail > .railfly > button { border: 1px solid var(--border); background: #202e39; }
+header .icon { flex: none; }
+header .icon:hover:enabled, header .barbutton:hover:enabled, .rail > button:hover:enabled { border-color: #668f9d; background: #293c49; }
+header .barbutton { height: 32px; }
+header .pick { height: 32px; border-radius: 6px; }
+header .projectpick::after {
+  content: ''; width: 5px; height: 5px; border: solid var(--muted); border-width: 0 1px 1px 0;
+  transform: rotate(45deg); margin: -3px 10px 0 -5px; flex: none;
+}
+header .projectpick[aria-expanded=true]::after { transform: rotate(225deg); margin-top: 3px; }
+.rail button:has(>kbd) > svg { transform: translate(-1px,-1px); }
+.rail .viewrows button:has(>kbd) > svg { transform: none; }
+.rail .badge:empty::after { content: 'Off'; }
+.rail #editSnap .i { transform: translateY(-3px); }
+#rail #buildFlyout.from-library { visibility: visible; transition: none; }
+#buildFlyout { max-height: calc(100vh - 80px); }
+@media (max-height: 620px) {
+  #buildFlyout { position: fixed; left: 61px; top: 58px; overflow-y: auto; }
+}
+#panelSwitch {
+  position: absolute; top: 12px; right: 12px; z-index: 4; display: flex; align-items: center; gap: 8px;
+  color: #d9eded; background: #182732; border: 1px solid #48616e; border-radius: 6px;
+  max-width: min(250px,30vw); padding: 7px 10px; cursor: pointer; box-shadow: 0 4px 14px #0004;
+}
+#panelSwitch:hover { border-color: var(--accent); }
+#panelSwitch span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#panelSwitch .i { flex: none; width: 14px; height: 14px; }
+#viewport.browsing > [data-inspector], #viewport.inspecting #library { visibility: hidden; }
+#viewport.inspecting > [data-inspector]:not(#gridPanel) { left: 68px; right: auto; }
+#viewport.inspecting > #gridPanel { right: 12px; top: 58px; max-height: calc(100% - 132px); }
+/* Keep the hint and footprint over the remaining canvas as one or both shelves open. */
+#viewport:not(.browsing,.inspecting):has(> [data-inspector]:not([hidden])) { --hint-right: 360px; }
+#viewport:not(.browsing,.inspecting):has(> #library:not([hidden])) { --hint-left: 422px; }
+body:not(.assetmode,.tactical) #viewport:not(.browsing,.inspecting) #dragHint {
+  left: calc((100% + var(--hint-left, 66px) - var(--hint-right, 12px)) / 2);
+  max-width: calc(100% - var(--hint-left, 66px) - var(--hint-right, 12px));
+  white-space: normal; overflow-wrap: anywhere; text-align: center; line-height: 1.4;
+}
+#viewport:not(.browsing,.inspecting) .tilenote {
+  left: calc((100% + var(--hint-left, 66px) - var(--hint-right, 12px)) / 2);
+  max-width: calc(100% - var(--hint-left, 66px) - var(--hint-right, 12px)); white-space: normal;
+}
+#viewport:is(.browsing,.inspecting) .tilenote {
+  left: auto; right: 12px; transform: none; max-width: calc(100% - 430px); white-space: normal;
+}
+#viewport.browsing #dragHint, #viewport.inspecting #dragHint {
+  left: auto; right: 12px; transform: none; max-width: calc(100% - 420px); top: 56px; white-space: normal;
+}
+.boxbar { max-width: calc(100% - 24px); flex-wrap: wrap; justify-content: center; }
+#boxBarText { white-space: normal; }
+#boxTake, #boxAdd { display: inline-flex; gap: 7px; align-items: center; }
+.boxbar .i { width: 15px; height: 15px; vertical-align: middle; }
+.boxbar kbd { color: inherit; opacity: .84; }
+#boxTake { background: var(--accent); border-color: var(--accent); color: #10282b; }
+#viewOptions > .fold { margin: 8px 0 0; }
+#viewOptions > .fold + .fold { margin-top: 0; }
+#viewOptions .fold .check { margin-top: 7px; }
+#viewOptions .check:has(input:disabled) { color: var(--muted); cursor: default; }
+#viewOptions .check:has(input:disabled)::after { content: 'Fixed'; margin-left: auto; font-size: 11px; }
+#viewOptions .slider output { color: var(--accent-text); min-width: 36px; font-variant-numeric: tabular-nums; }
+#viewOptions > h3:first-child, #issues > h3, .helpmenu > h3 {
+  color: #f1f7fa; font-size: 15px; letter-spacing: 0; text-transform: none; margin-bottom: 12px;
+}
+.pop .menuitems :is(button,a)[role=menuitem] {
+  border: 1px solid #334754; background: #1b2b36; border-radius: 5px; margin-block: 4px;
+}
+.pop .menuitems :is(button,a)[role=menuitem]:hover { background: #28414b; border-color: #668f9d; }
+@media (max-width: 1140px) {
+  header { gap: 6px; padding-inline: 8px; }
+  header .projectpick small { display: none; }
+  header .pick { min-width: 0; }
+  header .pick select { max-width: 120px; }
+  header #editResetAll { padding-inline: 6px; }
+  header .icon, header .barbutton { height: 30px; }
+  header .icon { width: 30px; }
+  .dock .label { display: none; }
+}
+@media (max-width: 950px) {
+  header { gap: 5px; }
+  header .pick select { max-width: 90px; }
+  header .projectpick span { max-width: 93px; }
+  header .brand { display: none; }
+  header .icon { width: 28px; }
+  header .projectpick::after { display: none; }
+  header .projectpick { padding-left: 6px; }
+  .dock .seg button { padding-inline: 6px; }
+}
+@media (max-height: 648px) {
+  .rail > button, .rail > .railfly > button { height: max(23px, calc((100vh - 153px) / 13)); }
+  .rail { gap: 3px; }
+}
+@media (prefers-reduced-motion: reduce) { .rail .flyout { transition: none; } }
+
+/* Placement scopes. Keep search above and actions below the scrollable result area.
+   All maps keeps its virtual strides of 61 px and 246 px including the card gutter. */
+#library { width: 344px; padding: 0; }
+#library .libhead { border-bottom: 1px solid var(--line); padding: 9px 12px; gap: 8px; }
+#library .libhead h3 { color: inherit; text-transform: none; letter-spacing: 0; font-size: 16px; }
+#library .libhead > .i, :is(.opendialog, #assetImportForm, #prefabForm, #lookForm) .dialoghead > .i { color: var(--accent); }
+#library .libhead .icon { width: 30px; height: 30px; }
+#library .libscope { margin: 10px 12px 0; }
+#library .libscope button { padding-inline: 4px; white-space: nowrap; }
+#library .libscopebox { min-height: 0; }
+#library .libfilter { flex: none; margin: 9px 12px; }
+#library .liblist { border: 0; }
+#library .libitem strong { font-weight: 600; font-size: 13px; }
+#library .libitem small { font-size: 12px; }
+#library .libitem.off small, #library .libitem.missing strong { color: var(--warn); }
+#library:not(.large) .libitem:not(.off) { align-items: center; border-color: transparent; }
+#library:not(.large) .libitem .tags { margin: 0; align-self: center; display: grid; grid-auto-flow: column; grid-template-rows: auto auto; }
+#library:not(.large) .tags :is(.star,.prefabacts) { grid-row: 1 / -1; align-self: center; }
+#library:not(.large) .tags .tag { max-width: 88px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#library .prefabacts { margin: 0; }
+#library .prefabacts button { min-width: 31px; min-height: 30px; font-size: 16px; padding: 0; }
+@media (hover:hover) {
+  #library .prefab:not(:hover,:focus-within,.on) .prefabacts { opacity: 0; }
+}
+
+/* Prefab limits and check share one dock, clear of the bottom of Add and the Frame button. */
+.builderstatus { position: fixed; left: 68px; bottom: 8px; width: min(235px, 30vw); z-index: 5; }
+body.assetmode .builderstatus { display: none; }
+.builderstatus .builder-size { position: relative; left: auto; bottom: auto; width: 100%; padding: 6px 9px; line-height: 16px; }
+.builderstatus .builder-size strong { line-height: 18px; }
+.builderstatus .builder-size > span:not(.warn) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.builderstatus #builderProblems { position: absolute; inset: 3px 6px auto auto; width: 128px; padding: 0;
+  background: transparent; box-shadow: none; border: 0; align-items: flex-end; }
+.builderstatus #problemsChip, .lookpanel .showthem { border: 1px solid var(--border); border-radius: 5px; background: var(--field);
+  color: var(--accent-text); text-decoration: none; font-size: 12px; cursor: pointer; padding: 3px 7px; }
+.builderstatus #problemsChip { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.builderstatus #problemsChip.warn { border-color: var(--warn); color: var(--warn); }
+.builderstatus #problemsList { position: absolute; left: -100px; bottom: 30px; padding: 10px; border: 1px solid var(--border);
+  border-radius: 6px; background: var(--panel); }
+body:has(.builder-size .warn) #library { max-height: calc(100% - 103px); }
+
+/* Short windows retain a complete first row and the primary action. */
+#library .fold strong, .opendialog .fold strong, #assetPanel strong { font-weight: 600; }
+#openAssetCards .card.on, #openPrefabCards .card.on { background: var(--accent-bg); }
+#assetPanel .assetfold .boxinput { color: #e6eef2; }
+#assetPanel .modefooter { background: #17232d; }
+#assetPanel .assetfold .matslot .matsize { max-width: 132px; }
+#assetPanel .matslothead { gap: 3px; }
+#assetPanel .matslotacts { gap: 4px; }
+#assetPanel .modebody .flagsask, #assetPanel .modebody .row { margin: 0; }
+#assetPanel .modebody .tilelines:empty { display: none; }
+#assetPanel .lightplots .lightrect { background:
+  linear-gradient(90deg,transparent 49%,#7eadac50 50%,transparent 51%),
+  linear-gradient(0deg,transparent 49%,#7eadac50 50%,transparent 51%), var(--accent-bg); }
+#assetPackNote { color: var(--muted); }
+#assetPackNote.required { color: var(--warn); }
+#lookForm .lookkeeps { margin-top: 0; }
+#lookForm .lookkeeps > .ticklist { max-height: 35vh; overflow: auto; }
+#lookKeeps .fold > summary { color: inherit; font-size: 12px; text-transform: none; letter-spacing: normal; }
+#openPrefabForm .mapfoot, #openAssetForm .mapfoot, #assetImportForm .mapfoot,
+#prefabForm .buildoptionsfoot, #lookForm .buildoptionsfoot { position: sticky; bottom: -16px; background: var(--panel); z-index: 1; }
+@media (max-height: 650px) {
+  #openAssetForm, #openPrefabForm { gap: 6px; padding-block: 10px; }
+  #openAssetForm .mapfoot, #openPrefabForm .mapfoot { bottom: -10px; }
+  #openAssetForm .librarydetails, #openPrefabForm .librarydetails { max-height: 18vh; }
+  #openAssetForm .card > .thumb, #openPrefabForm .card > img { height: 94px; width: 100%; object-fit: contain; max-width: 100%; }
+  #library.large .libitem:is(.model,.prefab) canvas { width: 100%; height: 104px; object-fit: contain; }
+  #library .libtools { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  #library .libtools #libAllHome { grid-area: auto; }
+  #library .libfilters { max-height: 27vh; }
+  #library .libscopebox #modelList + .librarydetails[open] { max-height: 18vh; }
+  .lookpanel .lookpic { height: min(30vh,var(--lookh)); aspect-ratio: auto; }
+}
+#library .libcount, #library .libfoot { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+#library .libfoot { padding: 8px 12px; margin: 0; }
+#library .libfoot > span:first-child { flex: 1; }
+#library .libcount { margin: 0 12px 6px; justify-content: space-between; }
+#library .libcount strong { color: var(--muted); text-transform: uppercase; font-size: 11px; letter-spacing: .6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#libMatches { flex: none; }
+#library .activefilters { display: flex; gap: 4px; min-width: 0; }
+#library .activefilters button { padding: 3px 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  background: var(--accent-bg); color: var(--accent-text); border: 1px solid var(--border); border-radius: 5px; cursor: pointer; }
+#library .libfilters, #library .librarydetails { margin-inline: 12px; }
+#library .libtools { margin: 4px 0 0; display: grid; grid-template-columns: repeat(auto-fit,minmax(115px,1fr)); }
+#library .libtools select { min-width: 0; }
+#library .libtools select:only-child, #library .libtools #libAllHome { grid-column: 1 / -1; }
+#library .libchecks { margin: 8px 0 0; gap: 6px 12px; font-size: 12px; }
+#library :is(.libscan,.fold), .opendialog .librarydetails { flex: none; max-height: 23vh; overflow: auto; }
+#library .librarydetails .headname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#library .librarydetails .foldval { flex: none; }
+.librarydetails .lightnote { overflow-wrap: anywhere; }
+#library .libitem .star, .lookpanel .lookstar, .card .cardline .lookstar {
+  background: var(--field); width: 28px; height: 28px; border: 1px solid var(--border);
+  border-radius: 6px; font-size: 16px; cursor: pointer; display: grid; place-items: center; padding: 0; }
+#library .star:not(.on), .lookstar:not(.on) { color: var(--muted); }
+#library .star:hover, .lookstar:hover { color: var(--accent); }
+#library.large .libitem.model small { white-space: nowrap; }
+#library.large :is(.libitem.model,.libitem.prefab), .opendialog .card { min-height: 0; min-width: 0; }
+#library.large :is(.libitem.model,.libitem.prefab) canvas { max-width: 155px; }
+#library.large :is(#modelList,#prefabList,#libList), .opendialog .opencards { grid-template-columns: repeat(auto-fill,minmax(164px,1fr)); }
+@media (min-width: 740px) {
+  #library.large .libscope { width: 320px; }
+  #library.large .libfilter { margin: -32px 12px 8px 344px; min-height: 32px; }
+  #library.large .libscope button { min-height: 32px; }
+}
+@media (max-height: 560px) {
+  #library .libhead { padding-block: 4px; }
+  #library .libfoot { padding-block: 5px; }
+  #library .libscope { margin-top: 5px; }
+  #library .libfilter { margin-block: 5px; }
+  #library .libscopebox { overflow: auto; }
+  #library .liblist { min-height: 72px; }
+  #library .libfoot { position: sticky; bottom: 0; z-index: 1; background: var(--panel); }
+}
+
+/* Shared Open destinations, selected item and file commands. */
+.dialoghead:has(.opensides) { flex-wrap: wrap; gap: 8px; }
+.dialoghead:has(.opensides) h2, :is(#assetImportForm,#prefabForm,#lookForm) .dialoghead h2 { flex: 1; }
+.dialoghead .opensides { order: 2; flex: 1 0 100%; margin: 0; }
+.dialoghead .opensides button { flex: 1; justify-content: center; }
+.fileactions { position: relative; flex: none; }
+.fileactions > summary { display: grid; place-items: center; cursor: pointer; list-style: none; color: inherit;
+  width: 32px; height: 32px; border: 1px solid var(--border); background: var(--field); border-radius: 6px; }
+.fileactions > summary:hover, .fileactions[open] > summary { border-color: var(--accent); }
+.fileactions > .panel { right: 0; bottom: calc(100% + 5px); display: grid; padding: 6px; gap: 5px; min-width: 140px;
+  max-height: 48vh; overflow: auto; background: var(--field); box-shadow: 0 8px 24px #0006; }
+.fileactions .textbutton { margin: 0; min-height: 30px; text-align: left; }
+:is(#openPrefabForm,#openAssetForm) .openbar { flex-wrap: wrap; gap: 8px; }
+:is(#openPrefabForm,#openAssetForm) .openbar .mapfind { max-width: none; }
+:is(#openPrefabForm,#openAssetForm) :is(.openbar button,#assetPackStart) { min-height: 30px; }
+:is(#openPrefabForm,#openAssetForm) .openbar > button { border-radius: 6px; border: 1px solid var(--border);
+  background: var(--field); padding: 4px 10px; cursor: pointer; display: flex; align-items: center; gap: 6px; }
+:is(#openPrefabForm,#openAssetForm) .openbar > button:hover { border-color: var(--accent); }
+#openPrefabPlace { order: 1; margin: -8px 0 0; }
+#openPrefabActs strong, #openAssetActs strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#openPrefabActs small { flex: 1; }
+#openPrefabActs .fileactions { margin-left: auto; }
+#openAssetActs { flex: 1 1 auto; min-width: 0; max-width: 100%; }
+#openAssetActs .fileactions { margin-left: auto; }
+#openAssetActs:has(.warn, .prefabrename), #openPrefabActs:has(.warn,.exportnote) { flex-basis: 100%; flex-wrap: wrap; }
+#openAssetForm .assetfiles:has(#openAssetActs:not([hidden])) #openAssetCount { display: none; }
+#openAssetForm .cardsbox, #openAssetForm .opencards, #openPrefabCards { min-height: 86px; }
+#openAssetForm .mapchip { border-radius: 6px; }
+#openAssetChips { flex: 1; }
+#openAssetCards .card .tags { left: 12px; right: auto; align-items: start; }
+#openAssetCards .cardline .lookstar { position: absolute; right: 6px; top: 6px; }
+#openAssetForm.packing :is(#openAssetDetails,#openAssetImport,#assetPackStart),
+#openAssetForm.packreview #openAssetFilters { display: none; }
+#openAssetForm.packreview { width: 540px; max-width: 100%; }
+#assetPackRows .fold, #assetImportFound .fold { padding-inline: 10px; }
+#assetPackName { border-radius: 5px; border: 1px solid var(--border); background: var(--field); color: inherit; font: inherit; padding: 7px; }
+#assetPackNote { color: var(--warn); }
+#assetImportForm { width: 530px; }
+#assetImportGrid { grid-template-columns: 55px minmax(0,1fr); }
+#assetImportName { width: 100%; }
+#assetImportFound { min-height: 84px; overflow: auto; }
+#assetImportFound .importrow { padding-block: 8px; grid-template-columns: 15px minmax(68px,22%) minmax(0,1fr); overflow-wrap: anywhere; }
+#assetImportFound .pairrow .words { display: grid; gap: 8px; }
+#assetImportFound .pairchoice { order: -1; }
+#assetImportFound .pairrow .what { color: var(--accent-text); }
+
+/* Prefab stage bounds relative to the tile grid. Out-of-range values stay in the text. */
+.builder-size { width: 258px; display: grid; gap: 4px; }
+.builder-size .prefabrange { display: block; height: 5px; border-radius: 4px;
+  background: linear-gradient(to right, var(--border) var(--low), var(--accent) var(--low) var(--high), var(--border) var(--high)); }
+.builder-problems { bottom: 92px; }
+body:has(.builder-size .warn) .builder-problems { bottom: 110px; }
+
+/* A short result pane must scroll, even when the browser could shrink the grid tracks. */
+#library.large :is(#modelList,#prefabList,#libList), .opendialog .opencards { grid-auto-rows: max-content; }
+#library.large .libscopebox { overflow: visible; }
+#library .libfilter > input:focus-visible, .opendialog .mapfind > input:focus-visible { outline: none; }
+#library .libtools #libAllHome { grid-row: 2; }
+#library .fold > summary, .opendialog .fold > summary { color: inherit; text-transform: none; letter-spacing: 0; font-size: 13px; min-height: 36px; }
+#library .fold > summary .foldval, .opendialog .fold > summary .foldval { color: var(--muted); font-size: 12px; }
+#openAssetActs:has(.warn, .prefabrename), #openPrefabActs:has(.warn,.exportnote) { flex-basis: auto; }
+#openAssetForm .openbar .mapfind input { min-width: 0; }
+
+/* Asset inspectors. The mode body replaces the normal sections while a view is active. */
+#assetPanel { width: 346px; padding: 12px 14px; }
+#assetPanel .assethead { display: flex; align-items: center; gap: 10px; font-size: 16px; }
+#assetPanel .assethead .assetname { min-width: 0; flex: 1; }
+#assetPanel .assethead .assetacts { flex: none; }
+#assetPanel .assethead .accent { background: var(--accent); color: var(--field); font-weight: 650; }
+#assetPanel .modelsize, #assetPanel .modebody, #assetPanel .materialpictures, #assetPanel .matrepeat { display: grid; gap: 9px; margin-top: 4px; }
+#assetPanel .modebody, #assetPanel .matrepeat { padding-top: 12px; border-top: 1px solid var(--line); }
+#assetPanel .modefooter { position: sticky; bottom: -12px; margin: 0 -14px -12px; padding: 10px 14px;
+  background: var(--panel); border-top: 1px solid var(--line); z-index: 1; }
+#assetPanel .fold { margin-top: 0; }
+#assetPanel .fold > summary { font-size: 13px; text-transform: none; letter-spacing: normal; min-height: 36px; color: inherit; }
+#assetPanel .fold .foldval { font-size: 12px; color: var(--muted); }
+#assetPanel .row { align-items: center; gap: 8px; }
+#assetPanel .row button, #assetPanel .seg button { padding: 5px 8px; min-height: 30px; }
+#assetPanel .row button kbd { margin-left: 7px; color: var(--muted); }
+#assetPanel .row > small { color: var(--muted); margin-left: auto; font-size: 12px; }
+#assetPanel .modebody > .seg { display: flex; }
+#assetPanel .modebody > .seg button { flex: 1; }
+#assetPanel .boxfields { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px 8px; margin: 0; }
+#assetPanel .boxfields > .lightnote { grid-column: 1 / -1; width: auto; }
+#assetPanel .boxfield { gap: 4px; font-weight: 600; }
+#assetPanel .boxinput { min-width: 0; width: 100%; font: inherit; font-weight: 400; font-variant-numeric: tabular-nums; }
+#assetPanel .boxinput::-webkit-inner-spin-button { appearance: none; }
+#assetPanel .axis-x span { color: #ff9389; }
+#assetPanel .axis-y span { color: #8bc9ff; }
+#assetPanel .axis-z span { color: #9add90; }
+#assetPanel .boxsnap { margin-left: auto; }
+#assetPanel .tilecounts { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; }
+#assetPanel .tilecounts > div { display: grid; gap: 4px; color: var(--muted); font-size: 12px; padding: 8px 10px;
+  border-radius: 6px; background: var(--field); border: 1px solid var(--border); }
+#assetPanel .tilecounts strong, #assetPanel .lightplots strong { font-size: 18px; color: #eef3f6; }
+#assetPanel .lightplots { display: flex; gap: 14px; align-items: center; }
+#assetPanel .lightplots > div { display: grid; gap: 8px; justify-items: start; max-height: 110px; overflow: auto; }
+#assetPanel .lightplots > div > div { display: grid; place-items: center; width: 116px; padding: 2px; gap: 5px; }
+#assetPanel .lightplots span:not(.chip) { font-variant-numeric: tabular-nums; }
+#assetPanel .lightplots .lightrect { outline: 1px solid var(--accent); background: var(--accent-bg); border-radius: 3px; }
+#assetPanel .wreckcounts { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#assetPanel .wreckcounts td { padding: 5px; border-bottom: 1px solid var(--line); }
+#assetPanel .wreckcounts td:not(:first-child) { text-align: right; }
+#assetPanel .wreckcounts tr:first-child { color: var(--muted); }
+#assetPanel .breakplay { justify-content: flex-end; }
+#assetPanel .playbreak:enabled { color: var(--accent-text); border-color: var(--accent); }
+#assetPanel .breakfold .seg button { min-width: 0; }
+
+/* Texture channels, repeat fields and a stable destination above the look picker. */
+#assetPanel .assetfold :is(.glowinput,.boxinput,.matselect,.breakselect) { background: var(--field); color: inherit;
+  font-size: 12px; border: 1px solid var(--border); border-radius: 5px; padding: 6px; min-height: 30px; }
+#assetPanel .matrepeat .matlabel { flex: 1; min-width: 0; }
+#assetPanel .matrepeat .glowinput { width: 100%; }
+#assetPanel .matrepeat .check { align-self: end; margin-bottom: 10px; }
+#assetPanel .assetfold .matslot { margin: 0; align-items: center; padding: 7px; grid-template-columns: 42px minmax(0, 1fr); }
+#assetPanel .assetfold .matthumb { width: 42px; height: 42px; }
+#assetPanel:not(.filedrag) .matslot.optional { display: none; }
+#assetPanel .matslot .icon { height: 29px; width: 29px; border: 1px solid var(--border); background: var(--panel); border-radius: 5px; }
+#assetPanel .matslot .matsize { max-width: 112px; font-size: 12px; padding-inline: 4px; }
+#assetPanel .matslot .matslothead { flex-wrap: wrap; }
+#assetPanel .matslot .matslotacts { min-width: 0; }
+#assetPanel .assetfold .matslot .glowrow { margin: 4px 0 0; }
+#assetPanel .matslot .matslotacts .icon:hover { border-color: var(--accent); }
+#assetPanel .materialpictures .chip { margin-left: auto; }
+#assetPanel .assetfold + .materialpictures { border-top: 1px solid var(--line); padding: 12px 0; }
+#assetPanel .matrepeat .seg button { flex: 1 1 auto; }
+#assetPanel:has(.materialpictures) .assethead { position: sticky; top: -12px; z-index: 2; margin: -12px -14px 0;
+  padding: 10px 14px; background: var(--panel); }
+#assetPanel .lightnote + .modebody { margin-top: 2px; }
+.lookpanel .lookheading { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.lookpanel .lookheading h2 { white-space: normal; }
+.lookscope { color: var(--muted); font-size: 12px; }
+.lookpanel .lookhead { gap: 8px; }
+.lookpanel .lookhead .pickersides { margin: 0 8px; }
+.lookpanel .lookgrid { grid-auto-rows: max-content; }
+.lookpanel .lookcard { position: relative; }
+.lookpanel .lookstar { position: absolute; right: 8px; top: 8px; }
+.lookpanel .lookfilters > summary { color: inherit; font-size: 13px; letter-spacing: normal; text-transform: none; }
+.lookpanel .lookfilters select { min-width: 0; max-width: 45%; }
+.lookpanel .lookstatus { font-size: 12px; }
+.lookpanel .mapfoot { border-top: 1px solid var(--line); padding-top: 7px; }
+#lookKeeps .check img { width: 36px; height: 36px; border-radius: 4px; }
+#lookKeeps .fold { padding-inline: 8px; }
+#lookRefs:not(:empty) { background: var(--accent-bg); color: var(--accent-text); padding: 9px; border-radius: 6px; }
+#lookForm .lookkeeps > strong { display: none; }
+@media (max-height: 550px) {
+  .lookpanel { height: 96vh; gap: 5px; }
+  .lookpanel .lookstatus { max-height: 50px; overflow: auto; }
+  #assetPanel .modebody { gap: 6px; }
+}
+
+/* Project and document menus keep shortcut keys at the far edge. */
+:is(#projectMenu, #mapMenu) { width: 322px; overflow-wrap: anywhere; }
+:is(#projectMenu, #mapMenu) .projectinfo strong { font-size: 15px; font-weight: 600; }
+:is(#projectMenu, #mapMenu) .menuitems { margin: 6px 0 0; }
+:is(#projectMenu, #mapMenu) .menuitems button { min-height: 32px; gap: 8px; justify-content: flex-start; }
+:is(#projectMenu, #mapMenu) .menuitems button span { flex: 1; }
+:is(#projectMenu, #mapMenu) .menuitems button .i, .pmdialog .dialoghead > .i { color: var(--accent); }
+#projectInfo .chip { display: inline-block; margin-top: 6px; }
+#projectMenu .projectlist { gap: 4px; border: 0; }
+#projectMenu .projectitem {
+  display: grid; align-items: center; grid-template-columns: minmax(0, 1fr) auto;
+  border: 1px solid var(--border); border-radius: 5px; background: var(--field); padding: 6px 9px;
+}
+#projectMenu .projectitem:hover { border-color: var(--accent); }
+#projectMenu .projectitem strong { font-weight: 600; }
+#projectMenu .projectitem small { grid-column: 1; }
+#projectMenu .projectitem time { grid-column: 2; grid-row: 1/3; color: var(--muted); font-size: 11px; }
+#projectMenu .menufoot button { justify-content: center; text-align: center; }
+#projectMenu .menufoot button span { flex: none; }
+#projectDetails { margin-top: 10px; }
+#projectDetails summary { font-size: 12px; }
+#mapMenu .openpair.three { display: grid; grid-template-columns: 1fr; }
+#mapMenu .openpair.three button { display: flex; flex-direction: row; align-items: center; gap: 8px; padding: 6px 10px; }
+#mapMenu .openpair.three button span { flex: 1; text-align: left; }
+#mapMenu .openpair.three small { background: var(--field); padding: 3px 6px; border-radius: 4px; }
+#mapMenu .menufoot { display: flex; flex-direction: row; gap: 8px; }
+#mapMenu .menufoot button { flex: 1; text-align: center; }
+#mapMenu .mapclear { justify-content: flex-end; padding-top: 9px; margin-top: 8px; border-top: 1px solid var(--line); }
+#mapMenu .mapclear button { display: flex; align-items: center; gap: 6px; }
+:is(#mapMenu, #mapPictureForm, #mapForm, #clearMapForm) button.danger {
+  margin-left: 0; color: var(--ember-text); background: var(--ember-bg); border: 1px solid var(--ember-line);
+}
+:is(#mapMenu, #mapPictureForm, #mapForm, #clearMapForm) button.danger:enabled:hover { border-color: var(--ember); }
+
+/* Open and Save keep the query or destination above the scrollable results. */
+#fileForm { width: 554px; }
+#fileForm .filechoices { grid-template-columns: minmax(0, 1fr) auto; }
+#fileForm .filechoices select { max-width: 212px; }
+#fileForm.saving .filechoices { grid-template-columns: auto minmax(0, 1fr) auto; }
+#fileForm.saving .filechoices select { max-width: none; }
+#fileForm.saving #fileName { grid-column: 2 / -1; }
+#fileForm #fileList { height: min(360px, 46vh); }
+#fileForm.saving #fileList { height: auto; min-height: 56px; max-height: 27vh; }
+#fileForm .filetable { min-height: 90px; }
+#fileForm :is(.filehead,.filerow) { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 42px 126px; }
+#fileForm .filerow { min-height: 41px; }
+#fileForm .filerow > span { white-space: normal; overflow-wrap: anywhere; }
+#fileForm .filerow > span:nth-child(n+3) { font-variant-numeric: tabular-nums; font-size: 11px; }
+#fileForm .filerow .fname { font-weight: 600; }
+#fileForm .filerow small { display: inline-block; }
+#fileForm #fileFolder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+#fileConfirm { flex-wrap: wrap; }
+#fileConfirm div { flex-basis: 100%; overflow-wrap: anywhere; }
+#fileForm .filelist.grouped .fname { padding-left: 16px; }
+:is(#fileForm, #managerForm) .foldertoggle small { white-space: nowrap; margin-left: auto; }
+:is(#fileForm, #managerForm) .folderhead { background: #263642; border-radius: 5px; padding-block: 4px; }
+:is(#fileForm, #managerForm) .filetable { background: transparent; border: 0; }
+:is(#fileForm, #managerForm) .filehead { flex-shrink: 0; border: 0; }
+:is(#fileForm,#managerForm,#mapForm) :is(.filerow,.mrow,.maprow) {
+  background: #142029; border-radius: 6px; border: 1px solid var(--line); margin-top: 4px;
+}
+:is(#fileForm,#managerForm,#mapForm) :is(.filerow,.mrow,.maprow):hover { border-color: #668f9d; }
+:is(#fileForm,#managerForm,#mapForm) :is(.filerow,.mrow,.maprow).on {
+  box-shadow: none; border-color: #58a69e; background: #203a3e;
+}
+:is(#fileForm,#managerForm) .folderhead:not(:first-child) { margin-top: 5px; }
+
+/* Batch jobs share selection and modes. Only the active task owns the action in the footer. */
+#managerForm { width: 914px; height: min(704px, 100%); }
+#managerForm .dialoghead { gap: 10px; }
+#managerForm .pmtotal { color: var(--muted); font-size: 12px; margin-right: auto; }
+#managerForm .pmbody { grid-template-columns: minmax(0, 1fr) 320px; overflow: auto; }
+#managerForm .pmleft { min-width: 0; }
+#managerForm .pmchips { flex: none; }
+#managerForm .pmchips button { border-radius: 5px; background: #202e39; min-height: 28px; color: inherit; }
+#managerForm .pmchips button.on { background: #263f42; color: var(--accent-text); border-color: #58a69e; }
+#managerForm :is(.folderbutton,.folderedit,.pmjobs button) { min-height: 30px; }
+#managerForm input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; cursor: pointer; }
+#managerForm .filelist.grouped .mrow { margin-left: 24px; padding-left: 9px; }
+#managerForm .mrow { min-height: 46px; }
+#managerForm .mbuild { min-width: 0; }
+#managerForm .foldertoggle { flex-wrap: wrap; }
+#managerForm .foldertoggle small { color: var(--accent-text); }
+#managerForm .folderwhole { flex: none; font-size: 11px; padding: 5px 7px; }
+#managerForm .pmtitle { flex-wrap: wrap; gap: 3px; }
+#managerForm .pmtitle .fname { font-weight: 600; overflow-wrap: anywhere; white-space: normal; }
+#managerForm .pmstate { padding-block: 4px; }
+#managerForm .pmsidehead { align-items: center; justify-content: flex-start; gap: 8px; }
+#managerForm .pmsidehead strong { color: var(--accent-text); background: #20403e; padding: 4px 7px; border-radius: 4px; font-size: 12px; }
+#managerPickNone { margin-left: auto; }
+#managerForm .pmside { background: #142029; padding: 12px; border-radius: 6px; }
+#managerForm .pmjobs { display: flex; gap: 5px; }
+#managerForm .pmjobs button { flex: 1; white-space: nowrap; font-weight: 600; padding-inline: 5px; }
+#managerForm .pmitemhead .fname { white-space: normal; overflow-wrap: anywhere; }
+#managerForm .pmitemhead .pmmeta { display: block; }
+#managerForm .pmfixed { font-size: 11px; color: var(--muted); }
+#managerForm .pmallmodes, #managerForm .pmfield { display: flex; gap: 5px; align-items: center; justify-content: space-between; }
+#managerForm .pmdrop { display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid var(--border); background: #202e39; }
+#managerForm .mqremove { min-height: 22px; padding-inline: 5px; }
+#managerWhere, #managerPackInfo { overflow-wrap: anywhere; }
+#managerForm .pmscope { white-space: normal; }
+#managerForm :is(.pmside, .mlist) { scroll-padding: 6px; }
+#managerForm select, #mapGroups, #fileForm :is(select, input), #managerForm .pmfield input {
+  padding: 5px 8px; font-size: 12px; height: 32px; color: inherit;
+  background: var(--field); border: 1px solid var(--border); border-radius: 5px;
+}
+#managerForm .pmpicked { min-height: 72px; }
+#managerForm .pmitem { border-top-color: var(--line); }
+#managerForm .pmside > *:not(.pmpicked) { flex-shrink: 0; }
+#managerForm .pmjobs { flex-shrink: 0; }
+#managerForm .pmitemhead .fname { min-width: 45px; }
+#managerForm .pmitemhead .pmfixed { text-align: right; }
+#managerForm :is(.pmjobs button,.folderhead input) { scroll-margin-block: 5px; }
+#managerForm .pmside :focus { scroll-margin-block: 8px; }
+#managerForm .mapfoot { position: sticky; bottom: 0; z-index: 1; background: var(--panel); }
+#managerForm .mqueue { max-height: 24vh; overflow: auto; flex-shrink: 0; }
+@media (max-width: 925px) {
+  #managerForm { width: 682px; }
+  #managerForm .pmbody { display: flex; flex-direction: column; gap: 6px; min-height: 354px; }
+  #managerForm .pmleft { flex: 1 1 260px; min-height: 216px; gap: 4px; }
+  #managerForm .mlist { min-height: 50px; }
+  #managerForm .pmside { flex: 0 1 46%; border: none; padding: 5px; min-height: 126px; gap: 5px; }
+  #managerForm .pmside:has([data-job=build].on) { flex-basis: 138px; }
+  #managerForm .pmside > .setuplabel { display: none; }
+  #managerForm .pmjobs { position: sticky; z-index: 1; top: -5px; background: #142029; }
+  #managerForm .pmpack { flex-direction: row; flex-wrap: wrap; }
+  #managerForm .pmfield { flex: 1; min-width: 145px; }
+  #managerForm .pmfield span { flex-basis: auto; }
+  #managerForm #managerPackInfo { flex-basis: 68%; }
+  #managerForm .pmpicked { flex: 1 0 48px; min-height: 48px; }
+  #managerForm .pmside { scroll-padding-top: 38px; }
+}
+
+/* Maps show one row per package even when the row lists several missions. */
+.mapfilters { display: flex; align-items: center; gap: 8px; }
+#mapGroups { flex: 1; }
+#mapForm .maplist { background: transparent; border: 0; min-height: 72px; }
+#mapForm .maprow { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding-block: 8px; }
+#mapForm .maprow .mname { font-weight: 600; font-size: 13px; white-space: normal; }
+#mapForm .maprow .mname small { color: var(--accent-text); background: #254445; }
+#mapForm .maprow .mmissions { grid-column: 1; white-space: normal; color: var(--muted); }
+#mapForm .maprow .mstate { grid-column: 2; grid-row: 1/3; border-radius: 4px; padding: 4px 7px; }
+#mapForm .maprow .mstate.new { color: #c2d0d8; background: #243541; }
+#mapForm .maprow :is(.ready,.checked) { color: var(--accent-text); background: #20403e; }
+#mapMessage, #mapConfirm, #mapSelection, #importWhere { overflow-wrap: anywhere; }
+#mapMessage, #mapConfirm { overflow: auto; max-height: 25vh; }
+#newMapForm { width: 448px; }
+#newMapForm .newfootprints { display: flex; gap: 8px; }
+#newMapForm .newfootprints button {
+  flex: 1; display: grid; justify-items: center; align-items: center; grid-template-rows: 82px auto;
+  font-weight: 600; font-variant-numeric: tabular-nums; border: 1px solid var(--border);
+}
+#newMapForm .newfootprints button.on { border-color: var(--accent); background: #203a3e; box-shadow: inset 0 0 0 1px var(--accent); }
+#newMapForm .newfootprints button span {
+  display: block; aspect-ratio: 1; width: 66px; border: 1px solid #609caa;
+  background: repeating-linear-gradient(0deg, #5e9da455 0 1px, transparent 1px 11px),
+    repeating-linear-gradient(90deg, #5e9da455 0 1px, transparent 1px 11px), #2e5058;
+}
+#newMapForm .newfootprints [data-map-size="45"] span { width: 55px; }
+#newMapForm .newfootprints [data-map-size="63"] span { width: 77px; }
+.newmapgrid b { margin-right: 4px; }
+.newmapgrid .axisx { color: #e06c6c; }
+.newmapgrid .axisy { color: #6c9de0; }
+.newmapgrid .axisz { color: #6cc47d; }
+#importForm { width: 486px; }
+#importForm .importgrid { grid-template-columns: 94px minmax(0, 1fr); }
+#importForm .importgrid input:not([type=checkbox]) { width: 100%; min-height: 31px; }
+#importForm .importrow { grid-template-columns: 14px 102px minmax(0, 1fr); }
+#importForm .importrow .words { white-space: normal; overflow-wrap: anywhere; }
+#importForm :is(.warn, .warn .words) { color: var(--warn); }
+#importDetails .importfound { margin-top: 10px; }
+#importForm .importticks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#importForm .mapfoot { position: sticky; bottom: 0; background: var(--panel); }
+
+/* A live time dial, with separate summaries for lighting, weather and sound. */
+#mapSettingsForm { width: 414px; }
+#mapSettingsForm :is(.maplook,.mapsound,.maplwr) { display: block; }
+#mapSettingsForm .fold { flex-shrink: 0; margin: 0; }
+#mapSettingsForm .lookfold[open] > :not(summary) { margin-top: 8px; }
+#mapSettingsForm .lookfold > summary { min-height: 36px; display: flex; align-items: center; }
+#mapSettingsForm .foldval { min-width: 0; flex: 1; text-align: right; margin-left: 8px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+#mapSettingsForm :is(.optionsnote:empty,#mapSunNote:empty) { display: none; }
+#mapSettingsForm #mapSunTitle, #clearMapNote { display: flex; align-items: center; justify-content: space-between; }
+#mapSunTitle span { font-weight: 400; letter-spacing: normal; text-transform: none; font-size: 11px; }
+#mapSettingsForm #mapSunSide { color: var(--warn); font-size: 12px; font-weight: 600; margin-top: 3px; }
+#mapSunBearing { color: var(--accent-text); }
+#mapSunControls .sunrow { margin-bottom: 8px; }
+#mapSettingsForm .fogcard { min-width: 0; }
+#mapSettingsForm .fogcard .swatch { width: 100%; }
+#mapSettingsForm .fogcard span { max-width: 100%; }
+#mapSettingsForm .fogcard.on { box-shadow: inset 0 0 0 1px var(--accent); }
+#mapSettingsForm .suncontrols .slider output { min-width: 35px; }
+#mapSettingsForm .slider input { min-width: 0; }
+#mapSettingsForm .slider output { white-space: nowrap; font-variant-numeric: tabular-nums; }
+#mapSettingsForm .sungame { flex-wrap: wrap; }
+#mapSettingsForm .dialoghead h2, #mapPictureForm .dialoghead h2, #missionsForm .dialoghead h2 { overflow-wrap: anywhere; }
+
+/* The current picture is the drop area. The crop canvas appears on replacement. */
+#mapPictureForm { width: 554px; }
+#mapPictureForm:not(.cropping) .mappictureside:first-child { display: contents; }
+#mapPictureForm:not(.cropping) .mappictureside:last-child { grid-row: 1; }
+#mapPictureForm:not(.cropping) .mappicturedrop { min-height: auto; background: none; border: 0; }
+#mapPictureForm:has(.mappicturedrop.over) .mappictureresult { border-color: var(--accent); outline: 2px dashed var(--accent); }
+#mapPictureForm.cropping .mappictureresult { width: 240px; }
+#mapPictureForm .mappicturebody { min-height: 160px; }
+#mapPictureForm .mappicturebuttons button { min-height: 32px; }
+#mapPictureForm .buildoptionsfoot { justify-content: space-between; }
+#mapPictureForm .buildestimate { text-align: center; }
+#missionsForm, #clearMapForm { width: 452px; }
+#missionsForm .missionslist { max-height: none; min-height: 110px; }
+#missionsForm .missionrow { padding: 7px 9px; }
+#missionsForm .missionrow:has(input:checked) { background: #203a3e; border-color: #58a69e; }
+#missionsForm .missionrow .chip { grid-column: 2; grid-row: 1; padding-inline: 7px; color: var(--accent-text); }
+#missionsForm .missionrow .chip.warn { color: var(--warn); }
+#missionsForm .missionrow > span { display: grid; grid-template-columns: 1fr auto; align-items: center; flex: 1; overflow-wrap: anywhere; }
+#missionsForm .missionrow strong { white-space: normal; }
+#missionsForm .missionrow small { display: block; grid-column: 1/-1; }
+#missionsForm .missionrow:has(input:disabled) { padding-block: 5px; }
+#missionsForm .lightnote { margin: 2px 0; }
+#clearMapNote { color: var(--muted); }
+#clearMapForm .buildoptionsfoot { justify-content: flex-end; }
+#clearMapForm .ticklist { flex-shrink: 0; }
+#clearMapForm .tickval { font-variant-numeric: tabular-nums; white-space: normal; text-align: right; }
+#clearMapPlan { color: #c7d6de; }
+
+/* Inspectors share headings, edit fields and an action row. A closed section still carries its value. */
+#viewport [data-inspector] { font-variant-numeric: tabular-nums; padding: 13px 12px 12px 14px; }
+#viewport [data-inspector] > .posehead:first-child,
+#viewport [data-inspector] > .posehead:first-child .headname, #details h2 {
+  color: #eff7fa; font-size: 15px; font-weight: 600; text-transform: none; letter-spacing: -.15px;
+}
+#details .sub { font-size: 12px; }
+#details .chips:not(:has(> :not([hidden]))) { display: none; }
+#viewport [data-inspector] .chip { white-space: normal; overflow-wrap: anywhere; }
+#viewport [data-inspector] :is(select, textarea, input[type=number], input[type=text]):not(.xyz input) {
+  background: var(--field); color: #e1edf1; min-width: 0; max-width: 100%;
+  border: 1px solid var(--border); border-radius: 5px; padding: 5px 6px; min-height: 29px; font-size: 12px;
+}
+#viewport [data-inspector] :is(input:disabled, select:disabled) { color: var(--muted); }
+#viewport [data-inspector] select { cursor: pointer; }
+#viewport [data-inspector] :is(.faceline,.zoneline,.trimrow) button:not(.icon,[data-value]) {
+  background: #202e39; color: #d9e5ed; padding: 5px 8px; font-size: 12px; border: 1px solid var(--border); cursor: pointer;
+}
+#viewport [data-inspector] :is(.faceline,.zoneline) button:not(:disabled):hover { border-color: var(--accent); }
+#viewport [data-inspector] input[type=number] { font-variant-numeric: tabular-nums; appearance: textfield; }
+#viewport [data-inspector] input[type=number]::-webkit-inner-spin-button { appearance: none; }
+#inspector .actions { gap: 6px; margin: 10px 0 12px; }
+#inspector .actions button { height: 30px; min-width: 30px; }
+#inspector .actions button.labelled { padding-inline: 8px; }
+#inspector .actions .spacer { min-width: 0; }
+#inspector .posehead:not(summary) { font-weight: 600; }
+.panel .fold > summary, #inspector .fold > summary {
+  color: #c8dbe4; min-height: 36px; font-size: 12px; text-transform: none; letter-spacing: 0; font-weight: 600;
+}
+.panel .fold > summary .headname { color: inherit; font-size: inherit; text-transform: none; letter-spacing: 0; }
+.panel .fold > summary .foldval { font-weight: 400; color: #a7c1d1; font-size: 11.5px; }
+.panel .fold > summary .changed, .panel .fold[open] > summary { color: var(--accent-text); }
+.panel .fold[open] > summary::before { border-color: var(--accent); }
+#inspector .pose .xyz { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; }
+#inspector .pose .xyzname {
+  grid-column: 1 / -1; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .8px;
+}
+#inspector .pose .xyz label { min-height: 31px; padding-left: 7px; border-radius: 5px; gap: 4px; font: 600 12px 'Segoe UI',sans-serif; }
+#inspector .pose .xyz input { flex: 1; font-size: 12px; }
+#inspector .pose .xyz input:not(.changed) { color: #e1edf1; }
+#inspector :is(.alignto,.alignrow,.actions) button, #inspector .alignrow label { min-height: 30px; }
+#inspector .alignrow { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 7px; }
+.alignrow .axis { padding: 0; justify-content: center; gap: 7px; font: 600 12px 'Segoe UI',sans-serif; }
+.alignrow .axis:hover, .alignrow .axis:focus-within { border-color: currentColor; }
+#alignBy { grid-column: 1 / span 3; }
+.aligntarget { margin-bottom: 7px; }
+#inspector #alignBox { margin-bottom: 10px; gap: 8px; }
+#alignBox:has(#alignPair[hidden]) { display: flex; align-items: center; }
+#alignBox:has(#alignPair[hidden]) .posehead { order: 2; margin-left: auto; }
+#alignBox:has(#alignPair[hidden]) .headname, #alignBox .alignto .alignlabel { display: none; }
+#alignBox:has(#alignPair[hidden]).showhow { flex-wrap: wrap; }
+#alignBox > .alignto { order: 1; }
+#alignBox > .how { order: 3; }
+#inspector #groupBox:not(.locked) { grid-template-columns: auto 1fr; align-items: center; }
+#groupBox:not(.locked) #groupHead { grid-column: 2; grid-row: 1; justify-self: end; }
+#groupBox:not(.locked) #groupHead > svg { display: none; }
+#groupBox:not(.locked) #groupText { grid-column: 1 / -1; grid-row: 2; }
+#inspector #groupBox:not(.locked) > .row { grid-column: 1; grid-row: 1; }
+#groupBox.locked > .grouphead, #groupBox.locked > .grouphead .headname { color: var(--group); }
+#damageDetails:has(> #durabilityBox[hidden]):has(> #pieceBreakBox[hidden]) { display: none; }
+#inspector #damageDetails .lightbox { border: 0; padding-top: 0; margin-top: 4px; }
+#inspector #damageDetails #pieceBreakBox:not([hidden]) { margin-top: 8px; }
+#flagsRows .flagrow { min-height: 26px; }
+#flagsRows .flagrow:not(:has(:indeterminate)) .flagstate { display: none; }
+#flagsRows .flagrow[data-role=mouse] { border-top: 1px solid var(--line); padding-top: 9px; }
+#flagsBox .flagswhy { min-height: 0; font-size: 12px; }
+#damageDetails .lightbox, #inspector .lightbox { grid-template-columns: minmax(0,1fr); }
+#inspector .lightbox + .fold, #inspector .lightbox + #poseBox { margin-top: 10px; }
+header #notesButton .count { top: -4px; right: -2px; }
+#inspector .lightbox .lightfields { grid-template-columns: repeat(2,minmax(0,1fr)); }
+#inspector #lightBox .lightfields { grid-template-columns: repeat(3,minmax(0,1fr)); }
+#inspector #lightBox .cone { display: grid; grid-template-columns: 90px minmax(0,1fr); gap: 6px; align-items: center; }
+#lightBox .cone svg { grid-row: span 2; width: 88px; height: 92px; }
+#lightBox .cone label { display: grid; grid-template-columns: 1fr 74px; align-items: center; font-size: 12px; color: var(--muted); }
+#lightBox .lightcolour { grid-template-columns: 44px repeat(3,minmax(0,1fr)); }
+#lightBox .lightcolour input[type=color] { height: 32px; width: 44px; }
+#lightBox .lightcolour input[type=number] { padding-inline: 4px; }
+#lightBox .row { align-items: center; }
+#lightBox .row label { margin-top: 0; }
+#lightBox .row:has(> #lightAssign[hidden]) { display: none; }
+#inspector #lightBox { gap: 9px; }
+#lightReach:not(.warn) { color: var(--accent-text); }
+#coverBox #coverHead, #ladderBox > .posehead { display: none; }
+#coverBox .lightfields { grid-template-columns: 1fr 74px; align-items: center; }
+#coverBox .lightfields:has(#coverTypeRow[hidden]) { display: none; }
+#coverGraphic { height: 51px; border-bottom: 1px solid var(--muted); display: flex; align-items: end; justify-content: center; gap: 6px; }
+#coverGraphic span { width: 24px; height: 40%; background: #405965; border-radius: 3px 3px 0 0; }
+#coverGraphic span + span { height: 80%; }
+#coverBox:has(option[value=high]:checked) #coverGraphic span + span,
+#coverBox:has(option[value=low]:checked) #coverGraphic span:first-child { background: var(--accent); }
+#coverBox:has(option[value=block]:checked) #coverGraphic { visibility: hidden; }
+#ladderBox .lightfields { grid-template-columns: 46px 1fr 1fr; align-items: center; }
+#ladderBox .climb { width: 42px; height: 62px; display: block; }
+#slabCoverage, .ui-track { height: 7px; background: #304453; border-radius: 5px; overflow: hidden; }
+#slabCoverage span, .ui-track span { height: 100%; background: var(--accent); display: block; border-radius: inherit; }
+#brushSample { width: 44px; height: 44px; display: grid; place-items: center; background: #101920; border-radius: 6px; overflow: hidden; }
+#brushSample > span { background: #55928b4f; border: 1px solid var(--accent); display: grid; place-items: center; }
+#brushSample > span::before { content: ''; width: var(--hardness); height: var(--hardness); border-radius: inherit; background: #74d7c9ab; }
+#inspector .paintline:has(#brushSample) { display: flex; align-items: center; gap: 10px; }
+#inspector #paintSummary { color: var(--accent-text); }
+#inspector .paintfield { padding-block: 2px; }
+#inspector .paintfield input[type=range] { padding: 0; }
+#inspector .paintfield input[type=number] { text-align: right; }
+#lightBox .cone.mixed svg { visibility: hidden; }
+
+/* Build, Play and test use the same lighting choice. The selected package always names its revision. */
+#buildForm { width: 470px; }
+#buildForm, .buildbox, #setupForm, .cachebox, #bugReportForm { scroll-padding-bottom: 86px; font-size: 12px; overflow-wrap: anywhere; }
+#buildForm > *, .buildbox > *, #setupForm > *, .cachebox > *, #bugReportForm > * { flex-shrink: 0; }
+#buildForm .buildoptionsfoot, #bugReportForm .buildoptionsfoot, .buildbox .buildfoot, .squadfoot, .cachebox .buildoptionsfoot { flex-wrap: wrap; }
+#buildForm .buildestimate, .cachebox .buildestimate { min-width: 125px; color: #b7cbd8; line-height: 1.5; }
+#buildForm .squadline, .runline, #buildSavingRow, .squadcaption, .wbox .weighthead, .builddisk .weighthead { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+#buildSavingRow { margin: 0; font-size: 12px; }
+#buildSavingHelp { flex: 1; text-align: right; font-size: 11px; color: #afc5d4; }
+#buildSavingRow:has(input:disabled) small, #buildSquadName.warn, #setupIntro .warn, #gameMapsWhere.warn { color: var(--warn); }
+#buildForm .squadlink, #squadForm button.link { border: 1px solid var(--border); border-radius: 5px; background: #202f39; padding: 6px 10px; font-size: 12px; color: #deecf4; white-space: nowrap; text-decoration: none; }
+#buildForm .squadlink:hover, #squadForm button.link:hover { background: #31434d; }
+#buildIdentity { grid-template-columns: 1fr auto; align-items: center; padding: 0; background: transparent; font-size: 11px; }
+#buildIdentity .warn { color: var(--warn); }
+#buildRebuild:has(> summary[hidden]) { padding-top: 10px; }
+#buildWeight.forecast { margin-top: 8px; }
+#buildForm .buildoptionsfoot .primary, #squadForm .buildoptionsfoot .primary, #setupForm .primary, #bugReportForm .primary, .cachebox .primary, #prepareModal .primary, #leaveDialog .primary, .buildbox .buildfoot button.primary { color: #10282b; background: var(--accent); border-color: var(--accent); font-weight: 650; }
+#buildForm .buildoptionsfoot .primary:enabled:hover, #squadForm .buildoptionsfoot .primary:enabled:hover, #setupForm .primary:enabled:hover, #bugReportForm .primary:enabled:hover { background: var(--accent-text); }
+#buildBakeRow, .buildlights { display: grid; gap: 8px; }
+.buildlights { grid-template-columns: 1fr 1fr; }
+.buildlights input { accent-color: var(--accent); }
+.buildlights label { align-items: center; }
+#buildBakeRow .runline strong { font-size: 11px; text-transform: uppercase; color: #adc5d4; }
+#buildEstimate { font-size: 11px; color: #b6cbd7; }
+#buildPaintRow { margin-top: 9px; }
+#buildPaintRow label { position: relative; color: #bed0dc; background: #202f39; padding: 6px 10px; cursor: pointer; }
+#buildPaintRow label:has(:checked) { background: #254448; color: var(--accent-text); }
+#buildPaintRow input { appearance: none; cursor: pointer; position: absolute; inset: 0; margin: 0; }
+#buildPaintRow input:focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }
+#buildBakeNote, #gameMapsForm .optionsnote.warn, #cacheStay { background: #332b1d; padding: 7px 10px; border: 1px solid #685331; border-radius: 5px; color: var(--warn); }
+#buildForm .fold > summary, .buildbox .fold > summary, #setupForm .fold > summary, #gameMapsForm .fold > summary, #squadForm .fold > summary, #playMenu .fold > summary { min-height: 34px; font-size: 12px; font-weight: 600; color: #dde9f2; text-transform: none; letter-spacing: normal; }
+
+/* The share of the map file, the advisory memory level and a separate share of the custom total. */
+.builddisk, .wbox { display: grid; gap: 9px; min-width: 0; font-size: 12px; line-height: 1.4; color: #deecf4; font-variant-numeric: tabular-nums; }
+.builddisk .wbox { margin: 0; padding: 9px 0 0; background: none; border: none; border-top: 1px solid var(--line); border-radius: 0; }
+.builddisk .weighthead { flex-wrap: wrap; justify-content: flex-start; }
+.builddisk .weighthead .chip { margin-left: auto; color: var(--accent-text); background: #214043; }
+.builddisk .weighthead .chip.warn { color: var(--warn); background: #46361f; }
+.builddisk small, .wbox small, .wbox .muted { margin: 0; color: #afc5d4; font-size: 11px; font-weight: normal; }
+.buildtotals { display: flex; align-items: center; gap: 12px; }
+.buildtotals > div { flex: 1; }
+.buildtotals > div + div { border-left: 1px solid var(--border); padding-left: 12px; }
+.buildtotals strong { display: block; font-size: 18px; font-weight: 600; }
+.wbox .weighthead { justify-content: space-between; }
+.wbox .weighthead b { color: #afc5d4; text-transform: uppercase; font-size: 11px; }
+.wbox .weightmeter { display: grid; grid-template-columns: 76px auto 1fr; align-items: baseline; gap: 4px 8px; }
+.wbox .weightmeter strong { font-size: 14px; color: var(--accent); white-space: nowrap; }
+.wbox .weightmeter.memory strong { color: #92bff7; }
+.wbox .weightmeter small { text-align: right; }
+.weighttrack, .cachebox .weighttrack { display: flex; flex-direction: row; grid-column: 1 / -1; height: 7px; background: var(--border); border-radius: 5px; overflow: hidden; }
+.weighttrack span { display: block; background: var(--accent); }
+.weighttrack.memory span { background: #92bff7; }
+.weightranks { width: max-content; margin-bottom: 6px; }
+.weightlist { display: grid; gap: 4px; max-height: 220px; overflow: auto; padding: 2px 5px 2px 0; }
+.weightrank { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; align-items: baseline; font: inherit; padding: 5px 7px; text-align: left; color: #e5eff4; }
+button.weightrank { cursor: pointer; border: 1px solid var(--border); border-radius: 5px; background: #1b2832; }
+button.weightrank:hover { background: #31434d; }
+.weightrank small { grid-column: 1 / -1; }
+.weightrank .weighttrack { height: 4px; }
+.weightparts, .wbox details > b, .wbox details > small { display: flex; margin-top: 8px; }
+.weightpart { display: flex; gap: 6px; align-items: center; margin: 6px 0; }
+.weightpart b { margin-left: auto; }
+.weightpart i { width: 8px; height: 8px; border-radius: 50%; }
+.wbox .wpart0 { background: #92bff7; }
+.wbox .wpart1 { background: #b7a8f6; }
+.wbox .wpart2 { background: #dbae78; }
+.wbox .wpart3 { background: #a7c4a6; }
+
+/* Active work stays above its stage list and logs. Close, Cancel and launch remain reachable. */
+.buildbox { width: 470px; }
+#prefabTestModal .buildbox { width: 420px; }
+.buildbox .buildhead h2, .buildbox .buildsteps .what small { white-space: normal; overflow-wrap: anywhere; }
+.buildbox .buildfoot { position: sticky; bottom: -16px; z-index: 2; background: #192129; margin: 0 -18px -16px; padding: 10px 18px 16px; }
+.buildbox .buildfoot:empty, .buildbox .buildbartext:empty, .cachebox .buildbartext:empty { display: none; }
+.buildbox .buildfoot .playgroup { display: flex; align-items: center; gap: 10px; width: 100%; }
+.buildbox .buildfoot .buildsaving { border-radius: 4px; padding: 6px 9px; gap: 6px; }
+.buildbox .buildfoot .buildsaving .savinglabel, .buildbox .buildfoot .buildsaving:is(:hover, :focus-within) .savinglabel { position: static; clip-path: none; padding: 0; background: transparent; border: 0; width: auto; color: #c5d6df; }
+.buildbox .buildsteps .what { min-width: 0; }
+#buildActive, #prefabTestStatus { font-size: 13px; line-height: 1.45; font-weight: 600; color: #e3eef5; }
+#buildLog { max-height: 210px; }
+#buildLog.full { max-height: 35vh; }
+#buildLogs .row { margin: 4px 0 8px; }
+
+/* Roster and loadout are independent scroll areas, with save conflicts always visible. */
+#squadForm { width: 720px; height: min(680px, 100%); }
+#squadForm .squadbody { grid-template-columns: minmax(246px, 42%) minmax(0, 1fr); min-height: 200px; }
+#squadForm .squadrow { min-height: 42px; }
+#squadForm .squadwho { flex-direction: row; align-items: center; gap: 8px; justify-content: space-between; }
+#squadForm .squadwho strong { flex: 1; }
+#squadForm .squadwho small { max-width: 45%; }
+#squadCapacity { display: flex; gap: 3px; }
+#squadCapacity span { flex: 1; height: 7px; background: var(--border); border-radius: 2px; }
+#squadCapacity span.on { background: var(--accent); }
+#squadCapacity span.warn { background: var(--warn); }
+.squadcaption { font-size: 16px; overflow-wrap: anywhere; }
+#squadForm .squadunitbar button { padding: 6px 8px; }
+#squadUp { margin-left: auto; }
+#squadForm .squadunithead { grid-template-columns: 1fr; }
+#squadForm .squadstats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#squadForm .squadstatsfoot { flex-wrap: wrap; }
+#squadForm .squadunit > *, #squadOptions, #squadIssues { flex-shrink: 0; }
+#squadForm .squadunit details > * + * { margin-top: 7px; }
+#squadForm .squadfoot .buildestimate { overflow: visible; white-space: normal; min-width: 200px; }
+#squadOptions .row { flex-wrap: wrap; align-items: center; }
+#squadOptions .check { margin-right: auto; }
+#squadForm .squadkindnote { margin: 0; }
+#squadForm .squadunit { scroll-padding-block: 10px; }
+
+/* Installation state, live map changes, cache readiness and local reports. */
+#settingsMenu { width: 288px; }
+#playMenu .installinfo, #gameMapsWhere, #gameMapsForm .gname { user-select: text; overflow-wrap: anywhere; }
+#playMenu .installinfo { row-gap: 8px; }
+#playMenu .installinfo dd { min-width: 0; }
+#gameLaunch { margin: 6px 0; overflow-wrap: anywhere; }
+#setupForm { width: 480px; }
+#setupForm .setupversion { text-align: left; }
+#setupForm .setupintro { display: grid; gap: 4px; }
+#setupForm .setupintro strong { color: var(--accent-text); }
+#setupForm .setupfolder { grid-template-columns: minmax(0,1fr) auto auto; margin-top: 7px; }
+#setupForm .setupfolder label { grid-column: 1 / -1; }
+#setupForm .checkrow.ok { grid-template-columns: 110px minmax(0, 1fr); }
+#setupForm .setupfound { max-height: 170px; }
+#setupForm .setuprow .sname { white-space: normal; overflow-wrap: anywhere; }
+#gameMapsForm { width: 628px; height: min(720px, 100%); font-size: 12px; }
+#gameMapsForm .filetable { min-height: 112px; }
+#gameMapsForm .mlist { min-height: 0; scroll-padding-top: 32px; }
+#gameMapsForm .mapfind { flex-wrap: wrap; }
+#gameMapsShow { max-width: 138px; }
+#gameMapsWhere, #gameMapsForm small { font-size: 11px; color: #b1c7d6; }
+#gameMapsForm .grow { grid-template-columns: 20px minmax(0,1fr) auto; padding-block: 1px; opacity: 1; }
+#gameMapsForm .grow details { border: none; }
+#gameMapsForm .grow summary { font-weight: 400; }
+#gameMapsForm .grow .chip { margin-left: auto; }
+#gameMapsForm .grow.on .chip { color: var(--accent-text); background: #214043; }
+#gameMapsForm .grow details > div { margin: 4px 0; }
+#gameMapsForm .mpick { flex-wrap: wrap; margin-bottom: 6px; }
+#gameMapsForm .mapfoot { position: sticky; bottom: -16px; padding: 8px 0; background: #192129; z-index: 2; }
+#gameMapsForm > *:not(.filetable) { flex-shrink: 0; }
+#gameMapsUndoAll { margin-left: auto; }
+#leaveDialog .buildoptions { width: 420px; }
+#leaveTitle { margin: 0 0 10px; font-size: 15px; overflow-wrap: anywhere; }
+#leaveDialog #leaveDiscard { margin: 0 auto 0 0; }
+#leaveDialog .danger, #gameMapsForm .danger { color: #ffc4b6; border-color: #774842; }
+#prepareModal .buildoptions, #bugReportForm, .cachebox { width: 434px; }
+#prepareStatus:not(:empty) + .preparetime { display: none; }
+#prepareStatus:empty { flex: none; }
+.preparetime { flex: 1; font-size: 11px; color: #b5cbd8; }
+#bugReportForm .ticklist { max-height: 36vh; overflow: auto; }
+#bugReportForm .check { overflow-wrap: anywhere; }
+#bugReportForm .optionsnote { font-size: 12px; }
+.cachebox .bakeoption { padding: 10px; }
+.cachebox .weighttrack { margin: 5px 0; }
+.cachebox .bakeoption input { align-self: start; }
+.cachebox .bakeoption small { font-variant-numeric: tabular-nums; }
+@media (max-width: 620px) {
+  #squadForm .squadbody { grid-template-columns: 1fr; grid-template-rows: minmax(160px, 34vh) minmax(180px, 1fr); overflow: auto; }
+  #gameMapsForm .mapfind input[type=search] { min-width: 140px; }
+  .buildtotals { flex-wrap: wrap; }
+  .buildtotals strong { font-size: 14px; }
+  .wbox .weightmeter small { grid-column: 1 / -1; }
+}
+
+/* Selected wall surface, band and trims. Both faces are always in reach. */
+#wallFaceRows .facepicker, #floorStack { display: flex; gap: 6px; flex-wrap: wrap; }
+:is(.facepicker,#floorStack) button {
+  cursor: pointer; padding: 6px 10px; border: 1px solid var(--border); background: #1b2731; font-size: 12px;
+}
+.facepicker button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.facepicker button .facechip { width: 14px; height: 18px; flex: 0 0 14px; }
+:is(.facepicker,#floorStack) button[aria-pressed=true] { color: var(--accent-text); background: #234145; border-color: #5aa69f; }
+:is(.facepicker,#floorStack) button:hover { border-color: var(--accent); }
+.facepicker button.warn::after { content: ' !'; color: var(--warn); }
+#wallFaceRows[data-side=A] :is(#wallFaceB,[data-after=B]),
+#wallFaceRows[data-side=B] :is(#wallFaceA,[data-after=A]) { display: none; }
+#wallFaceRows .facewho:has(.zonechip[hidden]) > .zonelabel:only-child { display: none; }
+#wallFaceRows > .facerow .facewho:has(.zonechip[hidden]) { display: none; }
+#wallFaceRows .facematch .i { width: 15px; height: 15px; }
+#wallFaceRows .facematch:disabled { color: var(--muted); opacity: .6; }
+#wallFaceRows .facerow, #roomFaceRows .facerow { padding: 5px; }
+#wallFaceRows .zoneslot { border-left: 2px solid var(--line); padding-left: 6px; gap: 3px; }
+#wallFaceRows .facetext { min-width: 36px; }
+#wallFaceRows .faceline { flex-wrap: wrap; gap: 6px; }
+#wallFaceRows .faceline button { flex-shrink: 0; }
+#wallFaceRows .faceline button.zoneupdate { max-width: 100%; white-space: normal; }
+#wallFaceRows .faceline .facereset { padding: 3px; }
+#wallFaceRows .trimsrow .facewho { flex-wrap: wrap; }
+#viewport #wallFaceRows .faceline button.facematch { padding: 5px 7px; }
+#paintWhy:not([hidden]) { padding: 7px 10px; background: var(--field); border-radius: 5px; }
+
+/* View-specific information stays next to the control or pin it describes. */
+#gridAxes { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; }
+#gridAxes > div { background: var(--field); border: 1px solid var(--line); padding: 9px 10px; border-radius: 6px; font-size: 11px; color: var(--muted); }
+#gridAxes b { display: block; margin-top: 3px; font-size: 19px; font-weight: 600; color: #eef4f6; }
+#gridAxes span { font-weight: 700; font-size: 12px; margin-right: 2px; }
+#gridAxes .x, #effectValues .axis-x { color: #e06c6c; }
+#gridAxes .y, #effectValues .axis-y { color: #6c9de0; }
+#gridAxes .z, #effectValues .axis-z { color: #6cc47d; }
+#gridDone { margin-left: auto; }
+#gridGroundRow:has(:disabled) { color: var(--muted); }
+#viewport #gridPanel .row { margin-top: 8px; }
+#volumeHead span { font-size: 12px; color: var(--muted); }
+#floorStack { justify-content: flex-start; padding-bottom: 4px; }
+#skyrangerPanel .lightfields { grid-template-columns: minmax(0,1fr); }
+#flightDetails .lightnote { margin-top: 6px; }
+#viewport [data-inspector] .warn:not(.chip, .flagrow) { color: var(--warn); }
+#skyrangerNotes, #volumeWarn { padding: 9px 10px; border: 1px solid #705532; background: #302519; border-radius: 6px; line-height: 1.4; }
+.landingdirection { display: flex; align-items: center; gap: 10px; }
+#zoneBearing { width: 56px; height: 56px; flex: none; }
+#landingInfo { color: #d7e5eb; }
+#landingPanel .landingusers { flex-wrap: wrap; }
+#diagonalPanel { grid-template-columns: 104px minmax(0,1fr); align-items: center; }
+#diagonalPanel > * { grid-column: 1 / -1; }
+#diagonalPanel #diagonalCorners { grid-column: 1; grid-template-columns: repeat(2,44px); gap: 6px; }
+#diagonalPanel #diagonalHeightRow { grid-column: 2; grid-template-columns: minmax(0,1fr); }
+#spawnOverview { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+#spawnOverview .lightnote { flex-basis: 100%; line-height: 1.5; }
+#spawnPanel .spawnedit { gap: 8px; }
+#spawnPanel .spawnedit .copyrow { order: 1; }
+#spawnPanel .spawnedit label { min-height: 23px; }
+#spawnPanel .spawnedit .copyrow button, #spawnPanel .spawnedit .turnrow button { min-height: 29px; }
+#spawnPanel > .row:has(> #spawnZoneEdit[hidden]), #effectPanel > .row:has(#effectStay[hidden]):has(#effectKind:is(:disabled,[hidden])) { display: none; }
+#effectValues .soundprofile { width: 100%; height: 50px; display: block; margin-bottom: 6px; }
+#effectValues .effectvalue { gap: 6px; }
+#effectValues .effectvalue .name { overflow-wrap: anywhere; white-space: normal; line-height: 1.25; }
+#effectValues .valuepair .name { flex-basis: 22%; }
+#effectValues .valuepair > label:only-child { display: grid; grid-template-columns: 70px 1fr; }
+#effectValues > .check { margin: 0 0 4px; }
+#effectValues .effectvalue .name, #effectValues .valuepair .name { color: #c7dce6; }
+#effectValues .effectvalue.edited .name { color: var(--warn); }
+#effectWaves button, #effectValues button { border: 1px solid var(--border); background: #202e39; cursor: pointer; padding: 4px 8px; }
+#effectWaves button:hover, #effectValues button:hover { border-color: var(--accent); }
+#viewport #effectValues input[type=number] { font-size: 12px; padding-inline: 4px; }
+#effectValues .posehead { margin: 5px 0 1px; }
+#effectValues .fold > summary { margin: 0; }
+#tacHeading strong { font-size: 15px; font-weight: 600; }
+#tacRoute, #tacRoute .moveLegend, #tacRoute .dashLegend { display: flex; gap: 9px; align-items: center; }
+#tacRoute .moveLegend::before, #tacRoute .dashLegend::before { content: ''; width: 16px; border-top: 3px solid #57c9ff; }
+#tacRoute .dashLegend::before { border-top: 3px dashed #ffcf54; }
+#tacRoute span { white-space: nowrap; }
+#tacShot { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; padding: 0; border: none; background: none; }
+#tacShot .tacRow, #tacShot .tacRow + .tacRow { display: block; margin-top: 0; padding: 10px;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--field); color: var(--muted); }
+#tacShot #tacLos, #tacShot #tacCover { display: block; font-size: 17px; font-weight: 600; color: var(--accent-text); }
+#tacHeights .seg button { border: 1px solid var(--border); }
+#tacHeights .seg input { max-width: 50px; }
+#tacDetails { border-top: 1px solid var(--line); padding-top: 9px; margin-top: 12px; }
+#patchBody .patch-split { background: var(--warn); }
+#patchBody .patch-key { display: flex; justify-content: space-between; font-size: 12px; color: var(--accent-text); }
+#patchBody .patch-key span + span { color: var(--warn); }

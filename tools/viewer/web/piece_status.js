@@ -33,8 +33,8 @@ export function createPieceStatus({ $, changes, gizmo, lightPose, lightViewOnly,
       const at = pickedRoot.userData.light ? lightPose(pickedRoot) : pickedSource;
       [...at.location, ...at.rotation.map(r => r * 360 / 65536)].forEach((v, i) => { poseInputs[i].value = (Math.abs(v) < 0.005 ? 0 : v).toFixed(2); });
     }
-    { const n = i => Math.round(Number(poseInputs[i].value) || 0);
-      $('poseSum').textContent = `${n(0)}, ${n(1)}, ${n(2)} · ${n(4)}°`;
+    { const n = i => Number(poseInputs[i].value) || 0;
+      $('poseSum').textContent = $('poseSum').title = `${n(0)}, ${n(1)}, ${n(2)} · ${n(4)}°`;
       $('sourceSum').textContent = pickedSource?.actorClass ?? ''; }
     poseInputs.forEach((input, i) => { input.disabled = fixedPick || (i >= 3 && pickedRoot?.userData.light && pickedSource.kind === 'point'); });
     $('editDelete').disabled = fixedPick;

@@ -356,6 +356,12 @@ export function createZoneRows({ $, changeWallFaces, flashHint, gizmo, lookTarge
     b.onclick = e => { e.stopPropagation(); e.currentTarget.blur(); void setFragmentsOn(b.dataset.value || null); };
 
   // ---- the row picked: the Texture mapping fold maps its zone, I takes its material from the view
+  // A hidden face must never receive an eyedropper or mapping edit. Follow a picked face to the
+  // visible surface, but leave whole-piece mapping alone until a row is explicitly picked.
+  function switchFace(side) {
+    if (!zoneActive || !/^[AB]\./.test(zoneActive.zone) || zoneActive.zone[0] === side) return;
+    activate(side + '.surface');
+  }
   function activate(zone) {
     const root = shown?.root;
     if (!root || shown.room) return;
@@ -431,7 +437,7 @@ export function createZoneRows({ $, changeWallFaces, flashHint, gizmo, lookTarge
     return {
       title: `A material for ${where}`, on, list: () => offerList(on), prepare: row => prepareSample(on, row), project,
       current: zoneOf(freeRequest(g), zone)?.material?.game ?? ((a => (a ? `asset:${a}` : null))(zoneOf(freeRequest(g), zone)?.material?.asset)),
-      here: data?.name ?? '', zoneWords: where, does,
+      here: data?.name ?? '', scope: zone, zoneWords: where, does,
       noun: { wall: "a wall's face", floor: "a floor's or roof's top", ground: 'ground' }[on],
       onChoose: row => setZoneOn(targetsOf(root, room), zone, row.mine ? { asset: row.asset, revision: row.revision } : row.path),
       onPick: () => pickInto(root, zone, room),
@@ -520,6 +526,6 @@ export function createZoneRows({ $, changeWallFaces, flashHint, gizmo, lookTarge
 
   /** The lists read again at their next use: a material from pictures saved, renamed or deleted meanwhile. */
   const forgetOffers = () => lists.clear();
-  return { faceMaterials, forgetOffers, materialsFor, offerList, pickInto, pickKey, prepareSample, resetZone, sectionAt, setZoneOn, zoneRoom,
+  return { faceMaterials, forgetOffers, materialsFor, offerList, pickInto, pickKey, prepareSample, resetZone, sectionAt, setZoneOn, switchFace, zoneRoom,
            zoneSection };
 }

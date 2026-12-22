@@ -29,7 +29,33 @@ globalThis.location = { search: '' };
 globalThis.document = { createElement: () => new Control() };
 const { createProjectManager } = await import('../web/manager.js');
 
-const buildControls = () => controls('root form title note bake bakeRow mapBakeHelp testBakeHelp paintRow paint256 estimate last ok cancel close');
+const buildControls = () => controls('root form title note bake bakeRow testBakeHelp paintRow paint256 estimate last ok cancel close');
+
+test('a matching build keeps Play last as the default until Rebuild first opens and resets on the next play', () => {
+  const els = { ...buildControls(), ...controls('rebuild rebuildToggle consequence quick quickName paint512') };
+  els.rebuildToggle.lastElementChild = {};
+  const panel = createBuildOptions({ els });
+  const calls = [], updates = [];
+  const show = () => panel.show({ last: 'Play last build', ok: 'Build and play', sizeOf: choices => updates.push(choices),
+    onBuild: value => calls.push(['build', value]), onLast: value => calls.push(['last', value]) });
+  const submit = () => els.form.onsubmit({ preventDefault() {} });
+  show();
+  assert.ok(els.ok.hidden && !els.last.hidden && !els.rebuild.open);
+  assert.equal(updates.at(-1), null);
+  submit();
+  show();
+  els.rebuild.open = true;
+  els.rebuild.ontoggle();
+  assert.ok(!els.ok.hidden && els.last.hidden);
+  els.bake.toggle();
+  assert.deepEqual(updates.at(-1), { quick: false, compact: true, paint256: true });
+  submit();
+  show();
+  assert.ok(els.ok.hidden && !els.last.hidden && !els.rebuild.open);
+  assert.deepEqual(calls, [['last', { mission: null, saving: false }],
+    ['build', { quick: false, mission: null, saving: false, packageOptions: { paint256: true } }]]);
+  els.cancel.onclick();
+});
 
 test('paint follows Bake until explicitly chosen in this opening', () => {
   const els = buildControls();

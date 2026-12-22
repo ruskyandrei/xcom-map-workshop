@@ -4,9 +4,9 @@
 // - what is open: the map's name and its own items (Map settings, Missions, Map picture, Map grid, Clear map: their
 //   handlers are their areas', scene_start.js shows them as the scene allows), or the prefab's name, revision and its
 //   items (Save, Save as, Export to a file, Find missing pieces);
-// - Open: three buttons, A map…, A prefab… and An asset…, each with how many there are, each opening its side of the
+// - Open: Maps…, Prefabs… and Assets…, each with how many there are, each opening its side of the
 //   Open window (showOpen; M and, in the builder, Ctrl+O call it too);
-// - New prefab.
+// - New map, New prefab and the map's own Clear map command.
 // The Open window is three dialogs that read as one, titled Open, each head carrying the same switch, Maps, Prefabs and
 // Assets with their counts (prefab_browser.js openSwitch): the map browser (map_browser.js) is its Maps side, the
 // prefab cards (prefab_browser.js) its Prefabs side, the user's models (asset_library.js, with the Import a model
@@ -134,7 +134,7 @@ export function createMapMenu({ $, assets, dirty, flashHint, goTo, recoverPrefab
           counts();
         } });
       setMapBrowser(createMapBrowser({ els: { root: $('mapDialog'), form: $('mapForm'), search: $('mapSearch'), prepared: $('mapPrepared'),
-        groups: $('mapGroups'), list: $('mapList'), count: $('mapCount'), message: $('mapMessage'), bar: $('mapBar'), ok: $('mapOk'),
+        groups: $('mapGroups'), list: $('mapList'), count: $('mapCount'), selection: $('mapSelection'), message: $('mapMessage'), bar: $('mapBar'), ok: $('mapOk'),
         cancel: $('mapCancel'), close: $('mapClose'), importButton: $('mapImport'), removeButton: $('mapRemove'), confirm: $('mapConfirm') },
         maps: mapCatalogue.maps.filter(m => !m.blankBase), current, onImport: () => importer.start(),
         onRemoved: id => {
@@ -224,6 +224,8 @@ export function createMapMenu({ $, assets, dirty, flashHint, goTo, recoverPrefab
     // (a patch preview's map has no items of its own: its menu is Open alone)
     $('mapItems').hidden = builderMode || ![...$('mapItems').querySelectorAll('button')].some(b => !b.hidden);
     $('prefabItems').hidden = !builderMode;
+    $('docNewMap').hidden = builderMode || !mapBrowser;
+    $('projectClear').parentElement.hidden = builderMode || $('projectClear').hidden;
     $('openPrefabsKey').textContent = builderMode ? 'Ctrl+O' : '';
     $('openPrefabs').title = `Open a prefab in the builder: your prefabs, with their pictures${builderMode ? ' (Ctrl+O)' : ''}`;
     counts();
@@ -234,6 +236,7 @@ export function createMapMenu({ $, assets, dirty, flashHint, goTo, recoverPrefab
   $('openMaps').onclick = () => showOpen('maps');
   $('openPrefabs').onclick = () => showOpen('prefabs');
   $('openAssets').onclick = () => showOpen('assets');
+  $('docNewMap').onclick = () => { showOpen('maps'); if (mapBrowser?.open) $('mapNew').click(); };
   $('docNewPrefab').onclick = () => { showPop(null); goTo({ prefab: 'new' }); };
   $('docPrefabSave').onclick = () => { showPop(null); saveProject(); };
   $('docPrefabSaveAs').onclick = () => { showPop(null); showPrefabDialog(true); };

@@ -333,7 +333,10 @@ export function createMadeBreaking({ $, assemblyOf, changeWall, drawLook, flashH
     // A prop that disappears gets an explanation without enabling B on the rest of the selection.
     const controls = (propLooks(o) && propControls(o, root.userData.propState, assemblyOf(o)))
       || modelBroken?.controls(o, root?.userData.propState ?? null) || null;
-    $('pieceBreakBox').hidden = !mapBreakable(o) && !controls;
+    // The Model section already explains an intact placement that cannot break. Keep Repair for an
+    // older placement saved broken before its source changed.
+    const inactiveModel = o?.added?.generated?.kind === 'model' && !controls?.canBreak && !controls?.canRepair;
+    $('pieceBreakBox').hidden = inactiveModel || (!mapBreakable(o) && !controls);
     if (controls) propRow(controls);
   });
   onHub('select-piece', 'break', (root, obj) => {

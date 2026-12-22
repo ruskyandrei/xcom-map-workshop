@@ -56,6 +56,12 @@ export function createNavigation({ $, tactical, paint, applyLighting, breakable,
   const ROTATE_TITLE = $('editRotate').title, SIZE_TITLE = $('editSize').title;
   function toolButtons() {
     const g = activeGizmo(), mode = g?.mode ?? gizmo.mode, turns = g?.turns !== false;
+    const panel = $('inspector');
+    if (panel.dataset.tool !== mode) {
+      panel.dataset.tool = mode;
+      if (mode === 'size') $('sizeBox').open = true;
+      if (mode === 'rotate') $('poseBox').open = true;
+    }
     for (const [id, m] of [['editMove','translate'],['editRotate','rotate'],['editOff','off'],['editSize','size']]) $(id).classList.toggle('on', mode === m);
     // Size (the size tool plan): the normal view's pieces; dimmed, its tip saying why, where what is picked isn't sized here
     const why = g && !g.pieces && !g.sizes ? "what is picked in this view keeps its own handles" : g?.sizes ? null : selected ? sizeWhy() : null;

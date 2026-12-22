@@ -144,10 +144,15 @@ export function starterGround({ $, drawLook, editState, flashHint, gizmo, gltfLo
       ?? 'This plane is outside the active grid.' : '');
     return { g: generated().ground, material, why, block, cost: layout?.forecast.triangles };
   }
-  function accept(next, label) {
+  function accept(next) {
     const before = starterSurface;
     const apply = value => { setStarterSurface(value); changed(); projectChanged(); };
-    gizmo.record({ label, undo: () => apply(before), redo: () => apply(next) });
+    const step = { undo: () => apply(before), redo: () => apply(next) };
+    // Keep the four undo captions with the transition they describe, as in the other paint tools.
+    if (!next) gizmo.record({ label: 'Restore starter ground', ...step });
+    else if (!before) gizmo.record({ label: 'Assign starter ground', ...step });
+    else if (next.surfacePaint) gizmo.record({ label: 'Paint starter ground', ...step });
+    else gizmo.record({ label: 'Reset starter paint', ...step });
     update();
     refresh();
   }
@@ -161,14 +166,14 @@ export function starterGround({ $, drawLook, editState, flashHint, gizmo, gltfLo
       const next = await (await request('layout.json', doc)).json();
       if (!next.blocks.length) throw Error('No intact starter planes remain in this grid.');
       if (owner === project && !starterSurface && eligible(roots.get(selected))) {
-        accept(record, 'Assign starter ground');
+        accept(record);
         $('paintFold').open = true;
       }
     } catch (e) { flashHint(e.message); }
     finally { $('starterAssign').disabled = false; }
   };
   $('starterRestore').onclick = () => {
-    if (eligible(roots.get(selected)) && starterSurface) accept(null, 'Restore starter ground');
+    if (eligible(roots.get(selected)) && starterSurface) accept(null);
   };
   async function commit(stroke, valid) {
     const before = starterSurface;
@@ -183,7 +188,7 @@ export function starterGround({ $, drawLook, editState, flashHint, gizmo, gltfLo
     const key = JSON.stringify(doc), checked = await prepared(doc, ok);
     if (ok() && JSON.stringify(documentFor(next)) === key) {
       preparedLayout = { key, next: checked };
-      accept(next, stroke ? 'Paint starter ground' : 'Reset starter paint');
+      accept(next);
     }
   }
   function contains(x, y) {

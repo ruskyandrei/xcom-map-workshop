@@ -1,5 +1,5 @@
 // The Add panel's Models tab (the asset library plan, 10.2; design 3A of its mock designs): the user's models, each a
-// row with its picture (drawn by the page, a frame at a time), its name, its size in tiles and triangles, its tags,
+// row with its picture (drawn by the page, a frame at a time), its name, its size in tiles and storeys,
 // how many times this map places it (×N) and a star (the asset library's favourites, kept by the server: the Open
 // window's Assets side shows the same); at the panel's large size the same rows as cards. A click on a row puts the
 // model on the pointer, a click in the view places it, Esc stops (clipboard.js's placing). Filtered by its find box
@@ -12,7 +12,9 @@
 // frame), the pictures' batch let go of what it loaded (release: precache_pictures.js createTableRelease), the
 // placements of a model in this map (placements(id)) and All assets… (onAll); a star is asked of the server. Its own
 // state is the listing, the chosen row and the pictures waiting; pictureOf gives the Assets side its cards' pictures.
-import { starModel } from './asset_api.js';
+import { modelWeight, starModel } from './asset_api.js';
+import { weightWords } from './asset_words.js';
+import { filterSummary, libraryDetails } from './library_controls.js';
 import { plural } from './dom_words.js';
 import { sizeWords } from './made_models.js';
 
@@ -40,6 +42,26 @@ export function modelLine(m) {
 export function createModelsTab({ els, listing, onChoose, prepare, paint, release, placements, onAll, flashHint = () => {},
                                   document = () => 'map' }) {
   let models = [], loaded = false, error = null, chosen = null, asking = null;
+  const details = els.box.querySelector('.librarydetails');
+  let current, weightTimer;
+  function showDetails(m, opening = false) {
+    current = m;
+    clearTimeout(weightTimer);
+    const weight = opening ? details.querySelector('.modelweight') : el('span', { className: 'lightnote modelweight' });
+    if (!opening) libraryDetails(details, m?.name ?? m?.id, m?.facts ? `${m.facts.triangles.toLocaleString()} triangles` : 'Unavailable',
+      m?.facts ? `${plural(m.facts.slots, 'material')} · ${m.facts.size.join(' × ')} units` : m && modelLine(m),
+      m?.tags?.join(', '), m && `${m.id} · Revision ${m.revision ?? '?'}`, weight);
+    // Do not ask the server about every row the pointer crosses.
+    if (m?.state !== 'ok' || !details.open || els.box.hidden || !weight) return;
+    weightTimer = setTimeout(async () => {
+      if (!details.open || els.box.hidden) return;
+      try {
+        const words = weightWords(await modelWeight(m.id));
+        if (words) weight.textContent = `${words.disk} on disk · ${words.memory}`;
+      } catch { weight.textContent = 'Weight unavailable'; }
+    }, 180);
+  }
+  details.addEventListener('toggle', () => { if (details.open) showDetails(current, true); });
   const favourites = new Set();
   const starred = () => { favourites.clear(); for (const m of models) if (m.favourite) favourites.add(m.id); };
   // ---- the pictures: one waiting row's a frame (drawThumbs, from the draw loop), what their batch loaded let go after
@@ -82,10 +104,13 @@ export function createModelsTab({ els, listing, onChoose, prepare, paint, releas
     const ok = m.state === 'ok' && m.facts;
     const item = el('div', { className: `libitem lib model${ok ? '' : ' off'}`, tabIndex: 0 });
     item.setAttribute('role', 'listitem'); item.dataset.id = m.id;
+    item.onmouseenter = () => showDetails(m);
+    item.addEventListener('focusin', item.onmouseenter);
     const count = placements(m.id);
-    const star = el('button', { type: 'button', className: `star${favourites.has(m.id) ? ' on' : ''}`, textContent: '★',
+    const star = el('button', { type: 'button', className: `star${favourites.has(m.id) ? ' on' : ''}`, textContent: favourites.has(m.id) ? '★' : '☆',
                                 title: favourites.has(m.id) ? 'A favourite: click to take it off' : 'Star it as a favourite' });
-    star.setAttribute('aria-label', 'Favourite');
+    star.setAttribute('aria-label', `Favourite ${m.name ?? m.id}`);
+    star.setAttribute('aria-pressed', favourites.has(m.id));
     star.onclick = async e => {
       e.stopPropagation();
       const on = !favourites.has(m.id);
@@ -95,8 +120,8 @@ export function createModelsTab({ els, listing, onChoose, prepare, paint, releas
     const tags = el('span', { className: 'tags' });
     if (count) tags.append(el('span', { className: 'tag later', textContent: `×${count}`, title: `Placed ${plural(count, 'time')} in this map` }));
     tags.append(star);
-    item.append(pictureOf(m), el('span', {}, el('strong', { textContent: m.name ?? m.id }), el('small', { textContent: modelLine(m) }),
-                                 el('small', { textContent: (m.tags ?? []).length ? m.tags.join(', ') : `revision ${m.revision ?? '?'}` })), tags);
+    const fit = ok ? sizeWords(m.facts.box).replace(', ', ' · ').replace(/ · 1 storeys$/, ' · 1 storey') : modelLine(m);
+    item.append(pictureOf(m), el('span', {}, el('strong', { textContent: m.name ?? m.id }), el('small', { textContent: fit })), tags);
     item.title = [m.name, modelLine(m), (m.tags ?? []).join(', '), `${m.id} · revision ${m.revision}`].filter(Boolean).join('\n');
     if (ok) {
       const choose = () => onChoose(chosen === m.id ? null : { model: m, key: `model:${m.id}`, name: m.name ?? m.id });
@@ -117,10 +142,12 @@ export function createModelsTab({ els, listing, onChoose, prepare, paint, releas
     const shown = shownModels(models, { words: els.filter.value, tag: els.tag.value, sort: els.sort.value,
                                         favourites: els.favourites.checked ? favourites : null, inMap: els.inMap.checked ? placements : null });
     els.list.replaceChildren(...shown.map(row));
+    filterSummary(els.box);
+    showDetails(shown.find(m => m.id === chosen) ?? shown[0]);
     els.note.hidden = !error;
     els.note.textContent = error ? `Your models could not be listed: ${error}` : '';
     els.foot.textContent = !loaded ? 'Reading your models…' : !models.length ? EMPTY_WORDS
-      : `${shown.length === models.length ? plural(models.length, 'model') : `${shown.length} of ${plural(models.length, 'model')}`} · click one, then click in the view to place it`;
+      : `${shown.length === models.length ? plural(models.length, 'model') : `${shown.length} of ${plural(models.length, 'model')}`}`;
   }
   async function refresh() {
     const token = asking = {};

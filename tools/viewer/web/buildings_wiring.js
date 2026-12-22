@@ -922,6 +922,7 @@ export function createBuildingsWiring({ $, boxEdit, boxEdited, boxOf, builderBou
     $('volumeAround').textContent = `Boxes around the ${aroundIds.length === 1 ? 'piece' : `${aroundIds.length} pieces`} selected`;
     const own = ownPicked?.userData.own, readOnly = !targets.length && Boolean(own);
     volumeUi.picked.hidden = !targets.length && !own;
+    $('floorStack').hidden = true;
     for (const input of [volumeUi.bottom, volumeUi.top, volumeUi.building, volumeUi.name, volumeUi.kind, volumeUi.floor]) input.disabled = readOnly;
     $('volumeCopy').hidden = $('volumeDelete').hidden = readOnly; volumeUi.kind.parentElement.hidden = readOnly;
     volumeUi.cursor.parentElement.hidden = true;
@@ -968,6 +969,10 @@ export function createBuildingsWiring({ $, boxEdit, boxEdited, boxOf, builderBou
     const ownCursor = Boolean(meta && !meta.map && meta.cursorFloors === true);
     const floor = same(r => r.userData.volume.floor);
     put(volumeUi.floor, floor == null ? '' : floor + 1);
+    if (building && !whole && !gizmo.controls.dragging && !volumeDrag) {
+      const floors = liveVolumes().map(r => r.userData.volume).filter(v => v.building === building).map(v => v.floor);
+      floorButtons([...new Set(floors)].sort((a, b) => b - a), floor);
+    }
     const dragging = gizmo.controls.dragging || volumeDrag;
     const notes = whole ? ['Here the building is picked whole, to move, turn, copy or delete with its pieces. Its boxes are stretched and set to floors in the Buildings view (Shift+B).'] : [];
     const counted = same(r => r.userData.volume.effective);
@@ -1038,6 +1043,27 @@ export function createBuildingsWiring({ $, boxEdit, boxEdited, boxOf, builderBou
   volumeUi.name.onchange = () => { editMeta({ name: volumeUi.name.value.trim().slice(0, 60) }); volumeUi.name.blur(); };
   volumeUi.kind.onchange = () => { editMeta({ kind: volumeUi.kind.value }); volumeUi.kind.blur(); };
   volumeUi.cursor.onchange = () => { editMeta({ cursorFloors: volumeUi.cursor.checked }); volumeUi.cursor.blur(); };
+  // Assign to an existing storey through the same undoable edit as the exact number field.
+  function floorButtons(floors, current) {
+    const strip = $('floorStack');
+    strip.hidden = floors.length < 2;
+    if (strip.hidden) return;
+    const key = floors.join(',') + '/' + current;
+    if (strip.dataset.floors === key) return;
+    strip.dataset.floors = key;
+    strip.replaceChildren();
+    for (const floor of floors) {
+      const button = text(strip, 'button', 'Floor ' + (floor + 1));
+      button.type = 'button';
+      button.title = 'Assign the selected boxes to floor ' + (floor + 1);
+      button.setAttribute('aria-pressed', String(current === floor));
+      button.onclick = () => {
+        if (volumeUi.floor.disabled || current === floor) return;
+        volumeUi.floor.value = String(floor + 1);
+        volumeUi.floor.dispatchEvent(new Event('change'));
+      };
+    }
+  }
   volumeUi.floor.max = String(BUILDING_FLOORS_MAX);      // (the script's and the compiler's limit: review finding 34)
   volumeUi.floor.onchange = () => {
     const targets = pickedVolumes(), n = Number(volumeUi.floor.value);

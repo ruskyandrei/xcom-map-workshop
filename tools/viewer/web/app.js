@@ -102,6 +102,7 @@ import { createSizeTool } from './size_tool.js';
 import { createLoading } from './loading.js';
 import { createHints } from './hints.js';
 import { createBusy } from './busy.js';
+import { wirePanels } from './panel_layout.js';
 import { createPopups } from './popups.js';
 import { createMapMenu } from './map_menu.js';
 import { createProjectMenu } from './project_menu.js';
@@ -129,6 +130,7 @@ const $ = id => document.getElementById(id);
 // Every dialog keeps the keyboard while open: Tab goes round its controls, the focus goes back when it closes
 // (modal.js; put in first, so the build window's own key catcher doesn't keep Tab from it)
 holdModals();
+wirePanels($);
 releaseAfterChange();     // (selects, tick boxes and sliders let the shortcuts work once changed: review finding 33)
 const documentWrites = orderedWrites();
 const pendingPaint = () => paint.wait();
@@ -873,7 +875,7 @@ const { zoneClip, carried, clearedChanged, copyZone, deleteZone, explicitZones, 
 const { hiddenActors: skyrangerHidden, placeNow: skyrangerPlaceNow, skyrangerGizmo, skyrangerGizmoWanted,
         skyrangerProxy, view: skyrangerView, flights: skyrangerFlights, zoneFlightOf: skyrangerZoneFlight,
         zoneShip: skyrangerZoneShip } = Object.assign(skyHooks, (() => {
-  const w = createSkyrangerWiring({ $, camera, controls, editChanged, flashHint, floorStays, gizmo, isLanding, landingLayer,
+  const w = createSkyrangerWiring({ $, camera, controls, editChanged, flashHint, floorStays, frame: root => frame(root), gizmo, isLanding, landingLayer,
                                     projectChanged, redraw: () => refreshLandingZones(), renderer, sourceBounds, world, zonesNow });
   return { ...w, why: w.skyrangerWhy };
 })());
@@ -1354,7 +1356,7 @@ $('statsToggle').checked = recall('workshop.stats') === '1';
 $('statsLine').hidden = !$('statsToggle').checked;
 $('statsToggle').onchange = e => { $('statsLine').hidden = !e.target.checked; remember('workshop.stats', e.target.checked ? '1' : '0'); };
 $('sourceDetails').open = recall('workshop.sourceDetails') === '1';
-// The piece panel's folding sections (Group, Align, Flags, Place) keep how they were left; a section's info button
+// The piece panel's folding sections (Damage, Flags, Place, Size) keep how they were left; a section's info button
 // shows or hides its how-to text (the .how notes), which is out of sight until asked for.
 for (const fold of document.querySelectorAll('details[data-fold]')) {
   const key = `workshop.fold.${fold.dataset.fold}`, kept = recall(key);
@@ -1420,7 +1422,10 @@ $('areaLights').onchange = () => applyLighting();
 $('wire').onchange = e => {
   for (const mat of new Set([...pickables.map(p => p.userData.baseMaterial), ...cutMaterials.values()])) mat.wireframe = e.target.checked;
 };
-$('exposure').oninput = e => { renderer.toneMappingExposure = Number(e.target.value); };
+$('exposure').oninput = e => {
+  renderer.toneMappingExposure = Number(e.target.value);
+  $('exposureValue').value = e.target.value + '×';
+};
 // Handle drags, sun and lights get capture priority before ordinary picking. The grid was registered first.
 const tactical = createTacticalPreview({
   $, camera, world, renderer, rayAt, chosenStorey, flashHint, restingHint, dirty: unsavedDocument, drawFloorTiles,

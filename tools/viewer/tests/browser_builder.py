@@ -5,6 +5,7 @@ from pathlib import Path
 import time
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
+from browser_common import library_filters
 
 
 def listen(page, errors, expected=()):
@@ -37,7 +38,7 @@ def check_builder(browser, url, screenshot=None):
     labels = [t.strip() for t in page.locator('#projectMenu .menuitems button:visible span').all_inner_texts()]
     assert labels == ['Open…'], labels
     assert 'A prefab is open' in page.locator('#projectInfo').inner_text()
-    assert page.locator('#projectRecent').is_visible()
+    page.locator('#projectRecent').wait_for(state='visible')
     page.keyboard.press('Escape')
     page.locator('#mapButton').click()
     assert page.locator('#docHead').inner_text().strip().lower() == 'this prefab'
@@ -48,9 +49,12 @@ def check_builder(browser, url, screenshot=None):
     assert page.locator('#openPrefabsKey').inner_text() == 'Ctrl+O'
     # The Open window's Prefabs side and the Add panel both offer a new prefab; neither offers Test in game.
     page.locator('#openPrefabs').click()
-    page.wait_for_selector('#openPrefabDialog:not([hidden]) .card.newcard')
+    page.wait_for_selector('#openPrefabDialog:not([hidden]) #openPrefabNew')
     page.locator('#openPrefabCancel').click()
     page.evaluate('viewer.showPieces(true); viewer.setLibraryScope("prefabs")')
+    assert page.evaluate("""() => document.getElementById('library').getBoundingClientRect().bottom <=
+                                  document.getElementById('builderSize').getBoundingClientRect().top""")
+    page.locator('#libPrefabs .fileactions summary').click()
     assert page.locator('#prefabNew').is_visible()
     assert page.get_by_role('button', name='Test in game', exact=True).count() == 0
     page.evaluate('viewer.showPieces(false)')
@@ -261,6 +265,7 @@ def check_real_sources(browser, url, box_id, screenshot=None):
     page.goto(base + '?prefab=new'); page.wait_for_function('window.viewer && document.querySelector("#loading").hidden')
     page.evaluate('viewer.showPieces(true)'); page.wait_for_function('viewer.library.ready()', timeout=120000)
     assert page.locator('#builderRecipes').count() == 0
+    library_filters(page, 'libAll')
     for kind, rows in [('lights', ['Point Light', 'Spot Light']), ('Invisible', ['Cover block', 'Invisible floor', 'Invisible ladder'])]:
         page.locator('#libAllKind').select_option(kind)
         assert page.locator('#libAllList .libitem strong').all_inner_texts() == rows

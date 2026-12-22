@@ -15,6 +15,7 @@
 import { draftQuery } from './project.js';
 import { call, sendPng } from './api.js';
 import { plural } from './dom_words.js';
+import { libraryDetails, wireFileActions } from './library_controls.js';
 
 export const SCHEMA = 'xcom-map-workshop/prefab', SCHEMA_VERSION = 13;
 
@@ -81,6 +82,14 @@ export function prefabMaps(p, most = 2) {
 
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
 
+export const prefabSize = p => p.tiles ? `${p.tiles.join(' × ')} tiles` : prefabWords(p);
+
+export function prefabSummary(details, p) {
+  const when = p?.savedAt && new Date(p.savedAt).toLocaleDateString('en-GB');
+  libraryDetails(details, p?.name ?? p?.file, p?.error ? 'Unavailable' : `Revision ${p?.revision}`,
+    p?.error || p && prefabWords(p), p?.maps?.length && `Sources · ${p.maps.join(', ')}`, when && `Saved · ${when}`);
+}
+
 /**
  * The Add panel's Prefabs tab, drawn from the library store: where a prefab is placed. A row's click places it, its Edit
  * opens it in the builder; the library's files are managed in the Open window's Prefabs side (prefab_browser.js), which
@@ -90,6 +99,8 @@ const el = (tag, props = {}, ...children) => { const e = Object.assign(document.
  */
 export function createPrefabTab({ els, library, onChoose, onEdit, onAll, currentMap }) {
   let chosen = null;
+  const details = els.box.querySelector('.librarydetails');
+  wireFileActions(els.box.querySelector('.fileactions'));
   library.onChange(() => {
     // (a prefab chosen to place and deleted meanwhile, in the Open window: placing stops)
     if (chosen && library.loaded && !library.byId(chosen.id)) onChoose(null);
@@ -105,6 +116,8 @@ export function createPrefabTab({ els, library, onChoose, onEdit, onAll, current
   function row(p) {
     const item = el('div', { className: `libitem lib prefab${p.error ? ' off' : ''}`, tabIndex: 0 });
     item.setAttribute('role', 'listitem'); item.dataset.id = p.id;
+    item.onmouseenter = () => prefabSummary(details, p);
+    item.addEventListener('focusin', item.onmouseenter);
     // (a prefab saved since 24 November 2026 has a picture 256 pixels square, the large panel's; an older one 96)
     const picture = el('canvas'); picture.width = picture.height = 256;
     if (p.picture) {
@@ -120,9 +133,11 @@ export function createPrefabTab({ els, library, onChoose, onEdit, onAll, current
     const tags = el('span', { className: 'tags' });
     for (const chip of prefabChips(p, currentMap())) tags.append(el('span', { className: 'tag later', textContent: chip.text, title: chip.title }));
     const text = el('span');
-    const edit = el('button', { type: 'button', className: 'textbutton', textContent: 'Edit', title: 'Open this prefab in the builder' });
+    const edit = el('button', { type: 'button', className: 'textbutton', textContent: '✎', title: 'Edit prefab' });
+    edit.setAttribute('aria-label', `Edit prefab · ${p.name}`);
     edit.onclick = e => { e.stopPropagation(); onEdit(p.id); };
-    text.append(el('strong', { textContent: p.name }), el('small', { textContent: prefabWords(p) }), el('small', { className: 'prefabacts' }, edit));
+    tags.append(el('span', { className: 'prefabacts' }, edit));
+    text.append(el('strong', { textContent: p.name }), el('small', { textContent: prefabSize(p) }));
     item.append(picture, text, tags);
     item.title = [p.name, prefabWords(p), p.maps?.length ? `Pieces of ${p.maps.join(', ')}` : '', `Revision ${p.revision} · ${p.file}`].filter(Boolean).join('\n');
     const choose = () => onChoose(chosen?.id === p.id ? null : p);
@@ -138,9 +153,10 @@ export function createPrefabTab({ els, library, onChoose, onEdit, onAll, current
     const shown = prefabs.filter(p => words.every(w => `${p.name} ${(p.maps ?? []).join(' ')}`.toLowerCase().includes(w)))
       .sort((a, b) => String(a.name).localeCompare(String(b.name)));
     els.list.replaceChildren(...shown.map(row));
+    prefabSummary(details, shown.find(p => p.id === chosen?.id) ?? shown[0]);
     els.foot.textContent = !loaded ? '' : !prefabs.length
       ? 'No prefabs yet. Select what should be one (Box select takes a whole building), then Save selection.'
-      : `${shown.length === prefabs.length ? `${prefabs.length} prefab${prefabs.length === 1 ? '' : 's'}` : `${shown.length} of ${prefabs.length} prefabs`} · click one, then click in the view to place it`;
+      : `${shown.length === prefabs.length ? `${prefabs.length} prefab${prefabs.length === 1 ? '' : 's'}` : `${shown.length} of ${prefabs.length} prefabs`}`;
     els.foot.title = folder ? `Kept in ${folder}` : '';
   }
   els.all.onclick = () => onAll();

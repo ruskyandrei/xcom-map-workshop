@@ -1317,6 +1317,7 @@ def check_wall_faces(browser, url, open_viewer):
     out['rows'] = {X: r[:2] for X, r in rows.items()}
     # face 2's Choose...: the picker in face mode
     depth = page.evaluate('viewer.gizmo.undoDepth()')
+    page.locator('#wallFaceRows [data-face=B]').click()
     page.locator('#wallFaceB .facechoose').click()
     page.wait_for_function("s => viewer.lookMode() === 'wall' && document.querySelectorAll(s).length > 600", arg=FACE_CARDS, timeout=60000)
     state_now = page.evaluate('viewer.lookPickerState()')
@@ -1342,6 +1343,7 @@ def check_wall_faces(browser, url, open_viewer):
     assert rows['B'][0] == 'Bar Int Wall B' and 'From URB_Bar' in rows['B'][5] and not rows['B'][3], rows['B']
     out['other'] = dict(materials=drawn[1][n_ice:], title=rows['B'][5])
     # Match: face 2 the other side of face 1's look again
+    page.locator('#wallFaceRows [data-face=B]').click()
     page.locator('#wallFaceB .facematch').click()
     page.wait_for_function("id => !viewer.wallState(id).generated.wall.sides", arg=ice, timeout=30000)
     page.wait_for_function("([id, n]) => viewer.roots.get(id).userData.parts.length === n", arg=[ice, n_ice], timeout=30000)
@@ -1356,6 +1358,7 @@ def check_wall_faces(browser, url, open_viewer):
     rows = face_rows(page)
     assert [rows['A'][0], rows['B'][0]] == ['Core 384C Left A', 'Melt Tut Int A'] and not rows['A'][3], rows
     # face 1's Match: face 2's look on both faces, the wall made again in it
+    page.locator('#wallFaceRows [data-face=A]').click()
     page.locator('#wallFaceA .facematch').click()
     page.wait_for_function("old => viewer.gizmo.active && viewer.gizmo.active !== old && viewer.wallMeshReady(viewer.gizmo.active)", arg=core, timeout=90000)
     back = page.evaluate('viewer.gizmo.active')
@@ -1370,6 +1373,7 @@ def check_wall_faces(browser, url, open_viewer):
     # Pick from the view in face mode: face 2 the UFO wall's side facing the camera (its face A, seen from its +y)
     page.evaluate('id => viewer.select(id)', ice)
     page.wait_for_selector('#wallFaceRows:not([hidden])')
+    page.locator('#wallFaceRows [data-face=B]').click()
     page.locator('#wallFaceB .facechoose').click()
     page.wait_for_function("s => viewer.lookMode() === 'wall' && document.querySelectorAll(s).length > 600", arg=FACE_CARDS, timeout=60000)
     page.locator('.lookpicker button', has_text='Pick from the view').click()

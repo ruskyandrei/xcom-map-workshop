@@ -44,7 +44,7 @@ const SHIP = 0x4aa3ff, SHIP_PICKED = 0xffffff, ZONE_SHIP = 0x9fb7cc;
 const MOVE_WORDS = { off: 'smoothly', fine: 'in steps of 24 units', tile: 'by whole tiles across and storeys up' };
 const TURN_WORDS = { off: 'to any angle', fine: 'by 15 degrees', tile: 'by quarter turns' };
 
-export function createSkyrangerWiring({ $, camera, controls, editChanged, flashHint, floorStays, gizmo, isLanding, landingLayer,
+export function createSkyrangerWiring({ $, camera, controls, editChanged, flashHint, floorStays, frame, gizmo, isLanding, landingLayer,
                                         projectChanged, redraw, renderer, sourceBounds, world, zonesNow }) {
   // ---------------------------------------------------------------- the flights (the Skyranger place plan, S9)
   let flights = null;       // [{ id, name, line, path, ... }], the eight first (null until read)
@@ -202,6 +202,8 @@ export function createSkyrangerWiring({ $, camera, controls, editChanged, flashH
     const foot = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(c.map(([u, v]) => { const p = local([u, v, 0]); return new THREE.Vector2(p[0], p[1]); }))),
       new THREE.MeshBasicMaterial({ color, transparent: true, opacity: picked ? 0.3 : shown ? 0.2 : 0.12, depthWrite: false, depthTest: false, side: THREE.DoubleSide }));
     foot.geometry.rotateX(Math.PI / 2); foot.position.y = at.location[2] + 4; foot.userData.zoneId = SKYRANGER; foot.renderOrder = 8;
+    // Frame the footprint alone. The approach line can be much longer than the whole map.
+    $('skyrangerLocate').onclick = () => frame(foot);
     group.add(foot);
     landingLayer.add(group);
     // the grounded Skyranger's mesh at the place, where the map has one (its own piece hidden: hiddenActors)
@@ -348,6 +350,10 @@ export function createSkyrangerWiring({ $, camera, controls, editChanged, flashH
     const flight = flightOf(s.flight ?? base);
     $('skyrangerLine').textContent = flight?.line ?? '';
     $('skyrangerLine').hidden = !flight?.line;
+    const details = $('flightDetails');
+    details.hidden = !flight?.line;
+    if (flight?.line) details.insertBefore($('skyrangerInfo'), $('skyrangerLine'));
+    else details.before($('skyrangerInfo'));
     $('skyrangerShown').checked = shown;
     const notes = shipNotes(at, shown, s.flight ?? base);
     $('skyrangerNotes').hidden = !notes.length; $('skyrangerNotes').textContent = notes.join(' ');

@@ -230,6 +230,15 @@ export function createAssetBreaking({ $, alongLine, camera, controls, edit, fade
   }
 
   // ---- the fold
+  function wreckCounts({ whole, wreck: broken }) {
+    if (!whole || !broken) return [el('dl', { className: 'coverwords' },
+      ...wreck.cover().flatMap(c => [el('dt', { textContent: c.head }), el('dd', { textContent: c.text })]))];
+    const stats = [['Full', 'filled'], ['Partial', 'partly'], ['Cover', 'covered'], ['High sides', 'high'], ['Low sides', 'low'], ['Standable', 'floors']];
+    const row = (...values) => el('tr', {}, ...values.map(textContent => el('td', { textContent })));
+    return [el('table', { className: 'wreckcounts' }, row('Tiles', 'Intact', 'Wreck'),
+      ...stats.map(([name, key]) => row(name, whole[key] ?? 0, broken[key] ?? 0)))];
+  }
+
   function foldOf(e, readOnly) {
     const b = e.breaks ?? null, left = leftOf(b), refusal = choices?.refusal ?? null;
     const hp = choices?.hitPoints?.default ?? 90;
@@ -248,11 +257,11 @@ export function createAssetBreaking({ $, alongLine, camera, controls, edit, fade
       edit(x => ({ ...x, breaks: withLeft(x.breaks, v, hp) }), null);
       said(LEFT_WORDS[v], v === 'whole' ? 'no hit points, nothing happens when it is hit' : 'it is gone when it breaks, its tiles freed');
     };
-    const playButton = el('button', { type: 'button', className: 'labelled playbreak', innerHTML: '<svg class="i"><use href="#i-play"/></svg><span>Play</span>',
-                                      title: 'Play the break on the stage (Space): the model gone, its wreck, its effect and blast where this map can draw them',
+    const playButton = el('button', { type: 'button', className: 'labelled playbreak', innerHTML: '<svg class="i"><use href="#i-play"/></svg><span>Preview break</span>',
+                                      title: assetWreck ? 'Return to Normal for a local break preview' : 'Preview the break on this stage (Space)',
                                       disabled: left === 'whole' || assetWreck });
     playButton.onclick = () => startPlay();
-    body.push(el('div', { className: 'row breakrow' }, leftList, playButton));
+    if (!assetWreck) body.push(el('div', { className: 'row breakrow' }, leftList));
     if (refusal && left === 'whole') body.push(el('div', { className: 'flagsask', textContent: refusal.words }));
     if (choices?.error) body.push(el('p', { className: 'lightnote warn', textContent: `What it can break into could not be read: ${choices.error}` }));
     if (left !== 'whole') {
@@ -269,17 +278,29 @@ export function createAssetBreaking({ $, alongLine, camera, controls, edit, fade
           el('span', {}, el('strong', { textContent: entry?.name ?? check?.wreck?.name ?? w }),
              el('small', { textContent: users > 1 ? `the wreck of ${users} models` : 'its wreck, standing pivot on pivot' })), choose));
         // (the Wreck view's way in from here, beside its row of the Views list)
-        const view = el('button', { type: 'button', textContent: assetWreck ? 'Back to Normal (Shift+N)' : 'Line it up (Shift+K)',
-                                    title: 'The Wreck view: the wreck over the whole model, moved, turned and sized against it with the gizmo' });
-        view.onclick = () => wreck.setOn(!assetWreck);
-        body.push(el('div', { className: 'row breakplay' }, view));
         if (assetWreck) {
-          body.push(el('dl', { className: 'coverwords' }, ...wreck.cover().flatMap(c => [el('dt', { textContent: c.head }), el('dd', { textContent: c.text })])),
-                    el('p', { className: 'lightnote', textContent: 'As forecast from the saved collision of each. A Build reads the game\'s own.' }));
-        }
+          const view = wreck.info();
+          const outline = el('input', { type: 'checkbox', checked: view.outlineOn });
+          outline.onchange = () => $('wreckOutline').click();
+          const tiles = segOf([['none', 'Neither'], ['whole', 'Intact'], ['wreck', 'Wreck']], view.tilesOf,
+            option => $('wreckTilesOf').querySelector(`[data-of="${option}"]`).click());
+          const tools = [['translate', 'Move', 'G'], ['rotate', 'Rotate', 'R'], ['size', 'Size', 'H']];
+          body.push(el('label', { className: 'check' }, outline, 'Outline intact model'),
+            el('div', { className: 'lightnote', textContent: 'Show tiles for' }), tiles,
+            el('div', { className: 'row' }, ...tools.map(([mode, label, key]) => el('button', {
+              type: 'button', textContent: label, title: `${label} wreck (${key})`, disabled: readOnly,
+              onclick: () => wreck.setMode(mode) }, el('kbd', { textContent: key })))),
+            el('strong', { textContent: 'Tile forecast' }), ...wreckCounts(view.forecasts),
+            el('p', { className: 'lightnote', textContent: 'Uses saved collision. Build checks the game’s own collision.' }));
+        } else body.push(el('div', { className: 'row breakplay' },
+          el('button', { type: 'button', textContent: 'Line up wreck', title: 'Move, turn or size the wreck against the intact model (Shift+K)', onclick: () => wreck.setOn(true) })));
       }
       if (check && !check.ok && check.problem) body.push(el('div', { className: 'flagsask', textContent: check.problem.words }));
       for (const note of check?.notes ?? []) body.push(el('p', { className: 'lightnote warn', textContent: `${note.words[0].toUpperCase()}${note.words.slice(1)}.` }));
+      if (assetWreck) {
+        body.push(el('div', { className: 'row' }, playButton, el('span', { textContent: `${b.hitPoints} HP` })));
+        return fold('Wreck', '', false, ...body);
+      }
       // hit points
       const input = el('input', { type: 'number', min: 1, max: choices?.hitPoints?.most ?? 2147483647, step: 1, value: String(b.hitPoints), className: 'glowinput hpinput',
                                   disabled: readOnly, title: HIT_POINTS_TIP });
@@ -293,7 +314,7 @@ export function createAssetBreaking({ $, alongLine, camera, controls, edit, fade
       };
       input.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); input.blur(); } };
       body.push(el('div', { className: 'row hprow', title: HIT_POINTS_TIP },
-                   el('span', { className: 'hplabel' }, el('span', { textContent: 'Hit points' }), el('small', { textContent: 'a placement starts with' })), input));
+                   el('span', { className: 'hplabel', textContent: 'Hit points' }), input));
       // the effect: a list of the presets this editor offers (no row while it offers none and the record names none);
       // one the record names that it does not offer is kept in the list, said with what the Build does with it
       const effects = presetLists(choices?.effects, b.effect ?? null);
@@ -330,8 +351,7 @@ export function createAssetBreaking({ $, alongLine, camera, controls, edit, fade
           const on = (b.blast ?? null) === r.name, leftOut = Boolean(r.name) && !r.offered;
           const button = el('button', { type: 'button', className: on ? 'on' : '', disabled: readOnly || leftOut,
                                         title: leftOut ? 'Left out by the Build: this editor does not offer it' : r.words ?? 'No blast when it breaks' },
-            el('span', { textContent: r.label }),
-            el('small', { textContent: leftOut ? 'left out' : r.name ? `${tilesWords(r.radius)} ${r.damage} HP` : '\u00a0' }));
+            el('span', { textContent: r.label }));
           button.dataset.blast = r.name ?? '';
           button.setAttribute('aria-pressed', String(on));
           button.onclick = () => {
@@ -341,7 +361,7 @@ export function createAssetBreaking({ $, alongLine, camera, controls, edit, fade
           };
           return button;
         }));
-        body.push(el('div', { className: 'blasthead' }, el('span', { textContent: 'Blast' }), el('small', { textContent: 'reach and damage' })), blastSeg);
+        body.push(el('div', { className: 'blasthead', textContent: 'Blast' }), blastSeg);
         if (blasts.chosen && !blasts.chosen.offered) {
           body.push(el('p', { className: 'lightnote warn', textContent: leftOutWords('blast', blasts.chosen, blasts.offered.length > 0) }));
         }
@@ -354,7 +374,8 @@ export function createAssetBreaking({ $, alongLine, camera, controls, edit, fade
           edit(x => ({ ...x, breaks: withBurns(x.breaks, tick.checked, row) }), null);
           said('Burns first', tick.checked ? 'it catches fire and explodes a turn later, as a car does' : 'it explodes as soon as it breaks');
         };
-        body.push(el('label', { className: 'check', title: 'As the game\'s cars: on fire for a turn, then the blast' }, tick, ' Burns first, then explodes a turn later'),
+        body.push(el('p', { className: 'lightnote', textContent: `Radius · ${tilesWords(row.radius)} · ${row.damage} HP damage` }),
+                  el('label', { className: 'check', title: 'As the game\'s cars: on fire for a turn, then the blast' }, tick, ' Burns first, then explodes a turn later'),
                   el('div', { className: 'flagsask blast', textContent: blastWarning(row, burns) }),
                   el('div', { className: 'blastkey' }, el('i'), 'the blast\'s reach: its ring, and the tiles whose middles it reaches'));
       }
@@ -365,8 +386,10 @@ export function createAssetBreaking({ $, alongLine, camera, controls, edit, fade
           edit(x => ({ ...x, breaks: withShadow(x.breaks, v) }), null);
           said('Baked shadow', v === 'none' ? choices?.shadows?.none : choices?.shadows?.kept);
         }, readOnly),
-        el('p', { className: 'lightnote', textContent: `Kept: ${choices?.shadows?.kept ?? 'its shadow stays on the ground after it breaks.'} None: ${choices?.shadows?.none ?? 'no shadow on the ground before it breaks or after.'}` }));
+        el('p', { className: 'lightnote', textContent: shadow === 'none'
+          ? 'No baked shadow before or after breaking.' : 'The baked shadow remains after breaking.' }));
     }
+    body.push(el('div', { className: 'row breakplay' }, playButton));
     const d = fold('Breaking', foldValue(b, (kind, name) => Boolean(offeredRow(kind, name))), open, ...body);
     d.classList.add('breakfold');
     d.title = (check?.ok && check.words?.length ? check.words : now()?.record.breaksWords ?? []).join(' ');

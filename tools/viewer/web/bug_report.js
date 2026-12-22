@@ -13,7 +13,7 @@ import { reportRows } from './log_rules.js';
 import { text } from './dom_words.js';
 
 export function createBugReport({ $, editorLog, projectId, flashHint, showPop }) {
-  let project = null, saved = null, saving = false;
+  let project = null, saved = null, saving = false, opening = 0;
 
   /** The window opened, for the open project or `forProject` (the build window's). */
   async function openBugReport(forProject = projectId()) {
@@ -22,20 +22,27 @@ export function createBugReport({ $, editorLog, projectId, flashHint, showPop })
     $('bugReportDone').hidden = true;
     $('bugReportError').hidden = true;
     $('bugReportShow').hidden = $('bugReportCopy').hidden = true;
-    $('bugReportSave').textContent = 'Save the zip';
+    const ticket = ++opening;
+    $('bugReportSave').textContent = 'Save ZIP';
+    $('bugReportSave').disabled = true;
     $('bugReportParts').replaceChildren();
     $('bugReportModal').hidden = false;
     $('bugReportWords').focus();
     try {
       const answer = await call('GET', `/bug-report.json${project ? `?project=${encodeURIComponent(project)}` : ''}`);
-      paintParts(answer.parts ?? []);
-    } catch (error) { failed(`The parts could not be listed: ${error.message}`); }
+      if (ticket === opening) paintParts(answer.parts ?? []);
+    } catch (error) {
+      if (ticket === opening) failed(`The parts could not be listed: ${error.message}`);
+    } finally {
+      if (ticket === opening) $('bugReportSave').disabled = false;
+    }
   }
   function paintParts(parts) {
     const list = $('bugReportParts');
     list.replaceChildren();
     for (const row of reportRows(parts)) {
-      const label = text(list, 'label', '', `check${row.disabled ? ' none' : ''}`);
+      if (row.disabled) continue;
+      const label = text(list, 'label', '', 'check');
       label.title = row.title;
       const box = document.createElement('input');
       Object.assign(box, { type: 'checkbox', value: row.key, checked: row.checked, disabled: row.disabled });
@@ -52,7 +59,7 @@ export function createBugReport({ $, editorLog, projectId, flashHint, showPop })
 
   async function save(e) {
     e?.preventDefault();
-    if (saving) return;
+    if (saving || $('bugReportSave').disabled) return;
     saving = true;
     $('bugReportSave').disabled = true;
     $('bugReportError').hidden = true;

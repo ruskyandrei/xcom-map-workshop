@@ -33,19 +33,29 @@ export function createProjectMenu({ $, dirty, fileDialog, gameMaps, loadProject,
     info.replaceChildren();
     // (in the builder Ctrl+O opens prefabs: the Open window's Prefabs side, map_menu.js; the menu's Open… shows no key)
     $('projectLoad').querySelector('kbd').hidden = builderMode;
-    if (builderMode) text(info, 'div', 'A prefab is open. Opening a project closes it; the editor asks to save first.');
+    const details = $('projectDetails'), fields = details.querySelector('.projectinfo');
+    details.hidden = builderMode || !project;
+    fields.replaceChildren();
+    if (builderMode) text(info, 'div', 'A prefab is open. Opening a project closes it after the save prompt.');
     else if (project) {
+      const unsaved = dirty(), pkg = lastBuild?.package;
       text(info, 'strong', project.doc.name);
-      text(info, 'div', `Revision ${project.revision} · saved ${savedWhen(project.doc.savedAt)}${dirty() ? ' · unsaved changes' : ''}`);
-      text(info, 'div', `Builds as ${project.doc.output?.shipAs ?? '(no map name)'}`).title = 'The map\'s name in the game (its package and records), fixed when the project was first saved: Save as under a new name makes a new project that builds under a name of its own';
-      const pkg = lastBuild?.package;
+      text(info, 'div', `Revision ${project.revision} · ${unsaved ? 'Unsaved changes' : 'Saved'}`, unsaved ? 'warn' : '');
       if (lastBuild?.state === 'running') text(info, 'div', `Building revision ${lastBuild.job.revision}…`);
       else if (pkg) {
-        const last = text(info, 'div', `Last built: revision ${pkg.revision} · ${savedWhen(pkg.builtAt)}${pkg.quick ? ' · lighting not baked' : ''}`);
-        last.title = pkg.quick ? `${pkg.folder}\nBuilt without baking the lighting: its lighting isn't right in the game (pathing and cover are). Build with Bake the lighting ticked for the proper lighting` : pkg.folder;
+        const last = text(info, 'span', `Built · r${pkg.revision}${pkg.quick ? ' · lighting not baked' : ''}`, 'chip');
+        last.classList.toggle('warn', Boolean(pkg.quick || pkg.revision !== project.revision));
+        last.title = [pkg.folder, savedWhen(pkg.builtAt)].join('\n');
       }
-    } else if (projectsAvailable()) text(info, 'div', 'No project open: edits are a trial until you save them.');
-    else text(info, 'div', 'This is a patch preview: projects edit a map\'s original layout. Open the map from the map browser (M) to save one; Load opens a project on its map.');
+      const name = project.doc.output?.shipAs ?? '(no map name)';
+      details.querySelector('.foldval').textContent = name;
+      text(fields, 'div', 'Build name · ' + name).title = 'The package name is fixed on the first save. Use Save as to give a new project its own name.';
+      text(fields, 'div', 'Saved · ' + savedWhen(project.doc.savedAt));
+      if (pkg) text(fields, 'div', 'Built · ' + savedWhen(pkg.builtAt));
+    } else if (projectsAvailable()) {
+      text(info, 'strong', 'Unsaved trial');
+      text(info, 'div', 'Save to create a project.');
+    } else text(info, 'div', 'Patch preview. Open the original map (M) to save a project.');
     for (const id of ['projectSave', 'projectSaveAs']) $(id).disabled = !projectsAvailable();
     $('projectClose').hidden = !project;
     if (!builderMode) renderPlayItems();
@@ -60,9 +70,9 @@ export function createProjectMenu({ $, dirty, fileDialog, gameMaps, loadProject,
         const button = text(list, 'button', '', 'projectitem');
         button.type = 'button'; button.dataset.id = p.id;
         text(button, 'strong', p.name ?? p.id);
-        text(button, 'small', `${mapLabel(p.map)} · revision ${p.revision} · ${savedWhen(p.savedAt)}${p.recovery ? ' · unsaved changes kept' : ''}`);
-        button.title = `Open ${p.path ?? p.name}`;
-        if (p.folder) button.querySelector('small').prepend(p.folder + ' · ');
+        text(button, 'small', [mapLabel(p.map), p.recovery && 'unsaved changes kept'].filter(Boolean).join(' · '));
+        if (p.savedAt) text(button, 'time', new Date(p.savedAt).toLocaleDateString([], { day: 'numeric', month: 'short' }));
+        button.title = `Open ${p.path ?? p.name} · revision ${p.revision} · ${savedWhen(p.savedAt)}`;
         button.onclick = () => { showPop(null); loadProject(p); };
       }
       if (!recent.length) text(list, 'div', projects.some(p => p.id === project?.doc.id) ? 'No other projects yet.' : 'No projects yet.', 'empty');

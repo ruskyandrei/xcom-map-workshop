@@ -111,12 +111,13 @@ export function createFlagsPanel({ $, allBuildings, boxOf, flashHint, gizmo, lis
   // The Flags chip: a piece with a setting off (or half on), or whose flags the project changes.
   function flagChip(chips, root) {
     const o = root.userData.source;
+    $('flagsCount').removeAttribute('title');
     if (flagBlock(o)) return;
     const v = flagView({ key: flagKey(o), source: o, roots: [root] }), c = flagContract();
     const off = FLAG_ROLES.filter(r => ['off', 'partial', 'closed'].includes(v.plan.after[r]));
     const changed = Object.keys(v.request).length > 0;
     if (!off.length && !changed) return;
-    const chip = text(chips, 'span', changed ? 'Flags · changed' : 'Flags', 'chip');
+    const chip = changed ? text(chips, 'span', 'Flags · changed', 'chip') : $('flagsCount');
     chip.title = [...FLAG_ROLES.filter(r => v.plan.after[r] !== 'n/a').map(r => `${c.labels[r]}: ${FLAG_WORDS[v.plan.after[r]]}`
       + `${r in v.request ? ' (changed)' : ''}${(v.roles[r].limits ?? []).includes('assumed') ? ' (assumed)' : ''}`),
       'How the game\'s tiles and mouse use it; set in the Flags group below'].join('\n');
@@ -194,6 +195,7 @@ export function createFlagsPanel({ $, allBuildings, boxOf, flashHint, gizmo, lis
       input.title = `${c?.labels[role] ?? role}: click to turn it ${flagWant(states) ? 'on' : 'off'} for ${eligible.length === 1 ? 'this piece' : `these ${eligible.length} pieces`}`;
       input.onchange = () => flagClick(role);
       // what limits the row, or why it is greyed: said in the one line under the rows while the pointer or the focus is on it
+      label.dataset.role = role;
       label.dataset.name = c?.labels[role] ?? role;
       label.dataset.why = why.textContent;
       if (why.textContent) {

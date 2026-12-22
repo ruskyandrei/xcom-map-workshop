@@ -26,16 +26,38 @@ export function createPopups({ $, refreshInstalls, refreshSquadLine, renderActor
     if (id === 'mapMenu') renderMapMenu();
     if (id === 'playMenu') { refreshSquadLine(); refreshInstalls(); }
   }
-  for (const button of document.querySelectorAll('[data-pop]')) button.onclick = () => showPop($(button.dataset.pop).hidden ? button.dataset.pop : null);
+  for (const button of document.querySelectorAll('[data-pop]')) {
+    const pop = $(button.dataset.pop);
+    const controls = () => [...pop.querySelectorAll('button, a[href], input, select, summary, [tabindex="0"]')]
+      .filter(el => !el.disabled && el.getClientRects().length && el.tabIndex >= 0);
+    const close = () => { showPop(null); button.focus({ preventScroll: true }); };
+    function enter() {
+      const first = controls()[0];
+      if (!first) pop.tabIndex = -1;
+      (first ?? pop).focus();
+    }
+    button.onclick = e => {
+      const opening = pop.hidden;
+      showPop(opening ? pop.id : null);
+      if (opening && !e.detail && pop.id !== 'actorSearch') enter();
+    };
+    // A pointer-opened menu can also be entered by Tab without crossing the rest of the toolbar.
+    button.addEventListener('keydown', e => {
+      if (pop.hidden || e.key !== 'Tab' || e.shiftKey) return;
+      e.preventDefault(); enter();
+    });
+    pop.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        e.preventDefault(); e.stopPropagation(); close();
+      } else if (e.key === 'Tab') {
+        const items = controls(), at = items.indexOf(document.activeElement);
+        if (e.shiftKey && at <= 0) { e.preventDefault(); close(); }
+        else if (!e.shiftKey && at === items.length - 1) close();
+      }
+    });
+  }
   document.addEventListener('pointerdown', e => { if (!e.target.closest('.pop, [data-pop]')) showPop(null); });
 
-  $('actorSearch').onkeydown = e => {
-    if (e.key !== 'Escape') return;
-    e.preventDefault();
-    e.stopPropagation();
-    showPop(null);
-    $('findButton').focus({ preventScroll: true });
-  };
 
   return { showPop };
 }

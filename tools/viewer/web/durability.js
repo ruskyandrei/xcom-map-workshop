@@ -64,14 +64,18 @@ export function createDurability({ $, flashHint, gizmo, refresh, openAsset = nul
     targets = all.filter(editable);
     // (a placed model whose asset stays whole has none, its row saying so; one whose asset breaks is a target)
     const models = all.filter(t => t.source.added?.generated?.kind === 'model' && !modelBreaks(t.source));
-    box.hidden = !targets.length && !models.length;
-    mode.parentElement.hidden = !targets.length;
-    // (a model that stays whole: the row says so and opens its asset, where it is set to break)
+    // A single intact model has its break state and source action beside its model facts.
+    // Keep the fallback for a mixed pick with no model section.
     const one = !targets.length && models.length === 1 ? models[0].source : null;
+    box.hidden = !targets.length && (!models.length || (one && !$('modelBox').hidden));
+    mode.parentElement.hidden = !targets.length;
     $('durabilityOpenRow').hidden = !one || !openAsset;
     $('durabilityOpen').onclick = () => { if (one) openAsset?.(one.added.generated.model.asset); };
+    const summary = $('damageSummary');
+    summary.textContent = '';
     if (box.hidden) return;
     if (!targets.length) {
+      summary.textContent = 'Stays whole';
       input.hidden = true;
       $('durabilityUnits').textContent = '';
       $('durabilityNote').textContent = one ? wholeModelWords(one) : `Stays whole: their assets do not break, so they have no hit points.`;
@@ -87,6 +91,8 @@ export function createDurability({ $, flashHint, gizmo, refresh, openAsset = nul
     $('durabilityUnits').textContent = kind === 'fracture' ? 'HP per fragment' : kind === 'prop' ? 'HP per object' : 'HP';
     input.hidden = mode.value !== 'custom';
     input.value = input.hidden ? '' : String(current);
+    summary.textContent = current === null ? defaultWords(initial) : current === 'mixed' ? 'Mixed'
+      : current === 'indestructible' ? 'Indestructible' : `${current} HP`;
     const note = [];
     if (all.length > 1) note.push(n === all.length ? `${n} selected pieces` : `Applies to ${n} of ${all.length} selected pieces`);
     if (kind === 'mixed') note.push('Walls and floors use HP per fragment');

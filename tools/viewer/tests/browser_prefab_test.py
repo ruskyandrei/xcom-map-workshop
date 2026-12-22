@@ -65,7 +65,8 @@ def check_prefab_test(browser, url, screenshot=None):
         page.locator('#buildForm').screenshot(path=str(Path(screenshot).with_name('prefab-test-options.png')))
     page.locator('#buildBake').check()          # baked when asked
     page.locator('#buildOptionsOk').click()
-    page.wait_for_function('document.querySelector("#prefabTestStatus").textContent === "Relighting"')
+    page.wait_for_function('document.querySelector("#prefabTestStatus").textContent === "Relighting · 2 / 5"')
+    assert page.locator('#prefabTestBar span').evaluate('e => e.style.width') == '40%'
     assert starts[0]['snapshot'] == before
     assert starts[0]['unsaved'] and not starts[0]['quick']
     response.update(phase='ready', buildId='exact-build-1')

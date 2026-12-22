@@ -18,9 +18,21 @@ export function createLookWindow({ $, flashHint, settings, pictureOf, onSaved })
   let mode = null, generated = null, lastFocus = null, saving = false;
   const root = $('lookDialog'), form = $('lookForm'), name = $('lookName'), setting = $('lookSetting'), ok = $('lookOk');
 
-  function rows(keeps, leaves) {
-    $('lookKeeps').replaceChildren(...keepRows(keeps, leaves).map(r => el('div', { className: `check${r.mark === 'leave' ? ' none' : ''}` },
-      el('span', { className: 'mark', textContent: r.mark === 'leave' ? '–' : '✓' }), el('span', { textContent: r.text }))));
+  function rows(keeps, leaves, materials = []) {
+    const list = $('lookKeeps');
+    const lines = keepRows(keeps, leaves);
+    const facts = el('details', { className: 'fold' }, el('summary', { textContent: 'Trims, body and mapping · Shape stays on the wall' }));
+    list.replaceChildren();
+    for (const r of lines) {
+      const face = /^Face ([12]):/.exec(r.text);
+      const material = face && materials.find(m => m.zone === `${face[1] === '1' ? 'A' : 'B'}.surface`);
+      const swatch = material?.state === 'held' ? el('img', {
+        src: `/assets/materials/${encodeURIComponent(material.asset)}/sample.png`, alt: '', title: material.name ?? material.asset,
+      }) : el('span', { className: 'mark', textContent: r.mark === 'leave' ? '–' : '✓' });
+      const item = el('div', { className: `check${r.mark === 'leave' ? ' none' : ''}` }, swatch, el('span', { textContent: r.text }));
+      if (face || !list.children.length) list.append(item); else facts.append(item);
+    }
+    if (facts.children.length > 1) list.append(facts);
   }
   function warn(notes) {
     const said = (notes ?? []).map(n => n.words);
@@ -56,7 +68,7 @@ export function createLookWindow({ $, flashHint, settings, pictureOf, onSaved })
     try { draft = await call('POST', '/assets/looks/draft.json', { generated }); } catch (e) { flashHint(`This wall's look can't be saved: ${e.message}`); return; }
     $('lookDialogTitle').textContent = 'Save as look';
     $('lookPictures').hidden = true;
-    rows(draft.keeps, draft.leaves);
+    rows(draft.keeps, draft.leaves, draft.materials);
     $('lookRefs').textContent = referenceWords(draft.materials);
     warn(draft.notes);
     name.value = suggestedName(draft);
@@ -74,8 +86,8 @@ export function createLookWindow({ $, flashHint, settings, pictureOf, onSaved })
     const pictures = $('lookPictures');
     pictures.replaceChildren(...['A', 'B'].map(side => el('figure', {}, pictureOf(row, side), el('figcaption', { textContent: `Face ${side === 'A' ? 1 : 2}` }))));
     pictures.hidden = false;
-    rows(row.keeps, row.leaves);
-    $('lookRefs').textContent = referenceWords(row.materials);
+    rows(row.keeps, row.leaves, row.materials);
+    $('lookRefs').textContent = [referenceWords(row.materials), row.licence, row.credits].filter(Boolean).join(' · ');
     warn((row.materials ?? []).filter(m => m.state === 'missing').map(m => ({ words: `${m.asset} is not in your library: walls given the look draw their look's own material there until it is.` })));
     show(false);
     setTimeout(() => ok.focus(), 0);

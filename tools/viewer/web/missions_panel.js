@@ -16,7 +16,8 @@ export function createMissionsPanel({ els }) {
       .map(r => (r.ship ? { ...r.entry, ship: r.ship.value } : { ...r.entry }));
   }
   function changed() {
-    const none = ticked().length === 0;
+    const count = ticked().length, none = count === 0;
+    els.form.querySelector('#missionsCount').textContent = count + ' included';
     const unknown = rows.find(r => r.ship && r.box.checked && !r.box.disabled && !SHIPS.some(([value]) => value === r.ship.value));
     els.ok.disabled = none || Boolean(unknown);
     els.warn.hidden = !none && !unknown;
@@ -36,6 +37,8 @@ export function createMissionsPanel({ els }) {
     els.title.textContent = title;
     els.note.textContent = note;
     els.list.replaceChildren();
+    const locked = given.filter(row => row.ufo && row.disabled);
+    const groupUfo = locked.length > 1 && locked.every(row => row.disabled === locked[0].disabled);
     rows = given.map(row => {
       const label = document.createElement('label'), box = document.createElement('input'), body = document.createElement('span');
       label.className = 'bakeoption missionrow';
@@ -43,10 +46,13 @@ export function createMissionsPanel({ els }) {
       box.disabled = Boolean(row.disabled);
       const name = document.createElement('strong'); name.textContent = row.label;
       const small = document.createElement('small');
-      small.textContent = [row.words, row.detail, row.disabled].filter(Boolean).join(' ');
+      const shared = groupUfo && locked.includes(row);
+      small.textContent = shared ? '' : row.entry.kind === 'TerrorSite' && !row.disabled
+        ? 'No extra placements needed under Long War.' : [row.words, row.detail, row.disabled].filter(Boolean).join(' ');
+      small.hidden = !small.textContent;
       body.append(name, small);
       // (a chip after the name: how much of an added mission's parts is placed, E4)
-      if (row.chip) { const chip = document.createElement('span'); chip.className = 'chip'; chip.textContent = row.chip; chip.title = row.chipTitle ?? ''; name.after(' ', chip); }
+      if (row.chip) { const chip = document.createElement('span'); chip.className = row.exalt && row.chip !== 'Placed' ? 'chip warn' : 'chip'; chip.textContent = row.chip; chip.title = row.chipTitle ?? ''; name.after(' ', chip); }
       label.title = row.disabled ? row.disabled : '';
       label.append(box, body);
       const wrap = document.createElement('div');
@@ -65,10 +71,22 @@ export function createMissionsPanel({ els }) {
         ship.onchange = changed;
         wrap.append(ship);
       }
+      if (shared && row === locked[0]) {
+        const reason = document.createElement('div');
+        reason.className = 'lightnote';
+        reason.textContent = row.disabled;
+        els.list.append(reason);
+      }
       els.list.append(wrap);
       box.onchange = changed;
       return { entry: row.entry, box, ship };
     });
+    if (given.some(r => r.exalt)) {
+      const note = document.createElement('div');
+      note.className = 'lightnote';
+      note.textContent = 'EXALT · Shift+T to place objectives. Assign a landing zone in Landing zones.';
+      els.list.append(note);
+    }
     changed();
     els.root.hidden = false;
     // (OK when a row is ticked; with none, OK is off and can't take the focus: the first row's tick then)
@@ -77,7 +95,7 @@ export function createMissionsPanel({ els }) {
   els.form.onsubmit = e => {
     e.preventDefault();
     const entries = ticked();
-    if (!entries.length) return;
+    if (!entries.length || els.ok.disabled) return;
     const ok = onOk;
     hide();
     ok?.(entries);

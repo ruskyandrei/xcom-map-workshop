@@ -342,15 +342,18 @@ export function createAssetBoxes({ alongLine, camera, controls, edit, flashHint,
         put(list => { list[pickedBox] = typedBox(list[pickedBox], key, typed, editNow()); return list; }, `Box ${pickedBox + 1} ${title}`);
       };
       input.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); input.blur(); } };
-      return el('label', { className: 'boxfield' }, el('span', { textContent: key === 'turn' ? '°' : key.toUpperCase() }), input);
+      const axis = ({ w: 'x', d: 'y', h: 'z' })[key] ?? key;
+      return el('label', { className: `boxfield axis-${axis}` }, el('span', { textContent: key === 'turn' ? '°' : axis.toUpperCase() }), input);
     };
-    return [el('div', { className: 'slotname', textContent: `Box ${pickedBox + 1}` }),
-      el('div', { className: 'row boxfields', title: 'Its middle, from the pivot (units)' }, el('span', { className: 'lightnote', textContent: 'Middle' }),
+    return [el('div', { className: 'row slotname' }, el('strong', { textContent: `Box ${pickedBox + 1}` }),
+      el('span', { className: 'chip boxsnap', textContent: `Snap ${snapMode}` })),
+      el('div', { className: 'row boxfields', title: 'Its middle, from the pivot (units)' }, el('span', { className: 'lightnote', textContent: 'Position' }),
          field('x', 'across', 'middle x'), field('y', 'across', 'middle y'), field('z', 'up', 'middle z')),
-      el('div', { className: 'row boxfields', title: 'Its sides (units)' }, el('span', { className: 'lightnote', textContent: 'Sides' }),
+      el('div', { className: 'row boxfields', title: 'Its sides (units)' }, el('span', { className: 'lightnote', textContent: 'Size' }),
          field('w', 'size', 'width'), field('d', 'size', 'depth'), field('h', 'size', 'height')),
       el('div', { className: 'row boxfields' }, el('span', { className: 'lightnote', textContent: 'Turn' }), field('turn', 'turn', 'turn about the up axis')),
-      el('div', { className: 'row' }, el('button', { type: 'button', textContent: 'Duplicate', title: 'A copy beside it, picked (Shift+drag on an arrow drags one off)', disabled: readOnly, onclick: duplicate }),
+      el('div', { className: 'row' }, el('button', { type: 'button', textContent: 'Copy', title: 'Copy box (Ctrl+C)', disabled: readOnly, onclick: () => key({}, 'c', true) }),
+         el('button', { type: 'button', textContent: 'Duplicate', title: 'A copy beside it, picked (Shift+drag on an arrow drags one off)', disabled: readOnly, onclick: duplicate }),
          el('button', { type: 'button', textContent: 'Delete', title: 'Delete the box (Delete); Ctrl+Z brings it back', disabled: readOnly, onclick: remove }))];
   }
 

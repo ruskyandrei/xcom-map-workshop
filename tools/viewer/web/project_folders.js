@@ -15,14 +15,18 @@ export function header(parent, section, { fold, picked, select, manage }) {
   if (folder === undefined) return;
   const bar = text(parent, 'div', '', 'folderhead');
   bar.dataset.folder = folder;
+  let scope = plural(items.length, 'project'), offerWhole = false;
   if (picked) {
     const keys = items.filter(p => !p.error).map(p => p.id);
     const count = keys.filter(id => picked.has(id)).length;
+    offerWhole = section.whole?.length > keys.length;
+    scope = count + ' of ' + keys.length + (offerWhole ? ' matches selected' : ' selected');
     const tick = text(bar, 'input', '');
     tick.type = 'checkbox'; tick.disabled = !keys.length;
     tick.checked = count > 0 && count === keys.length;
     tick.indeterminate = count > 0 && count < keys.length;
     tick.setAttribute('aria-label', 'Select matching projects in ' + label);
+    tick.title = 'Select all ' + keys.length + ' matching projects in ' + label + ', even when collapsed';
     tick.onchange = () => select(keys, tick.checked);
   }
   const toggle = button(bar, '', () => fold(folder), 'foldertoggle');
@@ -33,7 +37,14 @@ export function header(parent, section, { fold, picked, select, manage }) {
     svg.setAttribute('class', 'i'); svg.setAttribute('aria-hidden', 'true');
     use.setAttribute('href', '#i-' + id); svg.append(use); toggle.append(svg);
   }
-  text(toggle, 'span', label); text(toggle, 'small', items.length);
+  text(toggle, 'span', label); text(toggle, 'small', scope);
+  if (offerWhole) {
+    const keys = section.whole, all = keys.every(id => picked.has(id));
+    const whole = button(bar, (all ? 'Clear folder' : 'Whole folder') + ' (' + keys.length + ')',
+      () => select(keys, !all, '.folderwhole'), 'folderbutton folderwhole');
+    whole.title = (all ? 'Deselect' : 'Select') + ' every project in ' + label + ', including those outside the filter';
+    whole.setAttribute('aria-label', whole.title);
+  }
   if (folder && manage) {
     const edit = button(bar, '…', () => manage(folder), 'folderedit');
     edit.title = 'Rename or remove ' + folder;
@@ -41,8 +52,8 @@ export function header(parent, section, { fold, picked, select, manage }) {
   }
 }
 
-export function focusFolder(list, folder) {
-  const toggle = [...list.querySelectorAll('.folderhead')].find(e => e.dataset.folder === folder)?.querySelector('button');
+export function focusFolder(list, folder, selector = 'button') {
+  const toggle = [...list.querySelectorAll('.folderhead')].find(e => e.dataset.folder === folder)?.querySelector(selector);
   toggle?.focus({ preventScroll: true });
   toggle?.scrollIntoView({ block: 'nearest' });
 }

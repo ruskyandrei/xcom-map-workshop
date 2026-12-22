@@ -50,6 +50,8 @@ function removedText(d) {
  */
 export function createGameMaps({ els, api = gameMapsApi, onChanged }) {
   let listed = null, busy = false, lastFocus = null;
+  const bulkFold = els.offShown.closest('details');
+  const rotation = els.form.querySelector('#gameRotation'), changes = els.form.querySelector('#gameChanges');
   const ready = () => Boolean(listed?.install?.ready);
   function say(text, warn = false) { els.message.textContent = text ?? ''; els.message.hidden = !text; els.message.classList.toggle('warn', warn); }
   function shown() {
@@ -101,11 +103,17 @@ export function createGameMaps({ els, api = gameMapsApi, onChanged }) {
           });
           row.append(box);
         } else row.append(el('span', { className: 'gplus', textContent: '+' }));
-        row.append(missions ? el('span', { textContent: map.label, title: map.name }) : el('span', { textContent: r.mission }),
-          el('span', { className: 'gname', textContent: r.display || r.name, title: `${r.display}\nName="${r.name}"` }),
-          el('span', { textContent: r.state === 'install-off' ? '' : r.inRotation ? 'In rotation' : 'By name',
-            title: r.inRotation ? 'bInRotation=True: missions of its kind draw it' : 'bInRotation=False: the game asks for it by its record\'s name (council missions, the story\'s), or not at all' }),
-          el('span', { className: 'gstate', textContent: statusText(r), title: statusText(r) }));
+        const title = missions ? `${map.label} · ${map.name}` : r.mission;
+        const rotation = r.inRotation ? 'In rotation' : 'By name';
+        const state = r.state === 'install-off' ? 'Disabled by install' : r.state === 'replaced' ? 'Replaced'
+          : r.state === 'off' ? 'Switched off' : rotation;
+        const detail = el('details', { className: 'fold' },
+          el('summary', { title: 'Record details · ' + (r.display || r.name) }, title,
+            el('span', { className: 'chip', textContent: state })),
+          el('div', { className: 'gname', textContent: [r.display, r.name].filter(Boolean).join(' · ') }),
+          el('small', { textContent: r.inRotation ? 'Eligible missions draw this record when enabled.' : 'Missions request this record by name.' }));
+        if (statusText(r)) detail.append(el('div', { className: 'gstate', textContent: statusText(r) }));
+        row.append(detail);
         if (!own(r)) {
           const undo = el('button', { type: 'button', textContent: 'Undo', disabled: busy || !ready(),
             title: `Take ${r.project ?? r.variant} out of the game's maps: all of its records and landing zones, and the map it replaced back in use. Its files stay until Undo everything` });
@@ -128,7 +136,10 @@ export function createGameMaps({ els, api = gameMapsApi, onChanged }) {
     const on = records.filter(r => own(r) && r.state === 'on'), off = records.filter(r => own(r) && r.state === 'off');
     const inUse = all.filter(r => (own(r) ? r.state === 'on' : true) && r.inRotation).length;
     const changed = all.filter(SHOWS.changed).length;
-    els.count.textContent = listed ? `${plural(records.length, 'record')} shown of ${all.length} · ${inUse} in rotation · ${changed ? `${changed} changed or added by the editor` : 'nothing changed by the editor'}` : '';
+    els.count.textContent = listed ? `${inUse} in rotation · ${plural(all.length, 'record')} · ${records.length} shown` : '';
+    changes.textContent = listed ? changed ? `${changed} changed or added by the editor` : 'No record changes' : '';
+    rotation.style.width = all.length ? `${100 * inUse / all.length}%` : '0';
+    bulkFold.querySelector('.foldval').textContent = `${on.length + off.length} eligible`;
     els.offShown.disabled = busy || !ready() || !on.length; els.offShown.textContent = `Switch off the ${on.length} shown`;
     els.onShown.disabled = busy || !ready() || !off.length; els.onShown.textContent = `Switch on the ${off.length} shown`;
     els.undoAll.disabled = busy || !ready() || !listed?.anything;
@@ -200,6 +211,7 @@ export function createGameMaps({ els, api = gameMapsApi, onChanged }) {
 
   function show() {
     if (!els.root.hidden) return;
+    bulkFold.open = false;
     lastFocus = document.activeElement;
     say(null); busy = false; listed = null;
     els.root.hidden = false;

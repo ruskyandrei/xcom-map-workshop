@@ -18,6 +18,7 @@ browser_smoke.py --only ladders on a server of its own, never the main one.
   to the Police Station and placed there by Ctrl+V.
 """
 import math
+from browser_common import library_filters
 
 GREEN, RED = 0x5ad17a, 0xe0605a
 DEPTH = "() => viewer.gizmo.undoDepth()"
@@ -73,6 +74,7 @@ def check_ladders(browser, url, open_viewer):
     set_snap(page, 'off')
     page.evaluate('viewer.select(null)')
     keys(page, 'p')
+    library_filters(page)
     page.locator('#libKind').select_option('Invisible')
     names = page.locator('.libitem strong').all_inner_texts()
     assert sorted(names) == ['Cover block', 'Invisible floor', 'Invisible ladder'], names
@@ -276,6 +278,7 @@ def place_ladder(page, at, yaw, height, kind='ladder'):
     animation and height: its id."""
     page.evaluate('viewer.select(null)')
     keys(page, 'p')
+    library_filters(page)
     page.locator('#libKind').select_option('Invisible')
     page.locator('.libitem[data-id="invisible-ladder"]').click()
     box = page.locator('#viewport > canvas').bounding_box()

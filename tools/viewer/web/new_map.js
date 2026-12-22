@@ -27,6 +27,11 @@ export function connectNewMap({ $, goTo }) {
     const serial = ++sequence, args = request();
     approved = null;
     warnings.hidden = true;
+    for (const button of presets) {
+      const selected = args.grid[0] === +button.dataset.mapSize && args.grid[1] === +button.dataset.mapSize;
+      button.setAttribute('aria-pressed', selected);
+      button.classList.toggle('on', selected);
+    }
     const invalid = sizes.find(f => !f.validity.valid);
     if (invalid) {
       const axis = invalid === width ? 'Width' : invalid === depth ? 'Depth' : 'Levels';
@@ -43,7 +48,7 @@ export function connectNewMap({ $, goTo }) {
         warnings.textContent = (plan.warnings || []).join('\n');
         warnings.hidden = !warnings.textContent;
         const row = plan.identityPreview.rows[0];
-        state([`Family · ${row.family}`, row.display, plan.reason].filter(Boolean).join('\n'));
+        state([`Builds as ${plan.output.shipAs}`, `Family · ${row.family}`, row.display, plan.reason].filter(Boolean).join('\n'));
       } catch (error) { if (serial === sequence) state(error.message, true); }
     }, 200);
   }

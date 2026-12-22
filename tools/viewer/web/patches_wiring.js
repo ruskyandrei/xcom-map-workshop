@@ -882,7 +882,12 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
       // with what it needs: the parts it also names that the project keeps, which it no longer runs for either)
       const kept = s.by === 'needs' ? keptOf(l.name, needsOf(l.name).find(x => x.change.id === c.id)) : null;
       const warn = kept ?? (w.outside && !s.off ? w.outside : null);
-      if (warn) { const v = r.querySelector('.tickval'); v.classList.add('warn'); v.title = warn; v.prepend(icon('i-warn')); }
+      if (warn) {
+        const value = r.querySelector('.tickval');
+        value.classList.add('warn'); value.title = warn;
+        if (!kept && w.unreworked.length) value.textContent = `${w.unreworked.length} of ${w.countWords} outside`;
+        value.prepend(icon('i-warn'));
+      }
       if (w.comment) text(n, 'span', `"${w.comment}"`, 'exaltwhen');
       r.onclick = () => pickChange(c.id);
     }
@@ -995,6 +1000,16 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
     }
     const w = c.words[0];
     text(els.body, 'div', w.sentence, 'patchsentence');
+    if (w.outside && !switchOf(patchPicked, c.change.id).off) {
+      const total = c.targets.length, outside = w.unreworked.length;
+      if (total && outside <= total) {
+        const bar = text(els.body, 'div', '', 'ui-track patch-split');
+        text(bar, 'span', '').style.width = 100 * (total - outside) / total + '%';
+        const key = text(els.body, 'div', '', 'patch-key');
+        text(key, 'span', `${total - outside} inside rework areas`);
+        text(key, 'span', `${outside} outside`);
+      }
+    }
     if (w.comment) text(els.body, 'div', `"${w.comment}"`, 'patchquote').title = 'Its author\'s comment, in the script';
     if (w.touches.length) {
       text(els.body, 'div', 'What it looks for', 'lightnote');

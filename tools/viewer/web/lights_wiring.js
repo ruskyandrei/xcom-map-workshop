@@ -23,6 +23,7 @@
 import * as THREE from 'three';
 import { viewDefault } from './storage.js';
 import { partCleared, patchesDropped } from './clear_parts.js';
+import { coneSector } from './panel_graphics.js';
 import { PL, QUARTER } from './constants.js';
 import { copyText, field, plural, sentence, short, text } from './dom_words.js';
 import { onHub, PICK } from './edit_hub.js';
@@ -459,13 +460,17 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
     put('lightBrightness', String(v.brightness), 'brightness');
     put('lightRadius', String(v.radius ?? ''), 'radius');
     put('lightFalloff', String(v.falloffExponent ?? ''), 'falloffExponent');
-    $('lightInnerRow').hidden = $('lightOuterRow').hidden = !anySpot;
+    $('spotCones').hidden = $('lightInnerRow').hidden = $('lightOuterRow').hidden = !anySpot;
     if (anySpot) {
       // (the active light's cones, else the first spot light's, as its fields show them)
       const s = spot ? v : targets.find(r => r.userData.source.kind === 'spot').userData.values;
       const [inner, outer] = effectiveConeDegrees(s.innerConeAngle, s.outerConeAngle);
       put('lightInner', String(Number(inner.toFixed(2))), 'innerConeAngle');
       put('lightOuter', String(Number(outer.toFixed(2))), 'outerConeAngle');
+      const mixed = shared && (shared.innerConeAngle === MIXED || shared.outerConeAngle === MIXED);
+      $('outerSector').setAttribute('d', mixed ? '' : coneSector(outer));
+      $('innerSector').setAttribute('d', mixed ? '' : coneSector(inner));
+      $('spotCones').classList.toggle('mixed', Boolean(mixed));
     }
     $('lightOn').indeterminate = Boolean(shared && shared.enabled === MIXED);
     $('lightOn').checked = shared ? shared.enabled === true : v.enabled;
@@ -488,7 +493,7 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
     reachText.classList.toggle('warn', Boolean(reach?.changed && reach.count > REACH_WARN));
     const outlined = reachShown ? ' (outlined)' : '';
     reachText.textContent = !reach ? '' : !reach.changed
-      ? `Baked into ${plural(reach.count, 'piece')}${outlined}: where the game lights it now.`
+      ? `Baked into ${plural(reach.count, 'piece')}${outlined}`
       : `Reaches about ${plural(reach.count, 'piece')}${outlined}: a full build relights them${reach.count > REACH_WARN ? ', which takes a good while' : ''}.`;
     const area = o.role === 'area' && !isStream(o);
     for (const id of ['lightAssign', 'lightKeep', 'lightAuto']) $(id).hidden = !area;
@@ -749,14 +754,14 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
     highlight.visible = false; ladderMarks.visible = false;
     const details = $('details');
     details.replaceChildren();
-    text(details, 'h2', short(o.actor));
-    text(details, 'div', `${o.actorClass} · ${o.kind} light${o.sourcePackage ? ` · ${o.sourcePackage}` : ''}`, 'sub');
+    text(details, 'h2', o.kind === 'spot' ? 'Spotlight' : o.kind === 'point' ? 'Point light' : short(o.actor));
+    text(details, 'div', [short(o.actor), o.sourcePackage].filter(Boolean).join(' · '), 'sub').title = o.actorClass;
     const chips = text(details, 'div', '', 'chips');
     const role = o.role === 'static' && o.bakedInto ? `Placed light, baked into ${plural(o.bakedInto.length, 'piece')}`
       : o.role === 'area' ? 'Made by the bake for a glowing surface' : o.role === 'toggleable'
         ? `Lit live${o.referencedBy?.length ? `; switched off when ${o.referencedBy.map(r => r.split(' ')[0]).join(', ')} breaks` : ''}`
         : ROLE_WORDS[o.role] ?? o.role;
-    if (!o.added) text(chips, 'span', role, 'chip').title = o.role === 'area'
+    if (!o.added && !(o.role === 'static' && o.bakedInto)) text(chips, 'span', role, 'chip').title = o.role === 'area'
       ? 'Lightmass made it for a glowing surface when the map was baked; it lights soldiers and other things lit live. It follows the piece it glows from'
       : role;
     if (o.added) text(chips, 'span', o.added.template ? `Recipe ${o.kind} light` : 'Added copy', 'chip').title = o.added.template

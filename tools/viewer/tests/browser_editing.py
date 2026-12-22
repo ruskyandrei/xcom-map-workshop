@@ -67,6 +67,7 @@ import tempfile
 import time
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
+from browser_common import open_damage
 
 WALL = dict(kind='fracWall', version=4, wall=dict(x0=0, x1=288, openings=[dict(x0=96, x1=192, z0=-16, z1=208)], seed=3),
             blasts=[dict(at=[48, 0, 96], radius=96)], breaksFurther=True)
@@ -118,6 +119,9 @@ def check_durability(browser, url, open_viewer):
     pick(ground)
     assert not mode.is_visible()
     pick(prop)
+    assert '500 HP' in page.locator('#damageSummary').inner_text()
+    open_damage(page)
+    assert mode.is_visible()
     assert mode.input_value() == 'default' and '500 HP' in mode.inner_text(), mode.inner_text()
     mode.select_option('custom')
     assert number.input_value() == '500'
@@ -162,6 +166,7 @@ def check_durability(browser, url, open_viewer):
     page.reload()
     page.wait_for_function("window.viewer && document.querySelector('#loading').hidden", timeout=120000)
     pick(prop)
+    open_damage(page)
     assert mode.input_value() == 'custom' and number.input_value() == '139'
     pick(wall)
     assert mode.input_value() == 'indestructible'
@@ -201,6 +206,7 @@ def check_made_prefab(browser, url, open_viewer):
     assert made['fracWall']['generated'] == WALL and made['fracWall']['flags'] == dict(cover=False), made['fracWall']
     assert made['broken']['blasts'] == BLASTS and made['broken']['breaksFurther'] is True, made['broken']
     page.evaluate("ids => viewer.select(ids.find(id => viewer.roots.get(id).userData.source.added.generated?.kind === 'fracWall'))", ids)
+    open_damage(page)
     page.locator('#durabilityMode').select_option('indestructible')
     # the selection's prefab records carry them: nothing is left out
     page.evaluate('ids => viewer.gizmo.setSelection(ids, ids[0])', ids)
@@ -595,6 +601,7 @@ def check_let_go(browser, url, open_viewer):
       && ['XComFracLevelActor', 'XComDecoFracLevelActor'].includes(r.userData.source.actorClass)
       && viewer.data.meshes[r.userData.source.mesh]?.sections?.some(s => s.fragments?.length))?.userData.source.id""")
     page.evaluate('id => viewer.select(id)', frac)
+    open_damage(page)
     page.wait_for_selector('#pieceBlastSize', state='visible')
     page.focus('#pieceBlastSize')
     size = page.input_value('#pieceBlastSize')

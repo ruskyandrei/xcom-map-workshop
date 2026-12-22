@@ -50,12 +50,12 @@ export function pairWords(check, kind) {
   if (kind === 'reimport') {
     const w = p.wreck, others = w.users?.length ? ` It is the wreck of ${list(w.users)} too: they take the new one.` : '';
     return how === 'both'
-      ? `${holds} This model is taken from ${list(objects.whole)} (the rows above), and its wreck ${w.name ?? w.id} from ${list(objects.wreck)}: `
+      ? `${holds} This model is taken from ${list(objects.whole)}, and its wreck ${w.name ?? w.id} from ${list(objects.wreck)}: `
         + `${grouped(p.wreckPreview?.before?.triangles)} → ${grouped(p.wreckPreview?.after?.triangles)} triangles, its revision ${w.revision + 1}.${others}`
       : `${holds} This model alone is taken from the whole file, the wreck's objects drawn with it; its wreck ${w.name ?? w.id} stays as it is.`;
   }
   return how === 'pair'
-    ? `${holds} Two models: ${p.names.whole} (the rows above), breaking at 90 hit points, and its wreck ${p.names.wreck} `
+    ? `${holds} Two models: ${p.names.whole} will break at 90 HP, leaving its wreck ${p.names.wreck} `
       + `(${grouped(p.wreck?.facts?.triangles)} triangles), standing where the file puts it.`
     : `${holds} One model of the whole file, the wreck's objects drawn with it.`;
 }
@@ -71,11 +71,16 @@ export function pairRows(check, kind, paint, into) {
   const seg = el('div', { className: 'seg bundlechoice pairchoice' }, ...CHOICES[kind].map(([value, label]) => {
     const b = el('button', { type: 'button', textContent: label, className: how === value ? 'on' : '' });
     b.dataset.pair = value;
-    b.onclick = () => { check.pairAs = value; pairRows(check, kind, paint, into); };
+    b.setAttribute('aria-pressed', String(how === value));
+    b.onclick = () => {
+      check.pairAs = value;
+      pairRows(check, kind, paint, into);
+      into.querySelector('.pairchoice .on')?.focus({ preventScroll: true });
+    };
     return b;
   }));
   const words = el('span', { className: 'words' }, pairWords(check, kind), seg);
   const row = el('div', { className: 'importrow pairrow', role: 'listitem' }, el('span', { className: 'mark', textContent: '✓' }),
                  el('span', { className: 'what', textContent: 'Wreck' }), words);
-  into.append(row);
+  into.insertBefore(row, into.querySelector('details'));
 }

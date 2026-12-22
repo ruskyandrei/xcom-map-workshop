@@ -24,12 +24,13 @@ export function createPrefabTest({ els, uuid, onPick = null }) {
     const phase = state?.phase ?? 'preparing', running = ACTIVE.has(phase);
     els.title.textContent = LABEL[phase];
     const tiles = state?.placement?.grid;
-    els.note.textContent = state ? [state.label, state.unsaved ? 'unsaved snapshot' : null,
+    els.note.textContent = state ? [state.label, state.unsaved ? 'Includes unsaved edits' : null,
       tiles ? `${tiles[0]} × ${tiles[1]} stage` : null, state.quick ? 'lighting not baked' : 'baked lighting',
-      state.saving ? 'saving on' : null].filter(Boolean).join(' · ') : '';
-    const step = state?.build?.progress ?? state?.preparation?.progress;
+      state.saving ? 'Battle saves on' : null].filter(Boolean).join(' · ') : '';
+    const stage = phase === 'preparing' ? state?.preparation : phase === 'building' ? state?.build : null;
+    const step = stage?.progress;
     els.status.textContent = error ?? (state?.cancelRequested && running ? 'Cancelling…'
-      : step?.what ?? state?.build?.running ?? ({
+      : step?.what ?? stage?.running ?? ({
         preparing: 'Reading the snapshot and fitting the stage…', building: 'Building the blank stage…',
         ready: state?.leftOut ? 'Built without the pieces left out (listed below). Launch test plays it as it is.' : 'Launch the verified build from this snapshot.',
         launching: 'Installing this build and starting the game…',
@@ -40,9 +41,11 @@ export function createPrefabTest({ els, uuid, onPick = null }) {
         dry: 'The test package was installed in the scratch game folder.',
       })[phase] ?? '');
     els.bar.hidden = !['preparing', 'building', 'launching'].includes(phase);
-    const fraction = step?.total ? Math.max(0, Math.min(1, step.done / step.total)) : 0;
+    const measured = step?.total > 0 && Number.isFinite(step.done);
+    if (measured && !error && !state.cancelRequested) els.status.textContent += ` · ${step.done} / ${step.total}`;
+    const fraction = measured ? Math.max(0, Math.min(1, step.done / step.total)) : 0;
     els.bar.firstElementChild.style.width = `${fraction * 100}%`;
-    els.bar.classList.toggle('indeterminate', !step?.total);
+    els.bar.classList.toggle('indeterminate', !measured);
     els.icon.classList.toggle('spin', running && phase !== 'playing');
     els.icon.classList.toggle('built', ['ready', 'finished', 'dry'].includes(phase));
     els.icon.classList.toggle('failed', phase === 'failed');

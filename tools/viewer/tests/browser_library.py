@@ -1,7 +1,7 @@
 """Piece, assembly and effect library checks for browser_smoke.py."""
 import re
 
-from browser_common import RUN, choose, open_viewer, skip, type_project_name, value
+from browser_common import RUN, choose, open_viewer, skip, type_project_name, value, library_filters
 
 
 def check_library(page, is_bar):
@@ -42,6 +42,7 @@ def check_library(page, is_bar):
       return colours.size > 20;
     })""")
     # A kind shows its own entries only; its option carries their number.
+    library_filters(page)
     option = page.locator('#libKind option').nth(1)
     kind, label = option.get_attribute('value'), option.inner_text()
     page.locator('#libKind').select_option(kind)
@@ -157,6 +158,7 @@ def check_library_all(browser, url):
     assert page.evaluate(effect_kinds, 'libAllKind') > 2 and page.evaluate(effect_kinds, 'libKind') == 0
     # (the made pieces of This map's kinds, the same in All maps: Invisible's cover block, floor and, since the invisible
     # ladders plan's L3, ladder; the lights)
+    library_filters(page, 'libAll')
     for kind in ('Invisible', 'lights'):
         page.locator('#libAllKind').select_option(kind)
         want = page.evaluate("kind => viewer.pieces.entries().filter(e => kind === 'lights' ? e.light : e.kind === kind).map(e => e.name).sort()", kind)
@@ -170,8 +172,9 @@ def check_library_all(browser, url):
     # only what can be placed, by default; and only the rows in view are in the page
     assert page.evaluate('viewer.library.shown().filter(e => e.library).length') == placeable and page.locator('#libAllPlaceable').is_checked()
     assert 0 < page.locator('#libAllList .libitem').count() < 40
-    assert f'{placeable:,} of {total:,} pieces' in page.locator('#libAllFoot').inner_text()
-    page.locator('#libAllPlaceable').uncheck()
+    assert f'{placeable:,} of {total:,} pieces' in page.locator('#libMatches').get_attribute('title')
+    page.locator('#libAll .activefilters button', has_text='Can be placed').click()
+    assert not page.locator('#libAllPlaceable').is_checked()
     assert page.evaluate('viewer.library.shown().filter(e => e.library).length') == total
     # what the library only holds back (hidden, linked, a kind not switched on, waiting for its game test) is placed
     # since 14 November 2026, and since 16 November 2026 nothing says it is untried; what can't be brought stays off
@@ -230,8 +233,9 @@ def check_library_all(browser, url):
     if was:
         row.locator('.star').click()
         page.wait_for_function("k => !viewer.library.state().favourites.some(f => f.key === k)", arg=key)
-    row.locator('.star').click()
+    row.locator('.star').press('Enter')
     page.wait_for_function("k => viewer.library.state().favourites.some(f => f.key === k)", arg=key)
+    assert page.evaluate('viewer.placing()') is None
     kept = page.evaluate("fetch('/library/state.json').then(r => r.json())")
     assert any(f['key'] == key and f['name'] == 'ParkLampPost_B' for f in kept['favourites']), kept
     page.locator('#libAllFilter').fill('')
@@ -281,6 +285,7 @@ def check_library_all(browser, url):
     page.keyboard.press('p')
     assert page.locator('#libAll').is_visible()
     page.wait_for_function('viewer.library.ready() && viewer.library.state()')
+    library_filters(page, 'libAll')
     page.locator('#libAllSort').select_option('recent')
     assert page.evaluate('viewer.library.shown()[0].key') == key
     page.locator('#libAllSort').select_option('name')
@@ -321,9 +326,11 @@ def check_library_effects(browser, url):
     fx = page.evaluate("viewer.library.entries().filter(e => e.effect).length")
     assert fx > 1000, fx
     # placeable since EXP-69 (the compiler's foreign gate lists effects and sounds)
+    library_filters(page, 'libAll')
     page.locator('#libAllKind').select_option('effects')
     assert page.evaluate("viewer.library.shown().length > 0 && viewer.library.shown().every(e => e.effect === 'effect' && e.placeable)")
     # (what the editor can't bring, a landing's, shows with Placeable only off)
+    library_filters(page, 'libAll')
     page.locator('#libAllPlaceable').uncheck()
     # the kinds: Effects, Sounds and each of theirs, with counts
     page.locator('#libAllKind').select_option('effects')

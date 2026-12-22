@@ -68,6 +68,16 @@ class CatalogueTests(unittest.TestCase):
         self.assertNotIn('outdated',public_catalogue(installed)['maps'][0])
         self.assertFalse(any('outdated' in m for m in public_catalogue(catalogue,12)['maps']))
 
+    def test_play_shows_source_size_only_when_the_file_was_seen(self):
+        self.export('URB_Bar','current')
+        catalogue=load_catalogue(self.root)
+        info=dict(URB_Bar=dict(label='Bar',groups=['abduction'],missions=[]))
+        self.assertNotIn('packageBytes',public_catalogue(with_install(catalogue,info))['maps'][0])
+        source=with_install(catalogue,info,lambda _:('b'*64,('private.upk',9876543,54)))
+        row=public_catalogue(source)['maps'][0]
+        self.assertEqual(row['packageBytes'],9876543)
+        self.assertNotIn('private.upk',json.dumps(row))
+
     def test_exact_generation_is_pinned_and_unknown_maps_are_unchecked(self):
         old=self.export('URB_Bar','old',version=9)
         self.export('URB_Bar','new')

@@ -24,6 +24,8 @@
 import { lookKey, paintLook } from './looks.js';
 import { ask, hex16, sendPng } from './api.js';
 import { createMaterialSide } from './material_picker.js';
+import { pickerStar } from './library_controls.js';
+import { starLook } from './asset_api.js';
 import { LOOK_CHIPS, lookLines, MINE_LOOKS_EMPTY, savedTitle, shownLooks } from './look_words.js';
 
 /** The pictures' size in pixels, and the version of their drawing (a better drawing replaces the old pictures). */
@@ -142,10 +144,22 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
   const materials = createMaterialSide({ grid, find, setting, favOnly, picture: PICTURE, recall, remember, hint, held,
                                          loadKept: () => loadKept(), markKept: key => { kept?.add(key); } });
   status.append(...materials.statusParts);
+  const scope = el('small', { className: 'lookscope' });
+  const filterValue = el('span', { className: 'foldval' });
+  const filters = el('details', { className: 'fold lookfilters' },
+    el('summary', {}, el('strong', { className: 'headname', textContent: 'Filters' }), filterValue),
+    el('div', { className: 'lookhead' }, setting, fullLabel, materials.controls[1], sizePick));
+  const cancel = el('button', { type: 'button', textContent: 'Cancel', title: 'Cancel (Esc)', onclick: () => close() });
   const panel = el('div', { className: 'panel lookpanel', role: 'dialog' },
-    el('div', { className: 'lookhead' }, title, sides, find, setting, materials.controls[0], lookChips, favLabel, fullLabel, materials.controls[1],
-       sizePick, pickButton, closeButton),
-    status, grid);
+    el('div', { className: 'lookhead' }, el('div', { className: 'lookheading' }, title, scope), sides, closeButton),
+    el('div', { className: 'lookhead' }, find, materials.controls[0], lookChips, favLabel, pickButton),
+    status, grid, filters, el('div', { className: 'mapfoot' }, el('span', { textContent: 'Select to apply' }), cancel));
+  const summarize = () => {
+    const check = [...filters.querySelectorAll('label:not([hidden])')].filter(l => l.querySelector('input')?.checked);
+    filterValue.textContent = [setting.value || 'Every setting', ...check.map(l => l.textContent.trim()), sizePick.selectedOptions[0].textContent].join(' · ');
+  };
+  filters.onchange = summarize;
+  new MutationObserver(summarize).observe(setting, { childList: true });
   panel.setAttribute('aria-modal', 'true');
   const box = el('div', { className: 'modal lookpicker', hidden: true }, panel);
   document.body.append(box);
@@ -168,7 +182,14 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
     for (const [k, b] of Object.entries(sideButtons)) { b.classList.toggle('on', k === side); b.setAttribute('aria-pressed', k === side); }
     sides.hidden = !(spec.items && spec.materials);
     title.textContent = looks ? spec.title : spec.materials.title;
-    find.placeholder = looks ? 'Find a look: its name, setting or map' : 'Find a material: its name, kind, setting or map';
+    const trims = spec.materials?.scope?.endsWith('.trim');
+    scope.textContent = trims ? 'Trims only' : looks ? spec.faces ? 'Selected face only' : spec.kind === 'wall'
+      ? spec.saved ? 'Whole wall · Both faces, trims, body and mapping' : 'Whole wall · Both faces' : 'Whole piece'
+      : spec.materials.on === 'paint' ? 'Paint brush' : spec.kind === 'slot' ? 'Material slot'
+        : spec.materials.scope?.endsWith('.surface') ? 'Surface only · Trims stay in place' : spec.materials.zoneWords;
+    scope.title = (looks ? spec.verb : spec.materials.does) ?? '';
+    find.placeholder = looks ? 'Name, setting or map' : 'Name, kind, setting or map';
+    find.setAttribute('aria-label', find.placeholder);
     setting.title = looks ? 'Only the looks of one setting' : 'Only the materials of one setting';
     fullLabel.hidden = !looks;
     for (const c of materials.controls) c.hidden = looks;
@@ -179,6 +200,7 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
     pickButton.title = looks ? 'Take the look of a piece in the view: click it there (I)'
       : `Take the material of a surface in the view: click it there (I; Shift+click: its whole look)`;
     if (looks) { if (spec.materials) materials.hide(); settings(); render(); work(); } else materials.shown();
+    summarize();
   }
 
   const observer = new IntersectionObserver(items => {
@@ -194,20 +216,18 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
 
   function settings() {
     const all = [...new Set([...spec.entries.map(e => e.setting), ...(savedRows ?? []).map(r => r.setting)].filter(Boolean))].sort();
+    const active = setting.value;
     setting.replaceChildren(el('option', { value: '', textContent: 'Every setting' }), ...all.map(s => el('option', { value: s, textContent: s })));
+    if (all.includes(active)) setting.value = active;
   }
 
   function card(entry) {
     const key = cardKey(spec.kind, entry), pk = pictureKey(spec.kind, entry, spec.sample);
     const picture = el('span', { className: 'lookpic' }, el('span', { className: 'lookwait', textContent: 'Drawing…' }));
-    const star = el('span', { className: 'lookstar', textContent: '★', title: 'A favourite: starred looks come first and show with Favourites only' });
-    star.classList.toggle('on', isFavourite(entry));
-    star.addEventListener('click', e => {
-      e.stopPropagation();
+    const star = pickerStar(entry.name, isFavourite(entry), active => {
       const k = favKey(entry);
-      if (favourites.has(k)) favourites.delete(k); else favourites.add(k);
+      if (active) favourites.add(k); else favourites.delete(k);
       remember(FAVOURITES, JSON.stringify([...favourites]));
-      star.classList.toggle('on', favourites.has(k));
       if (favOnly.checked) render();
     });
     const tags = el('span', { className: 'looktags' }, ...tagsOf(entry).map(([text, why]) => el('span', { className: 'tag', textContent: text, title: why })));
@@ -236,8 +256,15 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
     const pk = hex16(`look-saved|${PICTURE.version}|${row.digest}|${PICTURE.width}x${PICTURE.height}`);
     const picture = el('span', { className: 'lookpic' }, el('span', { className: 'lookwait', textContent: 'Drawing…' }));
     const [line] = lookLines(row).slice(0, 1);
+    const star = pickerStar(row.name, row.favourite, async active => {
+      try { await starLook(row.id, active); }
+      catch (error) { hint(`Favourite unchanged · ${error.message}`); return false; }
+      row.favourite = active;
+      if (favOnly.checked && side === 'looks') render();
+      return true;
+    });
     const b = el('button', { type: 'button', className: 'lookcard savedlook', role: 'option', title: savedTitle(row) }, picture,
-      el('span', { className: 'lookline' }, el('strong', { textContent: row.name })),
+      el('span', { className: 'lookline' }, el('strong', { textContent: row.name }), star),
       el('small', { textContent: line }), el('span', { className: 'looktags' }, el('span', { className: 'tag', textContent: 'Yours', title: 'A look of your own, saved from a wall: it sets the whole wall' })));
     const key = `saved:${row.id}`;
     b.classList.toggle('current', row.id === spec.saved.current?.());
@@ -297,8 +324,7 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
     }).length;
     const game = cards.filter(c => !c.entry.saved).length, mine = cards.length - game;
     looksStatus.textContent = `${mine ? `${mine.toLocaleString()} of yours · ` : ''}${game.toLocaleString()} of ${all.toLocaleString()} ${spec.faces ? 'faces of looks' : 'looks'}`
-      + (missing ? ` · Drawing pictures: ${(all - missing).toLocaleString()} of ${all.toLocaleString()}` : '')
-      + ` · Click one to choose it${spec.materials ? `: ${spec.verbShort ?? 'a whole look'}` : ''}; ★ keeps a favourite`;
+      + (missing ? ` · Drawing pictures: ${(all - missing).toLocaleString()} of ${all.toLocaleString()}` : '');
   }
 
   // -- the pictures ------------------------------------------------------------------------------------------------
@@ -382,6 +408,7 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
       if (inFind && find.value) { find.value = ''; render(); } else close();
       e.preventDefault(); e.stopPropagation(); return;
     }
+    if (e.target.matches('select')) return;
     if (side === 'materials') {
       // (the Materials side's cards: Enter in the find box takes the first, the arrows move along them)
       const buttons = materials.buttons(), at = buttons.indexOf(document.activeElement);
@@ -426,7 +453,7 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
     }
     if (spec.materials) {
       materials.open({ ...spec.materials, close: () => close(),
-                       list: () => spec.materials.list().then(a => { sideCounts.materials.textContent = a.offered.toLocaleString(); return a; }) });
+                       onCount: count => { sideCounts.materials.textContent = count.toLocaleString(); } });
     }
     side = next.side ?? sideOf(Boolean(items), Boolean(spec.materials), recall(SIDE));
     box.hidden = false;

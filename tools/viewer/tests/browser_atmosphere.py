@@ -10,6 +10,8 @@ def check_fog_and_colour(page, steps):
     if not page.evaluate('Boolean(viewer.data.atmosphere)'):
         return
     page.wait_for_function('viewer.mapSettings().atmosphere.looks.length > 1', timeout=10000)
+    if not page.locator('#mapLookSection').evaluate('e => e.open'):
+        page.locator('#mapLookSection > summary').click()
     st = page.evaluate('viewer.mapSettings().atmosphere')
     assert st['looks'][0]['name'] == "This map's own" and st['looks'][0]['on'] and st['record'] is None, st
     assert 3 <= len(st['looks']) <= 5 and st['all'] > 10 and not st['changed'], st
@@ -101,6 +103,8 @@ def check_time_of_day(page):
     # the fog and colour of the hour: in the project's atmosphere, marked in Fog and colour
     tint = page.evaluate('viewer.editState().atmosphere.postProcess.Scene_Colorize')
     assert tint[0] < 1 and tint[2] > 1.1, tint          # (the day maps' bluer tint, most of the way to 16:00's)
+    if not page.locator('#mapLookSection').evaluate('e => e.open'):
+        page.locator('#mapLookSection > summary').click()
     page.locator('#mapColourFold summary').click()
     assert page.locator('#mapTintMark').is_visible() and page.locator('#mapTintMark').inner_text() == 'the hour'
     # Ctrl+Z: the map's own again, its light as it was

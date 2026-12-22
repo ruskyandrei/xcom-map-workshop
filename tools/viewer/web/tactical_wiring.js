@@ -229,8 +229,8 @@ export function createTacticalPreview({ $, camera, world, renderer, rayAt, chose
     if (!grid) return;
     if (moving) { movement.draw(); return; }
     const row = info ?? rowAt(target ?? hovered), valid = target && row?.status === 'stop';
-    $('tacHeading').hidden = Boolean(result || shooter);
-    $('tacTitle').textContent = valid ? 'Pick a shooter' : 'Pick a target';
+    $('tacHeading').hidden = false;
+    $('tacTitle').textContent = result || shooter ? 'Tactical Preview' : valid ? 'Pick a shooter' : 'Pick a target';
     $('tacStatus').textContent = row && row.status !== 'stop' ? statuses[row.status] : '';
     $('tacLocation').textContent = row ? 'Tile ' + coords(row.tile) : '';
     $('tacHeights').hidden = !valid;

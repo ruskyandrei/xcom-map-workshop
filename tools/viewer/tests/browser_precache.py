@@ -39,7 +39,11 @@ def check_precache_pictures(browser, url, open_viewer):
     before = counts(page)
     assert before['ready'], f'the library is not read on this server: {before}'
     assert before['looks'] + before['pieces'] > 0, f'nothing to draw: give the check a cache whose pictures are not all drawn ({before})'
-    assert 'pictures to draw' in note and 'drawn in this page' in note, note
+    assert f"{before['total']:,} ready" in note and f"{before['looks'] + before['pieces']:,} left" in note, note
+    assert page.locator('#cacheStay').is_visible()
+    page.locator('#cachePictures').uncheck()
+    assert page.locator('#cacheStay').is_hidden()
+    page.locator('#cachePictures').check()
     out['plan'] = before
     tables = page.evaluate('viewer.pageTables()')
     # a few of each, drawn: kept by the server, the tables as they were
@@ -73,12 +77,12 @@ def check_precache_pictures(browser, url, open_viewer):
     page.locator('#cacheStart').click()
     page.wait_for_selector('#cacheDrawBar:not([hidden])', timeout=60000)
     status = page.locator('#cacheStatus').inner_text()
-    assert 'drawn in this page' in status, status
+    assert 'leaves the job running' in status and page.locator('#cacheStay').is_visible(), status
     assert page.locator('#cacheBar').is_hidden()        # (the server's bar: nothing asked of it)
     page.wait_for_function("viewer.precachePictures.state().done > 0", timeout=120000)
     page.locator('#cacheCancel').click()
     page.wait_for_function("viewer.precachePictures.state().state === 'cancelled'", timeout=60000)
-    page.wait_for_function("!document.querySelector('#cacheStatus').textContent.includes('leave it open')", timeout=60000)
+    page.wait_for_function("document.querySelector('#cacheStatus').textContent.includes('cancelled')", timeout=60000)
     status = page.locator('#cacheStatus').inner_text()
     assert 'cancelled' in status and 'stay' in status, status
     assert page.locator('#cacheStart').inner_text() == 'Carry on'

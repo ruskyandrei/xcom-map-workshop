@@ -53,10 +53,10 @@ def open_model(page, aid):
 
 
 def collision_fold(page):
-    fold = page.locator('#assetPanel details', has=page.locator('summary', has_text='Collision')).first
-    if not fold.evaluate('d => d.open'):
-        fold.locator('summary').click()
-    return fold
+    panel = page.locator('#assetPanel')
+    if panel.get_attribute('data-mode') != 'Collision':
+        panel.locator('button', has_text='Show collision').click()
+    return panel.locator('.modebody')
 
 
 def tiles_counts(page):
@@ -66,7 +66,7 @@ def tiles_counts(page):
 def check_edits(page):
     """Added, moved Snap off and on, turned, sized, typed, copied and deleted, undone and redone, picked and let go."""
     fold = collision_fold(page)
-    fold.locator('.seg button', has_text='My boxes').click()
+    fold.locator('[aria-label="Collision mode"]').select_option('own')
     page.wait_for_function("() => viewer.assetView.info().edit.collision.mode === 'own'", timeout=10000)
     assert 'No boxes yet' in collision_fold(page).inner_text()
     collision_fold(page).locator('button', has_text='Add box').click()

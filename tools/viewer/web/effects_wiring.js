@@ -21,6 +21,7 @@
 // (the kinds shown, the likenesses and the hover pane); what other areas read or set (the view's switch, the markers
 // drawn, the redraw asked, the Wave preview's player, the likeness's switch and count) is editor_state.js's.
 import * as THREE from 'three';
+import { soundProfile } from './panel_graphics.js';
 import { clock } from './build_queue.js';
 import { partCleared } from './clear_parts.js';
 import { onHub } from './edit_hub.js';
@@ -727,6 +728,7 @@ export function createEffectsWiring({ $, cleanupGhostly, cleanupHidden, actorPos
     const wrap = text(parent, 'label', label);
     wrap.title = title;
     const input = document.createElement('input');
+    input.setAttribute('aria-label', title || label);
     input.type = 'number'; input.step = step; input.value = String(fixed(value, 4));
     input.onchange = () => {
       const v = Number(input.value);
@@ -754,36 +756,89 @@ export function createEffectsWiring({ $, cleanupGhostly, cleanupHidden, actorPos
       if (values.scale != null) { const b = text(line, 'button', 'Reset'); b.type = 'button'; b.onclick = () => changeEffectValues(root, { scale: undefined }); }
       const controls = parameterControls(base, effectSystemsOf(o), values.parameters ?? {});
       if (controls.length) text(box, 'div', 'Particle parameters', 'posehead').title = 'Values its particle system reads by name: a parameter the effect saves keeps its kind; one it doesn\'t is set in the kind its system reads';
-      for (const c of controls) effectParameterRow(box, root, c);
+      particleControls(box, root, controls);
       return;
     }
-    const v = now.values ?? {};
+    soundControls(box, root, now.values ?? {}, values, base);
+  }
+  // The displayed choice belongs to this actor. A range that already varies must stay visible.
+  const variableSounds = new WeakSet(), openParameters = new WeakSet();
+  function soundControls(box, root, v, values, base) {
+    const near = v.radiusMin ?? 0, far = v.radiusMax ?? 0;
+    const profile = soundProfile(near, far);
     const reach = text(box, 'div', '', 'valueline');
-    text(reach, 'span', `Heard fully within ${Math.round(v.radiusMin ?? 0)}, fading out by ${Math.round(v.radiusMax ?? 0)} units`);
+    text(reach, 'span', `Full to ${fixed(near)} · Silent at ${fixed(far)} units`);
     reach.title = 'Drag the handles on its spheres to change where it is heard';
-    if (values.radiusMin != null || values.radiusMax != null) { const b = text(reach, 'button', 'Reset'); b.type = 'button'; b.onclick = () => changeEffectValues(root, { radiusMin: undefined, radiusMax: undefined }); }
+    if (values.radiusMin != null || values.radiusMax != null) {
+      const b = text(reach, 'button', 'Reset'); b.type = 'button';
+      b.onclick = () => changeEffectValues(root, { radiusMin: undefined, radiusMax: undefined });
+    }
+    if (profile) {
+      const graph = $('soundGraph').content.firstElementChild.cloneNode(true);
+      graph.querySelector('path').setAttribute('d', profile.path);
+      graph.querySelector('line').setAttribute('x1', profile.x);
+      graph.querySelector('line').setAttribute('x2', profile.x);
+      box.append(graph);
+    }
+    const different = ['volume', 'pitch'].some(k => (v[k+'Min'] ?? 1) !== (v[k+'Max'] ?? 1));
+    const ranges = different || variableSounds.has(root);
+    if (!different) {
+      const label = text(box, 'label', '', 'check');
+      const toggle = document.createElement('input');
+      toggle.type = 'checkbox'; toggle.checked = ranges;
+      toggle.onchange = () => {
+        if (toggle.checked) variableSounds.add(root); else variableSounds.delete(root);
+        effectPanel();
+        $('effectRanges')?.focus({ preventScroll: true });
+      };
+      toggle.id = 'effectRanges';
+      label.append(toggle, ' Vary volume or pitch');
+    }
     for (const [key, label, [lo, hi]] of [['volume', 'Volume', VALUE_LIMITS.volume], ['pitch', 'Pitch', VALUE_LIMITS.pitch]]) {
       const row = text(box, 'div', '', 'valuepair');
-      text(row, 'span', label, 'name');
+      if (ranges) text(row, 'span', label, 'name');
       const pair = [v[`${key}Min`] ?? 1, v[`${key}Max`] ?? 1];
       const commit = (k, x) => {
-        const next = [...pair]; next[k] = x;
+        const next = ranges ? [...pair] : [x, x]; next[k] = x;
         if (next[0] > next[1]) next[1 - k] = x;
         const same = next[0] === (base.values?.[`${key}Min`]) && next[1] === (base.values?.[`${key}Max`]);
         changeEffectValues(root, { [key]: same ? undefined : next });
       };
-      numberField(row, 'least', pair[0], { lo, hi, title: `The least ${key} it plays at (${lo} to ${hi}): each time it plays, the game picks one between least and most`, onCommit: x => commit(0, x) });
-      numberField(row, 'most', pair[1], { lo, hi, title: `The most ${key} it plays at (${lo} to ${hi})`, onCommit: x => commit(1, x) });
+      numberField(row, ranges ? 'Min' : label, pair[0], { lo, hi, title: !ranges ? label + ' · fixed value' : `The least ${key} it plays at (${lo} to ${hi}): each time it plays, the game picks one between least and most`, onCommit: x => commit(0, x) });
+      if (ranges) numberField(row, 'Max', pair[1], { lo, hi, title: `The most ${key} it plays at (${lo} to ${hi})`, onCommit: x => commit(1, x) });
       if (values[key]) { const b = text(row, 'button', '↺'); b.type = 'button'; b.title = 'As the map has it'; b.onclick = () => changeEffectValues(root, { [key]: undefined }); }
     }
   }
+  function particleControls(box, root, controls) {
+    const main = [], extra = [];
+    for (const c of controls) {
+      const quick = c.control === 'colour' || c.control === 'tint' || /brightness|^spawn$/i.test(c.name);
+      (quick ? main : extra).push(c);
+    }
+    if (!main.length || extra.length < 2 || controls.length <= 6) {
+      for (const c of controls) effectParameterRow(box, root, c);
+      return;
+    }
+    for (const c of main) effectParameterRow(box, root, c);
+    const fold = text(box, 'details', '', 'fold');
+    const summary = text(fold, 'summary', 'More parameters');
+    text(summary, 'span', String(extra.length), 'foldval');
+    fold.open = openParameters.has(root);
+    fold.ontoggle = () => {
+      if (fold.open) openParameters.add(root); else openParameters.delete(root);
+    };
+    for (const c of extra) effectParameterRow(fold, root, c);
+  }
   function effectParameterRow(box, root, c) {
     const row = text(box, 'div', '', `effectvalue${c.edited ? ' edited' : ''}`);
-    text(row, 'span', c.name, 'name');
+    row.dataset.parameter = c.name;
+    row.title = c.name;
+    text(row, 'span', c.name.replace(/_/g, ' ').replace(/Color\b/g, 'Colour'), 'name');
     const set = value => changeEffectValues(root, { parameters: { [c.name]: value } });
     if (c.readOnly) { row.classList.add('odd'); row.title = `Kept as the map has it: ${c.readOnly}`; text(row, 'span', '—', 'value'); return; }
     if (c.control === 'scalar') {
       const slider = document.createElement('input');
+      slider.setAttribute('aria-label', c.name);
       slider.type = 'range'; slider.min = String(c.guide[0]); slider.max = String(c.guide[1]); slider.step = 'any'; slider.value = String(c.value);
       const field = numberField(row, '', c.value, { title: `${c.name}: a number`, onCommit: set });
       slider.oninput = () => { field.value = String(fixed(slider.value, 4)); };
@@ -791,7 +846,12 @@ export function createEffectsWiring({ $, cleanupGhostly, cleanupHidden, actorPos
       row.insertBefore(slider, field.parentElement);
     } else if (c.control === 'vector') {
       const parts = c.channels ? [['r', 'red'], ['g', 'green'], ['b', 'blue']] : [['x', 'x'], ['y', 'y'], ['z', 'z']];
-      parts.forEach(([label, part], k) => numberField(row, label, c.value[k], { title: `${c.name}: its ${part}`, onCommit: v => { const next = [...c.value]; next[k] = v; set(next); } }));
+      parts.forEach(([label, part], k) => {
+        const field = numberField(row, label.toUpperCase(), c.value[k], { title: `${c.name}: its ${part}`, onCommit: v => {
+          const next = [...c.value]; next[k] = v; set(next);
+        } });
+        if (!c.channels) field.parentElement.classList.add('axis-' + label);
+      });
     } else if (c.control === 'tint') {
       const { colour, strength } = tintOf(c.value);
       const swatch = document.createElement('input');

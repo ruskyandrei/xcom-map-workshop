@@ -253,9 +253,9 @@ export function createWreckView({ $, alongLine, camera, changed = () => {}, cont
   function playing_(on) { playing = on; showWreck(); if (assetWreck) drawWhole(); }
 
   // the Views list's switches of the Wreck view
-  $('wreckOutline').onchange = e => { outlineOn = e.target.checked; drawWhole(); e.target.blur(); };
+  $('wreckOutline').onchange = e => { outlineOn = e.target.checked; drawWhole(); e.target.blur(); render(); };
   for (const b of $('wreckTilesOf').querySelectorAll('button')) {
-    b.onclick = () => { tilesOfNow = b.dataset.of; for (const x of $('wreckTilesOf').querySelectorAll('button')) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); } drawTiles(); };
+    b.onclick = () => { tilesOfNow = b.dataset.of; for (const x of $('wreckTilesOf').querySelectorAll('button')) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); } drawTiles(); render(); };
   }
 
   return {

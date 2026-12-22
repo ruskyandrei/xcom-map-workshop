@@ -124,7 +124,7 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, model
     zoneMaterialOf: (id, zone) => zones.zoneMaterialOf(id, zone),
     // the zone rows a made piece's section shows (stage M4: zone_rows_wiring.js), the row picked and the picker's side
     zoneRowsState: () => [...document.querySelectorAll('#inspector .lightbox:not([hidden]) .facerow[data-zone]')]
-      .filter(el => el.offsetParent !== null || el.closest('details:not([open])'))
+      .filter(el => el.offsetParent !== null || el.closest('details:not([open]), #wallFaceRows:not([hidden])'))
       .map(el => ({ zone: el.dataset.zone, label: el.querySelector('.zonelabel')?.textContent ?? '', name: el.querySelector('.facename')?.textContent ?? '',
                     words: el.querySelector('.facewords')?.textContent ?? '', chip: el.querySelector('.zonechip')?.hidden === false ? el.querySelector('.zonechip').textContent : null,
                     reset: el.querySelector('.facereset')?.hidden === false, choose: el.querySelector('.zonechoose, .facechoose')?.hidden === false,

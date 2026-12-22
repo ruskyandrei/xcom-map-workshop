@@ -18,6 +18,8 @@ import { sendPng } from './api.js';
 import { CHIPS, cardWords, groupsOf, MINE_EMPTY, mineRows, pointerWords, samplePictureKey, settingsOf, shownRows,
          statusWords } from './material_side.js';
 
+import { pickerStar } from './library_controls.js';
+
 const FAVOURITES = 'workshop.materialFavourites';
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
 
@@ -76,13 +78,9 @@ export function createMaterialSide({ grid, find, setting, favOnly, picture: PICT
     if (flat) picture.append(el('img', { alt: '', draggable: false, className: 'swatch' }));
     else if (row.swatch || row.sample) picture.append(el('img', { src: row.sample ?? `/materials/swatches/${row.swatch}.png`, alt: '', draggable: false, className: 'swatch' }));
     else picture.append(el('span', { className: 'lookwait', textContent: 'Drawing…' }));
-    const star = el('span', { className: 'lookstar', textContent: '★', title: 'A favourite: starred materials show with Favourites only' });
-    star.classList.toggle('on', isFavourite(row.path));
-    star.addEventListener('click', e => {
-      e.stopPropagation();
-      if (favourites.has(row.path)) favourites.delete(row.path); else favourites.add(row.path);
+    const star = pickerStar(row.name, isFavourite(row.path), active => {
+      if (active) favourites.add(row.path); else favourites.delete(row.path);
       remember(FAVOURITES, JSON.stringify([...favourites]));
-      star.classList.toggle('on', favourites.has(row.path));
       if (favOnly.checked) render();
     });
     const tags = el('span', { className: 'looktags' }, ...words.tags.map(([text, why]) => el('span', { className: 'tag', textContent: text, title: why })));
@@ -144,11 +142,11 @@ export function createMaterialSide({ grid, find, setting, favOnly, picture: PICT
     if (!spec) return;
     if (hovered) { statusText.textContent = pointerWords(hovered, spec.here); showThem.hidden = true; return; }
     if (!answer) { statusText.textContent = error ?? 'Reading the game\'s materials…'; showThem.hidden = true; return; }
-    const offered = answer.offered, refused = answer.refused;
+    const { offered, refused } = answer;
     const drawable = shownCards.filter(c => c.row.status === 'offered');
     const done = drawable.filter(c => c.state === 'shown' || c.state === 'swatch' || kept?.has(c.pk) || failed.has(c.pk)).length;
     statusText.textContent = statusWords({ offered, refused, on: spec.on, shown: countShown(), refusedShown,
-                                           drawn: { done, of: drawable.length }, does: spec.does, words: Boolean(find.value.trim()) });
+                                           drawn: { done, of: drawable.length }, does: spec.scope ? null : spec.does, words: Boolean(find.value.trim()) });
     showThem.hidden = !refused;
     showThem.textContent = refusedShown ? 'Hide them' : 'Show them';
     showThem.title = refusedShown ? 'Hide the materials that can\'t go here' : 'List the materials that can\'t go on this kind of piece, last, each with why';
@@ -236,7 +234,10 @@ export function createMaterialSide({ grid, find, setting, favOnly, picture: PICT
       loadKept().then(k => { kept = k; render(); });
       next.list().then(a => {
         if (spec !== next) return;
-        answer = a;
+        // Server totals count the game's rows only. Both the header and status include the user's own.
+        const mine = a.mine ?? [], available = mine.filter(row => row.status === 'offered').length;
+        answer = { ...a, offered: a.offered + available, refused: a.refused + mine.length - available };
+        next.onCount?.(answer.offered);
         if (visible) settingsNow();
         render();
       }, e => { if (spec === next) { error = e?.message ?? String(e); render(); } });

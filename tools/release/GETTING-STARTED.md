@@ -61,8 +61,8 @@ connection and no Unreal tools.
 - Unpack it anywhere and run **XCOM Map Workshop.cmd**.
 - On its first start the editor asks for the game folder in the browser (the same choice as Setup's page).
 
-To change the game folder later: Settings (the gear) → **Game install and checks…**. That dialog also lists the editor's
-checks, if something seems wrong.
+To switch game folders, open **Settings → Game install and checks… → Change install**.
+Pick a folder or use **Browse…**, then select **Use this install**. Expand **Checks** for setup details.
 
 ## New in this version
 
@@ -327,10 +327,11 @@ What to know:
 
 ## Using your own models and materials
 
-1. In a map, choose **Map → An asset…**. Drop a static `.glb` model into the window or use
+1. In a map, choose **Map → Assets…**. Drop a static `.glb` model into the window or use
    **Import…**. The editor checks the file before saving it. For Blender, see `Models from Blender.md`.
 2. Open the model to check its size, pivot, collision and materials. Save your changes, return to the
    map and press **P**. Pick **Models**, choose the model and click to place it.
+   Expand **Filters & sort** to find a tag, show favourites or change the order.
 3. To make a material, drop pictures on the **Assets** side of the Open window. Save the draft, then
    choose the material for a model slot or a surface on a wall, floor, roof or ground shape.
    Save a wall's look to reuse the finish while keeping each wall's dimensions, cap and openings.
@@ -356,53 +357,62 @@ When you share an editable project, send its assets with it. A player using the 
 
 ## Using prefabs
 
-Open **Add a piece → Prefabs → New** for a blank prefab workspace, or save a selection from a map. Prefabs can
+Open **Add → Prefabs → ••• → New prefab** for a blank workspace, or choose **Save selection…** in that menu. Prefabs can
 be edited, shared and placed in other maps. To share one, choose **Open → Prefabs**, select its card
 and click **Export**. Leave **Include assets** checked to send the prefab, models and picture materials in
 one ZIP. Check for any missing files. A JSON file alone requires the recipient to have the same assets.
-In the builder, **Prefab → Test in game** tests the current
-workspace on a lit stage. When you open or place a prefab with missing pieces, the editor looks for the same
+In the builder, choose **Test in game…** to review the squad and lighting, then **Build and launch game**
+to try the current prefab on a lit stage. When you open or place a prefab with missing pieces, the editor looks for the same
 recipes in your install and warns about any it can't load. After scanning **All maps**, you can retry with
 **Prefab → Find missing pieces** in the builder.
 
 ## Making a variant
 
-1. **Choose a base map** (the Map button, or M). The map browser lists every map your install plays, by mission
-   type. The first time you open a map, the editor reads it from the game, which takes about half a minute.
-   A map from elsewhere (a converted map, a map pack's, one you built) comes in with **Import…** at the foot of the
-   map browser (several files can be picked at once): it is copied into your imported maps, listed under **Imported**, and then opened, built and played
-   like a map of the game. Its pieces join the Add panel's **All maps**, tagged **Imported**, to place in any map.
-   Nothing goes into the game until a project on it is built or played.
+1. **Choose a base map** with **Map → Maps…** or **M**. Each map appears once with its missions.
+   Filter by mission or search by name or package. The first time you open a map, the editor reads it from the
+   game, which takes about half a minute. To use a map from elsewhere, choose **Import…** beside **New map…**.
+   Select one or more packages. The editor copies them to your library. Select **Imported** in the mission
+   filter to find them. Their pieces join **Add → All maps** with an **Imported** label.
 2. **Edit:**
    - **Select:** click a piece (Ctrl or Shift+click adds to the selection).
    - **Move or turn:** G moves, R rotates; drag the arrows or rings. With Snap at 96, cars, doors, ladders, vans
      and walls keep to whole tiles and quarter turns, where they build exactly.
    - **Delete:** the Delete key.
    - **Copy:** Ctrl+C, then Ctrl+V; click to place the copy. Or hold Shift as you take a move handle.
-   - **Add:** P opens the piece list: this map's pieces, all maps' and your prefabs. Click one, then click in the view.
+   - Press **P** to add pieces, prefabs or models. Expand **Filters & sort** to narrow the piece list.
+     Click a result, then click in the view to place it. For a custom shape, choose **This map → Draw…**.
+   - Press **Ctrl+F** to find an actor or mesh. Search by its displayed name or exact identifier.
+   - For a destructible piece, expand **Damage** to change **Durability** or set starting damage.
    - The **?** button lists every control, and links to the user guide.
 3. **Save** your edits as a project (Ctrl+S, then give it a name). Until then they are only a trial. Under the name,
    the Save window shows the map's name in the game: your project's name as one word, at most 24 characters
    (`Commercial restaurant fix` builds as `CommercialRestaurantFix`), numbered when another project or map has it.
    It stays the same once saved; **Save as…** under a new name makes a new project with a name of its own.
-4. **Build…** (Ctrl+B) opens a small panel, then saves the project and makes the variant.
-   - **Bake the lighting** is off by default. The build then takes seconds, and pathing, cover and line of sight in
-     the game are right, but the lighting around your changes isn't. Use it to try a layout in the game.
-   - Tick it when the map looks the way you want. That build takes a few minutes for a small edit, while the editor
-     relights the map around your changes.
+4. **Build** (Ctrl+B) opens the build options. Choose **Build** to save changes and make the variant.
+   - **Quick build** updates pathing, cover and line of sight in seconds. Choose **Bake lighting** when
+     you want the lighting and shadows to match the new layout.
+   - Choose **256 px** or **512 px** for **Ground paint**. The larger size keeps more detail up close.
+   - In **Size breakdown**, switch between **Memory** and **On disk** to see which custom assets cost
+     the most. Use the measured package totals for actual file sizes.
    - The variant goes in the editor's `builds\<variant name>\` folder.
    - Its `README.txt` says what each file is and lists the config lines the game needs.
-   - **Cancel the build** stops it; the last good build stays as it was.
+   - **Cancel build** stops the build and keeps the last good package.
+
+For several projects, open **Project → Manage projects…**. A folder checkbox includes all matching
+projects inside it, even when collapsed. **Whole folder** also includes projects hidden by the current
+search or filter. **Select all shown** covers only the listed project rows.
+Filtering keeps hidden selections. Choose **Build**, **Install** or **Export pack** and check the final count.
+Install and export skip projects without a build and those still building. **Set all…** changes only maps
+that support both **Additional** and **Replace**.
 
 ## Playing it
 
 Close XCOM first. Then:
 
-- **Play** (in the header) starts XCOM **straight in a battle** on the open project's latest build: pick
-  Enemy Within in the game's launcher (if yours still shows it), and the battle starts by itself with the test squad (below). There is no campaign
-  to start, and nothing of the game's own is changed.
-  - It opens the same panel as Build: **Build and play** builds first (Bake the lighting off by default), and
-    **Play last build** plays the last build as it is, when that is of what is on screen.
+- Choose **Play** in the header. With no saved project open, Play uses the original map and ignores trial edits.
+  For a saved project, **Play last build** uses the current package. To change build settings, expand
+  **Rebuild first** and choose **Build and play**. When a build is required, the options are already visible.
+  - Check the target game folder before starting. If XCOM's launcher appears, choose **Enemy Within**.
   - A finished build's window has **Play in game** too: it plays the build just made.
   - It copies the build's files into the game and adds one line to `DefaultMaps.ini`: a record for the variant under
     its own name, out of the rotation (and, on Long War, the landing-zone lines).
@@ -411,8 +421,8 @@ Close XCOM first. Then:
   - While you play, the game rewrites its `XComContent.ini` with the test squad in it. The editor keeps that file
     aside and puts it back when the game closes, so leave the editor open until then (if it was closed, the file goes
     back when the editor next starts).
-- **Game maps… → Undo everything** (the Game menu, on Play's arrow) takes it all back out: the config files end as
-  they were, byte for byte.
+- To restore all records and remove editor builds and landing zones, use Play's arrow and choose
+  **Game maps… → Bulk changes → Undo everything**. This also affects records outside the current filter.
 
 With a map open and no project, Play in game plays the original map, without edits, which is handy to compare; nothing
 is installed for it (but a copy of the map record for Basic Training, the tutorial's map, whose records the game
@@ -420,13 +430,15 @@ keeps switched off).
 
 The test battle is the mission the header's **Mission** picker shows (the play window can change it): the map's
 landing for it, four pods of Sectoids and the test squad. It is not a campaign mission. It can't be saved unless you
-tick **Enable saving** in the play window: XCOM then opens at its main menu and F5 starts the battle, which you can
+tick **Allow battle saves** in the play window: XCOM then opens at its main menu and F5 starts the battle, which you can
 save and load.
 
-**Test squad setup…** (the Game menu, on Play's arrow) sets the squad every Play in game lands with: one to eight units, each with its kind (soldier, MEC trooper or SHIV), name, class, rank, look,
-armour, weapons, items, perks and base stats, chosen from the install's own lists. Until you save one, it is six
+Choose **Edit squad…** in Play or **Test squad setup…** on Play's arrow to set the squad used for tests.
+Under **Identity & appearance**, choose each unit's kind (soldier, MEC trooper or SHIV), name, class, rank badge
+and appearance. Choose equipment in the main panel and expand **Perks & stats** for individual values.
+Until you save a squad, the editor uses six
 squaddies. Errors (an armour with no body, a MEC without its gun) stop a play; warnings say what the game will do
-with something odd. **Export…** and **Import…** share a squad as a `.xcomsquad.json` file. On plain Enemy Within and
+with something odd. Open **Squad options** to **Export…** or **Import…** a `.xcomsquad.json` file. On plain Enemy Within and
 Long War without Rebalance the squad holds soldiers only, six at most. The squad is kept in
 `Documents\XCOM Map Workshop\test-squad.json`.
 
@@ -480,7 +492,7 @@ records are out of rotation.
   and tick **Spawn points and objectives**) and drag its arrows: it moves with its group, in the Build's own copy of the mission's stream. Under Long War the bomb and its power nodes go where its bomb rules put them anyway.
 - **The squad may land on a new piece.** Keep copies off the soldier tiles, or move the landing zone (Shift+Z).
 - **The editor's colours are approximate.** The game's lighting comes from the Build.
-- **Light edits need Bake the lighting.** Without it, a build makes them in the map but doesn't bake them. A deleted
+- **Choose Bake lighting for light edits.** Without it, a build makes them in the map but doesn't bake them. A deleted
   or changed light's old pool stays on the floor and walls, and a new light has no pool of its own.
 - **The test squad on plain Enemy Within** holds soldiers only (no MECs or SHIVs).
 - **Projects may not open in the next version.** Keep your builds: those play regardless.
@@ -524,7 +536,7 @@ box, the editor's log of this session and the one before (what was done, what we
 the settings with the Game install and checks, and the open project with its last build's logs. It goes into
 `Documents\XCOM Map Workshop\bug reports`; **Show in folder** selects it in Windows Explorer. Send that zip, with what
 you saw (a screenshot helps). Every folder of your computer in it is written as a placeholder, and nothing is sent by
-the editor itself. When something is slow, tick **Record in detail** in the Settings menu, do it again, then save the
+the editor itself. When something is slow, tick **Record detailed log** in the Settings menu, do it again, then save the
 report: the log then keeps every request and the frame times every five seconds, until the editor restarts.
 
 The log itself is kept in `Documents\XCOM Map Workshop\logs`, one file per start of the editor (the last 20).

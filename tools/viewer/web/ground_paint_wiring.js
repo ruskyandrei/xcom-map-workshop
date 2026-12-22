@@ -1,6 +1,7 @@
 // Paint shares the piece inspector, the made-piece undo path and the Build's ground mesh.
 import * as THREE from 'three';
 import { assetOpen, builder, builderMode, data, lookPicking, project, roots, selected, setTileKey, snapMode, starterSurface, tacticalOn } from './editor_state.js';
+import { showBrush } from './panel_graphics.js';
 import { surfaceSteps } from './made_mapping.js';
 import { paintFits, floorLimit, floorPalette, textureTarget } from './surface_paint.js';
 import { stepsOf, stepped } from './snap_steps.js';
@@ -43,7 +44,10 @@ export function createGroundPaint(options) {
     const generated = root?.userData.source?.added?.generated;
     const target = plane ? $('starterBox') : generated?.slab ? $('slabBox')
       : generated?.shell?.role === 'ground' ? $('shellBox') : home;
-    if (fold.parentElement !== target) target.insertBefore(fold, target === home ? sibling : null);
+    if (fold.parentElement !== target) {
+      if ($('paintWhy').parentElement !== fold) fold.insertBefore($('paintWhy'), $('paintTools'));
+      target.insertBefore(fold, target === home ? sibling : null);
+    }
     if (plane || target === $('shellBox')) panel(root);
   }
   const queue = paintQueue(commit, count => {
@@ -80,6 +84,7 @@ export function createGroundPaint(options) {
       $(input.id + 'Bar').value = brush[key];
     }
     $('paintShape').value = brush.shape;
+    showBrush($('brushSample'), brush);
     $('paintSeed').value = brush.seed;
     $('paintScatter').checked = brush.scatter;
     $('paintSmoothHelp').hidden = brush.mode !== 'smooth';
@@ -152,6 +157,15 @@ export function createGroundPaint(options) {
     $('paintTools').hidden = Boolean(problem);
     $('paintWhy').textContent = problem;
     $('paintWhy').hidden = !problem;
+    // A single unavailable reason belongs next to the surface. Keep selectors accessible if they can fix it.
+    const inline = problem && $('paintChartRow').hidden && $('paintScopeRow').hidden;
+    if (inline) {
+      fold.before($('paintWhy'));
+      fold.open = false;
+    } else if ($('paintWhy').parentElement !== fold) {
+      fold.insertBefore($('paintWhy'), $('paintTools'));
+    }
+    fold.hidden = Boolean(inline);
     const count = strokes(root).length;
     $('paintSummary').textContent = problem ? 'Unavailable' : many ? many.owners.length + ' tops' : count ? `Top · ${count}` : 'Top';
     if (problem) return;

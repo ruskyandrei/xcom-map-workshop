@@ -146,16 +146,22 @@ export function createMapImport({ els, onImported, say }) {
       row.lastChild.title = words;
       return row;
     }));
-    els.notes.replaceChildren(...read.notes.map(n => element('p', 'lightnote warn', n)));
-    els.notes.hidden = !read.notes.length;
-    els.where.textContent = `The map and what was found beside it are copied into your library${read.library ? ` (${read.library})` : ''}. `
-      + 'The file you picked can be moved or deleted afterwards. Nothing is put into the game until a project on it is built or played.';
+    const warnings = read.caches.filter(c => c.state === 'missing').map(c =>
+      `${plural(c.textures, 'texture')} may be missing. Put ${c.name}.tfc beside the map and select the package again.`);
+    const notes = [...warnings, ...read.notes];
+    els.notes.replaceChildren(...notes.map(n => element('p', 'lightnote warn', n)));
+    els.notes.hidden = !notes.length;
+    const details = els.name.closest('details');
+    details.open = !name.free || foundRows(read).some(([kind]) => kind === 'warn');
+    details.querySelector('.foldval').textContent = name.value + (name.free ? ' · Available' : ' · Name taken');
+    els.nameNote.classList.toggle('warn', !name.free);
+    els.where.textContent = `Copies the package and supporting files to ${read.library || 'Imported maps'}. Nothing is put into the game.`;
     message(null);
   }
   function renderMissions() {
     const found = read.records.count > 0;
     const kinds = found ? [...new Map(read.records.missions.map(m => [m.label, m])).values()].map(m => ({ kind: m.type, label: m.label, on: true }))
-      : read.missionKinds.map(k => ({ kind: k.kind, label: k.label + (k.lwr ? ' (Long War)' : ''), title: k.needs, on: k.kind === 'Abduction' }));
+      : read.missionKinds.map(k => ({ kind: k.kind, label: k.label + (k.lwr ? ' · Long War only' : ''), title: k.needs, on: k.kind === 'Abduction' }));
     els.missions.replaceChildren(...kinds.map(k => {
       const label = element('label', 'check');
       const box = Object.assign(document.createElement('input'), { type: 'checkbox', checked: k.on, value: k.kind, disabled: found });
@@ -164,8 +170,8 @@ export function createMapImport({ els, onImported, say }) {
       label.append(box, document.createTextNode(` ${k.label}`));
       return label;
     }));
-    els.missionsNote.textContent = found ? 'Ticked from the records found beside the file.'
-      : 'No record was found beside the file: its records are made from the game\'s own for the missions ticked. With none ticked it is listed under Other.';
+    els.missionsNote.textContent = found ? 'Missions are fixed by the records beside this file.'
+      : 'No records found. Choose missions or leave all unticked to list the map under Other.';
   }
 
   async function submit() {

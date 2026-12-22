@@ -12,8 +12,7 @@
 // on and fixed, its reason as the tooltip.
 // A play also names the test squad it lands with (squad.js): a line under the mission that opens Test squad setup,
 // refreshed when the squad is saved there (setSquad).
-// What the user's assets add to the map (the asset library plan, 10.8; design 4B): a forecast box above the foot, for a
-// project or prefab that places assets (weight_box.js). Each name opens its inspector.
+// The package measurement is separate from the current document's forecast (weight_box.js).
 import { savingDefault } from './storage.js';
 import { drawWeightBox } from './weight_box.js';
 import { setParagraphs } from './missions.js';
@@ -22,7 +21,7 @@ import { text } from './dom_words.js';
 import { clock } from './build_queue.js';
 
 export const savingHelp = key => `XCOM opens at its main menu: press ${key} there to start the battle.`;
-const SAVING_OFF = 'Off: the battle starts by itself and can\'t be saved.';
+const SAVING_OFF = 'Starts automatically. Saving is off.';
 
 /** Compare actual package names. An added mission alone does not break an older name. */
 export function identitySummary({ plan, previous = [] }, { imported }) {
@@ -73,7 +72,7 @@ export function packageChoices(paint256, quick = false) {
  *  mission row: missionRow, mission (the select), missionNote, the saving row: savingRow, saving (the checkbox),
  *  savingHelp, and the squad's line: squadRow, squad (its button). onSquad(): the squad's line was clicked. */
 export function createBuildOptions({ els, onSquad = null, onAsset = null }) {
-  let identityBox = null, weightAsked = null, reportSize = null, paintChosen = false;
+  let identityBox = null, weightAsked = null, reportSize = null, paintChosen = false, canReuse = false;
   let lastFocus = null, times = {}, onBuild = null, onLast = null, noteOf = null, building = true;
   let savingOf = null, savingWanted = false;      // savingOf: show's `saving`, or null (no saving row)
   function hide() {
@@ -83,7 +82,14 @@ export function createBuildOptions({ els, onSquad = null, onAsset = null }) {
     lastFocus?.focus?.();
   }
   function updateSize() {
-    reportSize?.({ quick: !els.bake.checked, compact: true, paint256: Boolean(els.paint256?.checked) });
+    if (els.paint512) els.paint512.checked = !els.paint256.checked;
+    const reuse = canReuse && !els.rebuild.open;
+    els.last.hidden = !reuse;
+    els.ok.hidden = reuse;
+    els.last.classList.toggle('primary', reuse);
+    els.ok.classList.toggle('primary', !reuse);
+    if (canReuse) els.rebuildToggle.lastElementChild.textContent = reuse ? 'Optional' : 'Replaces last package';
+    reportSize?.(reuse ? null : { quick: !els.bake.checked, compact: true, paint256: Boolean(els.paint256?.checked) });
   }
   // Paint resolution follows Bake until the author sets it for this build.
   function updateMode() {
@@ -91,7 +97,7 @@ export function createBuildOptions({ els, onSquad = null, onAsset = null }) {
     updateSize();
     if (!building) { els.estimate.textContent = ''; return; }
     const bake = els.bake.checked, last = bake ? times.full : times.quick;
-    els.estimate.textContent = last ? `About ${clock(last)}, going by its last ${bake ? 'baked' : 'unbaked'} build`
+    els.estimate.textContent = last ? `≈${clock(last)} · last ${bake ? 'baked' : 'quick'} build`
       : bake ? 'Several minutes' : 'A few seconds';
   }
   // the saving row: fixed on (with the reason as its tooltip) for a mission that needs it, else what was ticked; the
@@ -102,7 +108,7 @@ export function createBuildOptions({ els, onSquad = null, onAsset = null }) {
     els.saving.checked = Boolean(forced) || savingWanted;
     els.saving.disabled = Boolean(forced);
     els.savingRow.title = els.saving.title = forced ?? 'Start the game at its main menu first, so the battle can be saved and loaded';
-    els.savingHelp.textContent = els.saving.checked ? savingHelp(savingOf.key ?? 'F5') : SAVING_OFF;
+    els.savingHelp.textContent = els.saving.checked ? [forced, savingHelp(savingOf.key ?? 'F5')].filter(Boolean).join(' ') : SAVING_OFF;
   }
   // the line under the mission: what is known of that kind played this way
   function missionChanged() {
@@ -117,7 +123,8 @@ export function createBuildOptions({ els, onSquad = null, onAsset = null }) {
     if (!els.squadRow) return;
     els.squadRow.hidden = !line;
     if (!line) return;
-    els.squad.textContent = line.text;
+    els.squadName.textContent = line.text;
+    els.squadName.classList.toggle('warn', Boolean(line.warn));
     els.squad.title = `${line.title}. Click for Test squad setup`;
     els.squad.classList.toggle('warn', Boolean(line.warn));
   }
@@ -140,7 +147,8 @@ export function createBuildOptions({ els, onSquad = null, onAsset = null }) {
    */
   function show({ title, note, times: seconds = {}, ok = 'Build', onBuild: buildIt, last = null, onLast: skip = null,
                   bakeNote = null, bake = false, prefabTest = false, missions = null, mission = null, missionNote = null,
-                  build = true, saving = null, squad = null, identity = null, weight = null, sizeOf = null }) {
+                  build = true, saving = null, squad = null, identity = null, weight = null, sizeOf = null,
+                  consequence = '', destination = '' }) {
     lastFocus = document.activeElement;
     times = seconds; onBuild = buildIt; onLast = skip; noteOf = missionNote; building = build;
     savingOf = saving; savingWanted = savingDefault();
@@ -151,17 +159,23 @@ export function createBuildOptions({ els, onSquad = null, onAsset = null }) {
     identityBox?.remove();
     identityBox = identity ? showIdentity(els.note, identity, hide) : null;
     els.ok.textContent = ok;
-    els.last.hidden = !last;
+    canReuse = Boolean(last && els.rebuild);
     if (last) els.last.textContent = last;
-    // the default is the primary button
-    els.last.classList.toggle('primary', Boolean(last));
-    els.ok.classList.toggle('primary', !last);
+    if (els.rebuild) {
+      els.rebuild.hidden = !build;
+      els.rebuildToggle.hidden = !canReuse;
+      els.rebuild.open = !canReuse;
+      els.consequence.textContent = consequence;
+      els.consequence.title = destination;
+      els.consequence.tabIndex = destination ? 0 : -1;
+      els.quick.checked = !bake;
+      els.quickName.textContent = prefabTest ? 'Quick test' : 'Quick build';
+    }
     els.bake.checked = bake;
     paintChosen = false;
     reportSize = build && !prefabTest ? sizeOf : null;
     if (els.paintRow) els.paintRow.hidden = !build || prefabTest;
     els.bakeRow.hidden = !build;
-    els.mapBakeHelp.hidden = prefabTest;
     els.testBakeHelp.hidden = !prefabTest;
     if (els.bakeNote) { els.bakeNote.hidden = !bakeNote || !build; els.bakeNote.textContent = bakeNote ?? ''; }
     if (els.missionRow) {
@@ -173,22 +187,33 @@ export function createBuildOptions({ els, onSquad = null, onAsset = null }) {
     } else savingChanged();
     if (els.weight) {
       els.weight.hidden = true;
+      els.weight.replaceChildren();
       const asked = weightAsked = weight;
       weight?.then(box => {
         if (asked !== weightAsked || els.root.hidden) return;
-        drawWeightBox(els.weight, box, { top: 3, onOpen: onAsset && ((id, kind) => { hide(); onAsset(id, kind); }) });
-      }).catch(() => null);
+        drawWeightBox(els.weight, box, { forecastFold: Boolean(els.form.querySelector('#buildDisk .wbox')),
+          onOpen: onAsset && ((id, kind) => { hide(); onAsset(id, kind); }) });
+      }).catch(() => {
+        if (asked !== weightAsked || els.root.hidden) return;
+        els.weight.hidden = false;
+        els.weight.textContent = 'Current asset forecast unavailable.';
+      });
     }
     els.root.hidden = false;
     updateMode();
-    setTimeout(() => (last ? els.last : els.ok).focus(), 0);
+    els.form.scrollTop = 0;
+    setTimeout(() => { if (!els.root.hidden) (last ? els.last : els.ok).focus({ preventScroll: true }); }, 0);
   }
   els.bake.onchange = updateMode;
+  if (els.quick) els.quick.onchange = updateMode;
+  if (els.rebuild) els.rebuild.ontoggle = () => { if (canReuse && !els.root.hidden) updateSize(); };
   if (els.paint256) els.paint256.onchange = () => { paintChosen = true; updateSize(); };
+  if (els.paint512) els.paint512.onchange = els.paint256.onchange;
   if (els.mission) els.mission.onchange = missionChanged;
   if (els.saving) els.saving.onchange = () => { if (!els.saving.disabled) savingWanted = els.saving.checked; savingChanged(); };
   els.form.onsubmit = e => {
     e.preventDefault();
+    if (canReuse && !els.rebuild.open) { els.last.onclick(); return; }
     const quick = !els.bake.checked, buildIt = onBuild, mission = chosenMission(), saving = chosenSaving();
     const choices = els.paintRow?.hidden ? {} : packageChoices(els.paint256, quick);
     hide();

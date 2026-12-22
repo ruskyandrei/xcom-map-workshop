@@ -63,6 +63,7 @@
     <symbol id="i-light"viewBox="0 0 24 24"><path d="M9.5 17.5h5M10 20.5h4"/><path d="M12 3.5a5.5 5.5 0 0 0-3.3 9.9c.8.6 1.3 1.4 1.3 2.3v1.8h4v-1.8c0-.9.5-1.7 1.3-2.3A5.5 5.5 0 0 0 12 3.5z"/></symbol>
     <symbol id="i-look" viewBox="0 0 24 24"><path d="M4 20.5V5.5l8-2 8 2v15z"/><path d="M4 10.5h16M4 15.5h16M12 10.5v5M8 15.5v5M16 15.5v5"/></symbol>
     <symbol id="i-material" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 14l5-4 4 3 3-2 4 3"/><circle cx="15.5" cy="8.5" r="1.4"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M4 3h12l5 5v13H3V3zM7 3v6h9V3M7 21v-8h10v8"/></symbol>
   </svg>
   <header>
     <div class="brand" title="XCOM Map Workshop"><img class="logo" src="logo.svg" width="30" height="30" alt="XCOM Map Workshop"></div>
@@ -95,9 +96,9 @@
       <button id="editBox" class="modifier" title="Box select (T): drag a box over the ground, stretch it by its white dots and move it by the dot in its middle, then Select takes every piece whose middle is inside" aria-label="Box select" aria-pressed="false"><svg class="i"><use href="#i-boxselect"/></svg><kbd>T</kbd></button>
       <hr>
       <div class="railfly buildrail">
-        <button id="editAdd" title="Add a piece: the pieces this map has, and those of the game's other maps (P). With the panel shut, hover for the Build menu: walls, rooms, floors, roofs and ground drawn by dragging" aria-label="Add a piece" aria-pressed="false"><svg class="i"><use href="#i-add"/></svg><kbd>P</kbd></button>
-        <div id="buildFlyout" class="panel flyout buildfly" role="menu" aria-label="Build">
-          <div class="flyhead">Build <span class="flysub">pick one, then drag it out</span></div>
+        <button id="editAdd" title="Add pieces (P) · Hover for drawing tools" aria-label="Add a piece" aria-pressed="false"><svg class="i"><use href="#i-add"/></svg><kbd>P</kbd></button>
+        <div id="buildFlyout" class="panel flyout buildfly" role="menu" aria-label="Draw">
+          <div class="flyhead">Draw <span class="flysub">Drag in the view</span></div>
           <button type="button" data-build="wall" role="menuitem" title="A wall: press on the ground at one end, drag along a tile line, let go"><svg class="bi" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="4" width="12" height="8" rx=".5"/><path d="M2 8h12M6 4v4M10 8v4"/></svg><span>Wall</span></button>
           <button type="button" data-build="room" role="menuitem" title="A room: four joined walls round a rectangle dragged out, a doorway in the side nearest you"><svg class="bi" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10"/><path d="M7 13h2"/></svg><span>Room</span></button>
           <button type="button" data-build="roomroof" role="menuitem" title="A room with a roof on its walls and a building round it, so the roof is cut away when the cursor is inside"><svg class="bi" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 7l6-4 6 4"/><rect x="3.5" y="7" width="9" height="6"/></svg><span>Room with a roof</span></button>
@@ -120,7 +121,7 @@
           <div class="viewrows">
             <button id="editNormal" class="on" type="button" title="Normal view (Shift+N): pieces are selected" aria-pressed="true"><svg class="i"><use href="#i-normal"/></svg><span>Normal</span><kbd>Shift+N</kbd></button>
             <div id="normalFlyout" class="viewsub" role="group" aria-label="Normal view">
-              <div class="flytext">Also show and select:</div>
+            <div class="flytext">Show &amp; select</div>
               <label class="check" title="The map's lights as markers, selected, moved, copied and deleted with pieces. Their values are set in the Lights view"><input id="normalLights" type="checkbox"> Lights</label>
               <label class="check" title="The project's floor boxes. A click on a box's edge, or the select box, takes its whole building with the pieces picked. Boxes are drawn and stretched in the Buildings view"><input id="boxesToggle" type="checkbox"> Floor boxes</label>
               <label class="check" title="The map's effects, sounds and lens flares as markers, selected, moved, copied, deleted and grouped with pieces where the editor changes them. The Effects view (Shift+X) shows them alone"><input id="normalEffects" type="checkbox"> Effects and sounds</label>
@@ -148,14 +149,14 @@
             <button id="editZones" type="button" title="Landing zones view (Shift+Z): the zones drawn over everything, to pick, move, turn, copy and delete. While it is on only zones are selected, never a piece" aria-pressed="false"><svg class="i"><use href="#i-zone"/></svg><span>Landing zones</span><kbd>Shift+Z</kbd></button>
             <button id="editEffects" type="button" title="Effects view (Shift+X): the map's effects, sounds and lens flares, drawn over everything. A click on one says what it is" aria-pressed="false"><svg class="i"><use href="#i-effect"/></svg><span>Effects</span><kbd>Shift+X</kbd></button>
             <div id="effectsFlyout" class="viewsub" role="group" aria-label="Effects view">
-              <div class="flytext">Show:</div>
+              <div class="flytext">Show effects</div>
               <label class="check" title="Placed particle systems: fires, steam, fireflies, a Skyranger's lights (sparks)"><input id="effectShow-effect" type="checkbox" checked> Effects</label>
               <label class="check" title="Ambient sounds: a machine's hum, traffic, a fire (speakers). A picked one shows where it is heard"><input id="effectShow-sound" type="checkbox" checked> Sounds</label>
               <label class="check" title="Lens flares: the glare of a lamp or a light (stars)"><input id="effectShow-flare" type="checkbox" checked> Lens flares</label>
             </div>
             <button id="editSpawns" type="button" title="Spawns view (Shift+U): the map's spawn points and the objectives of the mission the header shows, drawn over everything. A click on one says what it is and what uses it" aria-pressed="false"><svg class="i"><use href="#i-spawn"/></svg><span>Spawns</span><kbd>Shift+U</kbd></button>
             <div id="spawnsFlyout" class="viewsub" role="group" aria-label="Spawns view">
-              <div class="flytext">Show:</div>
+              <div class="flytext">Visible markers</div>
               <label class="check" title="The places the game deploys alien pods at (rings)"><input id="spawnShow-pods" type="checkbox" checked> Pods</label>
               <label class="check" title="The places Meld canisters can stand (green dots)"><input id="spawnShow-meld" type="checkbox" checked> Meld</label>
               <label class="check" title="Where scripted actions and wave systems drop aliens in (red arrows); a data recovery's or covert extraction's reinforcement points are the EXALT view's"><input id="spawnShow-dropIns" type="checkbox" checked> Drop-in points</label>
@@ -165,7 +166,7 @@
               <label class="check" title="The nodes pods walk their patrols through (small diamonds)"><input id="spawnShow-paths" type="checkbox"> Patrol nodes</label>
               <label class="check" title="The map's points the project deletes (Clear map deletes the map's pods, Meld points and drop-in points), drawn pale: pick one to restore it"><input id="spawnShow-deleted" type="checkbox"> Deleted points</label>
               <hr>
-              <label class="check" title="Every scripted drop-in of every mission of the variant lands at its own point: the Build adds the variant to Long War's ExcludeMaps list (DefaultRandomSpawns.ini), so its drop-in mutator moves none of them near the squad, nor gives them its overwatch and reveal. Wave systems' drop-ins are never moved by Long War. Saved with the project; undo takes it back."><input id="dropInsPlaced" type="checkbox"> Scripted drop-ins land where placed (Long War)</label>
+              <label class="check" title="Every scripted drop-in of every mission of the variant lands at its own point: the Build adds the variant to Long War's ExcludeMaps list (DefaultRandomSpawns.ini), so its drop-in mutator moves none of them near the squad, nor gives them its overwatch and reveal. Wave systems' drop-ins are never moved by Long War. Saved with the project; undo takes it back."><input id="dropInsPlaced" type="checkbox"> <span>Drop-ins land as placed <small>· Long War</small></span></label>
               <div id="dropInsNote" class="flytext" hidden></div>
             </div>
             <button id="editExalt" type="button" hidden title="EXALT view (Shift+T): the parts of the data recovery or covert extraction the header shows (hold areas, radar arrays, the operative's point, the reinforcement points and the evac), drawn over everything, to pick, move, size, number, copy and delete; its list picks a wave set's points. Shown while the project serves one of those missions" aria-pressed="false"><svg class="i"><use href="#i-exalt"/></svg><span>EXALT</span><kbd>Shift+T</kbd></button>
@@ -203,14 +204,16 @@
         <div id="actorResults" role="listbox" aria-label="Matching actors" hidden><div id="actorRows" role="presentation"></div></div>
       </div>
     </div>
+    <button id="panelSwitch" type="button" hidden><span></span><svg class="i"><use href="#i-chevron"/></svg></button>
+    <div id="controlTip" role="tooltip" hidden></div>
     <div id="dragHint" class="panel hint" hidden></div>
     <div id="busyMark" class="panel busymark" hidden role="status" aria-live="polite"><span class="busyring"></span><span id="busyText"></span><span id="busyBar" class="busybar" hidden><span></span></span></div>
     <div id="boxBar" class="panel boxbar" role="toolbar" aria-label="Box select" hidden>
       <span id="boxBarText"></span>
-      <button id="boxTake" type="button" title="Select the pieces inside (Enter): the ones outlined in white. A group or a set of linked pieces comes whole">Select</button>
-      <button id="boxAdd" type="button" title="Add the pieces inside to the selection (Shift+Enter)">Add to selection</button>
-      <button id="boxAgain" type="button" title="Draw the box again: drag over the ground">Draw again</button>
-      <button id="boxCancel" type="button" title="Put the box away (Esc)">Cancel</button>
+      <button id="boxTake" type="button" title="Select the pieces inside (Enter): the ones outlined in white. A group or a set of linked pieces comes whole">Replace selection <kbd>↵</kbd></button>
+      <button id="boxAdd" type="button" title="Add the pieces inside to the selection (Shift+Enter)">Add to selection <kbd>⇧↵</kbd></button>
+      <button id="boxAgain" type="button" title="Draw the box again: drag over the ground" aria-label="Draw again"><svg class="i"><use href="#i-reset"/></svg></button>
+      <button id="boxCancel" type="button" title="Put the box away (Esc)" aria-label="Cancel"><svg class="i"><use href="#i-close"/></svg></button>
     </div>
     <div id="floorTip" class="panel floortip" hidden></div>
     <div id="likenessPane" class="panel likenesspane" hidden><canvas id="likenessCanvas" width="220" height="220"></canvas><div id="likenessText"></div></div>
@@ -220,15 +223,16 @@
       <h3>Project</h3>
       <div id="projectInfo" class="projectinfo"></div>
       <div class="menuitems" role="menu" aria-label="Project">
-        <button id="projectSave" type="button" role="menuitem" title="Save the open project's next revision; without one, choose a name first"><span>Save</span><kbd>Ctrl+S</kbd></button>
-        <button id="projectSaveAs" type="button" role="menuitem" title="Save what is on screen under a name: a new project, or replace one"><span>Save as…</span></button>
-        <button id="projectLoad" type="button" role="menuitem" title="Choose a saved project to open"><span>Open…</span><kbd>Ctrl+O</kbd></button>
-        <button id="projectClose" type="button" role="menuitem" title="Back to the map as exported, without the project"><span>Close project</span></button>
+        <button id="projectSave" type="button" role="menuitem" title="Save the open project's next revision; without one, choose a name first"><svg class="i" aria-hidden="true"><use href="#i-save"/></svg><span>Save</span><kbd>Ctrl+S</kbd></button>
+        <button id="projectSaveAs" type="button" role="menuitem" title="Save what is on screen under a name: a new project, or replace one"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span>Save as…</span></button>
+        <button id="projectLoad" type="button" role="menuitem" title="Choose a saved project to open"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg><span>Open…</span><kbd>Ctrl+O</kbd></button>
+        <button id="projectClose" type="button" role="menuitem" title="Back to the map as exported, without the project"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg><span>Close project</span></button>
       </div>
       <h3>Recent</h3>
       <div id="projectRecent" class="projectlist"></div>
+      <details class="fold" id="projectDetails" hidden><summary>Project details<span class="foldval"></span></summary><div class="projectinfo"></div></details>
       <div class="menuitems menufoot" role="menu" aria-label="All projects">
-        <button id="projectManage" type="button" role="menuitem" title="Every project with its last build: select several and install them in the game for campaigns (as additional maps, or replacing the originals), or zip them into one map pack"><span>Manage projects…</span></button>
+        <button id="projectManage" type="button" role="menuitem" title="Every project with its last build: select several and install them in the game for campaigns (as additional maps, or replacing the originals), or zip them into one map pack"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg><span>Manage projects…</span></button>
       </div>
     </section>
     <section id="materialMenu" class="panel pop left mapmenu" aria-label="This material" hidden>
@@ -260,104 +264,122 @@
       <h3 id="docHead">This map</h3>
       <div id="docInfo" class="projectinfo"></div>
       <div id="mapItems" class="menuitems" role="menu" aria-label="This map">
-        <button id="mapSettingsOpen" type="button" hidden role="menuitem" title="Choose independent or variant mission names, lighting, fog, background sound and Long War Rebalance map information"><span>Map settings…</span></button>
-        <button id="projectMissions" type="button" hidden role="menuitem" title="The missions the project is for: the base map's missions the Build writes a record for, and the kinds a record alone can give the map (abduction, terror, a bomb mission under Long War, a UFO mission with a UFO building)"><span>Missions…</span></button>
-        <button id="projectPicture" type="button" hidden role="menuitem" title="The picture the game shows for the map on its mission screens: choose an image, set its frame, and the Build writes it into the map. Long War Rebalance 3 shows a map's own picture"><span>Map picture…</span></button>
-        <button id="projectSize" type="button" hidden role="menuitem" title="Resize with the Map grid handles. New maps and cleared maps can shrink too."><span>Map grid</span></button>
-        <hr>
-        <button id="projectClear" type="button" hidden role="menuitem" title="Take parts of the map off it, or all of them: its pieces and ground, lights, effects and sounds, spawn points, landing zones (one stays), triggers and scripts. The sun, moon and sky light stay. One undo step"><span>Clear map…</span></button>
+        <button id="mapSettingsOpen" type="button" hidden role="menuitem" title="Choose independent or variant mission names, lighting, fog, background sound and Long War Rebalance map information"><svg class="i" aria-hidden="true"><use href="#i-settings"/></svg><span>Map settings…</span></button>
+        <button id="projectMissions" type="button" hidden role="menuitem" title="The missions the project is for: the base map's missions the Build writes a record for, and the kinds a record alone can give the map (abduction, terror, a bomb mission under Long War, a UFO mission with a UFO building)"><svg class="i" aria-hidden="true"><use href="#i-spawn"/></svg><span>Missions…</span></button>
+        <button id="projectPicture" type="button" hidden role="menuitem" title="The picture the game shows for the map on its mission screens: choose an image, set its frame, and the Build writes it into the map. Long War Rebalance 3 shows a map's own picture"><svg class="i" aria-hidden="true"><use href="#i-look"/></svg><span>Map picture…</span></button>
+        <button id="projectSize" type="button" hidden role="menuitem" title="Resize with the Map grid handles. New maps and cleared maps can shrink too."><svg class="i" aria-hidden="true"><use href="#i-gridsize"/></svg><span>Map grid</span></button>
       </div>
       <div id="prefabItems" class="menuitems" role="menu" aria-label="This prefab" hidden>
-        <button id="docPrefabSave" type="button" role="menuitem" title="Save the prefab's next revision; without one, choose a name first"><span>Save</span><kbd>Ctrl+S</kbd></button>
-        <button id="docPrefabSaveAs" type="button" role="menuitem" title="Save what is in the builder under a name: a new prefab, or replace one"><span>Save as…</span></button>
+        <button id="docPrefabSave" type="button" role="menuitem" title="Save the prefab's next revision; without one, choose a name first"><svg class="i" aria-hidden="true"><use href="#i-save"/></svg><span>Save</span><kbd>Ctrl+S</kbd></button>
+        <button id="docPrefabSaveAs" type="button" role="menuitem" title="Save what is in the builder under a name: a new prefab, or replace one"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span>Save as…</span></button>
         <hr>
-        <button id="docPrefabExport" type="button" role="menuitem"><span>Export to a file…</span></button>
-        <button id="prefabRecover" type="button" role="menuitem" hidden title="Look again for the pieces this prefab could not read, by the recipes it saved (after All maps has read the game's maps again)"><span>Find missing pieces</span></button>
+        <button id="docPrefabExport" type="button" role="menuitem"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg><span>Export to a file…</span></button>
+        <button id="prefabRecover" type="button" role="menuitem" hidden title="Look again for the pieces this prefab could not read, by the recipes it saved (after All maps has read the game's maps again)"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><span>Find missing pieces</span></button>
       </div>
       <h3>Open</h3>
       <div class="openpair three">
-        <button id="openMaps" type="button" title="Open another map: every map the game install plays, by mission (M)"><svg class="i"><use href="#i-map"/></svg><span>A map…</span><kbd>M</kbd><small id="openMapsCount"></small></button>
-        <button id="openPrefabs" type="button" title="Open a prefab in the builder: your prefabs, with their pictures"><svg class="i"><use href="#i-prefab"/></svg><span>A prefab…</span><kbd id="openPrefabsKey"></kbd><small id="openPrefabsCount"></small></button>
-        <button id="openAssets" type="button" title="Open your models, materials and saved looks. Import models, pictures or Workshop bundles."><svg class="i"><use href="#i-asset"/></svg><span>An asset…</span><kbd></kbd><small id="openAssetsCount"></small></button>
+        <button id="openMaps" type="button" title="Open another map: every map the game install plays, by mission (M)"><svg class="i"><use href="#i-map"/></svg><span>Maps…</span><kbd>M</kbd><small id="openMapsCount"></small></button>
+        <button id="openPrefabs" type="button" title="Open a prefab in the builder: your prefabs, with their pictures"><svg class="i"><use href="#i-prefab"/></svg><span>Prefabs…</span><kbd id="openPrefabsKey"></kbd><small id="openPrefabsCount"></small></button>
+        <button id="openAssets" type="button" title="Open your models, materials and saved looks. Import models, pictures or Workshop bundles."><svg class="i"><use href="#i-asset"/></svg><span>Assets…</span><kbd></kbd><small id="openAssetsCount"></small></button>
       </div>
       <div class="menuitems menufoot" role="menu" aria-label="New">
+        <button id="docNewMap" type="button" role="menuitem" title="Start an independent project on flat ground"><span>New map…</span></button>
         <button id="docNewPrefab" type="button" role="menuitem" title="An empty prefab builder, to build a prefab from pieces of any map"><span>New prefab</span></button>
+      </div>
+      <div class="row mapclear">
+        <button id="projectClear" type="button" hidden class="danger" title="Take parts of the map off it, or all of them: its pieces and ground, lights, effects and sounds, spawn points, landing zones (one stays), triggers and scripts. The sun, moon and sky light stay. One undo step"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg><span>Clear map…</span></button>
       </div>
     </section>
     <section id="playMenu" class="panel pop playmenu" aria-label="Game" hidden>
-      <h3>Game</h3>
+      <h3>Game options</h3>
       <div class="menuitems" role="menu" aria-label="Game">
         <button id="settingsSquad" type="button" role="menuitem" title="The one squad every Play in game lands with, unit by unit: soldiers, MEC troopers and SHIVs, their gear, perks and base stats"><span>Test squad setup…</span></button>
         <button id="projectMaps" type="button" role="menuitem"><span>Game maps…</span></button>
       </div>
       <p id="settingsSquadLine" class="settingsline"></p>
-      <h3>Installs</h3>
-      <dl id="installInfo" class="installinfo"></dl>
+      <p id="gameLaunch" class="settingsline"></p>
+      <details class="fold"><summary>Installs<span id="gameLocations" class="foldval"></span></summary>
+        <dl id="installInfo" class="installinfo"></dl>
+      </details>
     </section>
     <section id="library" class="panel" aria-label="Pieces to add" hidden>
-      <div class="libhead"><h3>Add a piece</h3><button id="libraryLarge" class="icon" type="button" title="Larger: the panel over most of the view, the pieces as cards with large pictures (a click on one, or Esc, brings it back to its size)" aria-label="Larger" aria-pressed="false"><svg class="i"><use href="#i-maximise"/></svg></button><button id="libraryClose" class="icon" type="button" title="Close (P)" aria-label="Close"><svg class="i"><use href="#i-close"/></svg></button></div>
+      <div class="libhead"><svg class="i"><use href="#i-add"/></svg><h3>Add</h3><button id="libraryLarge" class="icon" type="button" title="Expand library" aria-label="Larger" aria-pressed="false"><svg class="i"><use href="#i-maximise"/></svg></button><button id="libraryClose" class="icon" type="button" title="Close (P)" aria-label="Close"><svg class="i"><use href="#i-close"/></svg></button></div>
       <div id="libScope" class="seg libscope" role="group" aria-label="Which pieces"><button type="button" data-value="map" title="The pieces this map has">This map</button><button type="button" data-value="all" title="The pieces of every map of the game: the Build brings a placed one from its home map">All maps</button><button type="button" data-value="prefabs" title="Your prefabs: sets of pieces, lights and buildings saved to place in any map as one thing">Prefabs</button><button type="button" data-value="models" title="Your models: imported from Blender files, kept in your library">Models</button></div>
       <div id="libMap" class="libscopebox">
-      <div class="libfilter"><svg class="i"><use href="#i-search"/></svg><input id="libFilter" type="search" autocomplete="off" spellcheck="false" placeholder="Filter by name, kind or material" aria-label="Filter pieces"></div>
-      <div class="libtools">
-        <select id="libKind" aria-label="Kind"></select>
-        <select id="libWhere" aria-label="Where in the map"></select>
-        <select id="libSort" aria-label="Sort"><option value="name">A to Z</option><option value="size">Largest first</option><option value="count">Most used</option></select>
-      </div>
+      <div class="libfilter"><svg class="i"><use href="#i-search"/></svg><input id="libFilter" type="search" autocomplete="off" spellcheck="false" placeholder="Name, kind or material" aria-label="Filter pieces"></div>
+        <div id="libFoot" class="libcount"></div>
       <div id="libList" class="liblist" role="list"></div>
-      <div id="libFoot" class="libfoot"></div>
+        <details class="fold libfilters"><summary><strong class="headname">Filters &amp; sort</strong><span class="foldval"></span></summary>
+          <div class="libtools">
+            <select id="libKind" aria-label="Kind"></select>
+            <select id="libWhere" aria-label="Where in the map"></select>
+            <select id="libSort" aria-label="Sort"><option value="name">A to Z</option><option value="size">Largest first</option><option value="count">Most used</option></select>
+          </div>
+        </details>
+        <div class="libfoot row"><span class="spacer">Select a piece to place</span><button id="libraryDraw" type="button" aria-haspopup="menu" aria-controls="buildFlyout" aria-expanded="false" title="Draw walls, rooms, floors, roofs and ground"><svg class="i"><use href="#i-gridsize"/></svg>Draw…</button></div>
       </div>
       <div id="libAll" class="libscopebox" hidden>
-        <div class="libfilter"><svg class="i"><use href="#i-search"/></svg><input id="libAllFilter" type="search" autocomplete="off" spellcheck="false" placeholder="Filter by name, kind, material or map" aria-label="Filter the pieces of all maps"></div>
-        <div class="libtools">
-          <select id="libAllKind" aria-label="Kind"></select>
-          <select id="libAllHome" aria-label="Placed in" title="Only the pieces placed in this map of the game"></select>
-          <select id="libAllSort" aria-label="Sort"><option value="name">A to Z</option><option value="size">Largest first</option><option value="count">Most used</option><option value="maps">In most maps</option><option value="recent">Recently used</option></select>
-        </div>
-        <div class="libchecks">
-          <label title="Only the pieces the Build can bring into another map today"><input id="libAllPlaceable" type="checkbox" checked> Can be placed</label>
-          <label title="Leave out the pieces this map has itself"><input id="libAllElsewhere" type="checkbox"> Not in this map</label>
-          <label title="Only the pieces starred as favourites"><input id="libAllFavourites" type="checkbox"> Favourites</label>
-        </div>
+        <div class="libfilter"><svg class="i"><use href="#i-search"/></svg><input id="libAllFilter" type="search" autocomplete="off" spellcheck="false" placeholder="Search all maps" aria-label="Filter the pieces of all maps"></div>
+        <div class="libcount"><div class="activefilters"></div><span id="libMatches"></span></div>
         <div id="libScan" class="libscan" hidden></div>
         <div id="libAllList" class="liblist" role="list"></div>
+        <details class="fold libfilters"><summary><strong class="headname">Filters &amp; sort</strong><span class="foldval"></span></summary>
+            <div class="libtools">
+              <select id="libAllKind" aria-label="Kind"></select>
+              <select id="libAllHome" aria-label="Placed in" title="Only the pieces placed in this map of the game"></select>
+              <select id="libAllSort" aria-label="Sort"><option value="name">A to Z</option><option value="size">Largest first</option><option value="count">Most used</option><option value="maps">In most maps</option><option value="recent">Recently used</option></select>
+            </div>
+            <div class="libchecks">
+              <label title="Only the pieces the Build can bring into another map today"><input id="libAllPlaceable" type="checkbox" checked> Can be placed</label>
+              <label title="Leave out the pieces this map has itself"><input id="libAllElsewhere" type="checkbox"> Not in this map</label>
+              <label title="Only the pieces starred as favourites"><input id="libAllFavourites" type="checkbox"> Favourites</label>
+            </div>
+        </details>
         <div id="libAllFoot" class="libfoot"></div>
       </div>
       <div id="libPrefabs" class="libscopebox" hidden>
-        <div class="libfilter"><svg class="i"><use href="#i-search"/></svg><input id="prefabFilter" type="search" autocomplete="off" spellcheck="false" placeholder="Filter by name or map" aria-label="Filter the prefabs"></div>
-        <div class="libtools">
-          <button id="prefabNew" class="textbutton" type="button" title="Open an empty prefab builder">New</button>
-          <button id="prefabSave" class="textbutton" type="button" title="Save what is selected as a prefab: its pieces, lights, groups and buildings, to place in any map as one thing">Save selection…</button>
-        </div>
+        <div class="libfilter"><svg class="i"><use href="#i-search"/></svg><input id="prefabFilter" type="search" autocomplete="off" spellcheck="false" placeholder="Name or map" aria-label="Filter the prefabs"></div>
         <div id="prefabNote" class="libscan" hidden></div>
         <div id="prefabList" class="liblist" role="list"></div>
-        <div class="libfoot prefabfoot"><span id="prefabFoot"></span><button id="prefabAll" class="textbutton" type="button" title="Every prefab with its picture, to open one in the builder, and to rename, duplicate, export, delete or import prefabs">All prefabs…</button></div>
+        <details class="fold librarydetails" id="prefabDetails" hidden></details>
+        <div class="libfoot prefabfoot"><span id="prefabFoot"></span><button id="prefabAll" class="textbutton" type="button" title="Every prefab with its picture, to open one in the builder, and to rename, duplicate, export, delete or import prefabs">All prefabs…</button>
+          <details class="fileactions"><summary title="New prefab or save selection" aria-label="Prefab actions">•••</summary>
+            <div class="panel">
+          <button id="prefabNew" class="textbutton" type="button" title="Open an empty prefab builder">New prefab</button>
+          <button id="prefabSave" class="textbutton" type="button" title="Save what is selected as a prefab: its pieces, lights, groups and buildings, to place in any map as one thing">Save selection…</button>
+            </div>
+          </details>
+        </div>
       </div>
       <div id="libModels" class="libscopebox" hidden>
-        <div class="libfilter"><svg class="i"><use href="#i-search"/></svg><input id="modelFilter" type="search" autocomplete="off" spellcheck="false" placeholder="Filter by name or tag" aria-label="Filter your models"></div>
-        <div class="libtools">
-          <select id="modelTag" aria-label="Tag"></select>
-          <select id="modelSort" aria-label="Sort"><option value="saved">Last saved</option><option value="name">A to Z</option><option value="size">Largest first</option></select>
-        </div>
-        <div class="libchecks">
-          <label title="Only the models starred as favourites"><input id="modelFavourites" type="checkbox"> Favourites</label>
-          <label title="Only the models placed in this map"><input id="modelInMap" type="checkbox"> In this map</label>
-        </div>
+        <div class="libfilter"><svg class="i"><use href="#i-search"/></svg><input id="modelFilter" type="search" autocomplete="off" spellcheck="false" placeholder="Name or tag" aria-label="Filter your models"></div>
         <div id="modelNote" class="libscan" hidden></div>
         <div id="modelList" class="liblist" role="list"></div>
+        <details class="fold librarydetails" id="modelDetails" hidden></details>
+        <details class="fold libfilters"><summary><strong class="headname">Filters &amp; sort</strong><span class="foldval"></span></summary>
+            <div class="libtools">
+              <select id="modelTag" aria-label="Tag"></select>
+              <select id="modelSort" aria-label="Sort"><option value="saved">Last saved</option><option value="name">A to Z</option><option value="size">Largest first</option></select>
+            </div>
+            <div class="libchecks">
+              <label title="Only the models starred as favourites"><input id="modelFavourites" type="checkbox"> Favourites</label>
+              <label title="Only the models placed in this map"><input id="modelInMap" type="checkbox"> In this map</label>
+            </div>
+        </details>
         <div class="libfoot prefabfoot"><span id="modelFoot"></span><button id="modelAll" class="textbutton" type="button" title="Every model with its picture and what it adds to a map: import, open in the asset view, rename, duplicate, delete and restore">All assets…</button></div>
       </div>
     </section>
-    <section id="spawnPanel" class="panel" aria-label="Spawn point or objective" hidden>
+    <section data-inspector id="spawnPanel" class="panel" aria-label="Spawn point or objective" hidden>
       <div class="posehead"><span id="spawnTitle" class="headname wrap">Spawn point</span><button class="howbutton" type="button" aria-label="About this panel" title="What this does"><svg class="i"><use href="#i-info"/></svg></button></div>
+      <div id="spawnOverview" class="overview" hidden></div>
       <div id="spawnEdit" class="spawnedit" hidden></div>
       <div class="row"><button id="spawnZoneEdit" type="button" hidden title="The Landing zones view, this zone picked: it is moved, turned, copied and deleted there">Edit in the Landing zones view</button></div>
-      <details class="fold" data-fold="spawnabout" open>
+      <details class="fold" data-fold="spawnabout">
         <summary class="posehead"><span class="headname">About</span><span id="spawnAboutSum" class="foldval"></span></summary>
         <div id="spawnInfo" class="lightnote spawninfo"></div>
       </details>
     </section>
-    <section id="diagonalPanel" class="panel" aria-label="Diagonal cover mark" hidden>
+    <section data-inspector id="diagonalPanel" class="panel" aria-label="Diagonal cover mark" hidden>
       <div class="posehead"><span id="diagonalTitle" class="headname">Diagonal cover</span><span id="diagonalChip" class="chip"></span><button class="howbutton" type="button" aria-label="About this panel" title="What this does"><svg class="i"><use href="#i-info"/></svg></button></div>
       <div id="diagonalWhere" class="lightnote"></div>
       <div id="diagonalRework" class="flagsask diagrework" role="note" hidden><svg class="i" aria-hidden="true"><use href="#i-warn"/></svg><span><b>No cover in the game.</b> <span id="diagonalReworkText"></span></span></div>
@@ -369,7 +391,7 @@
       <div class="row"><button id="diagonalDelete" type="button" title="Delete the picked marks (Delete): a map's mark is kept as deleted, to put back with Reset">Delete</button><button id="diagonalReset" type="button" title="Put the map's mark back as the map has it: where it was, with its own corners">Reset</button></div>
       <div class="lightnote how">A unit on a marked tile gets cover toward each corner the mark has, along the tile's diagonals, full or half as Cover says: the Build gives a corner the step-outs the wall there gives, and a corner with no wall cover against nothing, which it warns of. The picked mark's corner dots switch its corners, [ and ] turn it a quarter, and the gizmo moves the picked marks by whole tiles and levels. New marks come from the Add panel's Diagonal cover. Ctrl+Z undoes.</div>
     </section>
-    <section id="patchPanel" class="panel" aria-label="Long War patch level" hidden>
+    <section data-inspector id="patchPanel" class="panel" aria-label="Long War patch level" hidden>
       <div class="posehead"><span id="patchTitle" class="headname wrap">Patch level</span><button class="howbutton" type="button" aria-label="About this panel" title="What this does"><svg class="i"><use href="#i-info"/></svg></button></div>
       <div id="patchSub" class="lightnote"></div>
       <div id="patchChips" class="chips"></div>
@@ -385,7 +407,13 @@
       <div id="patchEditRow" class="row" hidden><button id="patchDelete" type="button" title="Delete the picked rework area from this map's copy of its level (Delete): Ctrl+Z or Reset brings it back">Delete</button><button id="patchReset" type="button" title="The area back as Long War placed it: where it was, its reach as it was">Reset</button></div>
       <div class="lightnote how">The Patches view shows what Long War's patch levels bring to the mission the header shows: their parts, picked in the view (Ctrl and the wheel step through those under the cursor), and what their scripts change as the map loads, picked in the list. A picked piece or ladder takes the gizmo and Delete; a picked rework area takes its arrows, its white handle or Reach for its reach, and Delete; each level's tick in the list switches it off for this map, its script's tick the whole script, and each change's tick that change (On and Off here, or Delete, on the picked one). Every edit is made in this map's own copy of the level: the game's file and the other maps that stream it are not changed. Ctrl+Z undoes.</div>
     </section>
-    <section id="effectPanel" class="panel" aria-label="Effect, sound or lens flare" hidden>
+    <template id="soundGraph">
+      <svg class="soundprofile" viewBox="0 0 272 46" aria-hidden="true">
+        <path stroke="#82d5ce" fill="#214846" stroke-width="1.5"/>
+        <line y1="4" y2="42" stroke="#c6eddf" stroke-dasharray="3 3"/>
+      </svg>
+    </template>
+    <section data-inspector id="effectPanel" class="panel" aria-label="Effect, sound or lens flare" hidden>
       <div class="posehead" id="effectTitle">Effect</div>
       <div id="effectChips" class="chips"></div>
       <div id="cleanupEffect" class="lightbox" hidden></div>
@@ -398,9 +426,16 @@
         <div id="effectInfo" class="lightnote"></div>
       </details>
     </section>
-    <section id="landingPanel" class="panel" aria-label="Landing zone" hidden>
+    <section data-inspector id="landingPanel" class="panel" aria-label="Landing zone" hidden>
       <div class="posehead"><span id="landingTitle" class="headname wrap">Landing zone</span><button class="howbutton" type="button" aria-label="About this panel" title="What this does"><svg class="i"><use href="#i-info"/></svg></button></div>
-      <div id="landingInfo" class="lightnote"></div>
+      <div class="landingdirection">
+        <svg id="zoneBearing" viewBox="0 0 56 56" aria-hidden="true">
+          <circle cx="28" cy="28" r="25" fill="#101920" stroke="#45616a"/>
+          <text fill="#acd1d1" x="28" y="12" text-anchor="middle" font-size="9">N</text>
+          <path fill="none" stroke="#82d5ce" stroke-width="2.5" d="M28 39V17m-5 6 5-6 5 6"/>
+        </svg>
+        <div id="landingInfo" class="lightnote"></div>
+      </div>
       <div class="lightfields">
         <label title="Normal puts the evacuation area behind the rear pair. Inside moves the squad back three tiles. The front soldier can still start outside the area.">Kind<select id="landingKind"><option value="normal">Normal</option><option value="inside">Inside</option></select></label>
         <label title="Rope works on maps with dropship or fast-rope intros. Missions with their own landing keep it. Map default restores your Skyranger and flight choices.">Intro (all zones)<select id="landingIntro"><option value="default">Map default</option><option value="rope">Rope</option></select></label>
@@ -422,27 +457,34 @@
       <div id="landingNotes" class="lightnote warn" hidden></div>
       <div class="lightnote how">The dots show soldier starts. The rectangle shows the evacuation area. With Tile snap, Add and Paste centre the dots on tiles. G moves the zone, R turns it by quarter turns ([ and ] too). Shift on an arrow drags off a copy. Ctrl+Z undoes.</div>
     </section>
-    <section id="skyrangerPanel" class="panel" aria-label="Skyranger" hidden>
+    <section data-inspector id="skyrangerPanel" class="panel" aria-label="Skyranger" hidden>
       <div class="posehead"><span class="headname">Skyranger</span><button class="howbutton" type="button" aria-label="About this panel" title="What this does"><svg class="i"><use href="#i-info"/></svg></button></div>
-      <div class="row chiprow"><span id="skyrangerChip" class="chip">Beside zone 1</span><button id="skyrangerBack" type="button" title="Put it back where it follows zone 1: beside the zone that holds the map's landing 1, as the map has its Skyranger">Put back beside zone 1</button></div>
-      <div id="skyrangerInfo" class="lightnote"></div>
+      <div class="row chiprow"><span id="skyrangerChip" class="chip">Beside zone 1</span><button id="skyrangerLocate" type="button" class="icon" title="Locate the Skyranger" aria-label="Locate the Skyranger"><svg class="i"><use href="#i-frame"/></svg></button><button id="skyrangerBack" type="button" title="Put it back where it follows zone 1: beside the zone that holds the map's landing 1, as the map has its Skyranger">Return to zone 1</button></div>
+      <div id="skyrangerNotes" class="lightnote warn" hidden></div>
       <div class="lightfields">
         <label title="Which of the game's flights the landing intro plays at the Skyranger: where the ship comes in from and what its cameras do. The dashed line in the view is its path in">Flight<select id="skyrangerFlight"></select></label>
       </div>
-      <div id="skyrangerLine" class="lightnote"></div>
       <label class="check" title="Kept on the map after the landing: plain EW keeps the map's grounded Skyranger here through the battle; Long War, which takes the grounded one away, keeps the intro's ship here until a save is loaded. Unticked, it leaves when the squad is out"><input id="skyrangerShown" type="checkbox"> Stays on the map</label>
-      <div id="skyrangerNotes" class="lightnote warn" hidden></div>
+      <details class="fold" id="flightDetails"><summary>Landing &amp; flight</summary>
+        <div id="skyrangerInfo" class="lightnote"></div>
+        <div id="skyrangerLine" class="lightnote"></div>
+      </details>
       <div class="lightnote how">The gizmo moves it as the Snap setting says (G) and turns it (R); [ and ] turn it a quarter. A map has one Skyranger: it has no copy or delete. Ctrl+Z undoes.</div>
     </section>
-    <section id="gridPanel" class="panel" aria-label="Map grid" hidden>
+    <section data-inspector id="gridPanel" class="panel" aria-label="Map grid" hidden>
       <div class="posehead"><span class="headname">Map grid</span><button class="howbutton" type="button" aria-label="About this panel" title="What this does"><svg class="i"><use href="#i-info"/></svg></button></div>
+      <div id="gridAxes" class="axisread">
+        <div><span class="x">X</span> Width<b></b></div>
+        <div><span class="y">Y</span> Depth<b></b></div>
+        <div><span class="z">Z</span> Levels<b></b></div>
+      </div>
       <div id="gridSize" class="lightnote"></div>
       <div id="gridHow" class="lightnote how"></div>
-      <label class="check" id="gridGroundRow" title="The Build lays more of the map's ground over the new area, where the map's ground is laid as planes (the blank map's and Bar's are). Without it the new area starts with no ground, and only floors you lay make it walkable"><input id="gridGround" type="checkbox"> Lay the map's ground over the new area</label>
-      <div class="row"><button id="gridOwn" type="button" title="Back to the size the map has in the game">The map's own size</button><button id="gridDone" type="button" title="Put the handles away (Esc)">Done</button></div>
+      <label class="check" id="gridGroundRow" title="The Build lays more of the map's ground over the new area, where the map's ground is laid as planes (the blank map's and Bar's are). Without it the new area starts with no ground, and only floors you lay make it walkable"><input id="gridGround" type="checkbox"> Extend ground with grid</label>
+      <div class="row"><button id="gridOwn" type="button" title="Back to the size the map has in the game">Restore size</button><button id="gridDone" class="primary" type="button" title="Put the handles away (Esc)">Done</button></div>
       <div id="gridNotes" class="lightnote warn" hidden></div>
     </section>
-    <section id="volumePanel" class="panel" aria-label="Buildings view" hidden>
+    <section data-inspector id="volumePanel" class="panel" aria-label="Buildings view" hidden>
       <div class="posehead" id="volumeHead">Buildings view <span>pieces are locked</span></div>
       <div class="introrow"><div id="volumeIntro" class="lightnote"></div><button class="howbutton" type="button" aria-label="About this panel" title="What this does"><svg class="i"><use href="#i-info"/></svg></button></div>
       <div id="volumeHow" class="lightnote how"></div>
@@ -454,6 +496,7 @@
       <div class="row"><button id="volumeAround" type="button" hidden title="A new building around the pieces that were selected when the view was turned on: a box for each floor, the footprint out to whole tiles, floors 192 high and one on top for the roof"></button></div>
       <div id="volumePicked" class="lightbox" hidden>
         <div class="posehead" id="volumeTitle">Box</div>
+        <div id="floorStack" hidden></div>
         <div class="lightfields">
           <label title="The height its bottom is at, in game units">Bottom<input id="volumeBottom" type="number" step="any"></label>
           <label title="The height its top is at: where this floor ends and the next begins">Top<input id="volumeTop" type="number" step="any"></label>
@@ -477,9 +520,9 @@
     <section id="tacRoute" class="panel" hidden aria-label="Movement">
         <label title="Use the Mobility shown in LWR. Up and Down step through the game's values.">Soldier mobility
           <input type="text" inputmode="decimal" id="tacMobility" value="8.0" required>
-      </label>
+      </label><span class="moveLegend">Move</span><span class="dashLegend">Dash</span>
     </section>
-    <section id="tacticalPanel" class="panel" aria-label="Tactical Preview" hidden>
+    <section data-inspector id="tacticalPanel" class="panel" aria-label="Tactical Preview" hidden>
       <div class="tacRow" id="tacHeading"><strong id="tacTitle">Tactical Preview</strong><span id="tacStatus"></span></div>
       <div id="tacSource" class="tacNote" role="status"></div>
       <div id="tacActions" class="tacRow"></div>
@@ -491,11 +534,11 @@
         <div id="tacHeights" hidden>
           <div class="tacLift" id="tacTargetHeight">
             <label for="tacTargetLift">Target height</label>
-            <div class="seg"><button type="button" aria-label="Lower target">−</button><input type="number" id="tacTargetLift" step="1" value="0" title="Levels above or below the picked floor. Zero returns to the floor."><button type="button" aria-label="Raise target">+</button></div>
+            <div class="seg"><button type="button" aria-label="Lower target" title="Lower target">−</button><input type="number" id="tacTargetLift" step="1" value="0" title="Levels above or below the picked floor. Zero returns to the floor."><button type="button" aria-label="Raise target" title="Raise target">+</button></div>
           </div>
           <div class="tacLift" id="tacShooterHeight" hidden>
             <label for="tacShooterLift">Shooter height</label>
-            <div class="seg"><button type="button" aria-label="Lower shooter">−</button><input type="number" id="tacShooterLift" step="1" value="0" title="Levels above or below the picked floor. Zero returns to the floor."><button type="button" aria-label="Raise shooter">+</button></div>
+            <div class="seg"><button type="button" aria-label="Lower shooter" title="Lower shooter">−</button><input type="number" id="tacShooterLift" step="1" value="0" title="Levels above or below the picked floor. Zero returns to the floor."><button type="button" aria-label="Raise shooter" title="Raise shooter">+</button></div>
           </div>
         </div>
         <div class="tacRow" id="tacShotTools" hidden>
@@ -518,7 +561,7 @@
       </div>
     </section>
     <section id="assetPanel" class="panel assetpanel" aria-label="The model open" hidden></section>
-    <section id="inspector" class="panel" aria-label="Selected piece" hidden>
+    <section data-inspector id="inspector" class="panel" aria-label="Selected piece" hidden>
       <div id="details"></div>
       <div class="actions" role="toolbar" aria-label="Selection">
         <button id="editCopy" type="button" aria-label="Copy" title="Copy (Ctrl+C); Ctrl+V then shows it at the cursor, and a click places it"><svg class="i"><use href="#i-copy"/></svg></button>
@@ -542,40 +585,17 @@
         <div id="modelChanged" class="lightnote warn" hidden></div>
         <div id="modelExtra" class="lightnote" hidden></div>
         <div id="modelBreak" class="lightnote" hidden></div>
-        <div id="modelActs" class="row" hidden><button id="modelOpen" type="button" title="Open its asset in the asset view: where it is set to break, its wreck, its effect and its blast">Open the asset</button><button id="modelWreck" type="button" aria-pressed="false" title="Draw its wreck where it stands, at its turn, size and the asset's offset, as it is left once it breaks: the map is not changed" hidden>Show the wreck</button></div>
+        <div id="modelActs" class="row" hidden><button id="modelOpen" type="button" title="Open the shared model to edit its shape, materials and breaking settings" aria-describedby="modelSharing">Open model…</button><button id="modelWreck" type="button" aria-pressed="false" title="Draw its wreck where it stands, at its turn, size and the asset's offset, as it is left once it breaks: the map is not changed" hidden>Show the wreck</button><small id="modelSharing" class="lightnote">Model edits affect all placements.</small></div>
         <div id="modelMissing" class="modelmissing" hidden><strong id="modelMissingHead"></strong><span id="modelMissingText"></span>
           <div class="row"><button id="modelRestore" type="button" title="Put the deleted model back in your library under its id: every placement of it draws again" hidden>Restore</button><button id="modelImport" type="button" title="Import its .glb file into your library (the Open window's Assets side)">Import…</button></div></div>
         <div id="modelHow" class="lightnote how"></div>
       </div>
-      <div id="durabilityBox" class="lightbox" hidden>
-        <div class="posehead"><label for="durabilityMode">Durability</label><span id="durabilityUnits"></span><button class="howbutton" type="button" aria-label="About this section" title="What this does"><svg class="i"><use href="#i-info"/></svg></button></div>
-        <div class="lightfields">
-          <select id="durabilityMode" aria-describedby="durabilityUnits">
-            <option value="default">Default</option>
-            <option value="indestructible">Indestructible</option>
-            <option value="custom">Custom</option>
-          </select>
-          <input id="durabilityHP" type="number" aria-label="Custom HP" aria-describedby="durabilityUnits" min="1" max="2147483647" step="1" placeholder="Enter HP" hidden>
-        </div>
-        <div id="durabilityNote" class="lightnote"></div>
-        <div class="row" id="durabilityOpenRow" hidden><button id="durabilityOpen" type="button" title="Open its asset in the asset view, whose Breaking section sets it to break">Open the asset to make it break</button></div>
-        <div class="lightnote how">Default uses the piece’s own settings. Custom sets starting HP. Each wall or floor fragment has its own HP and a blast can hit it several times. Indestructible stops battle damage. Break still edits starting damage, and linked pieces can still follow their parent.</div>
-      </div>
-      <div id="pieceBreakBox" class="lightbox" hidden>
-        <div class="posehead">Damage <button class="howbutton" type="button" aria-label="About this section" title="What this does"><svg class="i"><use href="#i-info"/></svg></button></div>
-        <div class="row breakrow">
-          <button id="pieceBreak" type="button" aria-describedby="pieceBroken" title="Break it: each click on it sets off a blast that knocks out the fragments within its reach, as the game's maps keep pieces broken (B; Esc stops). Ctrl+Z takes a blast back">Break</button>
-          <select id="pieceBlastSize" title="How far a blast reaches">
-            <option value="1">1 tile</option><option value="2">2 tiles</option><option value="3">3 tiles</option>
-          </select>
-          <button id="pieceRepair" type="button" aria-describedby="pieceBroken" title="Mend it as the map has it: every blast taken back">Repair</button>
-          <span id="pieceBroken" class="lightnote"></span>
-        </div>
-        <label id="pieceFurtherRow" class="check" title="In the game this roof or floor stays as broken here, as the game keeps its own roofs and floors whole: the Build cuts the hole into a copy of its mesh. Ticked, explosions go on breaking it in battle, as walls break" hidden><input id="pieceFurther" type="checkbox"> Breaks further in battle</label>
-        <div id="pieceBreakHow" class="lightnote how">The fragments a blast reaches are saved painted out, with those the map already paints out, as the game's maps keep pieces broken. A wall's rest still breaks in the battle; a roof or floor the game keeps whole stays as broken here unless it breaks further.</div>
-      </div>
       <div id="lightBox" class="lightbox" hidden>
-        <div class="posehead">Light <span id="lightKind"></span></div>
+        <div class="row">
+          <label class="check" title="Off, the light is kept in the map but lights nothing"><input id="lightOn" type="checkbox"> On</label>
+          <span id="lightKind"></span><span class="spacer"></span>
+          <button id="lightSolo" type="button" title="Solo (O): the map dimmed, this light alone (with the others selected), to see what it lights">Solo</button>
+        </div>
         <div class="lightcolour">
           <input id="lightColor" type="color" aria-label="Colour" title="Colour">
           <label>R<input id="lightR" type="number" min="0" max="255" step="1" aria-label="Red, 0 to 255"></label>
@@ -586,15 +606,21 @@
           <label title="The light's brightness, 0 to 100">Brightness<input id="lightBrightness" type="number" min="0" max="100" step="any"></label>
           <label title="How far it reaches, in game units (1 to 16384): nothing past it is lit">Radius<input id="lightRadius" type="number" min="1" max="16384" step="any"></label>
           <label title="Lower values keep the light brighter farther from the source. Higher values make it fade faster. Range 0.1 to 64.">Falloff<input id="lightFalloff" type="number" min="0.1" max="64" step="any"></label>
-          <label id="lightInnerRow" title="Full brightness inside this angle from the spot's axis (0 to 89 degrees)">Inner cone<input id="lightInner" type="number" min="0" max="89" step="any"></label>
-          <label id="lightOuterRow" title="Nothing lit outside this angle from the spot's axis (up to 89.99 degrees)">Outer cone<input id="lightOuter" type="number" min="0" max="89.99" step="any"></label>
         </div>
-        <label class="check" title="Off, the light is kept in the map but lights nothing"><input id="lightOn" type="checkbox"> On</label>
+        <div id="spotCones" class="cone" hidden>
+          <svg viewBox="0 0 58 96" aria-hidden="true">
+            <path id="outerSector" fill="#eabb622e" stroke="#e6bc69"/>
+            <path id="innerSector" fill="#ffda8b94" stroke="#ffdd9c"/>
+            <path d="M6 48H50" stroke="#efe0b0" stroke-dasharray="3 3"/>
+            <circle cx="6" cy="48" r="3" fill="#ffe0aa"/>
+          </svg>
+          <label id="lightInnerRow" title="Full brightness inside this angle from the spot's axis (0 to 89 degrees)">Inner half-angle °<input id="lightInner" type="number" min="0" max="89" step="any"></label>
+          <label id="lightOuterRow" title="Nothing lit outside this angle from the spot's axis (up to 89.99 degrees)">Outer half-angle °<input id="lightOuter" type="number" min="0" max="89.99" step="any"></label>
+        </div>
         <div id="lightReach" class="lightreach"></div>
         <div id="lightArea" class="lightnote" hidden></div>
         <div id="lightNote" class="lightnote"></div>
         <div class="row">
-          <button id="lightSolo" type="button" title="Solo (O): the map dimmed, this light alone (with the others selected), to see what it lights">Solo</button>
           <button id="lightAssign" type="button" title="Click this, then the piece the light glows from: it follows that piece" hidden>Assign glowing piece</button>
           <button id="lightKeep" type="button" title="Keep it where it is: no piece takes it along" hidden>Keep fixed</button>
           <button id="lightAuto" type="button" title="Back to what the export found" hidden>As exported</button>
@@ -604,6 +630,7 @@
         <div class="posehead" id="coverHead">Cover block</div>
         <div class="lightfields">
           <label id="coverTypeRow" title="High cover: a unit beside it is in full cover, and it blocks sight. Low cover: half cover, and units see over it (one tile tall). None: a blocker, which units can't walk into and see past, and which gives no cover">Cover<select id="coverHeight"><option value="high">High</option><option value="low">Low</option><option value="block">None (blocks walking)</option></select></label>
+          <div id="coverGraphic" aria-hidden="true"><span></span><span></span></div>
         </div>
         <div id="coverSight" class="lightnote" title="Sight in the game is read from tiles one level above the floor (eye height): a high block stops it where it stands across the line between two tiles' centres there. A unit beside a wall still leans round its ends"></div>
         <div id="coverSize" class="lightnote" title="Drag the white handles on its sides, top and bottom to size it, in Snap's steps: smoothly with snap off, 24 units at 24, whole tiles and levels of 64 up at 96"></div>
@@ -614,7 +641,8 @@
         <div class="posehead">Invisible ladder</div>
         <div class="row"><div id="ladderType" class="seg" role="group" aria-label="The climb's animation"><button type="button" data-value="ladder" title="Soldiers climb it as a ladder">Ladder</button><button type="button" data-value="pipe" title="Soldiers climb it as a drain pipe, hand over hand">Drain pipe</button><button type="button" data-value="lift" title="Soldiers ride the alien lift's beam up and down, as on the aliens' ships and base: the beam shows on any map">Alien lift</button></div></div>
         <div class="lightfields">
-          <label title="How high it climbs from its foot, in game units, from one storey (64) up: the white handle at its top sets it too, in Snap's steps (smoothly with snap off, 24 units at 24, a storey of 64 at 96). Its top tile is the tile it faces, at that height or the floor under it">Height<input id="ladderHeight" type="number" min="64" max="2048" step="any"></label>
+          <svg viewBox="0 0 42 64" class="climb" aria-hidden="true"><path d="M3 58H39M21 58V6m-7 8 7-8 7 8M14 35l7-8 7 8M14 48l7-8 7 8" fill="none" stroke="#a3c5ed" stroke-width="2"/><circle cx="21" cy="5" r="3" fill="white"/></svg>
+          <label title="How high it climbs from its foot, in game units, from one storey (64) up: the white handle at its top sets it too, in Snap's steps (smoothly with snap off, 24 units at 24, a storey of 64 at 96). Its top tile is the tile it faces, at that height or the floor under it">Height · units<input id="ladderHeight" type="number" min="64" max="2048" step="any"></label>
           <label>&nbsp;<span id="ladderStoreys"></span></label>
         </div>
         <div id="ladderNote" class="lightnote"></div>
@@ -623,13 +651,17 @@
         <div class="posehead"><span id="wallHead" class="headname">Wall</span> <button class="howbutton" type="button" aria-label="About this section" title="What this does"><svg class="i"><use href="#i-info"/></svg></button></div>
         <div id="wallState" class="lightnote"></div>
         <div id="wallFaceRows" class="facerows" hidden>
-          <div id="wallFaceA" class="facerow"><span class="facewho"><span class="zonelabel">Face 1</span><span class="chip zonechip" hidden title="A game material on its surface: the look's trims stay">surface changed</span></span><div class="faceline"><span class="facechip"></span><span class="facetext"><strong class="facename"></strong><small class="facewords"></small></span><button type="button" class="facematch" title="Match face 2: the other side of face 2's look, as the game's own wall is">Match</button><button type="button" class="facechoose" title="Face 1: a look (any side of any of the game's walls), or on the Materials side a game material for its surface alone. Face 1's look is the wall's own (its ends, top and broken edges), so a look makes the wall again in it, and the walls joined to it; Ctrl+Z puts the old ones back">Choose…</button><button type="button" class="icon facereset" hidden><svg class="i"><use href="#i-reset"/></svg></button></div><div class="zonewarn" hidden></div></div>
-          <div class="zoneslot" data-after="A"></div>
-          <div id="wallFaceB" class="facerow"><span class="facewho"><span class="zonelabel">Face 2</span><span class="chip zonechip" hidden title="A game material on its surface: the look's trims stay">surface changed</span></span><div class="faceline"><span class="facechip"></span><span class="facetext"><strong class="facename"></strong><small class="facewords"></small></span><button type="button" class="facematch" title="Match face 1: the other side of face 1's look, as the game's own wall is">Match</button><button type="button" class="facechoose" title="Face 2: a look (any side of any of the game's walls), or on the Materials side a game material for its surface alone, for this wall and the walls joined to it; Ctrl+Z puts it back">Choose…</button><button type="button" class="icon facereset" hidden><svg class="i"><use href="#i-reset"/></svg></button></div><div class="zonewarn" hidden></div></div>
-          <div class="zoneslot" data-after="B"></div>
+          <div class="facepicker" role="group" aria-label="Wall face">
+            <button type="button" data-face="A" aria-controls="wallFaceA wallBandsA" aria-pressed="true"><span class="facechip" aria-hidden="true"></span>Face 1</button>
+            <button type="button" data-face="B" aria-controls="wallFaceB wallBandsB" aria-pressed="false"><span class="facechip" aria-hidden="true"></span>Face 2</button>
+          </div>
+          <div id="wallFaceA" class="facerow"><span class="facewho"><span class="zonelabel">Face 1</span><span class="chip zonechip" hidden title="A game material on its surface: the look's trims stay">surface changed</span></span><div class="faceline"><span class="facechip"></span><span class="facetext"><strong class="facename"></strong><small class="facewords"></small></span><button type="button" class="facematch" title="Match face 2: the other side of face 2's look, as the game's own wall is" aria-label="Match face 2"><svg class="i"><use href="#i-link"/></svg></button><button type="button" class="facechoose" title="Face 1: a look (any side of any of the game's walls), or on the Materials side a game material for its surface alone. Face 1's look is the wall's own (its ends, top and broken edges), so a look makes the wall again in it, and the walls joined to it; Ctrl+Z puts the old ones back">Surface…</button><button type="button" class="icon facereset" hidden><svg class="i"><use href="#i-reset"/></svg></button></div><div class="zonewarn" hidden></div></div>
+          <div id="wallBandsA" class="zoneslot" data-after="A"></div>
+          <div id="wallFaceB" class="facerow"><span class="facewho"><span class="zonelabel">Face 2</span><span class="chip zonechip" hidden title="A game material on its surface: the look's trims stay">surface changed</span></span><div class="faceline"><span class="facechip"></span><span class="facetext"><strong class="facename"></strong><small class="facewords"></small></span><button type="button" class="facematch" title="Match face 1: the other side of face 1's look, as the game's own wall is" aria-label="Match face 1"><svg class="i"><use href="#i-link"/></svg></button><button type="button" class="facechoose" title="Face 2: a look (any side of any of the game's walls), or on the Materials side a game material for its surface alone, for this wall and the walls joined to it; Ctrl+Z puts it back">Surface…</button><button type="button" class="icon facereset" hidden><svg class="i"><use href="#i-reset"/></svg></button></div><div class="zonewarn" hidden></div></div>
+          <div id="wallBandsB" class="zoneslot" data-after="B"></div>
         </div>
         <div class="row lookrow"><span id="wallLookName" class="lookname"></span>
-          <button id="wallLookChange" type="button" title="A look: any of the game's walls, from the list of every map's or picked in the view (I). The wall is made again in it where it stands, and so are the walls joined to it (a room's four), or every wall picked; Ctrl+Z puts the old ones back">Choose…</button>
+          <button id="wallLookChange" type="button" title="A look: any of the game's walls, from the list of every map's or picked in the view (I). The wall is made again in it where it stands, and so are the walls joined to it (a room's four), or every wall picked; Ctrl+Z puts the old ones back">Wall look…</button>
           <button id="wallLookPlain" type="button" title="Back to no look: drawn plain, and the Build makes it in its kind's default look (and says so) until a look is chosen">Plain</button>
           <button id="wallLookSave" type="button" title="Save this wall's look as a look of your own: its faces, trims, body and mapping, not its size, place, gaps or break pattern. It is one card under Yours in a wall's look picker, and on the Open window's Assets side">Save as look…</button></div>
         <details class="fold zonefold" data-fold="wallbody" hidden>
@@ -680,6 +712,7 @@
       <div id="slabBox" class="lightbox" hidden>
         <div class="posehead"><span id="slabHead" class="headname">Floor</span> <button class="howbutton" type="button" aria-label="About this section" title="What this does"><svg class="i"><use href="#i-info"/></svg></button></div>
         <div id="slabState" class="lightnote"></div>
+        <div id="slabCoverage" hidden aria-hidden="true"><span></span></div>
         <div class="zoneslot" data-after="top"></div>
         <div class="row lookrow"><span id="slabLookName" class="lookname"></span>
           <button id="slabLookChange" type="button" title="A look: any of the game's floors and roofs, from the list of every map's or picked in the view (I). It is made again in it where it stands; Ctrl+Z puts the old one back">Choose…</button>
@@ -774,7 +807,7 @@
               </div>
               <div class="lightnote" id="paintSourceHelp"></div>
             </details>
-            <div class="lightnote paintline"><select id="paintShape" aria-label="Brush shape"><option value="round">Round</option><option value="ellipse">Ellipse</option><option value="square">Square</option><option value="rectangle">Rectangle</option></select><span id="paintTiles"></span></div>
+            <div class="lightnote paintline"><div id="brushSample" aria-hidden="true"><span></span></div><select id="paintShape" aria-label="Brush shape"><option value="round">Round</option><option value="ellipse">Ellipse</option><option value="square">Square</option><option value="rectangle">Rectangle</option></select><span id="paintTiles"></span></div>
             <div class="paintfield"><label for="paintSize">Size</label><input id="paintSizeBar" aria-label="Brush diameter" type="range" min="1" max="768" step="any"><input id="paintSize" type="number" min="0.01" max="1000000" step="any" title="Diameter in game units. Drag the white dot in the view to size the brush."></div>
             <div class="paintfield"><label for="paintStrength">Strength</label><input id="paintStrengthBar" aria-label="Strength in percent" type="range" step="any"><input id="paintStrength" type="number" min="0" max="100" step="any" title="Percent applied on each stroke"></div>
             <div class="paintfield"><label for="paintHardness">Hardness</label><input id="paintHardnessBar" aria-label="Hardness in percent" type="range" step="any"><input id="paintHardness" type="number" min="0" max="100" step="any" title="Percent of the radius at full strength"></div>
@@ -834,8 +867,8 @@
           <button id="roomStoreys" type="button" title="All its walls a storey taller">Taller</button>
         </div>
       </div>
-      <details id="groupBox" class="fold groupbox" data-fold="group" open hidden>
-        <summary id="groupHead" class="grouphead"><svg class="i"><use href="#i-lock"/></svg><span id="groupTitle" class="headname"></span><button class="howbutton" type="button" aria-label="About this section" title="What this does"><svg class="i"><use href="#i-info"/></svg></button></summary>
+      <div id="groupBox" class="lightbox groupbox" hidden>
+        <div id="groupHead" class="grouphead"><svg class="i"><use href="#i-lock"/></svg><span id="groupTitle" class="headname"></span><button class="howbutton" type="button" aria-label="About this section" title="What this does"><svg class="i"><use href="#i-info"/></svg></button></div>
         <div id="groupText" class="grouptext how"></div>
         <div class="row">
           <button id="groupMake" type="button" title="Group the selected pieces and groups (Ctrl+G): they select and move as one, and keep their group options">Group</button>
@@ -845,9 +878,9 @@
         <label id="groupBreakRow" class="check" title="In the game, when one of the group's breakable pieces is damaged or destroyed, the others are too: a piece made of two can't be left half standing. A cover block of the group goes when one is destroyed"><input id="groupBreak" type="checkbox"> Break together in the game</label>
         <div id="groupNote" class="groupnote" hidden></div>
         <div id="groupPrefabRow" class="row" hidden><button id="groupPrefabOpen" type="button">Open in the builder</button></div>
-      </details>
-      <details id="alignBox" class="fold alignbox" data-fold="align" open hidden>
-        <summary class="posehead"><span class="headname">Align</span><span id="alignFold" class="foldval">to the target</span><button class="howbutton" type="button" aria-label="About this section" title="What this does"><svg class="i"><use href="#i-info"/></svg></button></summary>
+      </div>
+      <div id="alignBox" class="lightbox alignbox" hidden>
+        <div class="posehead"><span class="headname">Align</span><span id="alignFold" class="foldval">to the target</span><button class="howbutton" type="button" aria-label="About this section" title="What this does"><svg class="i"><use href="#i-info"/></svg></button></div>
         <div class="row alignto"><span class="alignlabel">Align to</span>
           <button id="alignGrid" type="button" title="Move the selection's pivot onto the grid in the snap setting's steps; one undo step (L)">Grid <kbd>L</kbd></button>
           <button id="alignDrop" type="button" aria-keyshortcuts="End" title="Lower the selection together until it touches a visible surface. Keeps its angle and ignores Snap (End)">Drop to surface <kbd>End</kbd></button>
@@ -865,9 +898,75 @@
           <select id="alignBy" aria-label="Align by" title="What lines up: the boxes' centres, their low edges (Z: their bottoms) or their high edges (Z: their tops)">
             <option value="centre">centres</option><option value="min">low edges</option><option value="max">high edges</option>
           </select>
-          <button id="alignGo" type="button" title="Move the other selected pieces (or groups) along the ticked axes so that they line up with the target, and with Turn ticked turn each to the target's rotation first; one undo step">Align</button>
+          <button id="alignGo" class="primary" type="button" title="Move the other selected pieces (or groups) along the ticked axes so that they line up with the target, and with Turn ticked turn each to the target's rotation first; one undo step">Align</button>
         </div>
         <div id="alignText" class="grouptext how"></div>
+        </div>
+      </div>
+      <details id="poseBox" class="fold pose" data-fold="place" open>
+        <summary class="posehead"><span class="headname">Place</span><span id="poseSum" class="foldval"></span></summary>
+        <div class="xyz" title="Position, in game units">
+          <span class="xyzname">Position</span>
+          <label class="x">X<input id="posX" type="number" step="any" aria-label="Position X"></label>
+          <label class="y">Y<input id="posY" type="number" step="any" aria-label="Position Y"></label>
+          <label class="z">Z<input id="posZ" type="number" step="any" aria-label="Position Z"></label>
+        </div>
+        <div class="xyz" title="Rotation, in degrees: pitch, yaw, roll">
+          <span class="xyzname">Rotation</span>
+          <label>P<input id="rotP" type="number" step="any" aria-label="Pitch"></label>
+          <label>Y<input id="rotY" type="number" step="any" aria-label="Yaw"></label>
+          <label>R<input id="rotR" type="number" step="any" aria-label="Roll"></label>
+        </div>
+        <div class="row alignto mirrorrow" role="group" aria-label="Mirror"><span class="alignlabel">Mirror</span><button id="mirrorX" type="button" class="x" title="Mirror X (Alt+X): what is picked mirrored across the plane through the pivot square to the gizmo's X axis (the world's X; with the piece's own axes, its own X). Shift+click: a mirrored copy, the original staying. One undo step"><svg class="i"><use href="#i-mirror"/></svg>X</button><button id="mirrorY" type="button" class="y" title="Mirror Y (Alt+Y): what is picked mirrored across the plane through the pivot square to the gizmo's Y axis (the world's Y; with the piece's own axes, its own Y). Shift+click: a mirrored copy, the original staying. One undo step"><svg class="i"><use href="#i-mirror"/></svg>Y</button><button id="mirrorZ" type="button" class="z" title="Mirror Z (Alt+Z): what is picked turned upside down across the level plane through the pivot (the gizmo's Z axis). Shift+click: a mirrored copy, the original staying. One undo step"><svg class="i"><use href="#i-mirror"/></svg>Z</button></div>
+      </details>
+      <details id="sizeBox" class="fold pose" data-fold="size" hidden>
+        <summary class="posehead"><span class="headname">Size</span><span id="sizeSum" class="foldval"></span></summary>
+        <div class="xyz sizerow" title="Its size along its own axes in game units (with several pieces, the box round them in the gizmo's axes). A typed size is taken in Snap's steps, as a drag is, about the pivot">
+          <span class="xyzname">Size</span>
+          <label class="x">X<input id="sizeX" type="number" step="any" aria-label="Size X"></label>
+          <label class="y">Y<input id="sizeY" type="number" step="any" aria-label="Size Y"></label>
+          <label class="z">Z<input id="sizeZ" type="number" step="any" aria-label="Size Z"></label>
+        </div>
+        <div class="xyz sizefactors" title="Its size as a factor of the map's own (1: as the map has it). The mesh other pieces share is not changed">
+          <span class="xyzname">Scale</span>
+          <label class="x">X<input aria-label="Scale X" id="sizeKX" type="number" step="any" min="0" aria-label="Scale X"></label>
+          <label class="y">Y<input aria-label="Scale Y" id="sizeKY" type="number" step="any" min="0" aria-label="Scale Y"></label>
+          <label class="z">Z<input aria-label="Scale Z" id="sizeKZ" type="number" step="any" min="0" aria-label="Scale Z"></label>
+        </div>
+        <div class="row sizefoot">
+          <label class="check" title="Link axes: a handle or a typed size sizes it in proportion about the pivot"><input id="sizeLink" type="checkbox"> Link axes</label>
+          <span class="spacer"></span>
+          <button id="sizeReset" type="button" title="Reset size: back to the map's own size, where it stands (its pose and a mirror kept: Mirror again to undo that); one undo step">Reset size</button>
+        </div>
+      </details>
+      <details id="damageDetails" class="fold" data-fold="damage">
+        <summary class="posehead"><span class="headname">Damage</span><span id="damageSummary" class="foldval"></span></summary>
+        <div id="durabilityBox" class="lightbox" hidden>
+          <div class="posehead"><label for="durabilityMode">Durability</label><span id="durabilityUnits"></span><button class="howbutton" type="button" aria-label="About this section" title="What this does"><svg class="i"><use href="#i-info"/></svg></button></div>
+          <div class="lightfields">
+            <select id="durabilityMode" aria-describedby="durabilityUnits">
+              <option value="default">Default</option>
+              <option value="indestructible">Indestructible</option>
+              <option value="custom">Custom</option>
+            </select>
+            <input id="durabilityHP" type="number" aria-label="Custom HP" aria-describedby="durabilityUnits" min="1" max="2147483647" step="1" placeholder="Enter HP" hidden>
+          </div>
+          <div id="durabilityNote" class="lightnote"></div>
+          <div class="row" id="durabilityOpenRow" hidden><button id="durabilityOpen" type="button" title="Open its asset in the asset view, whose Breaking section sets it to break">Open the asset to make it break</button></div>
+          <div class="lightnote how">Default uses the piece’s own settings. Custom sets starting HP. Each wall or floor fragment has its own HP and a blast can hit it several times. Indestructible stops battle damage. Break still edits starting damage, and linked pieces can still follow their parent.</div>
+        </div>
+        <div id="pieceBreakBox" class="lightbox" hidden>
+          <div class="posehead">Preview <button class="howbutton" type="button" aria-label="About this section" title="What this does"><svg class="i"><use href="#i-info"/></svg></button></div>
+          <div class="row breakrow">
+            <button id="pieceBreak" type="button" aria-describedby="pieceBroken" title="Break it: each click on it sets off a blast that knocks out the fragments within its reach, as the game's maps keep pieces broken (B; Esc stops). Ctrl+Z takes a blast back">Break</button>
+            <select id="pieceBlastSize" title="How far a blast reaches">
+              <option value="1">1 tile</option><option value="2">2 tiles</option><option value="3">3 tiles</option>
+            </select>
+            <button id="pieceRepair" type="button" aria-describedby="pieceBroken" title="Mend it as the map has it: every blast taken back">Repair</button>
+            <span id="pieceBroken" class="lightnote"></span>
+          </div>
+          <label id="pieceFurtherRow" class="check" title="In the game this roof or floor stays as broken here, as the game keeps its own roofs and floors whole: the Build cuts the hole into a copy of its mesh. Ticked, explosions go on breaking it in battle, as walls break" hidden><input id="pieceFurther" type="checkbox"> Breaks further in battle</label>
+          <div id="pieceBreakHow" class="lightnote how">The fragments a blast reaches are saved painted out, with those the map already paints out, as the game's maps keep pieces broken. A wall's rest still breaks in the battle; a roof or floor the game keeps whole stays as broken here unless it breaks further.</div>
         </div>
       </details>
       <details id="flagsBox" class="fold flagsbox" data-fold="flags" hidden>
@@ -882,42 +981,6 @@
         <div class="lightnote how">Flags change how the game uses the piece. Its appearance, collision and destruction settings stay the same. A yellow No cover warning means Gives cover is on but the game cannot hit the piece. Choose a copy with collision or fit a cover block.</div>
         <div class="row"><button id="flagsReset" type="button" title="Back to the flags the map saves for it (one undo step); where it stands is not changed">Reset flags</button></div>
       </details>
-      <details id="poseBox" class="fold pose" data-fold="place" open>
-        <summary class="posehead"><span class="headname">Place</span><span id="poseSum" class="foldval"></span></summary>
-        <div class="xyz" title="Position, in game units">
-          <span class="xyzname">Pos</span>
-          <label class="x">X<input id="posX" type="number" step="any" aria-label="Position X"></label>
-          <label class="y">Y<input id="posY" type="number" step="any" aria-label="Position Y"></label>
-          <label class="z">Z<input id="posZ" type="number" step="any" aria-label="Position Z"></label>
-        </div>
-        <div class="xyz" title="Rotation, in degrees: pitch, yaw, roll">
-          <span class="xyzname">Rot</span>
-          <label>P<input id="rotP" type="number" step="any" aria-label="Pitch"></label>
-          <label>Y<input id="rotY" type="number" step="any" aria-label="Yaw"></label>
-          <label>R<input id="rotR" type="number" step="any" aria-label="Roll"></label>
-        </div>
-        <div class="row alignto mirrorrow" role="group" aria-label="Mirror"><span class="alignlabel">Mirror</span><button id="mirrorX" type="button" class="x" title="Mirror X (Alt+X): what is picked mirrored across the plane through the pivot square to the gizmo's X axis (the world's X; with the piece's own axes, its own X). Shift+click: a mirrored copy, the original staying. One undo step"><svg class="i"><use href="#i-mirror"/></svg>X</button><button id="mirrorY" type="button" class="y" title="Mirror Y (Alt+Y): what is picked mirrored across the plane through the pivot square to the gizmo's Y axis (the world's Y; with the piece's own axes, its own Y). Shift+click: a mirrored copy, the original staying. One undo step"><svg class="i"><use href="#i-mirror"/></svg>Y</button><button id="mirrorZ" type="button" class="z" title="Mirror Z (Alt+Z): what is picked turned upside down across the level plane through the pivot (the gizmo's Z axis). Shift+click: a mirrored copy, the original staying. One undo step"><svg class="i"><use href="#i-mirror"/></svg>Z</button></div>
-      </details>
-      <details id="sizeBox" class="fold pose" data-fold="size" open hidden>
-        <summary class="posehead"><span class="headname">Size</span><span id="sizeSum" class="foldval"></span></summary>
-        <div class="xyz sizerow" title="Its size along its own axes in game units (with several pieces, the box round them in the gizmo's axes). A typed size is taken in Snap's steps, as a drag is, about the pivot">
-          <span class="xyzname">Size</span>
-          <label class="x">X<input id="sizeX" type="number" step="any" aria-label="Size X"></label>
-          <label class="y">Y<input id="sizeY" type="number" step="any" aria-label="Size Y"></label>
-          <label class="z">Z<input id="sizeZ" type="number" step="any" aria-label="Size Z"></label>
-        </div>
-        <div class="xyz sizefactors" title="Its size as a factor of the map's own (1: as the map has it). The mesh other pieces share is not changed">
-          <span class="xyzname">Scale</span>
-          <label>×<input id="sizeKX" type="number" step="any" min="0" aria-label="Scale X"></label>
-          <label>×<input id="sizeKY" type="number" step="any" min="0" aria-label="Scale Y"></label>
-          <label>×<input id="sizeKZ" type="number" step="any" min="0" aria-label="Scale Z"></label>
-        </div>
-        <div class="row sizefoot">
-          <label class="check" title="Link axes: a handle or a typed size sizes it in proportion about the pivot"><input id="sizeLink" type="checkbox"> Link axes</label>
-          <span class="spacer"></span>
-          <button id="sizeReset" type="button" title="Reset size: back to the map's own size, where it stands (its pose and a mirror kept: Mirror again to undo that); one undo step">Reset size</button>
-        </div>
-      </details>
       <details id="sourceDetails" class="fold"><summary class="posehead"><span class="headname">Source</span><span id="sourceSum" class="foldval"></span></summary><dl id="sourceFields"></dl><button id="copyPaths" class="link" type="button" title="Copy the actor, mesh and material paths">Copy full paths</button></details>
     </section>
     <section id="settingsMenu" class="panel pop settingsmenu" aria-label="Settings" hidden>
@@ -927,34 +990,38 @@
         <button id="projectCache" type="button" role="menuitem" title="Read every piece of the game's maps (and, if you tick it, every map) into the cache now, and draw every look's and piece's picture, so nothing has to be read or drawn the first time it is used. It runs in the background and can be cancelled at any moment"><span>Cache everything…</span></button>
       </div>
       <label class="check logdetail" title="Keep Snap, Look, Scene, the 3D resolution limit and the Normal view switches for Lights, Floor boxes and Effects and sounds in this browser. Turn off to use their defaults on the next open."><input id="keepView" type="checkbox"> Remember Snap and view settings</label>
-      <label class="check logdetail" title="Start Play with Enable saving ticked. A mission that requires saving always keeps it on."><input id="saveDefault" type="checkbox"> Enable saving by default</label>
-      <label class="check logdetail" title="Until the editor restarts, its log keeps every request to the editor's server and the frame times every five seconds: to show a slow step again before you save a bug report"><input id="logDetail" type="checkbox"> Record in detail</label>
+      <label class="check logdetail" title="Missions that require saving always keep it on."><input id="saveDefault" type="checkbox"> Allow battle saves by default</label>
+      <label class="check logdetail" title="Record every request and the frame times every five seconds until the editor restarts. Useful for reporting slow steps."><input id="logDetail" type="checkbox"> Record detailed log</label>
     </section>
-    <section id="issues" class="panel pop" aria-label="Import notes" hidden><h3>Import notes</h3><div id="composition"></div><div id="diagnostics"></div></section>
+    <section id="issues" class="panel pop" aria-label="Import notes" hidden><div class="dialoghead"><h2>Import notes</h2><button type="button" id="copyNotes" class="textbutton" hidden>Copy notes</button></div><div id="diagnostics"></div><div id="composition"></div></section>
     <section id="viewOptions" class="panel pop" aria-label="View options" hidden>
-      <h3>Look</h3>
+      <h3>View options</h3>
       <div id="buildLight" class="lightnote" hidden></div>
-      <label class="check" id="areaLightsRow" title="In the Game look, the area lights the bake made for the map's glowing pieces (a lamp's shade, a lit sign), drawn as lights. Untick them to see the map's placed lights alone"><input id="areaLights" type="checkbox" checked> Area lights</label>
-      <label class="slider">Brightness <input id="exposure" type="range" min="0.3" max="2.5" step="0.05" value="1"></label>
-      <h3>Camera</h3>
-      <label class="check" title="Off, WASD and the arrow keys pan across the map, keeping the camera's height. On, W and S (Up and Down) move forward and back the way the camera faces, climbing or descending with its tilt, and A and D (Left and Right) sideways; Q and E and a left-drag turn the camera where it stands instead of circling the point it looks at"><input id="flyKeys" type="checkbox"> Keys move along the view</label>
-      <label class="slider speed" title="How fast WASD and the arrow keys move the camera (Shift: three times this). Double-click the slider for the default"><span>Move speed</span><input id="moveSpeed" type="range" min="0.2" max="3" step="0.05" value="1"><output id="moveSpeedValue"></output></label>
-      <label class="slider speed" title="How fast Q and E turn the camera (Shift: three times this). Double-click the slider for the default"><span>Key turn speed</span><input id="turnSpeed" type="range" min="0.25" max="4" step="0.05" value="1"><output id="turnSpeedValue"></output></label>
-      <label class="slider speed" title="How fast a drag turns the camera: orbiting, or looking round with Keys move along the view. Double-click the slider for the default"><span>Drag turn speed</span><input id="dragSpeed" type="range" min="0.25" max="3" step="0.05" value="1"><output id="dragSpeedValue"></output></label>
-      <h3>Lights</h3>
-      <div id="skyRow" class="menuitems skyrow" hidden><button id="skyOpen" type="button" title="The lights without a place, the sun or moon and the sky light, with the map's background sound: the Map menu's Map settings"><span>Sun, moon and sky…</span><small>Map settings</small></button></div>
-      <h3>Show</h3>
+      <label class="slider">Brightness <output id="exposureValue" for="exposure">1×</output><input id="exposure" type="range" min="0.3" max="2.5" step="0.05" value="1"></label>
+      <h3>Overlays</h3>
       <label class="check" title="A faint grid on the ground's plane (the landing zones' height), drawn only where the map has no floor: over holes on a map as it is, everywhere on a cleared one. Floor pieces laid at ground level cover it; a piece placed over nothing lands on it"><input id="groundGridToggle" type="checkbox" checked> Ground grid</label>
       <label class="check" id="playAreaRow" title="The play area: the map's level volume, the box its tile grid fills, which units can't leave. Its sides show as faint amber walls and its edges as lines, from the lowest tile level to the top of the highest (B)"><input id="playAreaToggle" type="checkbox" checked> Play area</label>
       <label class="check" title="The tiles around the selected piece, or the piece being placed. Filled: tiles the piece reaches a quarter tile or more into. Outlined: tiles it only reaches into at the edge. Blue when it floats above the floor under it. From the drawn mesh: the game decides from its collision when the map loads."><input id="grid" type="checkbox" checked> Tile grid</label>
       <label class="check" title="The map's saved floor tiles, where the game's bake made floor, coloured by the piece that carries each. Hatched grey: a piece moved or deleted since, whose tiles the Build's rebuild checks again. The saved data only: a copy's floor comes from the Build's rebuild. Hover a tile to name its piece; click it to select the piece"><input id="floorTiles" type="checkbox"> Floor tiles</label>
       <label class="check" title="The diagonal cover marks in the normal view: a unit on a marked tile gets cover toward its corners, along the tile's diagonals (the map's makers marked the corners of UFO hulls mostly). Each is outlined on its floor with an arrow toward each corner. Amber: the map's own as it is; teal: added or changed by the project. They are added, turned, moved and deleted in the Diagonal cover view (Shift+C)"><input id="diagonalCover" type="checkbox"> Diagonal cover</label>
+      <details class="fold"><summary>Camera</summary>
+      <label class="check" title="Off, WASD and the arrow keys pan across the map, keeping the camera's height. On, W and S (Up and Down) move forward and back the way the camera faces, climbing or descending with its tilt, and A and D (Left and Right) sideways; Q and E and a left-drag turn the camera where it stands instead of circling the point it looks at"><input id="flyKeys" type="checkbox"> Keys move along the view</label>
+      <label class="slider speed" title="How fast WASD and the arrow keys move the camera (Shift: three times this). Double-click the slider for the default"><span>Move speed</span><input id="moveSpeed" type="range" min="0.2" max="3" step="0.05" value="1"><output id="moveSpeedValue"></output></label>
+      <label class="slider speed" title="How fast Q and E turn the camera (Shift: three times this). Double-click the slider for the default"><span>Key turn speed</span><input id="turnSpeed" type="range" min="0.25" max="4" step="0.05" value="1"><output id="turnSpeedValue"></output></label>
+      <label class="slider speed" title="How fast a drag turns the camera: orbiting, or looking round with Keys move along the view. Double-click the slider for the default"><span>Drag turn speed</span><input id="dragSpeed" type="range" min="0.25" max="3" step="0.05" value="1"><output id="dragSpeedValue"></output></label>
+      </details>
+      <details class="fold"><summary>Rendering</summary>
+      <label class="check" id="areaLightsRow" title="In the Game look, the area lights the bake made for the map's glowing pieces (a lamp's shade, a lit sign), drawn as lights. Untick them to see the map's placed lights alone"><input id="areaLights" type="checkbox" checked> Area lights</label>
       <label class="check" title="Each effect drawn where it stands, moving, roughly as the game draws it: its own textures, colours, size and rhythm, without the game's shader. Untick it for a busy map on a slow computer; the markers and the editing stay"><input id="likenessToggle" type="checkbox" checked> Effects as they look</label>
       <label class="check" id="exaltGhostsRow" hidden title="With a data recovery or a covert extraction as the header's mission, what the mission takes out of the map (fog pods, bodies, alien vapour, and what you set to Remove) is not drawn. Ticked, it is drawn as faint ghosts: pick one in the normal view, or an effect's marker in the Effects view, and set In EXALT missions to Keep to bring it back"><input id="exaltGhosts" type="checkbox"> EXALT removals as ghosts</label>
       <label class="check"><input id="wire" type="checkbox"> Wireframe</label>
       <label class="check" id="helpersRow" hidden title="Pieces a patch places hidden in the game (LWR's invisible cover and blockers): unticked, they show as a wireframe"><input id="hideHelpers" type="checkbox" checked> Hide patch helpers</label>
+      </details>
+      <details class="fold"><summary>Performance</summary>
       <label class="check" title="Uses less graphics memory on dense screens. A map picture taken from the view also uses this resolution."><input id="limitResolution" type="checkbox"> Limit 3D resolution to 1×</label>
       <label class="check"><input id="statsToggle" type="checkbox"> Performance stats</label>
+      </details>
+      <div id="skyRow" class="menuitems skyrow" hidden><button id="skyOpen" type="button" title="The lights without a place, the sun or moon and the sky light, with the map's background sound: the Map menu's Map settings"><span>Sun, moon and sky…</span><small>Map settings</small></button></div>
     </section>
     <section id="help" class="panel pop helpmenu" aria-label="Help" hidden>
       <h3>Help</h3>
@@ -978,77 +1045,88 @@
   <div id="fileDialog" class="modal" hidden>
     <form id="fileForm" class="panel filedialog" role="dialog" aria-modal="true" aria-labelledby="fileTitle" novalidate>
       <div class="dialoghead"><h2 id="fileTitle">Open project</h2><button id="fileClose" class="icon" type="button" title="Cancel (Esc)" aria-label="Cancel"><svg class="i"><use href="#i-close"/></svg></button></div>
-      <div class="lookin"><small>Look in</small><span id="fileFolder"></span><button id="fileNewFolder" class="folderbutton" type="button" hidden><svg class="i"><use href="#i-newfolder"/></svg>New folder…</button></div>
+      <div class="filefoot filechoices">
+        <label for="fileName">Project name</label>
+        <input id="fileName" maxlength="120" autocomplete="off" spellcheck="false">
+        <label class="visually-hidden" for="fileShow">Show</label>
+        <select id="fileShow"><option value="map">This map</option><option value="all">All maps</option></select>
+        <label for="fileDestination" hidden>Folder</label>
+        <select id="fileDestination" hidden></select>
+        <button id="fileNewFolder" class="folderbutton" type="button" title="New folder…" aria-label="New folder" hidden><svg class="i"><use href="#i-newfolder"/></svg></button>
+      </div>
+      <div id="fileOutput" class="fileoutput" role="status" aria-live="polite" hidden></div>
       <div id="fileFolderWarning" class="filemessage" hidden></div>
       <div class="filetable">
         <div id="fileHead" class="filehead"><button type="button" data-sort="name">Name</button><button type="button" data-sort="map">Map</button><button type="button" data-sort="revision" title="Revision">Rev.</button><button type="button" data-sort="savedAt">Saved</button></div>
         <div id="fileList" class="filelist" role="listbox" aria-label="Projects"></div>
       </div>
-      <div id="fileConfirm" class="fileconfirm" role="alert" hidden></div>
-      <div class="filefoot">
-        <label for="fileName">Project name</label>
-        <input id="fileName" maxlength="120" autocomplete="off" spellcheck="false">
-        <button id="fileOk" class="primary" type="submit">Open</button>
-        <label for="fileShow">Show</label>
-        <select id="fileShow"><option value="map">This map</option><option value="all">All maps</option></select>
-        <label for="fileDestination" hidden>Folder</label>
-        <select id="fileDestination" hidden></select>
-        <button id="fileCancel" type="button">Cancel</button>
-      </div>
       <div id="filePath" class="fileoutput projectpath" hidden></div>
-      <div id="fileOutput" class="fileoutput" role="status" aria-live="polite" hidden></div>
       <div id="fileMessage" class="filemessage" role="status" hidden></div>
+      <div id="fileConfirm" class="fileconfirm" role="alert" hidden></div>
+      <div class="mapfoot">
+        <span id="fileFolder"></span>
+        <button id="fileCancel" type="button">Cancel</button>
+        <button id="fileOk" class="primary" type="submit">Open</button>
+      </div>
     </form>
   </div>
   <div id="managerDialog" class="modal" hidden>
     <form id="managerForm" class="panel filedialog managerdialog pmdialog" role="dialog" aria-modal="true" aria-labelledby="managerTitle" novalidate>
-      <div class="dialoghead"><h2 id="managerTitle">Project manager</h2><button id="managerClose" class="icon" type="button" title="Close (Esc)" aria-label="Close"><svg class="i"><use href="#i-close"/></svg></button></div>
+      <div class="dialoghead"><svg class="i"><use href="#i-folder"/></svg><h2 id="managerTitle">Project manager</h2><span class="pmtotal"></span><button id="managerClose" class="icon" type="button" title="Close (Esc)" aria-label="Close"><svg class="i"><use href="#i-close"/></svg></button></div>
       <div class="pmbody">
         <div class="pmleft">
           <div class="folderbar">
             <div class="mapfind">
               <svg class="i"><use href="#i-search"/></svg>
-              <input id="managerSearch" type="search" autocomplete="off" spellcheck="false" placeholder="Filter all folders by name, map, mission…" aria-label="Filter projects" aria-controls="managerList">
+              <input id="managerSearch" type="search" autocomplete="off" spellcheck="false" placeholder="Search projects, folders, maps or missions" aria-label="Filter projects" aria-controls="managerList">
             </div>
-            <button id="managerNewFolder" class="folderbutton" type="button" disabled><svg class="i"><use href="#i-newfolder"/></svg>New folder…</button>
+            <label class="pmsort"><select id="managerSort" aria-label="Sort by">
+              <option value="savedAt">Last saved</option><option value="build">Last built</option><option value="name">Name</option><option value="map">Map</option></select></label>
+            <button id="managerNewFolder" type="button" class="folderbutton" title="New folder…" aria-label="New folder" disabled><svg class="i"><use href="#i-newfolder"/></svg></button>
           </div>
           <div id="managerFolderWarning" class="filemessage" hidden></div>
-          <div class="pmbar">
-            <div id="managerShow" class="pmchips" role="radiogroup" aria-label="Show">
-              <button type="button" role="radio" data-show="all" title="Every project">All <span></span></button>
-              <button type="button" role="radio" data-show="ready" title="Built, its lighting baked, of the revision saved now">Ready <span></span></button>
-              <button type="button" role="radio" data-show="needsfull" title="Not built, not baked, built from an older revision, or by another editor version: the projects a full build would bring up to date">Needs a build <span></span></button>
-              <button type="button" role="radio" data-show="ingame" title="Installed in the game, for campaigns or for Play in game">In the game <span></span></button>
-            </div>
-            <label class="pmsort">Sort <select id="managerSort" aria-label="Sort by">
-              <option value="savedAt">Last saved</option><option value="build">Last built</option><option value="name">Name</option><option value="map">Map</option></select></label>
+          <div id="managerShow" class="pmchips" role="radiogroup" aria-label="Show">
+            <button type="button" role="radio" data-show="all" title="Every project">All <span></span></button>
+            <button type="button" role="radio" data-show="ready" title="Built, its lighting baked, of the revision saved now">Ready <span></span></button>
+            <button type="button" role="radio" data-show="needsfull" title="Not built, not baked, built from an older revision, or by another editor version: the projects a full build would bring up to date">Needs build <span></span></button>
+            <button type="button" role="radio" data-show="ingame" title="Installed in the game, for campaigns or for Play in game">In game <span></span></button>
           </div>
           <div class="filetable">
-            <div class="filehead pmhead"><label title="Select or clear every project the filter shows (Ctrl+A selects them)"><input id="managerAll" type="checkbox"> <span id="managerShown">Select all shown</span></label></div>
+            <div class="filehead pmhead"><label title="Select matching projects in expanded folders (Ctrl+A). A folder checkbox includes its collapsed rows."><input id="managerAll" type="checkbox"> <span id="managerShown">Select all shown</span></label></div>
             <div id="managerList" class="filelist mlist" role="listbox" aria-multiselectable="true" aria-label="Projects"></div>
           </div>
+          <div class="pmsidehead">
+            <strong id="managerCount" aria-live="polite">Nothing selected</strong>
+            <button id="managerMove" class="folderbutton" type="button" disabled><svg class="i"><use href="#i-folder"/></svg>Move…</button>
+            <button id="managerPickNone" class="folderbutton" type="button">Clear selection</button>
+          </div>
         </div>
-        <aside class="pmside" aria-label="Selected projects">
-          <div class="pmsidehead"><strong id="managerCount">Nothing selected</strong><button id="managerPickNone" class="folderbutton" type="button">Clear</button></div>
-          <button id="managerMove" class="folderbutton" type="button" disabled><svg class="i"><use href="#i-folder"/></svg>Move to…</button>
-          <div id="managerAllModes" class="pmallmodes" hidden>Set all to <button type="button" class="link" data-mode="additional">Additional</button> · <button type="button" class="link" data-mode="replace">Replace</button></div>
-          <ul id="managerPicked" class="pmpicked" aria-label="Selected projects and how each goes into the game"></ul>
-          <label title="On by default for queued builds. Uncheck for 512 px and finer detail up close."><input type="checkbox" id="managerPaint256"> Reduce painted ground to 256 px</label>
-          <div class="pmactions">
-            <button id="managerBuild" type="button">Build</button>
-            <button id="managerInstall" class="primary" type="button">Install in the game</button>
+        <aside class="pmside" aria-label="Selection actions">
+          <strong class="setuplabel">Selection actions</strong>
+          <div class="seg pmjobs" role="group" aria-label="Task">
+            <button type="button" data-job="build" class="on" aria-pressed="true">Build</button>
+            <button type="button" data-job="install" aria-pressed="false">Install</button>
+            <button type="button" data-job="pack" aria-pressed="false">Export pack</button>
           </div>
-          <div class="pmexport">
-            <div class="pmpack">
-              <label class="pmfield" title="A saved pack is exported again with the same folder, as its next version; choosing one selects its maps"><span>Pack</span><select id="managerPackChoice"><option value="">New pack</option></select></label>
-              <label class="pmfield" id="managerPackNameRow"><span>Name</span><input id="managerPackName" type="text" maxlength="60" placeholder="The pack's name" autocomplete="off" spellcheck="false"></label>
-              <label class="pmfield" title="Written into the pack's ini and READMEs; leave it empty for none"><span>By</span><input id="managerPackAuthor" type="text" maxlength="60" placeholder="Author (optional)" autocomplete="off" spellcheck="false"></label>
-              <div id="managerPackInfo" class="pmpackinfo" hidden></div>
-              <button id="managerPackForget" class="link" type="button" hidden title="The editor forgets this pack; its zips stay in the Map packs folder">Forget pack</button>
-            </div>
-            <label title="Each map's saved project file goes into the pack's projects folder, to open in the XCOM Map Workshop"><input id="managerProjectFiles" type="checkbox"> <span>Include editor project files<small>So others can open and edit the maps</small></span></label>
-            <button id="managerPack" type="button" title="One zip in the builds folder (Map packs): the pack's folder with the selected builds' maps and their lines in XComLWRMapPacks.ini, which Long War Rebalance 3.00.00 beta 18 or later reads once the folder is copied into CookedPCConsole\LWRMapPacks; Install.cmd and Uninstall.cmd, which put the pack into any game and take it out again; and a README">Export map pack</button>
+          <label class="check" data-task="build" title="Clear to keep 512 px and finer detail up close."><input type="checkbox" id="managerPaint256"> Use 256 px ground paint</label>
+          <div id="managerWhere" data-task="install" hidden></div>
+          <div class="pmpack" data-task="pack" hidden>
+            <label class="pmfield" title="A saved pack is exported again with the same folder, as its next version; choosing one selects its maps"><span>Pack</span><select id="managerPackChoice"><option value="">New pack</option></select></label>
+            <label class="pmfield" id="managerPackNameRow"><span>Name</span><input id="managerPackName" type="text" maxlength="60" placeholder="Pack name" autocomplete="off" spellcheck="false"></label>
+            <label class="pmfield" title="Written into the pack's ini and READMEs; leave it empty for none"><span>By</span><input id="managerPackAuthor" type="text" maxlength="60" placeholder="Author (optional)" autocomplete="off" spellcheck="false"></label>
+            <div id="managerPackInfo" class="pmpackinfo" hidden></div>
+            <button id="managerPackForget" class="folderbutton" type="button" hidden title="The editor forgets this pack; its zips stay in the Map packs folder">Forget pack</button>
           </div>
+          <div class="pmallmodes" data-task="install pack" hidden>
+            <span class="setuplabel">Install mode</span>
+            <select id="managerAllModes" aria-label="Set all adjustable install modes" hidden>
+              <option value="" disabled selected>Set all…</option>
+              <option value="additional">Additional</option><option value="replace">Replace</option>
+            </select>
+          </div>
+          <ul id="managerPicked" class="pmpicked" aria-label="Selected projects"></ul>
+          <label class="check" data-task="pack" hidden title="Include each saved project file so others can edit the maps"><input id="managerProjectFiles" type="checkbox"> Include editor projects</label>
+          <small data-task="install" hidden>Check replacements before installing.</small>
         </aside>
       </div>
       <div id="managerMessage" class="filemessage" role="status" hidden></div>
@@ -1061,15 +1139,24 @@
         <ul id="managerQueueFailures" class="mqfailures" hidden></ul>
         <div class="mqbuttons"><span id="managerQueueLive" class="visually-hidden" role="status" aria-live="polite"></span><button id="managerQueueStop" type="button" title="Stop the queue: its build stops (that project's last package stays as it was) and no other starts. Resume goes on">Stop</button><button id="managerQueueResume" type="button">Resume</button><button id="managerQueueClear" type="button" title="Take every row and result out of the queue. No project or package is deleted">Clear</button><button id="managerQueueReset" type="button" title="Set the queue's unreadable file aside (it is kept) and start with an empty queue" hidden>Reset the queue</button></div>
       </section>
-      <div class="mapfoot"><span id="managerWhere"></span></div>
+      <div class="mapfoot">
+        <span class="pmscope" role="status"></span>
+        <button id="managerBuild" type="button" class="primary" data-task="build">Build</button>
+        <button id="managerInstall" type="button" class="primary" data-task="install" hidden>Install in the game</button>
+        <button id="managerPack" type="button" class="primary" data-task="pack" hidden title="One zip in the builds folder (Map packs): the pack's folder with the selected builds' maps and their lines in XComLWRMapPacks.ini, which Long War Rebalance 3.00.00 beta 18 or later reads once the folder is copied into CookedPCConsole\LWRMapPacks; Install.cmd and Uninstall.cmd, which put the pack into any game and take it out again; and a README">Export map pack</button>
+      </div>
     </form>
   </div>
   <div id="gameMapsDialog" class="modal" hidden>
     <form id="gameMapsForm" class="panel filedialog managerdialog" role="dialog" aria-modal="true" aria-labelledby="gameMapsTitle" novalidate>
       <div class="dialoghead"><h2 id="gameMapsTitle">Game maps</h2><button id="gameMapsClose" class="icon" type="button" title="Close (Esc)" aria-label="Close"><svg class="i"><use href="#i-close"/></svg></button></div>
+      <div id="gameMapsWhere"></div>
+      <p class="optionsnote warn">Switches change the game installation immediately.</p>
+      <div id="gameMapsCount"></div>
+      <div class="weighttrack" aria-hidden="true"><span id="gameRotation"></span></div>
       <div class="mapfind">
         <svg class="i"><use href="#i-search"/></svg>
-        <input id="gameMapsSearch" type="search" autocomplete="off" spellcheck="false" placeholder="Filter: map, mission, project, replaced, switched off…" aria-label="Filter records" aria-controls="gameMapsList">
+        <input id="gameMapsSearch" type="search" autocomplete="off" spellcheck="false" placeholder="Map, mission or record" title="Filter by map, mission, record, project or status" aria-label="Filter records" aria-controls="gameMapsList">
         <label>Show <select id="gameMapsShow" aria-label="Show">
           <option value="all">Every record</option><option value="changed">Changed or added by the editor</option>
           <option value="used">In rotation</option><option value="named">Asked for by name (council, story)</option>
@@ -1078,12 +1165,18 @@
           <option value="map">Map</option><option value="mission">Mission</option></select></label>
       </div>
       <div class="filetable">
-        <div class="filehead ghead"><span title="Ticked: the game uses the record. Unticked: its line is commented out">Use</span><span id="gameMapsCol">Mission</span><span>Record</span><span>Picked</span><span>What the editor did</span><span></span></div>
+        <span id="gameMapsCol" hidden>Mission</span>
         <div id="gameMapsList" class="filelist mlist glist" role="list" aria-label="Map records"></div>
       </div>
-      <div class="mpick"><span id="gameMapsCount"></span><button id="gameMapsOff" type="button" title="Switch off every record in use that the filter shows">Switch off the shown</button><button id="gameMapsOn" type="button" title="Switch every switched-off record that the filter shows back on">Switch on the shown</button></div>
+      <details id="gameBulk" class="fold">
+        <summary>Bulk changes<span class="foldval"></span></summary>
+        <div class="mpick"><button id="gameMapsOff" type="button" class="danger" title="Switch off every record in use that the filter shows">Switch off the shown</button><button id="gameMapsOn" type="button" title="Switch every switched-off record that the filter shows back on">Switch on the shown</button>
+          <button id="gameMapsUndoAll" type="button" class="danger">Undo everything</button>
+        </div>
+        <small>Undo everything restores all records and removes editor builds and landing zones, including those outside the filter.</small>
+      </details>
       <div id="gameMapsMessage" class="filemessage" role="status" hidden></div>
-      <div class="mapfoot"><span id="gameMapsWhere"></span><button id="gameMapsUndoAll" type="button">Undo everything</button><button id="gameMapsDone" type="button">Close</button></div>
+      <div class="mapfoot"><span id="gameChanges"></span><button id="gameMapsDone" type="button">Close</button></div>
     </form>
   </div>
   <div id="mapDialog" class="modal" hidden>
@@ -1094,29 +1187,40 @@
         <input id="mapSearch" type="search" autocomplete="off" spellcheck="false" placeholder="Find a map: name, package or mission" aria-label="Find a map" aria-controls="mapList">
         <label title="Only maps that open at once: exported by this version of the editor"><input id="mapPrepared" type="checkbox"> Prepared only</label>
       </div>
-      <div id="mapGroups" class="mapchips" role="group" aria-label="Mission type"></div>
+      <div class="mapfilters">
+        <select id="mapGroups" aria-label="Mission type"></select>
+        <button id="mapImport" class="folderbutton" type="button" title="Add a map package to the imported maps library">Import…</button>
+        <button id="mapNew" class="folderbutton" type="button" title="Start an independent project on flat ground">New map…</button>
+      </div>
+      <div id="mapCount" class="optionsnote"></div>
       <div id="mapList" class="maplist" role="listbox" aria-label="Maps"></div>
       <div id="mapMessage" class="filemessage" role="status" hidden></div>
       <div id="mapBar" class="loadbar mapbar" hidden><span></span></div>
       <div id="mapConfirm" class="fileconfirm" role="alert" hidden></div>
-      <div class="mapfoot"><button id="mapNew" type="button" title="Start an independent project on a flat floor">New map…</button><button id="mapImport" type="button" title="Add a map package from anywhere on this computer to your library of imported maps">Import…</button><button id="mapRemove" type="button" title="Take the chosen imported map out of your library" disabled>Remove…</button><span id="mapCount"></span><button id="mapOk" class="primary" type="submit">Open</button><button id="mapCancel" type="button">Cancel</button></div>
+      <div class="mapfoot">
+        <button id="mapRemove" type="button" class="danger" hidden disabled>Remove…</button>
+        <span id="mapSelection" aria-live="polite"></span>
+        <button id="mapCancel" type="button">Cancel</button>
+        <button id="mapOk" class="primary" type="submit">Open</button>
+      </div>
     </form>
     <form id="newMapForm" class="panel filedialog buildoptions newmap" role="dialog" aria-modal="true" aria-labelledby="newMapHeading" hidden>
       <div class="dialoghead"><h2 id="newMapHeading">New map</h2><button type="button" id="newMapClose" class="icon" aria-label="Back to maps"><svg class="i"><use href="#i-close"/></svg></button></div>
-      <p class="optionsnote">Start with a flat floor, six soldier starts and an Abduction mission. Use Map grid and Missions to change them later.</p>
+      <p class="optionsnote">Independent · Additional only</p>
       <label class="lwrrow"><span>Project name</span><input id="newMapName" autocomplete="off" placeholder="Pier 7" required></label>
-      <div class="lwrrow row" role="group" aria-label="Play area presets">
-        <span>Presets</span>
-        <button type="button" data-map-size="45">45 × 45</button>
-        <button type="button" data-map-size="54">54 × 54</button>
-        <button type="button" data-map-size="63">63 × 63</button>
+      <strong class="setuplabel">Footprint · tiles</strong>
+      <div class="newfootprints row" role="group" aria-label="Play area presets">
+        <button type="button" data-map-size="45"><span aria-hidden="true"></span>45 × 45</button>
+        <button type="button" data-map-size="54"><span aria-hidden="true"></span>54 × 54</button>
+        <button type="button" data-map-size="63"><span aria-hidden="true"></span>63 × 63</button>
       </div>
       <div class="lwrrow newmapgrid">
-        <label>Width (tiles)<input id="newMapWidth" type="number" min="5" step="1" value="54" required></label>
-        <label>Depth (tiles)<input id="newMapDepth" type="number" min="5" step="1" value="54" required></label>
-        <label>Levels<input id="newMapLevels" type="number" min="3" step="1" value="12" required></label>
+        <label><span><b class="axisx">X</b> Width</span><input id="newMapWidth" type="number" min="5" step="1" value="54" required></label>
+        <label><span><b class="axisy">Y</b> Depth</span><input id="newMapDepth" type="number" min="5" step="1" value="54" required></label>
+        <label><span><b class="axisz">Z</b> Levels</span><input id="newMapLevels" type="number" min="3" step="1" value="12" required></label>
       </div>
-      <div class="identityrecords"><strong>Independent · Additional only</strong><div id="newMapPreview" role="status" aria-live="polite"></div></div>
+      <div class="row"><span>Flat ground</span><span class="chip">6 starts</span><span class="chip">Abduction</span></div>
+      <div class="identityrecords"><div id="newMapPreview" role="status" aria-live="polite"></div></div>
       <p id="newMapWarnings" class="optionsnote warn" role="status" hidden></p>
       <div class="buildoptionsfoot"><button type="button" id="newMapBack">Back</button><span class="buildestimate"></span><button type="submit" class="primary" id="newMapCreate" disabled>Create map</button></div>
     </form>
@@ -1125,46 +1229,56 @@
     <form id="importForm" class="panel filedialog importdialog" role="dialog" aria-modal="true" aria-labelledby="importTitle" novalidate>
       <div class="dialoghead"><h2 id="importTitle">Import a map</h2><button id="importClose" class="icon" type="button" title="Cancel (Esc)" aria-label="Cancel"><svg class="i"><use href="#i-close"/></svg></button></div>
       <div class="importfile"><b id="importFile"></b><span id="importSize"></span><span id="importFormat" class="chip" title="A package of Enemy Unknown's format (licensee 59), which Enemy Within reads by its own number" hidden>Enemy Unknown's format</span></div>
-      <div class="importgrid">
-        <label for="importName">Name</label>
-        <div><input id="importName" autocomplete="off" spellcheck="false" maxlength="24"><small id="importNameNote"></small></div>
-        <label for="importLabel">Shown as</label>
-        <div><input id="importLabel" autocomplete="off" spellcheck="false" maxlength="80" title="Its name in the map lists"></div>
-        <span>Missions</span>
-        <div><div id="importMissions" class="importticks" role="group" aria-label="Missions"></div><small id="importMissionsNote"></small></div>
-      </div>
-      <small class="setuplabel">Found beside it</small>
-      <div id="importFound" class="importfound" role="list" aria-label="Found beside it"></div>
       <div id="importNotes" hidden></div>
+      <div class="importgrid">
+          <label for="importLabel">Display name</label>
+          <div><input id="importLabel" autocomplete="off" spellcheck="false" maxlength="80" title="Name in the map lists"></div>
+          <span>Missions</span>
+          <div><div id="importMissions" class="importticks" role="group" aria-label="Missions"></div><small id="importMissionsNote"></small></div>
+      </div>
       <p id="importWhere" class="lightnote"></p>
+      <details class="fold" id="importDetails">
+        <summary>Package &amp; files<span class="foldval"></span></summary>
+        <div class="importgrid">
+          <label for="importName">Package name</label>
+          <div><input id="importName" autocomplete="off" spellcheck="false" maxlength="24"><small id="importNameNote"></small></div>
+        </div>
+        <div id="importFound" class="importfound" role="list" aria-label="Found beside it"></div>
+      </details>
       <div id="importMessage" class="filemessage" role="status" hidden></div>
       <div id="importBar" class="buildbar indeterminate" role="presentation" hidden><span></span></div>
-      <div class="mapfoot"><span></span><button id="importOk" class="primary" type="submit">Import</button><button id="importCancel" type="button">Cancel</button></div>
+      <div class="mapfoot"><span>Copy to Imported maps</span><button id="importCancel" type="button">Cancel</button><button id="importOk" class="primary" type="submit">Import</button></div>
     </form>
   </div>
   <div id="openPrefabDialog" class="modal" hidden>
     <form id="openPrefabForm" class="panel filedialog mapdialog opendialog" role="dialog" aria-modal="true" aria-labelledby="openPrefabTitle" novalidate>
-      <div class="dialoghead"><h2 id="openPrefabTitle">Open</h2><button id="openPrefabClose" class="icon" type="button" title="Cancel (Esc)" aria-label="Cancel"><svg class="i"><use href="#i-close"/></svg></button></div>
+      <div class="dialoghead"><svg class="i"><use href="#i-folder"/></svg><h2 id="openPrefabTitle">Open</h2><button id="openPrefabClose" class="icon" type="button" title="Cancel (Esc)" aria-label="Cancel"><svg class="i"><use href="#i-close"/></svg></button></div>
       <div class="openbar">
-        <div class="mapfind"><svg class="i"><use href="#i-search"/></svg><input id="openPrefabFilter" type="search" autocomplete="off" spellcheck="false" placeholder="Find a prefab: name or map" aria-label="Find a prefab" aria-controls="openPrefabCards"></div>
+        <div class="mapfind"><svg class="i"><use href="#i-search"/></svg><input id="openPrefabFilter" type="search" autocomplete="off" spellcheck="false" placeholder="Find a prefab" aria-label="Find a prefab" aria-controls="openPrefabCards"></div>
         <div id="openPrefabOrder" class="seg" role="group" aria-label="Order"><button type="button" data-value="saved" class="on" title="The prefab saved last first">Last saved</button><button type="button" data-value="name" title="By name, A to Z">Name</button></div>
+        <button id="openPrefabImport" type="button" title="Import a prefab as a .json file or a .zip bundle with its models and picture materials.">Import…</button>
+        <button type="button" id="openPrefabNew" class="textbutton" title="Open an empty prefab builder"><svg class="i"><use href="#i-add"/></svg> New prefab</button>
       </div>
-      <p id="openPrefabPlace" class="openplace" hidden>A prefab is placed in the map from the Add panel (P), small or large.</p>
       <div id="openPrefabNote" class="libscan" hidden></div>
       <div id="openPrefabCards" class="cards opencards" role="listbox" aria-label="Prefabs"></div>
       <div id="openPrefabActs" class="openacts" hidden></div>
-      <div class="mapfoot"><button id="openPrefabImport" type="button" title="Import a prefab as a .json file or a .zip bundle with its models and picture materials.">Import…</button><input id="openPrefabFile" type="file" accept=".json,application/json,.zip,application/zip" hidden><span id="openPrefabCount"></span><button id="openPrefabOk" class="primary" type="submit">Open</button><button id="openPrefabCancel" type="button">Cancel</button></div>
+        <details class="fold librarydetails" id="openPrefabDetails" hidden></details>
+      <div class="mapfoot"><input id="openPrefabFile" type="file" accept=".json,application/json,.zip,application/zip" hidden><span id="openPrefabCount"></span><button id="openPrefabCancel" type="button">Cancel</button><button id="openPrefabOk" class="primary" type="submit">Open prefab</button></div>
+      <p id="openPrefabPlace" class="openplace" hidden>Place from Add → Prefabs (P)</p>
     </form>
   </div>
   <div id="openAssetDialog" class="modal" hidden>
     <form id="openAssetForm" class="panel filedialog mapdialog opendialog assetdialog" role="dialog" aria-modal="true" aria-labelledby="openAssetTitle" novalidate>
-      <div class="dialoghead"><h2 id="openAssetTitle">Open</h2><button id="openAssetClose" class="icon" type="button" title="Cancel (Esc)" aria-label="Cancel"><svg class="i"><use href="#i-close"/></svg></button></div>
+      <div class="dialoghead"><svg class="i"><use href="#i-folder"/></svg><h2 id="openAssetTitle">Open</h2><button id="openAssetClose" class="icon" type="button" title="Cancel (Esc)" aria-label="Cancel"><svg class="i"><use href="#i-close"/></svg></button></div>
       <div class="openbar">
-        <div class="mapfind"><svg class="i"><use href="#i-search"/></svg><input id="openAssetFilter" type="search" autocomplete="off" spellcheck="false" placeholder="Find an asset: name or tag" aria-label="Find an asset" aria-controls="openAssetCards"></div>
-        <div id="openAssetOrder" class="seg" role="group" aria-label="Order"><button type="button" data-value="saved" class="on" title="The asset saved last first">Last saved</button><button type="button" data-value="name" title="By name, A to Z">Name</button></div>
+        <div class="mapfind"><svg class="i"><use href="#i-search"/></svg><input id="openAssetFilter" type="search" autocomplete="off" spellcheck="false" placeholder="Name or tag" aria-label="Find an asset" aria-controls="openAssetCards"></div>
+        <button id="openAssetImport" type="button" title="Import a .glb model, material pictures (PNG, JPEG, TGA or DDS), an asset pack or another Workshop ZIP."><svg class="i"><use href="#i-add"/></svg> Import…</button>
       </div>
-      <div id="openAssetChips" class="mapchips" role="group" aria-label="Show"></div>
-      <p id="openAssetPlace" class="openplace">A model is placed from the Add panel's Models (P). Drop a .glb file or a .zip bundle anywhere on this window to import it.</p>
+      <div class="openbar">
+        <div id="openAssetChips" class="mapchips" role="group" aria-label="Show"></div>
+        <button id="assetPackStart" type="button" title="Choose saved models, materials and looks to share in one ZIP with their required files">Export pack…</button>
+      </div>
+      <p id="openAssetPlace" class="openplace" hidden></p>
       <div id="assetPackToolbar" class="openacts" hidden>
         <strong>Export pack</strong><span id="assetPackCount" aria-live="polite"></span>
         <button id="assetPackAll" type="button" class="textbutton" title="Add all readable assets matching the current filters">Select all shown</button>
@@ -1175,12 +1289,18 @@
         <div id="openAssetCards" class="cards opencards" role="listbox" aria-label="Assets"></div>
         <div id="openAssetDrop" class="dropzone" hidden><div>Drop to import<small>A .glb model or a .zip bundle: it is checked before anything is kept. The pictures of a material open as a draft</small></div></div>
       </div>
-      <div id="openAssetActs" class="openacts" hidden></div>
+        <details class="fold librarydetails" id="openAssetDetails" hidden></details>
+      <details id="openAssetFilters" class="fold libfilters"><summary><strong class="headname">Filters &amp; sort</strong><span class="foldval"></span></summary>
+        <div class="openbar">
+          <div id="openAssetOrder" class="seg" role="group" aria-label="Order"><button type="button" data-value="saved" class="on" title="The asset saved last first">Last saved</button><button type="button" data-value="name" title="By name, A to Z">Name</button></div>
+          <div id="openAssetMore" class="mapchips" role="group" aria-label="Other filters"></div>
+        </div>
+      </details>
       <div class="mapfoot assetfiles">
-        <button id="openAssetImport" type="button" title="Import a .glb model, material pictures (PNG, JPEG, TGA or DDS), an asset pack or another Workshop ZIP.">Import…</button>
         <input id="openAssetFile" type="file" accept=".glb,model/gltf-binary,.zip,application/zip,image/png,image/jpeg,.png,.jpg,.jpeg,.tga,.dds" multiple hidden><input id="assetReimportFile" type="file" accept=".glb,model/gltf-binary" hidden>
-        <button id="assetPackStart" type="button" title="Choose saved models, materials and looks to share in one ZIP with their required files">Export pack…</button>
-        <span id="openAssetCount"></span><button id="openAssetOk" class="primary" type="submit">Open</button><button id="openAssetCancel" type="button">Cancel</button>
+        <span id="openAssetCount"></span>
+        <div id="openAssetActs" class="openacts" hidden></div>
+        <button id="openAssetCancel" type="button">Cancel</button><button id="openAssetOk" class="primary" type="submit">Open</button>
       </div>
       <details id="assetPackExtra" class="fold" hidden>
         <summary tabindex="0" title="See why each asset is required. A dash on its card means it is included automatically."><strong class="headname"></strong><span class="foldval"></span><svg class="i"><use href="#i-lock"/></svg></summary>
@@ -1205,7 +1325,7 @@
   </div>
   <div id="assetImportDialog" class="modal" hidden>
     <form id="assetImportForm" class="panel filedialog importdialog" role="dialog" aria-modal="true" aria-labelledby="assetImportTitle" novalidate>
-      <div class="dialoghead"><h2 id="assetImportTitle">Import a model</h2><button id="assetImportClose" class="icon" type="button" title="Cancel (Esc)" aria-label="Cancel"><svg class="i"><use href="#i-close"/></svg></button></div>
+      <div class="dialoghead"><svg class="i"><use href="#i-asset"/></svg><h2 id="assetImportTitle">Import a model</h2><button id="assetImportClose" class="icon" type="button" title="Cancel (Esc)" aria-label="Cancel"><svg class="i"><use href="#i-close"/></svg></button></div>
       <div class="importfile"><b id="assetImportFile"></b><span id="assetImportSize"></span><span id="assetImportFormat" class="chip" hidden>glTF 2.0, binary</span></div>
       <div id="assetImportProgress" class="importprogress" hidden>
         <div class="busyrow"><span class="busyring"></span><span id="assetImportProgressText"></span><button id="assetImportStop" class="textbutton" type="button" title="Stop: nothing of the file is kept">Cancel</button></div>
@@ -1223,14 +1343,16 @@
       <p id="assetImportNote" class="lightnote"></p>
       <div id="assetImportMessage" class="filemessage" role="status" hidden></div>
       <input id="assetImportPicker" type="file" accept=".glb,model/gltf-binary,.zip,application/zip" hidden>
-      <div class="mapfoot"><span></span><button id="assetImportOk" class="primary" type="submit">Import</button><button id="assetImportCancel" type="button">Cancel</button></div>
+      <div class="mapfoot"><span></span><button id="assetImportCancel" type="button">Cancel</button><button id="assetImportOk" class="primary" type="submit">Import</button></div>
     </form>
   </div>
   <div id="setupDialog" class="modal" hidden>
     <form id="setupForm" class="panel filedialog setupdialog" role="dialog" aria-modal="true" aria-labelledby="setupTitle" novalidate>
       <div class="dialoghead"><h2 id="setupTitle">Game install and checks</h2><button id="setupClose" class="icon" type="button" title="Close (Esc)" aria-label="Close"><svg class="i"><use href="#i-close"/></svg></button></div>
-      <p id="setupIntro" class="setupintro"></p>
-      <small class="setuplabel">Installs found</small>
+      <small id="setupVersion" class="setupversion"></small>
+      <div id="setupIntro" class="setupintro"></div>
+      <details class="fold" id="setupChange">
+      <summary>Change install<span class="foldval"></span></summary>
       <div id="setupFound" class="setupfound" role="list" aria-label="Installs found"></div>
       <div class="setupfolder">
         <label for="setupFolder">Game folder</label>
@@ -1238,10 +1360,13 @@
         <button id="setupBrowse" type="button" title="Open a folder dialog on this computer">Browse…</button>
         <button id="setupOk" class="primary" type="submit">Use this install</button>
       </div>
+      </details>
       <div id="setupMessage" class="filemessage" role="status" hidden></div>
-      <small class="setuplabel">Checks</small>
-      <div id="setupChecks" class="setupchecks"></div>
-      <small id="setupVersion" class="setupversion"></small>
+      <details class="fold" id="setupReview">
+        <summary>Checks<span class="foldval"></span></summary>
+        <div id="setupChecks" class="setupchecks"></div>
+      </details>
+      <div class="buildoptionsfoot"><span class="buildestimate"></span><button id="setupDone" type="button">Close</button></div>
     </form>
   </div>
   <div id="missionsDialog" class="modal" hidden>
@@ -1250,7 +1375,7 @@
       <p id="missionsNote" class="optionsnote"></p>
       <div id="missionsList" class="missionslist"></div>
       <p id="missionsWarn" class="optionsnote warn" hidden></p>
-      <div class="buildoptionsfoot"><span class="buildestimate"></span><button id="missionsCancel" type="button">Cancel</button><button id="missionsOk" class="primary" type="submit">OK</button></div>
+      <div class="buildoptionsfoot"><span class="buildestimate" id="missionsCount" role="status"></span><button id="missionsCancel" type="button">Cancel</button><button id="missionsOk" class="primary" type="submit">Done</button></div>
     </form>
   </div>
   <div id="mapPictureDialog" class="modal" hidden>
@@ -1261,7 +1386,7 @@
         <div class="mappictureside">
           <div id="mapPictureDrop" class="mappicturedrop">
             <canvas id="mapPictureCanvas" tabindex="0" aria-label="The image, with the frame the picture is cut from: drag it, drag a corner, or use the arrow keys and + and -" hidden></canvas>
-            <span id="mapPictureEmpty">Drop an image here, or choose one.</span>
+            <span id="mapPictureEmpty">Drop an image or choose one</span>
           </div>
           <div class="mappicturebuttons">
             <button id="mapPictureChoose" type="button" title="An image file: .png, .jpg, .bmp or .webp. Only the cropped picture is kept">Choose image…</button>
@@ -1275,12 +1400,68 @@
         </div>
       </div>
       <p id="mapPictureStatus" class="optionsnote" role="status" hidden></p>
-      <div class="buildoptionsfoot"><span class="buildestimate"></span><button id="mapPictureRemove" type="button" title="Take the project's own picture away: the map shows the base map's again">Remove picture</button><button id="mapPictureUse" class="primary" type="submit">Use this picture</button></div>
+      <div class="buildoptionsfoot">
+        <button id="mapPictureRemove" class="danger" type="button" title="Remove this project’s own picture">Remove picture</button>
+        <span class="buildestimate">Embedded at build time</span>
+        <button id="mapPictureDone" type="button">Close</button>
+        <button id="mapPictureUse" class="primary" type="submit">Use this picture</button>
+      </div>
     </form>
   </div>
   <div id="mapSettings" class="modal" hidden>
     <form id="mapSettingsForm" class="panel filedialog buildoptions mapsettings" role="dialog" aria-modal="true" aria-labelledby="mapSettingsTitle" novalidate>
       <div class="dialoghead"><h2 id="mapSettingsTitle">Map settings</h2><button id="mapSettingsClose" class="icon" type="button" title="Close (Esc)" aria-label="Close"><svg class="i"><use href="#i-close"/></svg></button></div>
+      <section id="mapSunSection" class="mapsun" aria-labelledby="mapSunTitle">
+        <h3 id="mapSunTitle" class="settingshead">Sun, moon &amp; sky <span>Game look · K</span></h3>
+        <p id="mapSunNote" class="optionsnote"></p>
+        <div id="mapSunControls" class="suncontrols">
+          <div class="sunrow">
+            <svg id="mapSunDial" class="sundial" viewBox="-32 -32 64 64" role="slider" tabindex="0" aria-label="The side the light stands at its highest" aria-valuemin="0" aria-valuemax="359"></svg>
+            <div class="sunwords"><div id="mapSunTime" class="suntime"></div><div id="mapSunWords"></div><div id="mapSunBearing"></div><div id="mapSunSide" class="warn" hidden>Bake lighting to update shadows for this direction.</div></div>
+          </div>
+          <div id="mapTimeBar" class="timebar" role="slider" tabindex="0" aria-label="Time of day" aria-valuemin="0" aria-valuemax="1439" title="The time of day: drag or click for the sun or moon, the sky light and the fog and colour of that hour; the arrow keys move it five minutes (an hour with Shift). One undo step"><canvas id="mapTimeColours" aria-hidden="true"></canvas><span id="mapTimeKnob" class="timeknob"></span></div>
+          <div class="timeticks" aria-hidden="true"><span>0:00</span><span>6</span><span>12</span><span>18</span><span>24</span></div>
+          <label id="mapSunSkyRow" class="lwrrow"><span>Sky</span><select id="mapSunSky" title="The sky behind the map, seen in the Game look (K): the map's own, one of the game's maps' skies (the Build brings its dome from that map in place of the map's own), or one the time of day picks as the bar moves. One undo step"></select></label>
+          <details id="mapSunFold" class="fold lookfold"><summary><span class="headname">Lighting controls</span><span id="mapLightingSummary" class="foldval"></span></summary>
+            <div class="lookcolours"><label title="The sun or moon's colour. Set here, the time of day leaves it as it is. One undo step"><input id="mapSunColour" type="color"> light</label><span id="mapSunColourCustom" class="chip" hidden title="Set by hand: the time of day leaves it as it is. As the map has it puts it back">custom</span></div>
+            <label class="slider" title="The sun or moon's strength. Set here, the time of day leaves it as it is. One undo step on release"><span>Strength</span><input id="mapSunStrength" type="range" min="0" max="6" step="0.05"><output id="mapSunStrengthOut"></output><span id="mapSunStrengthCustom" class="chip" hidden>custom</span></label>
+            <div id="mapSkyRows">
+              <div class="lookcolours"><label title="The sky light's colour: the light from the whole sky, which lights the soldiers and aliens. Set here, the time of day leaves it as it is. One undo step"><input id="mapSkyColour" type="color"> sky light</label><span id="mapSkyColourCustom" class="chip" hidden title="Set by hand: the time of day leaves it as it is. As the map has it puts it back">custom</span></div>
+              <label class="slider" title="The sky light's strength. Set here, the time of day leaves it as it is. One undo step on release"><span>Sky light</span><input id="mapSkyStrength" type="range" min="0" max="2" step="0.05"><output id="mapSkyStrengthOut"></output><span id="mapSkyStrengthCustom" class="chip" hidden>custom</span></label>
+            </div>
+            <p id="mapSkyNone" class="optionsnote" hidden>This map has no sky light.</p>
+            <div class="row sungame"><span class="alignlabel">In the game</span><div id="mapSunGameTime" class="seg" role="group" aria-label="The game's time of day for the map"><button type="button" data-value="auto" title="Night while the moon is up, day while the sun is: the campaign picks the map for missions of that time. One undo step">Follows the light</button><button type="button" data-value="day" title="Day, whatever the light: the campaign picks the map for day missions. One undo step">Day</button><button type="button" data-value="night" title="Night, whatever the light: the campaign picks the map for night missions. One undo step">Night</button></div></div>
+            <p id="mapSunHour" class="optionsnote"></p>
+            <div id="skyList" class="skylist"></div>
+            <div class="soundrow"><button id="mapSunReset" type="button" title="The map's own sun or moon, sky light and time of day again, and the fog and colour the time set; what was changed in Fog and colour stays. One undo step">Reset lighting</button></div>
+          </details>
+        </div>
+      </section>
+      <details id="mapLookSection" class="fold lookfold maplook" aria-labelledby="mapLookTitle">
+        <summary><span class="headname" id="mapLookTitle">Fog &amp; colour</span><span id="mapLookSummary" class="foldval"></span></summary>
+        <span id="mapLookChanged" class="chip" hidden>Custom</span>
+        <p id="mapLookNote" class="optionsnote"></p>
+        <div id="mapLooks" class="looksrow" role="group" aria-label="Take the look of"></div>
+        <label id="mapRainRow" class="check" hidden title="Experimental. Build to hear rain and thunder and see intermittent lightning flashes in game. The editor has no storm preview."><input id="mapRain" type="checkbox"> Continuous rain <span class="chip">Game only</span></label>
+        <details id="mapFogFold" class="fold lookfold"><summary><span class="headname">Fog</span><span id="mapFogWords" class="foldval"></span></summary>
+          <label class="check" title="The map's height fog: thicker far away and low down. One undo step"><input id="mapFogOn" type="checkbox"> Height fog</label>
+          <div id="mapFogSliders"></div>
+          <div class="lookcolours"><label title="The fog's colour looking away from the sun or moon. One undo step"><input id="mapFogAway" type="color"> away from the light<span id="mapFogAwayMark" class="chip timemark" hidden></span></label><label title="The fog's colour looking toward the sun or moon. One undo step"><input id="mapFogToward" type="color"> toward it<span id="mapFogTowardMark" class="chip timemark" hidden></span></label></div>
+        </details>
+        <details id="mapColourFold" class="fold lookfold"><summary><span class="headname">Colour grade</span><span id="mapColourWords" class="foldval"></span></summary>
+          <div class="lookcolours"><label title="The colour the whole picture is tinted with. One undo step"><input id="mapTint" type="color"> tint<span id="mapTintMark" class="chip timemark" hidden></span></label></div>
+          <div id="mapColourSliders"></div>
+        </details>
+        <p id="mapLookVolumes" class="optionsnote" hidden></p>
+        <div class="soundrow"><button id="mapLookReset" type="button" title="The map's own fog and colour again. One undo step">Reset fog &amp; colour</button></div>
+      </details>
+      <details id="mapSoundSection" class="fold lookfold mapsound" aria-labelledby="mapSoundTitle">
+        <summary><span class="headname" id="mapSoundTitle">Background sound</span><span id="mapSoundSummary" class="foldval"></span></summary>
+        <p id="mapSoundNote" class="optionsnote"></p>
+        <div class="soundrow"><select id="mapSound" aria-label="Background sound" title="The map's own sound, another of the game's sound beds (the Build brings it from the map that plays it) or none. One undo step"></select><button id="mapSoundPlay" type="button" title="Play the sound chosen here, looping (again to stop). The game plays it at the same volume everywhere on the map">Play</button></div>
+        <label class="slider" title="The sound's volume in the game: 100% is the bed's own. One undo step on release"><span>Volume</span><input id="mapSoundVolume" type="range"><output id="mapSoundVolumeValue"></output></label>
+        <p id="mapSoundStatus" class="optionsnote" role="status" hidden></p>
+      </details>
       <details id="mapIdentity" class="fold lookfold">
         <summary><span class="headname">Map identity</span><span class="foldval" id="identitySummary">Variant</span></summary>
         <div class="identityfields">
@@ -1299,69 +1480,19 @@
           <div class="identityrecords" id="identityRecords" role="status" aria-live="polite"></div>
         </div>
       </details>
-      <section id="mapSunSection" class="mapsun" aria-labelledby="mapSunTitle">
-        <h3 id="mapSunTitle" class="settingshead">Sun, moon and sky</h3>
-        <p id="mapSunNote" class="optionsnote"></p>
-        <div id="mapSunControls" class="suncontrols">
-          <div id="mapTimeBar" class="timebar" role="slider" tabindex="0" aria-label="Time of day" aria-valuemin="0" aria-valuemax="1439" title="The time of day: drag or click for the sun or moon, the sky light and the fog and colour of that hour; the arrow keys move it five minutes (an hour with Shift). One undo step"><canvas id="mapTimeColours" aria-hidden="true"></canvas><span id="mapTimeKnob" class="timeknob"></span></div>
-          <div class="timeticks" aria-hidden="true"><span>0:00</span><span>6</span><span>12</span><span>18</span><span>24</span></div>
-          <div class="sunrow">
-            <svg id="mapSunDial" class="sundial" viewBox="-32 -32 64 64" role="slider" tabindex="0" aria-label="The side the light stands at its highest" aria-valuemin="0" aria-valuemax="359"></svg>
-            <div class="sunwords"><div id="mapSunTime" class="suntime"></div><div id="mapSunWords"></div><div id="mapSunSide" hidden>Direction changed: the map's shadows stay as they fall until a baked Build makes new ones.</div></div>
-          </div>
-          <label id="mapSunSkyRow" class="lwrrow"><span>Sky</span><select id="mapSunSky" title="The sky behind the map, seen in the Game look (K): the map's own, one of the game's maps' skies (the Build brings its dome from that map in place of the map's own), or one the time of day picks as the bar moves. One undo step"></select></label>
-          <details id="mapSunFold" class="fold lookfold"><summary><span class="headname">More</span><span class="foldval">colour, strength, sky light, fog and colour of the hour</span></summary>
-            <div class="lookcolours"><label title="The sun or moon's colour. Set here, the time of day leaves it as it is. One undo step"><input id="mapSunColour" type="color"> light</label><span id="mapSunColourCustom" class="chip" hidden title="Set by hand: the time of day leaves it as it is. As the map has it puts it back">custom</span></div>
-            <label class="slider" title="The sun or moon's strength. Set here, the time of day leaves it as it is. One undo step on release"><span>Strength</span><input id="mapSunStrength" type="range" min="0" max="6" step="0.05"><output id="mapSunStrengthOut"></output><span id="mapSunStrengthCustom" class="chip" hidden>custom</span></label>
-            <div id="mapSkyRows">
-              <div class="lookcolours"><label title="The sky light's colour: the light from the whole sky, which lights the soldiers and aliens. Set here, the time of day leaves it as it is. One undo step"><input id="mapSkyColour" type="color"> sky light</label><span id="mapSkyColourCustom" class="chip" hidden title="Set by hand: the time of day leaves it as it is. As the map has it puts it back">custom</span></div>
-              <label class="slider" title="The sky light's strength. Set here, the time of day leaves it as it is. One undo step on release"><span>Sky light</span><input id="mapSkyStrength" type="range" min="0" max="2" step="0.05"><output id="mapSkyStrengthOut"></output><span id="mapSkyStrengthCustom" class="chip" hidden>custom</span></label>
-            </div>
-            <p id="mapSkyNone" class="optionsnote" hidden>This map has no sky light.</p>
-            <div class="row sungame"><span class="alignlabel">In the game</span><div id="mapSunGameTime" class="seg" role="group" aria-label="The game's time of day for the map"><button type="button" data-value="auto" title="Night while the moon is up, day while the sun is: the campaign picks the map for missions of that time. One undo step">Follows the light</button><button type="button" data-value="day" title="Day, whatever the light: the campaign picks the map for day missions. One undo step">Day</button><button type="button" data-value="night" title="Night, whatever the light: the campaign picks the map for night missions. One undo step">Night</button></div></div>
-            <p id="mapSunHour" class="optionsnote"></p>
-            <div id="skyList" class="skylist"></div>
-            <div class="soundrow"><button id="mapSunReset" type="button" title="The map's own sun or moon, sky light and time of day again, and the fog and colour the time set; what was changed in Fog and colour stays. One undo step">As the map has it</button></div>
-          </details>
-        </div>
-      </section>
-      <section id="mapLookSection" class="maplook" aria-labelledby="mapLookTitle">
-        <h3 id="mapLookTitle" class="settingshead">Fog and colour <span id="mapLookChanged" class="chip" hidden>Changed</span></h3>
-        <p id="mapLookNote" class="optionsnote"></p>
-        <div id="mapLooks" class="looksrow" role="group" aria-label="Take the look of"></div>
-        <label id="mapRainRow" class="check" hidden title="Experimental. Build to hear rain and thunder and see intermittent lightning flashes in game. The editor has no storm preview."><input id="mapRain" type="checkbox"> Continuous rain (game only) with thunder and lightning</label>
-        <details id="mapFogFold" class="fold lookfold"><summary><span class="headname">Fog</span><span id="mapFogWords" class="foldval"></span></summary>
-          <label class="check" title="The map's height fog: thicker far away and low down. One undo step"><input id="mapFogOn" type="checkbox"> Height fog</label>
-          <div id="mapFogSliders"></div>
-          <div class="lookcolours"><label title="The fog's colour looking away from the sun or moon. One undo step"><input id="mapFogAway" type="color"> away from the light<span id="mapFogAwayMark" class="chip timemark" hidden></span></label><label title="The fog's colour looking toward the sun or moon. One undo step"><input id="mapFogToward" type="color"> toward it<span id="mapFogTowardMark" class="chip timemark" hidden></span></label></div>
-        </details>
-        <details id="mapColourFold" class="fold lookfold"><summary><span class="headname">Colour</span><span id="mapColourWords" class="foldval"></span></summary>
-          <div class="lookcolours"><label title="The colour the whole picture is tinted with. One undo step"><input id="mapTint" type="color"> tint<span id="mapTintMark" class="chip timemark" hidden></span></label></div>
-          <div id="mapColourSliders"></div>
-        </details>
-        <p id="mapLookVolumes" class="optionsnote" hidden></p>
-        <div class="soundrow"><button id="mapLookReset" type="button" title="The map's own fog and colour again. One undo step">Reset to the map's own</button></div>
-      </section>
-      <section id="mapSoundSection" class="mapsound" aria-labelledby="mapSoundTitle">
-        <h3 id="mapSoundTitle" class="settingshead">Background sound</h3>
-        <p id="mapSoundNote" class="optionsnote"></p>
-        <div class="soundrow"><select id="mapSound" aria-label="Background sound" title="The map's own sound, another of the game's sound beds (the Build brings it from the map that plays it) or none. One undo step"></select><button id="mapSoundPlay" type="button" title="Play the sound chosen here, looping (again to stop). The game plays it at the same volume everywhere on the map">Play</button></div>
-        <label class="slider" title="The sound's volume in the game: 100% is the bed's own. One undo step on release"><span>Volume</span><input id="mapSoundVolume" type="range"><output id="mapSoundVolumeValue"></output></label>
-        <p id="mapSoundStatus" class="optionsnote" role="status" hidden></p>
-      </section>
-      <section id="mapLwrSection" class="maplwr" aria-labelledby="mapLwrTitle">
-        <h3 id="mapLwrTitle" class="settingshead">Long War Rebalance</h3>
+      <details id="mapLwrSection" class="fold lookfold maplwr" aria-labelledby="mapLwrTitle">
+        <summary><span class="headname" id="mapLwrTitle">Long War Rebalance</span><span id="mapLwrSummary" class="foldval"></span></summary>
         <p id="mapLwrNote" class="optionsnote"></p>
         <label class="lwrrow" title="The largest abduction this map suits. Long War Rebalance moves a larger abduction to another map. Not set: any size, or, for a map that takes a vanilla map's place in a pack, that map's own limit. One undo step"><span>Largest abduction</span><select id="mapLwrDensity" aria-label="Largest abduction"></select></label>
         <label class="check" title="Hold the Line (some abductions and terror missions become a stand against waves of aliens) never happens on this map. Off, it can happen here as on any map. One undo step"><input id="mapLwrNoHold" type="checkbox"> Keep Hold the Line off this map</label>
-      </section>
-      <div class="buildoptionsfoot"><span class="buildestimate"></span><button id="mapSettingsDone" class="primary" type="submit">Done</button></div>
+      </details>
+      <div class="buildoptionsfoot"><span class="buildestimate">Applies live</span><button id="mapSettingsDone" class="primary" type="submit">Done</button></div>
     </form>
   </div>
   <div id="clearMap" class="modal" hidden>
     <form id="clearMapForm" class="panel filedialog buildoptions" role="dialog" aria-modal="true" aria-labelledby="clearMapTitle" aria-describedby="clearMapNote" novalidate>
       <div class="dialoghead"><h2 id="clearMapTitle">Clear map</h2><button id="clearMapClose" class="icon" type="button" title="Cancel (Esc)" aria-label="Cancel"><svg class="i"><use href="#i-close"/></svg></button></div>
-      <p id="clearMapNote" class="optionsnote warn">Removes what is ticked from the map. Ctrl+Z brings it back.</p>
+      <div id="clearMapNote" class="optionsnote"><strong class="setuplabel">Remove</strong> Undo · Ctrl+Z</div>
       <div id="clearMapParts" class="ticklist" role="group" aria-label="What the clear removes">
         <label class="check" data-part="pieces" title="Every piece of the map, the ground too, and its buildings, with what the Build takes with them: building and floor volumes, blocking volumes, cover, stains and the glowing pieces' own lights. The landing's pieces stay. With it the grid can be made smaller, and the map gets no ground and none of Long War's patch levels"><input type="checkbox" value="pieces"> <span>Pieces and ground</span><span class="chip" hidden>Cleared</span><span class="tickval"></span></label>
         <label class="check" data-part="lights" title="The map's point and spot lights, and those the project added. The sun, moon and sky light stay, and so does a glowing piece's own light while its piece stays"><input type="checkbox" value="lights"> <span>Lights</span><span class="chip" hidden>Cleared</span><span class="tickval"></span></label>
@@ -1373,26 +1504,27 @@
       </div>
       <label class="check" title="Leave the pieces that stand wholly outside the play area (the map's level volume, and the new grid where it reaches further), with the lights, smoke, stains and triggers placed out there: the backdrop the map is seen against. Pieces across the edge go"><input id="clearMapKeepOutside" type="checkbox"> Keep the scenery outside the play area</label>
       <p id="clearMapPlan" class="optionsnote"></p>
-      <p id="clearMapMissions" class="optionsnote">Then it asks what the cleared map is for.</p>
       <p id="clearMapWarn" class="optionsnote warn" hidden></p>
-      <div class="buildoptionsfoot"><span class="buildestimate" role="status"></span><button id="clearMapCancel" type="button">Cancel</button><button id="clearMapOk" class="primary" type="submit">Clear map</button></div>
+      <div class="buildoptionsfoot"><span id="clearMapMissions" class="buildestimate">Next · Choose missions</span><button id="clearMapCancel" type="button">Cancel</button><button id="clearMapOk" class="danger" type="submit">Clear map</button></div>
     </form>
   </div>
-  <div id="builderSize" class="panel builder-size" role="status" hidden></div>
-  <div id="builderProblems" class="panel builder-problems" hidden><ul id="problemsList" hidden></ul><button id="problemsChip" type="button"></button></div>
+  <div class="builderstatus">
+    <div id="builderSize" class="panel builder-size" role="status" hidden></div>
+    <div id="builderProblems" class="panel builder-problems" hidden><ul id="problemsList" hidden></ul><button id="problemsChip" type="button"></button></div>
+  </div>
   <div id="gridWarning" class="panel grid-warning" role="alert" hidden><span id="gridWarningText"></span><button id="gridShow" type="button" title="Select the pieces off the grid">Show</button><button id="gridAlign" class="primary" type="button">Align prefab to grid</button></div>
   <div id="leaveDialog" class="modal" hidden>
     <section class="panel filedialog buildoptions" role="dialog" aria-modal="true" aria-labelledby="leaveTitle">
-      <h2 id="leaveTitle">Unsaved changes</h2><p id="leaveName"></p>
-      <div class="buildoptionsfoot"><button id="leaveCancel" type="button">Cancel</button><button id="leaveDiscard" type="button">Discard</button><button id="leaveSave" type="button" class="primary">Save</button></div>
+      <h2 id="leaveTitle"><span id="leaveName"></span></h2>
+      <div class="buildoptionsfoot"><button id="leaveDiscard" type="button" class="danger">Discard</button><button id="leaveCancel" type="button">Cancel</button><button id="leaveSave" type="button" class="primary">Save</button></div>
     </section>
   </div>
   <div id="prefabDialog" class="modal" hidden>
     <form id="prefabForm" class="panel filedialog buildoptions" role="dialog" aria-modal="true" aria-labelledby="prefabTitle" aria-describedby="prefabWhat" novalidate>
-      <div class="dialoghead"><h2 id="prefabTitle">Save as prefab</h2><button id="prefabClose" class="icon" type="button" title="Cancel (Esc)" aria-label="Cancel"><svg class="i"><use href="#i-close"/></svg></button></div>
+      <div class="dialoghead"><svg class="i"><use href="#i-prefab"/></svg><h2 id="prefabTitle">Save as prefab</h2><button id="prefabClose" class="icon" type="button" title="Cancel (Esc)" aria-label="Cancel"><svg class="i"><use href="#i-close"/></svg></button></div>
       <p id="prefabWhat" class="optionsnote"></p>
       <label class="prefabname" for="prefabName">Name<input id="prefabName" type="text" maxlength="120" autocomplete="off" spellcheck="false"></label>
-      <label class="check" id="prefabBottomRow" title="Move all saved pieces and floor boxes together. The selection in the map stays where it is."><input id="prefabBottom" type="checkbox"> Set the selection’s bottom to ground level (Z = 0)</label>
+      <label class="check" id="prefabBottomRow" title="Move all saved pieces and floor boxes together. The selection in the map stays where it is."><input id="prefabBottom" type="checkbox"> Set bottom to ground level · Z = 0</label>
       <div id="prefabLeft" class="prefablist" hidden></div>
       <div id="prefabOff" class="prefablist" hidden></div>
       <div id="prefabProgress" class="prefabprogress" hidden><span class="busyring"></span><span id="prefabProgressBar" class="loadbar" hidden><span></span></span><span id="prefabProgressCount"></span></div>
@@ -1401,7 +1533,7 @@
   </div>
   <div id="lookDialog" class="modal" hidden>
     <form id="lookForm" class="panel filedialog buildoptions lookdialog" role="dialog" aria-modal="true" aria-labelledby="lookDialogTitle" novalidate>
-      <div class="dialoghead"><h2 id="lookDialogTitle">Save as look</h2><button id="lookDialogClose" class="icon" type="button" title="Cancel (Esc)" aria-label="Cancel"><svg class="i"><use href="#i-close"/></svg></button></div>
+      <div class="dialoghead"><svg class="i"><use href="#i-look"/></svg><h2 id="lookDialogTitle">Save as look</h2><button id="lookDialogClose" class="icon" type="button" title="Cancel (Esc)" aria-label="Cancel"><svg class="i"><use href="#i-close"/></svg></button></div>
       <div id="lookPictures" class="lookpictures" hidden></div>
       <label id="lookNameRow" class="prefabname" for="lookName">Name<input id="lookName" type="text" maxlength="120" autocomplete="off" spellcheck="false"></label>
       <label id="lookSettingRow" class="prefabname" for="lookSetting">Setting<select id="lookSetting" title="The setting the look picker's filter shows it under"></select></label>
@@ -1416,31 +1548,39 @@
     <form id="buildForm" class="panel filedialog buildoptions" role="dialog" aria-modal="true" aria-labelledby="buildOptionsTitle" aria-describedby="buildOptionsNote" novalidate>
       <div class="dialoghead"><h2 id="buildOptionsTitle">Build</h2><button id="buildOptionsClose" class="icon" type="button" title="Cancel (Esc)" aria-label="Cancel"><svg class="i"><use href="#i-close"/></svg></button></div>
       <p id="buildOptionsNote" class="optionsnote"></p>
-      <label id="buildMissionRow" class="missionoption" for="buildMission" hidden><span>Mission</span><select id="buildMission" title="Which of the map's missions the battle is: its record's mission type, council type and streams"></select></label>
-      <div id="buildMissionNote" class="optionsnote missionnote" role="note" hidden></div>
-      <p id="buildSquadRow" class="optionsnote squadline" hidden><button id="buildSquad" type="button" class="squadlink" title="Test squad setup: the squad this play lands with"></button></p>
-      <label id="buildBakeRow" class="bakeoption" for="buildBake">
-        <input id="buildBake" type="checkbox" aria-describedby="buildBakeNote">
-        <span><strong>Bake the lighting</strong>
-          <span id="buildMapBakeHelp"><small>Relights the edit and the pieces around it, so the copies are lit and cast shadows where they stand and deleted or moved pieces leave no shadows behind. It takes a while: a minute or two for a small edit, less when the project is built again, against seconds without.</small>
-          <small>Leave it off to check pathing, cover and line of sight in the game: those are the same either way, only the lighting isn't right. Bake it when the map looks the way you want.</small></span>
-          <small id="buildTestBakeHelp" hidden>Off by default, for a faster test. Bake to update shadows and the glow from prefab lights on nearby surfaces. The stage lights the prefab in both modes.</small>
-        </span>
-      </label>
-      <label id="buildPaintRow" class="bakeoption" hidden>
-        <input id="buildPaint256" type="checkbox">
-        <span><strong>Reduce painted ground to 256 px per page</strong><small>On by default with baked lighting. Fine marks may look softer. Uncheck for 512 px. Saved paint stays unchanged.</small></span>
-      </label>
-      <p id="buildBakeNote" class="optionsnote warn" hidden></p>
-      <label id="buildSavingRow" class="bakeoption" for="buildSaving" hidden>
-        <input id="buildSaving" type="checkbox" aria-describedby="buildSavingHelp">
-        <span><strong>Enable saving</strong>
-          <small id="buildSavingHelp"></small>
-        </span>
-      </label>
       <div id="buildDisk" class="builddisk" role="status" hidden></div>
-      <div id="buildWeight" class="wbox" role="note" aria-label="What your assets add to the map" hidden></div>
-      <div class="buildoptionsfoot"><span id="buildEstimate" class="buildestimate" role="status"></span><button id="buildOptionsCancel" type="button">Cancel</button><button id="buildOptionsLast" type="button" title="Install the project's last build as it is, without building" hidden>Install last build</button><button id="buildOptionsOk" class="primary" type="submit">Build</button></div>
+      <p id="buildSquadRow" class="optionsnote squadline" hidden><strong id="buildSquadName"></strong><button id="buildSquad" type="button" class="squadlink">Edit squad…</button></p>
+      <label id="buildMissionRow" class="missionoption" for="buildMission" hidden><span>Mission</span><select id="buildMission" title="Choose the mission and its streamed levels"></select></label>
+      <div id="buildMissionNote" class="optionsnote missionnote" role="note" hidden></div>
+      <label id="buildSavingRow" class="check" for="buildSaving" hidden>
+        <input id="buildSaving" type="checkbox" aria-describedby="buildSavingHelp">Allow battle saves
+        <small id="buildSavingHelp"></small>
+      </label>
+      <details id="buildRebuild" class="fold">
+        <summary id="buildRebuildToggle">Rebuild first<span class="foldval">Optional</span></summary>
+        <div id="buildBakeRow">
+          <div class="runline"><strong>Lighting</strong><span id="buildEstimate" role="status"></span></div>
+          <div class="buildlights" role="radiogroup" aria-label="Lighting">
+            <label class="bakeoption" title="Check pathing, cover and line of sight without baking the lighting. Shadows may be out of date.">
+              <input id="buildQuick" name="lighting" type="radio" checked><span><strong id="buildQuickName">Quick build</strong><small>Skip lighting bake</small></span>
+            </label>
+            <label class="bakeoption" title="Relight edited and nearby pieces. Shadows follow moved pieces and disappear where pieces were removed.">
+              <input id="buildBake" name="lighting" type="radio" aria-describedby="buildBakeNote"><span><strong>Bake lighting</strong><small>Update shadows</small></span>
+            </label>
+          </div>
+          <small id="buildTestBakeHelp" class="optionsnote" hidden>The stage lights the prefab either way. Bake to update shadows and glow on nearby surfaces.</small>
+          <p id="buildBakeNote" class="optionsnote warn" hidden></p>
+        </div>
+        <div id="buildPaintRow" class="runline" role="radiogroup" aria-label="Ground paint" hidden>
+          <strong>Ground paint</strong>
+          <div class="seg">
+            <label title="Smaller pages may soften fine marks. Saved paint stays unchanged."><input id="buildPaint256" name="paint" type="radio">256 px</label>
+            <label title="Full detail. Saved paint stays unchanged."><input id="buildPaint512" name="paint" type="radio" checked>512 px</label>
+          </div>
+        </div>
+        <div id="buildWeight" class="wbox" role="note" aria-label="Estimate for the current edits" hidden></div>
+      </details>
+      <div class="buildoptionsfoot"><span id="buildConsequence" class="buildestimate"></span><button id="buildOptionsCancel" type="button">Cancel</button><button id="buildOptionsLast" type="button" title="Install and play the project's last build without rebuilding" hidden>Play last build</button><button id="buildOptionsOk" class="primary" type="submit">Build</button></div>
     </form>
   </div>
   <div id="squadDialog" class="modal" hidden>
@@ -1450,7 +1590,8 @@
       <p id="squadProblem" class="optionsnote warn squadproblem" role="alert" hidden></p>
       <div class="squadbody">
         <div class="squadleft">
-          <label class="squadfield"><span>Squad name</span><input id="squadName" maxlength="40" spellcheck="false" autocomplete="off"></label>
+          <div id="squadCount" class="squadcount"></div>
+          <div id="squadCapacity" aria-hidden="true"></div>
           <ol id="squadUnits" class="squadunits" role="listbox" aria-label="Units, in landing order"></ol>
           <div class="squadunitbar">
             <button id="squadAdd" type="button" title="Add a soldier at the end">Add</button>
@@ -1459,40 +1600,45 @@
             <button id="squadUp" type="button" title="Move the selected unit up: it lands earlier" aria-label="Move up">↑</button>
             <button id="squadDown" type="button" title="Move the selected unit down: it lands later" aria-label="Move down">↓</button>
           </div>
-          <div id="squadCount" class="squadcount"></div>
         </div>
         <div id="squadUnit" class="squadunit" aria-label="The selected unit"></div>
       </div>
       <ul id="squadIssues" class="squadissues" hidden></ul>
-      <div class="buildoptionsfoot squadfoot">
+      <details class="fold" id="squadOptions"><summary>Squad options<span class="foldval"></span></summary>
+        <label class="squadfield"><span>Squad name</span><input id="squadName" maxlength="40" spellcheck="false" autocomplete="off"></label>
+        <div class="row">
         <label class="check" title="Every item of the right size in each list, and every perk: for odd tests. Each choice the game won't treat as usual gets a warning"><input id="squadWide" type="checkbox"> Show every item</label>
-        <span id="squadStatus" class="buildestimate" role="status"></span>
         <button id="squadExport" type="button" title="Save the squad as it is here to a file to share (.xcomsquad.json)">Export…</button>
         <button id="squadImport" type="button" title="Read a shared squad file into the panel: Save keeps it">Import…</button>
         <input id="squadImportFile" type="file" accept=".json,application/json" hidden>
         <button id="squadReset" type="button" title="The default six squaddies, in the panel: Save keeps them">Reset to default</button>
+        </div>
+      </details>
+      <div class="buildoptionsfoot squadfoot">
+        <span id="squadStatus" class="buildestimate" role="status"></span>
         <button id="squadCancel" type="button">Cancel</button>
-        <button id="squadSave" class="primary" type="submit" title="Save the squad (Ctrl+S): the next Play in game lands with it">Save</button>
+        <button id="squadSave" class="primary" type="submit" title="Save the squad for the next Play in game (Ctrl+S)">Save squad</button>
       </div>
     </form>
   </div>
   <div id="cacheModal" class="modal" tabindex="-1" hidden>
     <section class="panel filedialog buildoptions cachebox" role="dialog" aria-modal="true" aria-labelledby="cacheTitle" aria-describedby="cacheNote">
       <div class="dialoghead"><h2 id="cacheTitle">Cache everything</h2><button id="cacheClose" class="icon" type="button" title="Close (Esc); a running job carries on" aria-label="Close"><svg class="i"><use href="#i-close"/></svg></button></div>
-      <p id="cacheNote" class="optionsnote">The editor reads a piece of another map, and a map, from the game the first time it is used, and draws a look's or a piece's picture the first time it is shown, which takes a moment each time. This reads and draws them all now. What is already cached is left alone; what the game's files or a newer editor made out of date is read again.</p>
+      <p id="cacheNote" class="optionsnote">Refresh missing and outdated files. Time and space are estimates.</p>
       <label class="bakeoption" for="cachePieces">
         <input id="cachePieces" type="checkbox" checked aria-describedby="cachePiecesNote">
-        <span><strong>The pieces of every map</strong><small id="cachePiecesNote"></small></span>
+        <span><strong>Pieces</strong><small id="cachePiecesNote"></small></span>
       </label>
       <label class="bakeoption" for="cacheMaps">
         <input id="cacheMaps" type="checkbox" aria-describedby="cacheMapsNote">
-        <span><strong>Every map, ready to open</strong><small id="cacheMapsNote"></small></span>
+        <span><strong>Maps</strong><small id="cacheMapsNote"></small></span>
       </label>
       <label class="bakeoption" for="cachePictures">
         <input id="cachePictures" type="checkbox" checked aria-describedby="cachePicturesNote">
-        <span><strong>Every look's and piece's picture</strong><small id="cachePicturesNote"></small></span>
+        <span><strong>Pictures</strong><small id="cachePicturesNote"></small></span>
       </label>
-      <p id="cacheSpace" class="optionsnote warn"></p>
+      <p id="cacheSpace" class="optionsnote"></p>
+      <p id="cacheStay" class="optionsnote warn" hidden>Keep this tab open while pictures are drawn.</p>
       <div id="cacheBar" class="buildbar" role="presentation" hidden><span></span></div>
       <div id="cacheBarText" class="buildbartext" role="status"></div>
       <div id="cacheDrawBar" class="buildbar" role="presentation" hidden><span></span></div>
@@ -1506,32 +1652,37 @@
       <div class="dialoghead"><h2 id="prepareTitle">This map needs preparing again</h2><button id="prepareClose" class="icon" type="button" title="Later (Esc)" aria-label="Later"><svg class="i"><use href="#i-close"/></svg></button></div>
       <p id="prepareNote" class="optionsnote"></p>
       <div id="prepareBar" class="buildbar" role="presentation" hidden><span></span></div>
-      <div class="buildoptionsfoot"><span id="prepareStatus" class="buildestimate" role="status"></span><button id="prepareLater" type="button">Later</button><button id="prepareOk" class="primary" type="button">Prepare now</button></div>
+      <div class="buildoptionsfoot"><span id="prepareStatus" class="buildestimate" role="status"></span><span class="preparetime">About 30 seconds</span><button id="prepareLater" type="button">Later</button><button id="prepareOk" class="primary" type="button">Prepare</button></div>
     </section>
   </div>
   <div id="buildModal" class="modal" tabindex="-1" hidden>
     <section class="panel buildbox" role="dialog" aria-modal="true" aria-labelledby="buildTitle" aria-describedby="buildNote">
       <div class="buildhead"><span id="buildIcon" class="buildicon spin" aria-hidden="true"></span><h2 id="buildTitle">Building</h2><span id="buildClock" class="buildclock" title="Time so far"></span></div>
       <p id="buildNote" class="buildnote"></p>
+      <div id="buildResult" class="buildresult" role="alert" hidden></div>
       <div id="buildResultDisk" class="builddisk" hidden></div>
+      <div id="buildActive" role="status" hidden></div>
       <div id="buildBar" class="buildbar" role="presentation"><span></span></div>
       <div id="buildBarText" class="buildbartext" role="status"></div>
-      <ol id="buildSteps" class="buildsteps"></ol>
+      <details class="fold" id="buildStages"><summary>Stages<span class="foldval"></span></summary>
+        <ol id="buildSteps" class="buildsteps"></ol>
+      </details>
       <ul id="buildLeftOut" class="buildleft" hidden></ul>
       <ul id="buildMissions" class="buildleft buildmissions" hidden></ul>
-      <div class="buildloghead"><small>Log</small><button id="buildLogToggle" class="link" type="button">Show the log</button></div>
-      <pre id="buildLog" class="buildlog"></pre>
-      <div id="buildResult" class="buildresult" role="alert" hidden></div>
+      <details class="fold" id="buildLogs"><summary>Log<span class="foldval">Show details</span></summary>
+        <div class="row"><button id="buildLogToggle" type="button">Show the log</button></div>
+        <pre id="buildLog" class="buildlog"></pre>
+      </details>
       <div id="buildResultWeight" class="wbox" role="note" aria-label="What your assets added to the map" hidden></div>
-      <div class="buildfoot"><span class="playgroup"><button id="buildPlay" class="buildplay" type="button" hidden>Play in game</button><label id="buildPlaySavingRow" class="buildsaving" for="buildPlaySaving" hidden><input id="buildPlaySaving" type="checkbox"><span class="savinglabel">Enable saving</span></label></span><button id="buildCancel" type="button" hidden title="Stop the build; the last good package stays as it was">Cancel the build</button><button id="buildReport" type="button" hidden title="Zip the editor's log, its settings and checks, the project and this build's logs, to attach to a bug report">Save a bug report…</button><button id="buildCopy" type="button" hidden>Copy the folder path</button><button id="buildClose" class="primary" type="button" hidden>Close</button><button id="buildPrepare" class="primary" type="button" hidden title="Read the map from the game again (about half a minute) and open it afresh; then build again">Prepare the map</button></div>
+      <div class="buildfoot"><span class="playgroup"><button id="buildPlay" class="buildplay" type="button" hidden>Play in game</button><label id="buildPlaySavingRow" class="buildsaving" for="buildPlaySaving" hidden><input id="buildPlaySaving" type="checkbox"><span class="savinglabel">Allow battle saves</span></label></span><button id="buildCancel" type="button" hidden title="Stop the build; the last good package stays as it was">Cancel build</button><button id="buildReport" type="button" hidden title="Zip the editor's log, its settings and checks, the project and this build's logs, to attach to a bug report">Save a bug report…</button><button id="buildCopy" type="button" hidden>Copy folder path</button><button id="buildClose" class="primary" type="button" hidden>Close</button><button id="buildPrepare" class="primary" type="button" hidden title="Read the map from the game again (about half a minute) and open it afresh; then build again">Prepare the map</button></div>
     </section>
   </div>
   <div id="prefabTestModal" class="modal" tabindex="-1" hidden>
     <section class="panel buildbox" role="dialog" aria-modal="true" aria-labelledby="prefabTestTitle" aria-describedby="prefabTestNote">
       <div class="buildhead"><span id="prefabTestIcon" class="buildicon" aria-hidden="true"></span><h2 id="prefabTestTitle">Testing prefab</h2></div>
       <p id="prefabTestNote" class="buildnote"></p>
-      <div id="prefabTestBar" class="buildbar"><span></span></div>
       <div id="prefabTestStatus" class="buildbartext" role="status"></div>
+      <div id="prefabTestBar" class="buildbar"><span></span></div>
       <ul id="prefabTestIssues" class="buildsteps" hidden></ul>
       <details id="prefabTestDetails" hidden><summary>Build log</summary><pre id="prefabTestLog" class="buildlog full"></pre></details>
       <div class="buildfoot">
@@ -1544,9 +1695,10 @@
   <div id="bugReportModal" class="modal" hidden>
     <form id="bugReportForm" class="panel filedialog buildoptions" role="dialog" aria-modal="true" aria-labelledby="bugReportTitle" aria-describedby="bugReportNote" novalidate>
       <div class="dialoghead"><h2 id="bugReportTitle">Save a bug report</h2><button id="bugReportClose" class="icon" type="button" title="Close (Esc)" aria-label="Close"><svg class="i"><use href="#i-close"/></svg></button></div>
-      <p id="bugReportNote" class="optionsnote">One zip to attach to your report. Every folder of your computer in it is written as a placeholder, and nothing is sent.</p>
       <label class="reportwords"><span>What happened?</span><textarea id="bugReportWords" rows="4" maxlength="20000" spellcheck="true" placeholder="What you did, what you saw, and what you expected"></textarea></label>
-      <div id="bugReportParts" class="ticklist" role="group" aria-label="What the zip holds"></div>
+      <strong>Include</strong>
+      <div id="bugReportParts" class="ticklist" role="group" aria-label="Include"></div>
+      <p id="bugReportNote" class="optionsnote">Saved locally. Folder paths are masked. Nothing is sent.</p>
       <p id="bugReportDone" class="optionsnote" hidden>Saved: <span id="bugReportPath" class="path"></span></p>
       <p id="bugReportError" class="optionsnote warn" hidden></p>
       <div class="buildoptionsfoot"><span class="buildestimate"></span><button id="bugReportShow" type="button" title="Select the zip in Windows Explorer" hidden>Show in folder</button><button id="bugReportCopy" type="button" hidden>Copy the path</button><button id="bugReportCancel" type="button">Close</button><button id="bugReportSave" class="primary" type="submit">Save the zip</button></div>

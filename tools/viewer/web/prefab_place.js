@@ -406,8 +406,8 @@ export function createPrefabPlace({ $, BUSY_PIECES, actorPose, assetUrl, banner,
     prefabDialog.builder = whole; prefabDialog.confirmed = null;
     const maps = records.donors.map(d => d.package);
     $('prefabWhat').textContent = `${prefabWords(records.counts)}${records.groups.length ? ` · ${plural(records.groups.length, 'group')}` : ''}`
-      + `${maps.length ? ` · pieces of ${maps.join(', ')}` : ''}. It is saved to the Add panel's Prefabs tab, to place in any map as one thing. `
-      + 'The file holds references and places only, so it can be passed on.';
+      + (maps.length ? ` · ${maps.join(', ')}` : '');
+    $('prefabWhat').title = 'The prefab keeps references and positions. Place it as one item from Add → Prefabs.';
     const list = (id, title, lines) => {
       const box = $(id);
       box.hidden = !lines.length;
@@ -433,8 +433,8 @@ export function createPrefabPlace({ $, BUSY_PIECES, actorPose, assetUrl, banner,
     prefabDialog.replace = here;
     const self = prefabDialog.builder && here?.id === builder.doc.id;
     $('prefabOk').disabled = !name || self;
-    $('prefabOk').textContent = here ? 'Replace' : 'Save';
-    $('prefabStatus').textContent = here ? `The library has “${here.name}” (revision ${here.revision}): Replace saves over it. What is placed in maps stays as it is.` : '';
+    $('prefabOk').textContent = here ? 'Replace' : 'Save prefab';
+    $('prefabStatus').textContent = here ? `The library has “${here.name}” (revision ${here.revision}): Replace saves over it. What is placed in maps stays as it is.` : 'Add → Prefabs';
     if (self) $('prefabStatus').textContent = 'Use Save to update the prefab being edited, or choose another name for Save as.';
   }
   // The dialog's progress row: a ring while it saves, and a bar with a count while the pieces are copied to the library.

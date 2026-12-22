@@ -166,7 +166,7 @@ class Element extends EventTarget {
   querySelectorAll(selector) { return selector === '.card' ? this.children.filter(c => c.dataset?.id) : []; }
   querySelector(selector) {
     if (selector.startsWith('#assetPack')) return new Element();
-    return this.children.find(c => '.' + c.className === selector);
+    return this.children.find(c => selector.startsWith('#') ? '#' + c.id === selector : '.' + c.className === selector);
   }
   contains() { return true; }
   scrollIntoView() {}
@@ -183,11 +183,16 @@ function libraryPage(placements = () => 0) {
   };
   const els = Object.fromEntries('root form filter order chips note cards drop acts importButton file count ok cancel close'
     .split(' ').map(name => [name, new Element()]));
+  els.details = Object.assign(new Element(), { id: 'openAssetDetails' });
+  const filters = Object.assign(new Element(), { id: 'openAssetFilters' });
+  filters.append(Object.assign(new Element(), { className: 'foldval' }));
+  els.more = Object.assign(new Element(), { id: 'openAssetMore' });
+  els.form.append(els.details, filters, els.more);
   let project = 'first';
   setLastBuildValue(null);
   const library = createAssetLibraryWindow({ els, placements, projectId: () => project,
     pictureOf: () => new Element(), onCounts: count => counts.push(count) });
-  const title = () => els.cards.children[1].children.find(c => c.className === 'weightline').title;
+  const title = () => els.details.querySelector('.weightline').title;
   return { lists, counts, weights, library, els, title, switchProject: id => { project = id; } };
 }
 
@@ -212,7 +217,9 @@ test('each filter or chip redraw counts the current document once, including edi
     action();
     assert.equal(visits, roots.size);
     assert.equal(draws, 1);
-    assert.equal(library.state().cards.length, cards + 1);   // plus Import
+    assert.equal(library.state().cards.length, cards);
+    assert.deepEqual(els.chips.children.map(b => b.dataset.chip), ['all', 'models', 'materials', 'looks']);
+    assert.deepEqual(els.more.children.map(b => b.dataset.chip), ['favourites', 'here', 'deleted']);
     if (count) {
       assert.equal(library.state().chosen, 'cart0');
       const first = els.cards.children.find(c => c.dataset.id === 'cart0');
@@ -256,6 +263,29 @@ test('late listing success or failure leaves the new cards, count, selected row 
 });
 
 const listing = { models: [{ id: 'cart', revision: 1, state: 'ok' }] };
+
+test('Open lists only assets, and shows the weight of just the selected model as cards change', async () => {
+  const { lists, weights, library, els, title } = libraryPage();
+  const load = library.refresh();
+  lists[0].reply({ models: [listing.models[0], { ...listing.models[0], id: 'wagon' }] });
+  await load;
+  assert.deepEqual(library.state().cards.map(c => c.key), ['cart', 'wagon']);
+  assert.equal(weights.length, 1);
+  assert.match(weights[0].url, /cart/);
+  els.filter.value = 'wagon';
+  library.render();
+  assert.equal(library.state().chosen, 'wagon');
+  assert.equal(weights.length, 2);
+  weights[1].reply(weight(2));
+  await turn();
+  weights[0].reply(weight(1));
+  await turn();
+  assert.match(title(), /2\.0 MB more/);
+  els.filter.value = 'none';
+  library.render();
+  assert.equal(els.details.hidden, true);
+  assert.equal(els.ok.disabled, true);
+});
 const weight = mb => ({ disk: 0, memory: 0, light: { memory: mb * 1048576 } });
 test('repeated draws share pending weight, but another project or build needs its own light estimate', async () => {
   const { lists, weights, library, title, switchProject, els } = libraryPage();
@@ -293,7 +323,7 @@ test('a failed shared weight clears the visible placeholder and retries on a lat
   lists[0].reply(listing);
   await load;
   library.render();
-  const line = els.cards.children[1].querySelector('.weightline');
+  const line = els.details.querySelector('.weightline');
   line.replaceChildren = () => { line.textContent = ''; };
   weights[0].reject(new Error('offline'));
   await turn();

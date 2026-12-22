@@ -47,6 +47,23 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
   const wallLookName = o => madeLookName(wallLookOf(o), catalogued('wall', o.added.generated.wall?.look),
                                          data.meshes[originalOf(o)?.mesh]?.name);
 
+  function chooseBand(side) {
+    const rows = $('wallFaceRows');
+    rows.dataset.side = side;
+    for (const button of rows.querySelectorAll('[data-face]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.face === side));
+    }
+  }
+  for (const side of FACES) {
+    const tab = $('wallFaceRows').querySelector(`[data-face="${side}"]`);
+    tab.onclick = () => {
+      chooseBand(side);
+      zones.switchFace(side);
+    };
+    tab.onmouseenter = () => showFace([madeWallRoot(selected)].filter(Boolean), side);
+    tab.onmouseleave = () => showFace([], null);
+  }
+
   function wallPanel(root) {
     const o = root.userData.source, g = o.added.generated, w = g.wall, look = wallLookOf(o), free = w.free === 1;
     const tool = free ? toolFree('fracWall', w) : toolWall(w);
@@ -55,6 +72,20 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
     lookRow('wall', g, lookName, tool);
     faceRows('wall', isPlain(g) ? null : freeRequest(g).wall, o.materials ?? [], { tool, lookName });
     zones.zoneSection(root);
+    const rows = $('wallFaceRows');
+    if (rows.dataset.owner !== o.id) {
+      rows.dataset.owner = o.id;
+      chooseBand('A');
+    }
+    for (const button of rows.querySelectorAll('[data-face]')) {
+      const face = $('wallFace' + button.dataset.face);
+      button.title = 'Surface, band and trims · ' + face.querySelector('.facename').textContent;
+      const swatch = face.querySelector('.facechip').cloneNode(true);
+      swatch.setAttribute('aria-hidden', 'true');
+      button.querySelector('.facechip').replaceWith(swatch);
+      const band = $('wallBands' + button.dataset.face);
+      button.classList.toggle('warn', Boolean(face.querySelector('.zonewarn:not([hidden])') || band.querySelector('.zonewarn:not([hidden])')));
+    }
     texturePanel(root, tool);
     $('wallState').textContent = free ? freeSizeWords(w) : tool ? wallWords(w) : `${Math.round(w.x1 - w.x0)} long, made elsewhere: no handles here`;
     $('wallSize').textContent = free ? `${freeSizeWords(w)} (long, thick, tall). Its white handles size it as the snap setting says; the other end or the bottom stays.`
@@ -226,7 +257,10 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
         + `${breaks ? ' and damage can spread between them.' : '.'}` : '';
     breakRow('slab', o.added.generated, o.keepsPieces);
     // (the tiles it covers in part, short of their centres, are no floor: F-147)
-    const tiles = slabTileWords(slabTilesOf(root));
+    const footprint = slabTilesOf(root), tiles = slabTileWords(footprint);
+    const bar = $('slabCoverage');
+    bar.hidden = !tiles;
+    if (tiles) bar.firstElementChild.style.width = 100 * footprint.floor.length / (footprint.floor.length + footprint.part.length) + '%';
     $('slabState').textContent = (free ? freeSizeWords(s) : tool ? slabWords(s) : 'Made elsewhere: no handles here') + (tiles ? ` · ${tiles.short}` : '');
     $('slabSize').textContent = (tool ? `${free ? freeSizeWords(s) : slabWords(s)}. Its white handles grow or shrink it as the snap setting says.${cut}`
       : 'Numbers this tool doesn\'t draw (made elsewhere), so it has no handles here; the Build makes it as it is.') + (tiles ? ` ${tiles.long}` : '');

@@ -11,15 +11,14 @@
 import { plural } from './dom_words.js';
 import { builder, builderMode, data, prefabLibrary } from './editor_state.js';
 import { createCardDialog } from './modal.js';
-import { prefabChips, prefabMaps, prefabWords } from './prefabs.js';
+import { prefabChips, prefabSize, prefabSummary, prefabWords } from './prefabs.js';
+import { fileActions } from './library_controls.js';
 import { exportSummary } from './asset_api.js';
 import { exportAsset } from './asset_library.js';
 import { isBundle } from './asset_import.js';
 import { prefabExportChoice } from './asset_exchange_words.js';
 
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
-const when = iso => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
-const NEW = 'new';     // the New prefab card's key
 
 /**
  * The switch every side of the Open window carries in its head: Maps, Prefabs and Assets with their counts, `lit` the
@@ -79,22 +78,14 @@ export function createPrefabBrowserWindow({ els, onOpen, onNew, hint, importer =
   }
   function card(p) {
     const item = el('div', { className: 'card prefabcard', tabIndex: -1 });
-    item.setAttribute('role', 'option'); item.dataset.id = p ? p.id : NEW;
-    if (!p) {
-      item.classList.add('newcard');
-      item.append(el('span', { className: 'newart', innerHTML: '<svg class="i"><use href="#i-add"/></svg>' }),
-                  el('strong', { textContent: 'New prefab' }), el('small', { textContent: 'An empty builder' }));
-      item.title = 'Open an empty prefab builder';
-    } else {
-      const picture = el('img', { alt: '', loading: 'lazy', className: p.picture ? '' : 'none' });
-      if (p.picture) picture.src = library().picture(p);
-      const tags = el('span', { className: 'tags' });
-      if (p.id === openId()) tags.append(el('span', { className: 'tag open', textContent: 'open', title: 'The prefab open in the builder' }));
-      for (const chip of prefabChips(p, data?.name)) tags.append(el('span', { className: 'tag later', textContent: chip.text, title: chip.title }));
-      item.append(picture, el('strong', { textContent: p.name }), el('small', { textContent: prefabWords(p) }),
-                  el('small', { textContent: prefabMaps(p) }), el('small', { textContent: `Revision ${p.revision} · ${when(p.savedAt)}` }), tags);
-      item.title = [p.name, prefabWords(p), p.maps?.length ? `Pieces of ${p.maps.join(', ')}` : '', `Revision ${p.revision} · ${p.file}`].filter(Boolean).join('\n');
-    }
+    item.setAttribute('role', 'option'); item.dataset.id = p.id;
+    const picture = el('img', { alt: '', loading: 'lazy', className: p.picture ? '' : 'none' });
+    if (p.picture) picture.src = library().picture(p);
+    const tags = el('span', { className: 'tags' });
+    if (p.id === openId()) tags.append(el('span', { className: 'tag open', textContent: 'open', title: 'The prefab open in the builder' }));
+    for (const chip of prefabChips(p, data?.name)) tags.append(el('span', { className: 'tag later', textContent: chip.text, title: chip.title }));
+    item.append(picture, el('strong', { textContent: p.name }), el('small', { textContent: prefabSize(p) }), tags);
+    item.title = [p.name, prefabWords(p), p.maps?.length ? `Pieces of ${p.maps.join(', ')}` : '', `Revision ${p.revision} · ${p.file}`].filter(Boolean).join('\n');
     item.onclick = () => choose(item.dataset.id, true);
     item.ondblclick = () => { choose(item.dataset.id, true); submit(); };
     return item;
@@ -102,9 +93,10 @@ export function createPrefabBrowserWindow({ els, onOpen, onNew, hint, importer =
   function render() {
     if (els.root.hidden) return;
     const all = library().usable(), list = shown();
-    els.cards.replaceChildren(card(null), ...list.map(card));
-    const ids = new Set([NEW, ...list.map(p => p.id)]);
-    if (!ids.has(chosen)) chosen = list[0]?.id ?? NEW;
+    els.cards.replaceChildren(...list.map(card));
+    if (!list.length && library().loaded) els.cards.append(el('p', { className: 'cardsempty',
+      textContent: all.length ? 'No matching prefabs' : 'Start with New prefab or import a file.' }));
+    if (!list.some(p => p.id === chosen)) chosen = list[0]?.id ?? null;
     els.count.textContent = !library().loaded ? (library().error ? '' : 'Reading the library…')
       : list.length === all.length ? plural(all.length, 'prefab') : `${list.length} of ${plural(all.length, 'prefab')}`;
     els.count.title = library().folder() ? `Kept in ${library().folder()}` : '';
@@ -115,8 +107,8 @@ export function createPrefabBrowserWindow({ els, onOpen, onNew, hint, importer =
   function paintChosen(focus) {
     markCard(focus);
     acts();
-    const p = chosen === NEW ? null : library().byId(chosen);
-    els.ok.textContent = chosen === NEW ? 'New prefab' : 'Open';
+    const p = library().byId(chosen);
+    prefabSummary(els.form.querySelector('.librarydetails'), p);
     els.ok.disabled = !chosen || Boolean(busy);
     els.ok.title = p && p.id === openId() ? `${p.name} is open: Open closes this window` : '';
   }
@@ -127,7 +119,7 @@ export function createPrefabBrowserWindow({ els, onOpen, onNew, hint, importer =
   }
   // The chosen prefab's actions: Rename, Duplicate, Export, Delete (rename and delete asking in the row itself).
   function acts() {
-    const p = chosen && chosen !== NEW ? library().byId(chosen) : null;
+    const p = chosen && library().byId(chosen);
     els.acts.replaceChildren();
     els.acts.hidden = !p;
     if (!p) return;
@@ -159,11 +151,12 @@ export function createPrefabBrowserWindow({ els, onOpen, onNew, hint, importer =
         button('Delete it', 'Take the prefab out of the library', () => remove(p), true),
         button('Keep it', 'Leave the prefab as it is', () => { busy = null; paintChosen(true); }));
     } else {
-      els.acts.append(el('strong', { textContent: p.name }),
+      els.acts.append(el('strong', { textContent: p.name, title: p.name }),
+        el('small', { textContent: prefabWords({ ...p, tiles: null }) }), fileActions(p.name,
         button('Rename', 'Give the prefab another name', () => { busy = { id: p.id, mode: 'rename' }; paintChosen(false); }),
         button('Duplicate', 'A copy of the prefab, to change on its own', () => duplicate(p)),
         button('Export', 'Save the prefab, optionally including its models and materials', () => void startExport(p)),
-        button('Delete', 'Take the prefab out of the library', () => { busy = { id: p.id, mode: 'delete' }; paintChosen(false); }));
+        button('Delete', 'Take the prefab out of the library', () => { busy = { id: p.id, mode: 'delete' }; paintChosen(false); })));
     }
     els.ok.disabled = Boolean(busy);
   }
@@ -236,7 +229,6 @@ export function createPrefabBrowserWindow({ els, onOpen, onNew, hint, importer =
   }
   function submit() {
     if (busy || !chosen) return;
-    if (chosen === NEW) { close(); onNew(); return; }
     if (chosen === openId()) { close(); return; }
     close();
     onOpen(chosen);
@@ -251,6 +243,7 @@ export function createPrefabBrowserWindow({ els, onOpen, onNew, hint, importer =
       render();
     };
   }
+  els.form.querySelector('#openPrefabNew').onclick = () => { close(); onNew(); };
   els.importButton.onclick = () => { els.file.value = ''; els.file.click(); };
   els.file.onchange = () => importFile(els.file.files[0]);
   const { markCard, enter, close } = createCardDialog(els, {

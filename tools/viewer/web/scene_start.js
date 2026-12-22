@@ -6,7 +6,7 @@
 // the page loads.
 import { viewDefault } from './storage.js';
 import { projectsAvailable } from './document_session.js';
-import { plural, short, text } from './dom_words.js';
+import { copyText, plural, short, text } from './dom_words.js';
 import { builderMode, data, loadErrorCount } from './editor_state.js';
 
 // The page's title, and the chip of a patch preview.
@@ -38,9 +38,23 @@ export function showImportNotes($) {
   const issues = data.preview ? [...data.preview.notes,...data.diagnostics.filter(d => !data.preview.notes.some(n => n.source === d.source && n.message === d.message))] : data.diagnostics;
   $('issueCount').textContent = issues.length + loadErrorCount || '';
   $('issueCount').classList.toggle('warn', Boolean(data.preview?.notes.length || loadErrorCount));
-  for (const issue of issues) {
-    const item = text($('diagnostics'), 'div', '', 'note');
-    text(item, 'strong', short(issue.source)); text(item, 'div', issue.message);
+  const groups = new Map();
+  for (const { source, message } of issues) {
+    if (!groups.has(source)) groups.set(source, []);
+    groups.get(source).push(message);
+  }
+  const copy = $('copyNotes');
+  copy.hidden = !issues.length && !loadErrorCount;
+  copy.onclick = () => copyText(copy, Array.from(groups, ([name, list]) => [name, ...list].join('\n')).join('\n\n')
+    + (loadErrorCount ? `\n${plural(loadErrorCount, 'piece')} could not be displayed.` : ''));
+  if (groups.size > 1) text($('diagnostics'), 'p', `${plural(issues.length, 'note')} across ${plural(groups.size, 'item')}`);
+  for (const [source, messages] of groups) {
+    const several = messages.length > 1;
+    const item = text($('diagnostics'), several ? 'details' : 'div', '', several ? 'note fold' : 'note');
+    const heading = several ? text(item, 'summary', '') : item;
+    text(heading, 'strong', short(source)).title = source;
+    if (several) text(heading, 'span', plural(messages.length, 'note'), 'foldval');
+    for (const message of messages) text(item, 'div', message);
   }
   if (loadErrorCount) text($('diagnostics'), 'div', `${plural(loadErrorCount, 'piece')} could not be displayed; the browser console has the errors.`, 'note');
 }

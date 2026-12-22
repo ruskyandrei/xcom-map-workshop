@@ -1,7 +1,7 @@
 """Clear map and map settings checks for browser_smoke.py."""
 import math
 
-from browser_common import CAMERA, EXPECTED, settled, skip
+from browser_common import CAMERA, EXPECTED, settled, skip, library_filters
 from browser_atmosphere import check_fog_and_colour
 
 
@@ -40,6 +40,7 @@ def check_zone_placement(page, original):
     page.keyboard.press('p')
     page.wait_for_selector('#library:not([hidden])')
     if page.locator('#libMap').is_hidden(): page.locator('#libScope button[data-value="map"]').click()
+    library_filters(page)
     page.locator('#libKind').select_option('landing')
     entry = page.locator('#libList .libitem[data-id="zone-new"]')
     assert entry.count() == 1 and 'Landing zone' in entry.inner_text()
@@ -207,7 +208,7 @@ def check_clear_map(page):
     # is this map for?", the header's abduction or terror ticked (else an abduction); OK sets the missions, one undo
     # step apart from the clear; undone, the clear takes them back to the base map's
     page.evaluate("document.getElementById('projectClear').click()")
-    assert 'what the cleared map is for' in page.locator('#clearMapMissions').inner_text()
+    assert 'Choose missions' in page.locator('#clearMapMissions').inner_text()
     page.locator('#clearMapOk').click()
     page.wait_for_selector('#missionsDialog', state='visible', timeout=60000)
     assert page.locator('#missionsTitle').inner_text() == 'What is this map for?'
@@ -642,6 +643,8 @@ def check_map_settings(page):
     other = next(c['value'] for c in choices[1:] if c['value'])
     # a bed chosen: one undo step, kept and counted
     steps = page.evaluate('viewer.gizmo.canUndo()')
+    if not page.locator('#mapSoundSection').evaluate('e => e.open'):
+        page.locator('#mapSoundSection > summary').click()
     page.select_option('#mapSound', other)
     assert page.evaluate('viewer.backgroundSound()') == dict(cue=other)
     assert page.evaluate('viewer.editState()')['backgroundSound'] == dict(cue=other)
@@ -682,6 +685,8 @@ def check_map_settings(page):
     assert 'beta 17' in lwr['note'], lwr['note']
     if lwr['shown'] and not lwr['disabled']:
         assert page.locator('#mapLwrSection').is_visible()
+        if not page.locator('#mapLwrSection').evaluate('e => e.open'):
+            page.locator('#mapLwrSection > summary').click()
         page.select_option('#mapLwrDensity', 'Moderate')
         assert page.evaluate('viewer.lwrMapInfo()') == dict(alienDensity='Moderate')
         page.locator('#mapLwrNoHold').check()

@@ -804,6 +804,43 @@ def check_rail_lists(browser, url, open_viewer):
     page.evaluate("viewer.setLibraryScope('map'); viewer.showPieces(true)")
     assert not build_menu_shown()
     page.mouse.move(700, 500)
+    # A narrow view swaps the two panels without losing a search, selection or keyboard access to Draw.
+    page.evaluate("viewer.select(viewer.data.objects.find(o => o.actor.endsWith('.XComDestructibleActor_491') && !o.hidden).id)")
+    picked = page.evaluate("viewer.gizmo.active")
+    search, switch = page.locator('#libFilter'), page.locator('#panelSwitch')
+    search.fill('pool')
+    for width in (1024, 800):
+        page.set_viewport_size(dict(width=width, height=560))
+        switch.wait_for()
+        assert 'Pool Table' in switch.inner_text() and page.locator('#inspector').is_hidden()
+        switch.press('Enter')
+        page.locator('#inspector').wait_for()
+        assert page.locator('#library').is_hidden() and page.evaluate('viewer.gizmo.active') == picked
+        switch.click()
+        search.wait_for()
+        assert search.input_value() == 'pool'
+        draw = page.locator('#libraryDraw')
+        draw.press('Enter')
+        assert page.locator('#buildFlyout').is_visible()
+        for key, recipe in [('ArrowDown', 'room'), ('Tab', 'roomroof'), ('End', 'rock'), ('Home', 'wall')]:
+            page.keyboard.press(key)
+            assert page.evaluate("document.activeElement.dataset.build") == recipe, (key, recipe)
+        page.keyboard.press('Escape')
+        assert draw.evaluate('b => document.activeElement === b') and not page.locator('#buildFlyout').is_visible()
+    page.set_viewport_size(dict(width=1280, height=768))
+    page.locator('#inspector').wait_for()
+    assert switch.is_hidden() and search.input_value() == 'pool'
+    search.fill('')
+    page.evaluate('viewer.select(null)')
+    page.set_viewport_size(dict(width=1600, height=1000))
+    # A keyboard-opened header menu starts at its own first control. Escape returns to the opener.
+    for button, pop in [('helpButton', 'help'), ('settingsButton', 'settingsMenu'), ('viewButton', 'viewOptions'),
+                        ('notesButton', 'issues'), ('projectButton', 'projectMenu'), ('mapButton', 'mapMenu')]:
+        trigger = page.locator('#' + button)
+        trigger.press('Enter')
+        assert page.locator('#' + pop).evaluate('p => p.contains(document.activeElement)'), button
+        page.keyboard.press('Escape')
+        assert trigger.evaluate('e => document.activeElement === e') and page.locator('#' + pop).is_hidden(), button
     # The Add panel made large: over most of the view, This map's pieces as cards with large pictures
     small = page.evaluate('document.querySelector("#libList canvas").width')
     page.locator('#libraryLarge').click()

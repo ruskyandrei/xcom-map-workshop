@@ -38,6 +38,11 @@ const SLOT_WORDS = { armour: 'Armour', sidearm: 'Sidearm', weapons: 'Weapons', i
 export function createSquadDialog({ els, api = squadApi, onSaved = () => {}, onClosed = () => {} }) {
   let status = null, draft = null, check = null, selected = null, dirty = false, lastFocus = null, timer = null;
   let checking = 0, kindNote = null, conflict = false, busy = false;
+  const squadOptions = els.name.closest('details');
+  const capacity = els.form.querySelector('#squadCapacity');
+  const className = u => u.kind === 'soldier' ? choices()?.classes?.find(x => x.id === u.class)?.label ?? u.class : KIND_WORDS[u.kind];
+  const fold = (id, title, summary, open) => el('details', { className: 'fold', id, open },
+    el('summary', {}, title, el('span', { className: 'foldval', textContent: summary })));
 
   const choices = () => status?.choices ?? null;
   const items = () => choices()?.items ?? {};
@@ -72,7 +77,9 @@ export function createSquadDialog({ els, api = squadApi, onSaved = () => {}, onC
 
   // ---- the unit list ----
   function renderList() {
+    const focused = els.units.contains(document.activeElement);
     els.units.replaceChildren();
+    squadOptions.querySelector('.foldval').textContent = draft.name;
     draft.units.forEach((u, i) => {
       const c = checkOf(u.id), errors = c?.errors?.length ?? 0, warnings = c?.warnings?.length ?? 0;
       const li = el('li', { className: `squadrow${u.id === selected ? ' on' : ''}${errors ? ' bad' : warnings ? ' warn' : ''}`, tabIndex: u.id === selected ? 0 : -1 });
@@ -81,7 +88,8 @@ export function createSquadDialog({ els, api = squadApi, onSaved = () => {}, onC
       li.dataset.id = u.id;
       li.append(el('span', { className: 'squadnum', textContent: `${i + 1}` }),
         el('span', { className: 'squadwho' }, el('strong', { textContent: fullName(u) }),
-          el('small', { textContent: c?.summary ?? KIND_WORDS[u.kind] })));
+          el('small', { textContent: className(u) })));
+      li.title = [fullName(u), c?.summary, ...(c?.errors ?? []), ...(c?.warnings ?? [])].filter(Boolean).join(' · ');
       if (errors || warnings) li.append(el('span', { className: 'squadmark', textContent: errors ? '✕' : '!', title: [...(c.errors ?? []), ...(c.warnings ?? [])].join('\n') }));
       li.onclick = () => { select(u.id); };
       els.units.append(li);
@@ -89,8 +97,13 @@ export function createSquadDialog({ els, api = squadApi, onSaved = () => {}, onC
     // (the count and Add go by the same limit, the squad's own; an install that lands fewer is named beside it, and its
     // check says when the squad has more: review finding 34)
     const keep = status?.limits?.units ?? 8, max = choices()?.maxUnits ?? keep;
-    els.count.textContent = `${plural(draft.units.length, 'unit')} of at most ${keep}, landing in this order`
-      + (max < keep ? `; ${choices().familyLabel ?? 'this install'} lands at most ${max}` : '');
+    els.count.textContent = `Landing order · ${plural(draft.units.length, 'unit')} of at most ${keep}`
+      + (max < keep ? ` · ${choices().familyLabel ?? 'this install'} lands at most ${max}` : '');
+    capacity.replaceChildren(...Array.from({ length: keep }, (_, i) =>
+      el('span', { className: i >= draft.units.length ? '' : i >= max ? 'warn' : 'on' })));
+    if (focused) els.units.querySelector('.on')?.focus();
+    const selectedName = els.unit.querySelector('.squadcaption strong');
+    if (selectedName && unitOf(selected)) selectedName.textContent = fullName(unitOf(selected));
     els.add.disabled = els.copy.disabled = draft.units.length >= keep || busy;
     els.remove.disabled = draft.units.length <= 1 || busy;
     const at = draft.units.findIndex(u => u.id === selected);
@@ -175,7 +188,8 @@ export function createSquadDialog({ els, api = squadApi, onSaved = () => {}, onC
       s.setAttribute('aria-label', `${SLOT_WORDS[slot]} ${i + 1}`);
       options(s, list, value);
       s.onchange = () => { values[i] = s.value; changed(); renderUnit(s.id); };
-      const remove = el('button', { type: 'button', className: 'icon squadx', textContent: '×', title: `Take ${label(value)} out` });
+      const remove = el('button', { type: 'button', className: 'icon squadx', textContent: '×',
+        title: `Remove ${label(value)}`, ariaLabel: `Remove ${label(value)}` });
       remove.onclick = () => { values.splice(i, 1); changed(); renderUnit(`squad-${slot}-add`); };
       box.append(el('div', { className: 'squadlistrow' }, el('span', { className: 'squadnum', textContent: `${i + 1}` }), s, remove));
     });
@@ -224,6 +238,8 @@ export function createSquadDialog({ els, api = squadApi, onSaved = () => {}, onC
         const v = input.value.trim();
         if (v === '') delete unit.stats[s.id];
         else if (/^\d+$/.test(v)) unit.stats[s.id] = Number(v);
+        reset.disabled = !Object.keys(unit.stats).length;
+        els.unit.querySelector('#squadPerks .foldval').textContent = perkSummary(unit);
         changed();
       };
       grid.append(el('label', {}, el('span', { textContent: s.label }), input));
@@ -260,8 +276,13 @@ export function createSquadDialog({ els, api = squadApi, onSaved = () => {}, onC
                             ...(c?.notes ?? []).map(t => el('li', { textContent: t }))]);
     box.hidden = !box.children.length;
   }
+  function perkSummary(unit) {
+    return [unit.perks.length && plural(unit.perks.length, 'perk'), Object.keys(unit.stats).length && 'Custom stats'].filter(Boolean).join(' · ') || 'Defaults';
+  }
   function renderUnit(focusId = null) {
     const unit = unitOf(selected), c = choices();
+    const identityOpen = els.unit.querySelector('#squadIdentity')?.open;
+    const perksOpen = els.unit.querySelector('#squadPerks')?.open;
     els.unit.replaceChildren();
     if (!unit) return;
     if (!c) { els.unit.append(el('p', { className: 'optionsnote warn', textContent: `The install's soldier data could not be read${status?.install?.error ? `: ${status.install.error}` : ''}. The squad is kept as it is.` })); return; }
@@ -270,11 +291,15 @@ export function createSquadDialog({ els, api = squadApi, onSaved = () => {}, onC
     kind.value = unit.kind;
     kind.onchange = () => changeKind(unit, kind.value);
     const head = el('div', { className: 'squadunithead' }, field('Kind', kind));
-    els.unit.append(head);
+    const identity = fold('squadIdentity', 'Identity & appearance', className(unit), identityOpen);
+    const perks = fold('squadPerks', 'Perks & stats', perkSummary(unit), perksOpen);
+    identity.append(head);
+    const badge = el('span', { className: 'chip', title: 'Rank badge only. Stats and perks stay unchanged.' });
+    els.unit.append(el('div', { className: 'squadcaption' }, el('strong', { textContent: fullName(unit) }), badge));
     if (kindNote) {
       const undo = el('button', { type: 'button', className: 'link', textContent: 'Undo' });
       undo.onclick = () => { Object.assign(unit, kindNote.before); kindNote = null; changed(); renderUnit('squad-kind'); };
-      els.unit.append(el('p', { className: 'optionsnote squadkindnote' }, kindNote.text, ' ', undo));
+      identity.append(el('p', { className: 'optionsnote squadkindnote' }, kindNote.text, ' ', undo));
     }
     els.unit.append(el('ul', { className: 'squadunitissues', hidden: true }));
     const names = el('div', { className: 'squadrow2' });
@@ -285,21 +310,22 @@ export function createSquadDialog({ els, api = squadApi, onSaved = () => {}, onC
     };
     if (unit.kind === 'shiv') names.append(text('first', 'Name'));
     else names.append(text('first', 'First name'), text('last', 'Last name'));
-    els.unit.append(names);
+    identity.append(names);
     const who = el('div', { className: 'squadrow2' });
     if (unit.kind === 'soldier') {
       const cls = el('select', { id: 'squad-class' });
       options(cls, c.classes, unit.class, { missing: 'not a class here' });
-      cls.onchange = () => { unit.class = cls.value; changed(); };
+      cls.onchange = () => { unit.class = cls.value; changed(); renderUnit(cls.id); };
       who.append(field('Class', cls));
     } else who.append(field('Class', el('output', { textContent: unit.kind === 'mec' ? (c.classes.find(x => x.id === unit.class)?.label ?? 'MEC trooper') : 'None (a SHIV)' })));
     const rank = el('select', { id: 'squad-rank' });
     for (const r of c.ranks) rank.append(new Option(r.label, String(r.value)));
     if (!c.ranks.some(r => r.value === unit.rank)) rank.append(new Option(`Rank ${unit.rank}`, String(unit.rank)));
     rank.value = String(unit.rank);
-    rank.onchange = () => { unit.rank = Number(rank.value); changed(); };
-    who.append(field('Rank', rank, el('small', { textContent: 'The badge: no stats or perks come with it here' })));
-    els.unit.append(who);
+    badge.textContent = rank.selectedOptions[0]?.textContent;
+    rank.onchange = () => { unit.rank = Number(rank.value); badge.textContent = rank.selectedOptions[0].textContent; changed(); };
+    who.append(field('Rank · badge only', rank));
+    identity.append(who);
     if (unit.kind !== 'shiv') {
       const looks = el('div', { className: 'squadrow2' });
       const look = el('select', { id: 'squad-look' });
@@ -308,8 +334,8 @@ export function createSquadDialog({ els, api = squadApi, onSaved = () => {}, onC
       const country = el('select', { id: 'squad-country' });
       options(country, c.countries, unit.country, { missing: 'not a country here' });
       country.onchange = () => { unit.country = country.value; changed(); };
-      looks.append(field('Look', look), field('Country', country));
-      els.unit.append(looks);
+      looks.append(field('Appearance', look), field('Country', country));
+      identity.append(looks);
     }
     const armour = el('select', { id: 'squad-armour' });
     options(armour, slotList(unit.kind, 'armour'), unit.armour);
@@ -329,8 +355,9 @@ export function createSquadDialog({ els, api = squadApi, onSaved = () => {}, onC
     const capacity = items()[unit.armour]?.armour?.small;
     els.unit.append(field('Items', listEditor(unit, 'items', unit.kind),
       el('small', { textContent: capacity == null ? '' : `${unit.items.length} of the ${plural(capacity, 'small slot')} the ${unit.kind === 'shiv' ? 'chassis' : 'armour'} has` })));
-    els.unit.append(field('Perks', perksEditor(unit)));
-    els.unit.append(el('fieldset', { className: 'squadstatsbox' }, el('legend', { textContent: 'Base stats' }), statsEditor(unit)));
+    perks.append(field('Perks', perksEditor(unit)));
+    perks.append(el('fieldset', { className: 'squadstatsbox' }, el('legend', { textContent: 'Base stats' }), statsEditor(unit)));
+    els.unit.append(identity, perks);
     renderUnitIssues();
     if (focusId) document.getElementById(focusId)?.focus();
   }
@@ -350,9 +377,11 @@ export function createSquadDialog({ els, api = squadApi, onSaved = () => {}, onC
   function renderAll(focus = true) {
     const install = status.install ?? {};
     els.intro.textContent = install.folder
-      ? `Every Play in game lands with this squad. Its choices are those of the install it plays in: ${install.folder}${choices() ? ` (${choices().familyLabel})` : ''}.`
+      ? `Every play · ${choices()?.familyLabel ?? 'Game install'} · ${install.folder.split(/[\\/]/).at(-1)}`
       : `Every Play in game lands with this squad. No install to play in: ${install.note ?? 'not set'}.`;
     els.problem.hidden = !status.problem;
+    els.intro.title = install.folder ?? '';
+    if (status.problem) squadOptions.open = true;
     els.problem.textContent = status.problem ? `The saved squad's file can't be used: ${status.problem}. It is left as it is until you save a squad here (its bytes are then kept beside it). Reset to default starts one.` : '';
     els.name.value = draft?.name ?? '';
     els.name.disabled = !draft;
@@ -365,6 +394,9 @@ export function createSquadDialog({ els, api = squadApi, onSaved = () => {}, onC
 
   async function show() {
     lastFocus = document.activeElement;
+    squadOptions.open = false;
+    els.count.textContent = els.intro.textContent = squadOptions.querySelector('.foldval').textContent = '';
+    capacity.replaceChildren();
     els.root.hidden = false;
     busy = true; conflict = false; dirty = false; kindNote = null;
     say('Reading the squad…');

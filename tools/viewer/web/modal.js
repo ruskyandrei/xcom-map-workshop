@@ -10,8 +10,9 @@ const orders = new WeakMap();      // a dialog's root -> (event, stops) => the c
 
 /** The controls Tab stops at in `root`, in order: drawn, enabled and not taken out of the order. */
 export function tabStops(root) {
-  return [...root.querySelectorAll('a[href], button, input, select, textarea, [tabindex]')]
-    .filter(el => !el.disabled && el.tabIndex >= 0 && el.getClientRects().length > 0 && !el.closest('[hidden]'));
+  return [...root.querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex]')]
+    .filter(el => !el.disabled && el.tabIndex >= 0 && !el.closest('[hidden], details:not([open]) > :not(summary)')
+      && el.getClientRects().length > 0);
 }
 /** The control after (Shift: before) the one with the focus among `stops`, round from the last to the first; the
  * first (Shift: the last) when the focus is on none of them. */
@@ -121,7 +122,8 @@ export function holdModals(win = window) {
     if (!m) return;
     e.preventDefault();
     const stops = tabStops(m), next = orders.get(m)?.(e, stops) ?? nextStop(e, stops);
-    (next ?? (m.hasAttribute('tabindex') ? m : null))?.focus({ preventScroll: true });
+    // Follow keyboard navigation into a scrolled list or an expanded section.
+    (next ?? (m.hasAttribute('tabindex') ? m : null))?.focus();
   }, true);
   new MutationObserver(records => {
     for (const { target: m, oldValue } of records) {

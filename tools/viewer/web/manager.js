@@ -43,6 +43,11 @@ const MODE_TITLES = {
   additional: 'Additional: its records go into the rotation beside its base map\'s, so missions draw from both',
   replace: 'Replace: as well, its base map\'s own records are commented out, so the game no longer uses the original: missions draw this map where they drew it, and a council mission that asks for the original by name gets this map',
 };
+// A project with an earlier package may already be rebuilding. Show and send the same set.
+export const canPublish = p => Boolean(p.build && !p.building && !p.error);
+export const fixedMode = b => b?.pairedCouncil ? 'replace' : b?.independent || b?.imported ? 'additional' : null;
+const fixedReason = b => b.pairedCouncil ? 'Paired Council missions require Replace'
+  : b.independent ? 'Independent maps have no original to replace' : 'This imported map has no original to replace';
 const FILES_KEY = 'workshop.managerProjectFiles';
 const remembered = () => recall(FILES_KEY) === '1';
 const remember = on => keep(FILES_KEY, on ? '1' : '0');      // (not kept: the box still works)
@@ -90,20 +95,23 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
   let lastFocus = null, queueBusy = false, ticker = null, lastLive = '';
   // a project's way, where one was chosen here; else the way it is in the game now, else additional
   const own = new Map();
-  // (a build on an imported map the game has no record of goes in beside: there is nothing of the game's to replace)
-  // An older saved pack might still say Replace. Keep that conflict visible until the author
-  // explicitly chooses Additional. The server refuses the incompatible request before writing.
-  const modeOf = p => p.build?.pairedCouncil ? 'replace' : p.build?.imported && !p.build.independent ? 'additional' : own.get(p.id) ?? (p.inGame?.rotation || 'additional');
+  let task = 'build';
+  // An older saved pack can contain an incompatible Replace. Require explicit correction before use.
+  const conflict = p => p.build?.independent && (own.get(p.id) ?? p.inGame?.rotation) === 'replace';
+  const modeOf = p => fixedMode(p.build) ?? own.get(p.id) ?? (p.inGame?.rotation || 'additional');
   const sortKey = () => (SORTS[els.sort.value] ? els.sort.value : 'savedAt');
   const sorter = (a, b) => (DOWN[sortKey()] ? -1 : 1) * SORTS[sortKey()](a, b);
   const words = () => els.search.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  const folded = new Set();
+  const folded = new Set(), searchFolded = new Set();
+  const folds = () => words().length ? searchFolded : folded;
   const groups = () => {
     const w = words(), keep = SHOWS[showing] ?? SHOWS.all;
     // a row with a result in the queue stays shown, though the filter would hide it now it is built
     const matches = projects.filter(p => (keep(p, listed?.editorVersion) || (showing !== 'all' && queued(p)))
       && w.every(x => p.haystack.includes(x))).sort(sorter);
-    return sections(listed?.folders ?? [], matches, folded, { search: Boolean(w.length), filtered: showing !== 'all' });
+    const filtered = Boolean(w.length) || showing !== 'all';
+    // Search opens matching folders temporarily. Restore the user's original folds when search clears.
+    return sections(listed?.folders ?? [], matches, folds(), { filtered, all: filtered ? projects : null });
   };
   const shown = () => groups().flatMap(g => g.rows);
   const queueItem = p => queue?.state?.items?.find(i => i.project === p.id) ?? null;
@@ -177,7 +185,7 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
     const head = el('span', { className: `mqline ${line.kind}`, title: line.title });
     head.append(line.text);
     if (item.state === 'waiting' && queue.state.actions?.remove) {
-      const remove = el('button', { type: 'button', className: 'link mqremove', textContent: 'Remove', title: `Take ${p.name ?? 'it'} out of the queue (it is not built)` });
+      const remove = el('button', { type: 'button', className: 'folderbutton mqremove', textContent: 'Remove', title: `Take ${p.name ?? 'it'} out of the queue (it is not built)` });
       remove.setAttribute('aria-label', `Take ${p.name ?? p.id} out of the build queue`);
       remove.onclick = e => { e.stopPropagation(); removeFromQueue(item); };
       remove.ondblclick = e => e.stopPropagation();
@@ -289,17 +297,18 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
   function render() {
     const parts = groups(), list = parts.flatMap(g => g.rows);
     els.list.replaceChildren();
-    els.list.classList.toggle('grouped', Boolean(listed?.folders?.length && !words().length));
+    els.list.classList.toggle('grouped', Boolean(listed?.folders?.length));
     for (const group of parts) {
       header(els.list, group, {
         picked, manage: folder => organise('manage', folder),
         fold(folder) {
-          if (folded.has(folder)) folded.delete(folder); else folded.add(folder);
+          const closed = folds();
+          if (closed.has(folder)) closed.delete(folder); else closed.add(folder);
           redraw(); focusFolder(els.list, folder);
         },
-        select(keys, on) {
+        select(keys, on, focus = 'input') {
           for (const id of keys) on ? picked.add(id) : picked.delete(id);
-          anchor = null; redraw(); focusFolder(els.list, group.folder);
+          anchor = null; redraw(); focusFolder(els.list, group.folder, focus);
         },
       });
       for (const p of group.rows) renderRow(p, list);
@@ -317,62 +326,71 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
     const title = el('span', { className: 'pmtitle' }, el('span', { className: 'fname', textContent: p.error ? p.id : (p.name ?? p.id) }));
     if (p.inGame) title.append(el('small', { className: `pmgame${p.inGame.current ? '' : ' warn'}`, textContent: inGameText(p.inGame),
       title: `In ${listed?.install?.folder ?? 'the game'}${p.inGame.current ? '' : ': an older build than the last one'}` }));
-    const meta = el('small', { className: 'pmmeta', textContent: p.error ? 'Unreadable' : `${p.mapLabel} · saved ${savedWhen(p.savedAt)}${PICTURE_WORDS[p.picture] ? ` · ${PICTURE_WORDS[p.picture]}` : ''}`,
-      title: p.error ? '' : `${p.map} · revision ${p.revision}${p.missions?.length ? ` · ${p.missions.map(m => m.label + (m.inRotation ? '' : ' (out of rotation)')).join(', ')}` : ''}` });
+    const meta = el('small', { className: 'pmmeta', textContent: p.error ? 'Unreadable' : `${p.mapLabel}${PICTURE_WORDS[p.picture] ? ` · ${PICTURE_WORDS[p.picture]}` : ''}`,
+      title: p.error ? '' : `${p.map} · saved ${savedWhen(p.savedAt)} · revision ${p.revision}${p.missions?.length ? ` · ${p.missions.map(m => m.label + (m.inRotation ? '' : ' (out of rotation)')).join(', ')}` : ''}` });
     const row = el('div', { className: 'mrow', tabIndex: p.error ? -1 : 0 }, box, el('span', { className: 'pmname' }, title, meta),
       p.error ? el('span') : buildCell(p));
     row.dataset.id = p.id; row.setAttribute('role', 'option'); row.setAttribute('aria-selected', picked.has(p.id));
     row.classList.toggle('on', picked.has(p.id)); row.classList.toggle('off', Boolean(p.error));
-    if (words().length && listed?.folders?.length) meta.prepend(folderLabel(p.folder) + ' · ');
     if (p.error) row.title = `${p.path ?? p.file ?? p.id}: ${p.error}`;
     else {
-      row.title = p.path ?? p.file ?? '';
+      row.title = [p.path ?? p.file, meta.title, 'Double-click to open · Shift+click selects a range'].filter(Boolean).join('\n');
       row.onclick = e => { if (e.detail > 1) return; toggle(p.id, e.shiftKey, list); };
       row.ondblclick = () => { close(); onOpen(p); };
       row.onkeydown = e => { if (e.key === ' ') { e.preventDefault(); toggle(p.id, e.shiftKey, list); } };
     }
     els.list.append(row);
   }
-  // The selected projects on the right, in the list's order: how each goes into the game or a pack, and its warnings.
-  function renderPicked() {
-    const all = chosen();
-    els.picked.replaceChildren();
-    if (!all.length) {
-      els.picked.append(el('li', { className: 'pmhint', textContent: 'Select projects on the left to build them, install them in the game or export them as a map pack. Shift+click selects a run of them, Ctrl+A all shown; a double-click opens one.' }));
+  function installMode(p) {
+    const mode = fixedMode(p.build);
+    if (mode && !conflict(p)) {
+      const label = p.build.pairedCouncil ? 'Council · Replace' : p.build.independent ? 'Independent · Additional' : 'Imported · Additional';
+      return el('span', { className: 'pmfixed', textContent: label, title: fixedReason(p.build), tabIndex: 0 });
     }
-    for (const p of all) {
-      const drop = el('button', { type: 'button', className: 'icon pmdrop', textContent: '×', title: 'Take it out of the selection' });
-      drop.setAttribute('aria-label', `Take ${p.name ?? p.id} out of the selection`);
-      drop.onclick = () => { picked.delete(p.id); redraw(); };
-      const item = el('li', { className: 'pmitem' }, el('div', { className: 'pmitemhead' }, el('span', { className: 'fname', textContent: p.name ?? p.id, title: `${p.mapLabel}` }), drop));
-      if (listed?.folders?.length) item.append(el('small', { className: 'pmmeta', textContent: folderLabel(p.folder), title: p.path }));
-      if (p.build && !p.building) {
-        const seg = el('div', { className: 'pmseg', role: 'radiogroup' });
-        seg.setAttribute('aria-label', `How ${p.name ?? p.id} goes into the game`);
-        for (const [value, label] of [['additional', 'Additional'], ['replace', 'Replace']]) {
-          const on = modeOf(p) === value;
-          const none = value === 'additional' ? p.build.pairedCouncil : (p.build.imported || p.build.independent);
-          const button = el('button', { type: 'button', textContent: label, className: on ? 'on' : '', disabled: none,
-                                        title: none ? (p.build.pairedCouncil ? 'Paired Council missions require Replace'
-                                          : p.build.independent ? 'Independent maps require Additional'
-                                          : 'The game has no original of this imported map to replace') : MODE_TITLES[value] });
-          button.setAttribute('role', 'radio'); button.setAttribute('aria-checked', on);
-          button.onclick = () => { own.set(p.id, value); renderPicked(); update(); };
-          seg.append(button);
-        }
-        item.append(seg);
-      } else {
-        item.append(el('div', { className: 'pmnote', textContent: p.building ? 'Building: Install and Export can use it once it is built.'
-          : 'Not built: Install and Export leave it out. Build builds it.' }));
-      }
-      const warned = p.build ? warningsOf(p) : [];
-      if (warned.length) item.append(el('ul', { className: 'pmwarn' }, ...warned.map(text => el('li', { textContent: text }))));
-      els.picked.append(item);
-    }
-    const built = all.filter(p => p.build && !p.building);
-    els.allModes.hidden = built.length < 2;
+    const select = el('select', { title: conflict(p) ? fixedReason(p.build) : MODE_TITLES[modeOf(p)] });
+    select.setAttribute('aria-label', 'Install mode for ' + (p.name ?? p.id));
+    select.append(new Option('Additional', 'additional'), new Option('Replace', 'replace'));
+    select.value = conflict(p) ? 'replace' : modeOf(p);
+    if (conflict(p)) select.options[1].disabled = true;
+    select.onchange = () => { own.set(p.id, select.value); renderPicked(); update(); };
+    return select;
   }
-  // A click ticks or unticks a row; Shift+click does the same for every shown row from the last one clicked.
+  function renderPicked() {
+    const all = chosen(), list = els.picked;
+    const at = list.scrollTop, focus = list.contains(document.activeElement) ? document.activeElement : null;
+    const id = focus?.closest('.pmitem')?.dataset.id;
+    list.replaceChildren();
+    if (!all.length) list.append(el('li', { className: 'pmhint', textContent: task === 'build'
+      ? 'Shift+click selects a range. Ctrl+A selects all shown. Double-click to open a project.' : 'Select a built project.' }));
+    for (const p of all) {
+      const drop = el('button', { type: 'button', className: 'icon pmdrop', textContent: '×', title: 'Remove from selection' });
+      drop.setAttribute('aria-label', 'Remove ' + (p.name ?? p.id) + ' from selection');
+      drop.onclick = () => { picked.delete(p.id); redraw(); };
+      const name = el('span', { className: 'fname', textContent: p.name ?? p.id, title: p.path ?? p.mapLabel });
+      const head = el('div', { className: 'pmitemhead' }, name);
+      const item = el('li', { className: 'pmitem' }, head);
+      item.dataset.id = p.id;
+      if (task !== 'build') {
+        if (canPublish(p)) head.append(installMode(p));
+        else item.append(el('div', { className: 'pmnote', textContent: p.building ? 'Building · excluded' : 'Not built · excluded' }));
+      }
+      head.append(drop);
+      if (listed?.folders?.length) name.append(el('small', { className: 'pmmeta', textContent: folderLabel(p.folder) }));
+      const warned = p.build ? (task === 'build' ? p.warnings ?? [] : warningsOf(p)) : [];
+      if (task !== 'build' && canPublish(p) && conflict(p))
+        warned.unshift('Replace is incompatible with this independent map. Choose Additional to continue.');
+      if (warned.length) item.append(el('ul', { className: 'pmwarn' }, ...warned.map(text => el('li', { textContent: text }))));
+      list.append(item);
+    }
+    els.allModes.hidden = all.filter(p => canPublish(p) && !fixedMode(p.build)).length < 2;
+    list.scrollTop = at;
+    if (id) {
+      const item = [...list.children].find(r => r.dataset.id === id);
+      const next = item?.querySelector(focus.matches('select') ? 'select, .pmfixed' : '.pmdrop');
+      (next ?? list.querySelector('.pmdrop') ?? els.search).focus({ preventScroll: true });
+    }
+  }
+  // A click ticks or unticks a row. Shift+click does the same from the last visible anchor.
   function toggle(id, range, list) {
     const on = !picked.has(id);
     const ids = list.filter(p => !p.error).map(p => p.id);
@@ -389,24 +407,33 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
     els.all.checked = list.length > 0 && ticked === list.length;
     els.all.indeterminate = ticked > 0 && ticked < list.length;
     els.all.disabled = !list.length;
-    els.shownLabel.textContent = list.length === projects.length ? `Select all ${list.length}` : `Select all ${list.length} shown`;
+    els.shownLabel.textContent = `Select all shown (${list.length})`;
     for (const chip of els.show.querySelectorAll('[data-show]')) {
       const on = chip.dataset.show === showing;
       chip.classList.toggle('on', on); chip.setAttribute('aria-checked', on);
       chip.querySelector('span').textContent = projects.filter(p => !p.error && SHOWS[chip.dataset.show](p, listed?.editorVersion)).length;
     }
     const hidden = all.length - ticked;
-    els.count.textContent = all.length ? `${all.length} selected${hidden ? ` (${hidden} not shown)` : ''}` : 'Nothing selected';
-    els.pickNone.hidden = !all.length;
+    els.count.textContent = `${all.length} selected${hidden ? ' · ' + hidden + ' hidden' : ''}`;
+    els.pickNone.disabled = !all.length;
     els.newFolder.disabled = busy || !listed?.folders;
     els.move.disabled = busy || !listed?.folders || !all.length;
-    const built = all.filter(p => p.build && !p.building);
-    const ready = listed?.install?.ready;
-    els.pack.disabled = busy || !built.length;
-    els.install.disabled = busy || !built.length || !ready;
-    els.pack.textContent = `Export map pack${built.length > 1 ? ` (${built.length})` : ''}`;
-    els.install.textContent = `Install in the game${built.length > 1 ? ` (${built.length})` : ''}`;
-    // Build: the ticked readable projects into the build queue
+    const built = all.filter(canPublish), ready = listed?.install?.ready;
+    const incompatible = built.filter(conflict).length;
+    const included = task === 'build' ? all : built;
+    const outside = included.filter(p => !list.includes(p)).length;
+    const excluded = all.length - included.length;
+    for (const total of els.form.querySelectorAll('.pmtotal')) total.textContent = plural(projects.length, 'project');
+    for (const scope of els.form.querySelectorAll('.pmscope')) {
+      scope.textContent = [excluded && excluded + ' unbuilt or building · excluded', outside && outside + ' hidden · included',
+        task !== 'build' && incompatible && 'Choose Additional for independent maps'].filter(Boolean).join(' · ');
+      scope.classList.toggle('warn', task !== 'build' && !!incompatible);
+    }
+    els.pack.disabled = busy || !built.length || !!incompatible;
+    els.install.disabled = busy || !built.length || !ready || !!incompatible;
+    els.pack.textContent = `Export map pack (${built.length})`;
+    els.install.textContent = 'Install ' + plural(built.length, 'project');
+    // Build the ticked readable projects in the queue.
     if (els.build) {
       const readable = all.filter(p => !p.error), q = queue?.state;
       const cant = !queue || queue.disabled ? 'this server has no build queue' : !q ? 'asking the server about the build queue'
@@ -415,7 +442,7 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
         : q.state === 'stopped' && q.contextChanged ? 'the settings changed since the queue started; clear it first' : null;
       els.build.disabled = queueBusy || !readable.length || Boolean(cant);
       if (els.paint256) els.paint256.disabled = queueBusy;
-      els.build.textContent = `Build${readable.length > 1 ? ` (${readable.length})` : ''}`;
+      els.build.textContent = 'Build ' + plural(readable.length, 'project');
       els.build.title = cant ? `Not now: ${cant}` : `Full builds with baked lighting of the selected projects, one after another, each of the project as saved when its turn comes${hidden ? ` (${hidden} selected not shown by the filter)` : ''}. The open project's unsaved changes are saved first. The manager can be closed meanwhile`;
     }
     els.install.title = !listed?.install?.folder ? (listed?.install?.why ?? '') : !ready ? `Not now: ${listed.install.why}`
@@ -442,7 +469,7 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
     }
     projects = value.projects.map(p => {
       const label = p.error ? '' : mapLabel(p.map);
-      return { ...p, mapLabel: label, haystack: [p.name, p.map, label, p.variant, p.path ?? p.file, p.build ? `built ${lighting(p.build)}` : 'not built',
+      return { ...p, mapLabel: label, haystack: [p.name, folderLabel(p.folder), p.map, label, p.variant, p.path ?? p.file, p.build ? `built ${lighting(p.build)}` : 'not built',
         inGameText(p.inGame), ...(p.missions ?? []).map(m => m.label)].filter(Boolean).join(' ').toLocaleLowerCase() };
     });
     picked = new Set([...picked].filter(id => projects.some(p => p.id === id && !p.error)));
@@ -451,9 +478,12 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
   // drawn again whole: the list's scroll and the focused row kept
   function redraw() {
     const at = els.list.scrollTop, focused = els.list.contains(document.activeElement) ? document.activeElement.closest('.mrow')?.dataset.id : null;
+    const folder = document.activeElement?.closest?.('.folderhead');
+    const onTick = document.activeElement?.matches?.('.folderhead input');
     render();
     els.list.scrollTop = at;
     if (focused) [...els.list.querySelectorAll('.mrow')].find(r => r.dataset.id === focused)?.focus({ preventScroll: true });
+    if (folder) focusFolder(els.list, folder.dataset.folder, onTick ? 'input' : 'button');
   }
   async function act(what, run) {
     if (busy) return;
@@ -462,7 +492,7 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
     catch (e) { say(e.message, true); }
     busy = false; update();
   }
-  const ids = () => chosen().filter(p => p.build).map(p => p.id);
+  const ids = () => chosen().filter(canPublish).map(p => p.id);
   // every project its own way (the request's "modes"); "mode" is only what a project without one would take
   const modes = list => Object.fromEntries(list.map(id => [id, modeOf(projects.find(p => p.id === id))]));
   const failed = results => results.filter(r => !r.ok).map(r => `${r.name}: ${r.error}`);
@@ -544,10 +574,22 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
     render();
   };
   els.pickNone.onclick = () => { picked.clear(); anchor = null; render(); };
-  for (const button of els.allModes.querySelectorAll('[data-mode]')) {
-    button.onclick = () => { for (const p of chosen()) if (p.build) own.set(p.id, button.dataset.mode); renderPicked(); update(); };
-  }
-  els.search.addEventListener('input', render);
+  els.allModes.onchange = () => {
+    for (const p of chosen()) if (canPublish(p) && !fixedMode(p.build)) own.set(p.id, els.allModes.value);
+    els.allModes.value = '';
+    renderPicked(); update();
+  };
+  const jobs = els.form.querySelectorAll('[data-job]');
+  for (const button of jobs) button.onclick = () => {
+    task = button.dataset.job;
+    for (const b of jobs) {
+      b.classList.toggle('on', b === button);
+      b.setAttribute('aria-pressed', b === button);
+    }
+    for (const part of els.form.querySelectorAll('[data-task]')) part.hidden = !part.dataset.task.split(' ').includes(task);
+    renderPicked(); update();
+  };
+  els.search.addEventListener('input', () => { searchFolded.clear(); render(); });
   for (const chip of els.show.querySelectorAll('[data-show]')) chip.onclick = () => { showing = chip.dataset.show; render(); };
   els.sort.addEventListener('change', render);
   els.form.addEventListener('submit', e => e.preventDefault());
@@ -555,7 +597,7 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
   // The dialog keeps its keys: nothing reaches the editor's shortcuts behind it while it is open.
   els.root.addEventListener('keydown', e => {
     const key = e.key, typing = e.target.matches('input[type=search]');
-    if ((e.ctrlKey || e.metaKey) && key.toLowerCase() === 'a' && !typing) { e.preventDefault(); pickShown(); }
+    if ((e.ctrlKey || e.metaKey) && key.toLowerCase() === 'a' && !typing && !e.target.matches('input[type=text]')) { e.preventDefault(); pickShown(); }
     else if ((e.ctrlKey || e.metaKey) && ['s', 'o', 'b'].includes(key.toLowerCase())) e.preventDefault();
     else if ((e.ctrlKey || e.metaKey) && key.toLowerCase() === 'f') { e.preventDefault(); els.search.focus(); els.search.select(); }
     else if (key === 'Escape') { e.preventDefault(); if (typing && els.search.value) { els.search.value = ''; render(); } else close(); }
@@ -568,7 +610,11 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
   });
   // Tab (modal.js): the rows are one stop, Tab leaves the list for the selection's controls, Shift+Tab for the header's box
   tabOrder(els.root, (e, stops) => {
-    const items = stops.filter(x => !x.closest('.mrow'));
+    // Keep the command immediately after the task controls, then the result and queue.
+    const actions = [els.build, els.install, els.pack].filter(button => stops.includes(button));
+    const items = stops.filter(x => !x.closest('.mrow') && !actions.includes(x));
+    const after = items.findIndex(x => els.message.contains(x) || els.queueBox?.contains(x));
+    items.splice(after < 0 ? items.length : after, 0, ...actions);
     if (!e.target.closest?.('.mrow')) return nextStop(e, items);
     return e.shiftKey ? els.all : items.find(x => els.list.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING);
   });

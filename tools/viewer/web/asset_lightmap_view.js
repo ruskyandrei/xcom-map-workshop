@@ -100,8 +100,24 @@ export function createLightmapView({ holder }) {
     return true;
   }
   function hide() { token++; putBack(); shown = null; words = 'Lightmap: off'; }
+  function summary(el) {
+    if (!shown?.record || words.includes('working out')) return [el('p', { className: 'lightnote', textContent: words })];
+    const { cuts, counts } = shown.record;
+    const total = cuts.reduce((n, { rect: [w, h] }) => n + w * h, 0);
+    const plots = cuts.map(({ rect: [w, h] }) => {
+      const scale = Math.min(108 / w, 80 / h);
+      const plot = el('div', { className: 'lightrect', title: `${w} × ${h} texels` });
+      plot.style.width = `${scale * w}px`;
+      plot.style.height = `${scale * h}px`;
+      return el('div', {}, plot, el('span', { textContent: `${w} × ${h}` }));
+    });
+    return [el('div', { className: 'lightplots', title: words }, el('div', {}, ...plots),
+      el('div', {}, el('strong', { textContent: `${total.toLocaleString()} texels` }),
+        el('span', { className: 'chip', textContent: `${counts?.charts ?? '—'} charts` }))),
+      el('small', { textContent: `${cuts.length} mesh${cuts.length === 1 ? '' : 'es'} · ${shown.edges.boundary} chart edges` })];
+  }
   return {
-    show, hide,
+    show, hide, summary,
     get words() { return words; },
     get on() { return Boolean(shown && !shown.error); },
     info: () => (shown ? { ask: shown.ask, error: shown.error ?? null, density: shown.record?.density ?? null, cuts: shown.record?.cuts.length ?? null,

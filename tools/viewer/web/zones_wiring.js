@@ -522,9 +522,12 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     $('landingIntro').value = rope ? 'rope' : 'default';
     $('landingKind').parentElement.title = !panel.hidden && rescueStart(level?.zone ?? zones[k])
       ? 'Inside moves the squad back three tiles. The rescue evac stays at its original exit.' : kindTitle;
-    if (level) { levelPanel(level, st); return; }
+    if (level) { $('zoneBearing').setAttribute('hidden', ''); levelPanel(level, st); return; }
     if (k < 0) return;
     const z = zones[k];
+    const bearing = $('zoneBearing');
+    bearing.removeAttribute('hidden');
+    bearing.querySelector('path').setAttribute('transform', `rotate(${ZONE_DIRECTIONS.indexOf(z.direction) * 90} 28 28)`);
     $('landingTitle').textContent = `Landing zone ${zoneNumber(zones, k)} of ${zones.length}`;
     missionTicks(z, k, zones);
     const group = own[slots.get(k)]?.group;

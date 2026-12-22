@@ -15,7 +15,7 @@ const check = imported();
 assert.equal(pairChoice(check), 'pair');
 assert.equal(pairShown(check, 'import').found, whole);
 assert.deepEqual(pairBody(check, 'import'), { as: 'pair' });
-assert.match(pairWords(check, 'import'), /Crate_wreck beside Crate.*Two models: Crate .*breaking at 90 hit points, and its wreck Crate wreck \(24 triangles\), standing where the file puts it/);
+assert.match(pairWords(check, 'import'), /Crate_wreck beside Crate.*Two models: Crate will break at 90 HP, leaving its wreck Crate wreck \(24 triangles\), standing where the file puts it/);
 check.pairAs = 'one';
 assert.equal(pairShown(check, 'import'), check);
 assert.deepEqual(pairBody(check, 'import'), { as: 'one' });

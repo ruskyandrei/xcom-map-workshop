@@ -19,9 +19,9 @@ export function createPrepare({ $, banner, mapLabel, projectsAvailable, showPop 
   // than this editor's exporter, so it is prepared again at once when it opens (an update's drawing fixes, export 19).
   let preparing = false;     // (exportProblem: editor_state.js)
   const prepareWhy = {
-    open: 'is older than what editing lights and building need',
-    build: 'is older than a build needs, so the project can\'t be built yet',
-    failed: 'is older than the build needs, which is why it stopped',
+    open: 'Prepare this older copy to edit lights or build.',
+    build: 'Prepare this older copy before building the project.',
+    failed: 'The build stopped because this copy needs preparing.',
   };
   function showPrepare(why = 'open', start = false) {
     const els = { root: $('prepareModal'), title: $('prepareTitle'), note: $('prepareNote'), bar: $('prepareBar'), status: $('prepareStatus'),
@@ -66,11 +66,12 @@ export function createPrepare({ $, banner, mapLabel, projectsAvailable, showPop 
         els.ok.disabled = false; els.ok.textContent = 'Try again'; els.later.hidden = els.close.hidden = false;
       }
     }
-    els.title.textContent = update ? label : `${label} needs preparing again`;
+    els.title.textContent = update ? label : `Prepare ${label}`;
     els.note.textContent = update
       ? 'Map schema updated. Re-exporting.'
-      : `The editor's copy of ${label} ${prepareWhy[why] ?? prepareWhy.open}. Preparing reads the map from the game again, which takes about half a minute, and opens it afresh. Your projects are kept, and so are edits not saved yet.`;
-    els.ok.textContent = update ? 'Re-export' : 'Prepare now'; els.ok.disabled = false;
+      : `${prepareWhy[why] ?? prepareWhy.open} Your projects and unsaved edits stay intact when the map reopens.`;
+    els.ok.textContent = update ? 'Re-export' : 'Prepare'; els.ok.disabled = false;
+    els.ok.title = 'Read the map from the game again and reopen it';
     els.later.hidden = els.close.hidden = false;
     els.bar.hidden = true; els.status.textContent = '';
     els.ok.onclick = run; els.later.onclick = els.close.onclick = later;

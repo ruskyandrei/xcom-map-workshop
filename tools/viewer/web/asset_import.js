@@ -32,7 +32,7 @@ const el = (tag, props = {}, ...children) => { const e = Object.assign(document.
 const MOST = 256 << 20;       // (asset_writes.UPLOAD_BYTES: the server refuses more before a byte is kept)
 const BUNDLE_MOST = 1 << 30;  // (asset_writes.IMPORT_BYTES: a bundle's)
 const MARKS = { ok: '✓', warn: '!', none: '–', bad: '✕' };
-const TITLES = { model: 'Import a model', bundle: 'Import a bundle', reimport: 'Reimport' };
+const TITLES = { model: 'Import model', bundle: 'Import a bundle', reimport: 'Reimport' };
 /** How a model is exported from Blender for the editor (model_file.EXPORT's steps). */
 export const EXPORT_STEPS = 'In Blender: select the objects that make the model, then File › Export › glTF 2.0. Choose the format glTF Binary (.glb), '
   + 'tick Limit to Selected Objects and Apply Modifiers, leave compression off, and export. A model in metres comes in at its size '
@@ -84,10 +84,19 @@ export function createAssetImport({ els, onImported, onBundle = () => {}, onReim
   const rowOf = r => el('div', { className: `importrow ${r.mark === 'ok' ? '' : r.mark}`.trim(), role: 'listitem' },
     el('span', { className: 'mark', textContent: MARKS[r.mark] }), el('span', { className: 'what', textContent: r.what }),
     el('span', { className: 'words', textContent: r.words }));
-  function rows(list, label = 'Found in the file') {
-    els.found.replaceChildren(...list.map(rowOf));
-    els.foundLabel.textContent = label;
-    els.foundLabel.hidden = els.found.hidden = false;
+  function rows(list, label = null) {
+    const success = r => !label && r.what !== 'Size' && (r.mark === 'ok' || r.mark === 'none' && r.words === 'Nothing');
+    const checks = list.filter(success);
+    const open = els.found.querySelector('details')?.open;
+    els.found.replaceChildren(...list.filter(r => !success(r)).map(rowOf));
+    if (checks.length > 1) {
+      const summary = el('summary', {}, el('strong', { className: 'headname', textContent: 'File details' }),
+        el('span', { className: 'foldval', textContent: `${checks.length} checks` }));
+      els.found.append(el('details', { className: 'fold', open: Boolean(open) }, summary, ...checks.map(rowOf)));
+    } else els.found.append(...checks.map(rowOf));
+    els.foundLabel.textContent = label ?? '';
+    els.foundLabel.hidden = !label;
+    els.found.hidden = false;
   }
   function reset(file, kind = 'model', title = null) {
     els.title.textContent = title ?? TITLES[kind];
@@ -95,6 +104,7 @@ export function createAssetImport({ els, onImported, onBundle = () => {}, onReim
     els.size.textContent = file ? mb(file.size) : '';
     els.format.hidden = true;
     els.found.classList.remove('packimport');
+    els.found.replaceChildren();
     els.note.removeAttribute('title');
     els.format.textContent = kind === 'bundle' ? 'Bundle' : 'glTF 2.0, binary';
     els.grid.hidden = els.foundLabel.hidden = els.found.hidden = els.refused.hidden = true;
@@ -242,12 +252,17 @@ export function createAssetImport({ els, onImported, onBundle = () => {}, onReim
       els.size.textContent = packSize(check.bytes);
       els.format.textContent = 'All files checked';
       els.ok.textContent = replacing ? 'Import and replace' : 'Import';
-      els.found.replaceChildren(...rows.flatMap((row, i) => {
-        const r = list[i];
-        if (r.group === list[i - 1]?.group) return [row];
-        const n = list.filter(item => item.group === r.group).length;
-        return [el('div', { className: 'mapgroup', textContent: r.heading }, el('span', { className: 'n', textContent: String(n) })), row];
-      }));
+      const opened = els.found.querySelector('details')?.open;
+      els.found.replaceChildren();
+      for (const group of new Set(list.map(r => r.group))) {
+        const items = rows.filter((_, i) => list[i].group === group);
+        const heading = list.find(r => r.group === group).heading;
+        if (group === 2 && items.length > 1) {
+          const summary = el('summary', { textContent: heading }, el('span', { className: 'foldval', textContent: `${items.length} reused` }));
+          els.found.append(el('details', { className: 'fold', open: Boolean(opened) }, summary, ...items));
+        } else els.found.append(el('div', { className: 'mapgroup', textContent: heading },
+          el('span', { className: 'n', textContent: String(items.length) })), ...items);
+      }
     } else els.found.replaceChildren(...rows);
     els.foundLabel.textContent = pack ? `${list.length} in the pack` : 'In the bundle';
     els.foundLabel.hidden = els.found.hidden = false;
@@ -293,7 +308,8 @@ export function createAssetImport({ els, onImported, onBundle = () => {}, onReim
     if (!check.ok) { refused(check); return; }
     els.format.hidden = false;
     pairRows(check, 'reimport', list => rows(list, `What changes in ${name}`), els.found);
-    els.note.textContent = reimportNote(check);
+    const here = placements(id);
+    els.note.textContent = `${here} placement${here === 1 ? '' : 's'} in the open document. ${reimportNote(check)}`;
     els.ok.disabled = false;
   }
 

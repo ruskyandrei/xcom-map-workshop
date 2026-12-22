@@ -16,6 +16,7 @@
 
 import { pieceKind, inKind, setKindOptions, effectKind, SOFT } from './piece_categories.js';
 import { LARGE_THUMB, pieceRow } from './pieces.js';
+import { filterSummary, pieceLabel } from './library_controls.js';
 import { drawEffectIcon } from './effects_view.js';
 import { particleSoundLine } from './effects_rules.js';
 import { call, hex16, sendPng } from './api.js';
@@ -158,7 +159,7 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
       const kind = pieceKind(e.actorClass, e.family), floor = Boolean(e.floorMaps?.length);
       const entry = { ...e, kind, floor, id: `lib-${e.key}`, library: true, extent: Math.hypot(...e.size), here: e.placed.in.includes(here),
         pkg: e.mesh.split('.')[0],
-        text: [e.name, e.mesh, kind, floor ? 'floor' : '', e.actorClass, e.recipe.archetype, e.source.package,
+        text: [e.name, pieceLabel(e.name), e.mesh, kind, floor ? 'floor' : '', e.actorClass, e.recipe.archetype, e.source.package,
                ...e.recipe.parts.flatMap(p => p.materials), e.source.imported ? `imported ${mapLabel(e.source.package)}` : ''].join(' ').toLowerCase() };
       entries.push(entry); byKey.set(e.key, entry);
     }
@@ -270,10 +271,10 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
       if (entry.source.imported) tags.append(importedTag(entry));
       if (tag) tags.append(el('span', { className: 'tag', textContent: tag[0], title: tag[1] }));
       else if (!entry.placeable && !soft) tags.append(el('span', { className: 'tag later', textContent: 'Later', title: entry.reason }));
-      item.append(thumb, el('span', {}, el('strong', { textContent: entry.name }),
-        el('small', { textContent: `${entry.kind} · ${entry.pkg}` }),
-        el('small', { textContent: `${w} × ${d} × ${h} · ${where}` })), tags);
-      item.title = [entry.mesh, ...new Set(entry.recipe.parts.flatMap(p => p.materials)).values()].map((t, i) => (i ? `Material: ${t}` : t))
+      item.append(thumb, el('span', {}, el('strong', { textContent: pieceLabel(entry.name) }),
+        el('small', { textContent: `${w} × ${d} × ${h} · ${entry.kind}` }),
+        el('small', { textContent: where })), tags);
+      item.title = [`${entry.name} · ${entry.mesh} · ${entry.size.join(' × ')}`, ...new Set(entry.recipe.parts.flatMap(p => p.materials)).values()].map((t, i) => (i ? `Material: ${t}` : t))
         .concat(`Placed ${plural(entry.placed.count, 'time')} in ${plural(maps, 'map')} (${entry.placed.in.slice(0, 8).map(donorName).join(', ')}${maps > 8 ? ', …' : ''}); brought from ${fromName(entry)}`,
                 ...(entry.assembly ? [`${entry.assembly.members} pieces placed as one`] : []),
                 entry.placeable || soft ? `Adds up to ${kb(entry.closure.bytes)} to the map (less where the map has its meshes and textures already)`
@@ -283,7 +284,7 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
         onChoose(chosen?.key === entry.key ? null : entry);
       };
       item.onclick = choose;
-      item.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(); } };
+      item.onkeydown = e => { if (e.target === item && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); choose(); } };
     }
     item.thumb = thumb; item.star = star;
     rows.set(entry.key, item);
@@ -322,7 +323,7 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
       onChoose(chosen?.key === entry.key ? null : entry);
     };
     item.onclick = choose;
-    item.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(); } };
+    item.onkeydown = e => { if (e.target === item && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); choose(); } };
     // an effect plays beside its row while the pointer is on it
     if (!sound && !flare && onHover) {
       item.onmouseenter = () => { hovered = item; onHover(entry, item); };
@@ -353,30 +354,32 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
     remember(VIEW, JSON.stringify({ sort: els.sort.value, placeable: els.placeable.checked, elsewhere: els.elsewhere.checked }));
     shown = filtered();
     draw();
-    const stale = status?.stale ? ` · the game's maps or your imported maps have changed since they were read`
-      : index && !index.floorKinds ? ' · read the maps again to list their floors' : '';
-    const mapCount = shown.filter(e => e.library || e.missing).length, recipeCount = shown.length - mapCount;
-    const counts = [];
-    if (mapCount) {
-      counts.push(mapCount === entries.length ? plural(entries.length, 'piece') : `${mapCount.toLocaleString()} of ${plural(entries.length, 'piece')}`);
-      if (index) counts[0] += ` from ${plural(index.donors.length, 'map')}`;
-    }
-    if (recipeCount) counts.push(plural(recipeCount, 'recipe'));
-    els.foot.replaceChildren(shown.length
-      ? `${counts.join(' and ')} · click one, then click in the view to place it${stale}`
-      : `No piece matches${stale}`);
+    filterSummary(els.box);
+    const matches = els.box.querySelector('#libMatches');
+    matches.textContent = shown.length === 1 ? '1 match' : `${shown.length.toLocaleString()} matches`;
+    const pieces = shown.filter(e => e.library || e.missing).length, recipes = shown.length - pieces;
+    const counts = [pieces && (pieces === entries.length ? plural(entries.length, 'piece') : `${pieces.toLocaleString()} of ${plural(entries.length, 'piece')}`),
+      recipes && plural(recipes, 'recipe')].filter(Boolean).join(' · ');
+    const maps = index && plural(index.donors.length, 'map');
+    const stale = status?.stale ? 'Map files changed. Refresh to update results.'
+      : index && !index.floorKinds ? 'Refresh to include floors.' : '';
+    els.foot.replaceChildren(el('span', { textContent: [maps, stale].filter(Boolean).join(' · ') || counts, title: counts }));
+    matches.title = counts;
     if (stale) {
-      const again = el('button', { type: 'button', className: 'textbutton', textContent: 'Read them again' });
+      const again = el('button', { type: 'button', className: 'textbutton', textContent: 'Refresh', title: 'Read the maps again' });
       again.onclick = startScan;
-      els.foot.append(' ', again);
+      els.foot.append(again);
     }
   }
   // The rows in view (and a few either side), and their pictures asked for.
   // (in the large panel, rows of cards: as many columns as the list's width holds)
   function draw() {
+    const anchor = Math.floor(els.list.scrollTop / rowHeight) * cols, was = cols, height = rowHeight;
     cols = large ? Math.max(1, Math.floor(els.list.clientWidth / CARD.width)) : 1;
     rowHeight = large ? CARD.height : ROW;
+    const reflow = large && cols !== was || height !== rowHeight;
     spacer.style.height = `${Math.ceil(shown.length / cols) * rowHeight}px`;
+    if (reflow && anchor) els.list.scrollTop = Math.floor(anchor / cols) * rowHeight;
     windowed.style.gridTemplateColumns = large ? `repeat(${cols}, minmax(0, 1fr))` : '';
     const firstRow = Math.max(0, Math.floor(els.list.scrollTop / rowHeight) - (large ? 1 : 4));
     const lastRow = Math.ceil((els.list.scrollTop + els.list.clientHeight) / rowHeight) + (large ? 1 : 4);
@@ -404,7 +407,11 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
       item.classList.toggle('on', e.key === chosen?.key);
       if (!item.star) continue;
       item.star.classList.toggle('on', favourite(e.key));
+      const star = favourite(e.key) ? '★' : '☆';
+      if (item.star.textContent !== star) item.star.textContent = star;
       item.star.title = favourite(e.key) ? 'A favourite: click to take it off the list' : 'Add to the favourites';
+      item.star.setAttribute('aria-label', `Favourite ${e.name}`);
+      item.star.setAttribute('aria-pressed', favourite(e.key));
       if (!e.missing) picture(e, item.thumb);
     }
     make();

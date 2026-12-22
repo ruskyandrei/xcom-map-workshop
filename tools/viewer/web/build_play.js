@@ -20,7 +20,7 @@ import { createBuildOptions, savingHelp } from './build_options.js';
 import { chipWords, clock } from './build_queue.js';
 import { buildBar, buildSteps, leftOutList, logText, missionWarnings, secondsBetween } from './build_window.js';
 import { ADDED_KINDS, kindKey, missionNote, setParagraphs } from './missions.js';
-import { missionRequest, playApi, playBlocked, playedMessage, renderInstalls } from './play.js';
+import { missionRequest, playApi, playBlocked, playConsequence, playedMessage, playTarget, renderInstalls } from './play.js';
 import { PREFAB_TILES, prefabStageLevels } from './prefab_document.js';
 import { createPrefabTest } from './prefab_test.js';
 import { api as projectApi, uuid } from './project.js';
@@ -49,9 +49,15 @@ export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNo
   function showOptions(options, status = null) {
     const panel = $('buildDisk');
     panel.hidden = true;
+    panel.replaceChildren();
     diskRequest = status;
+    const stale = dirty(), revision = project?.revision;
     const sizeOf = status && (choices => status.then(answer => {
-      if (status === diskRequest && buildOptions.open) drawDiskSize(panel, answer?.package, choices);
+      if (status !== diskRequest || !buildOptions.open) return;
+      const pkg = answer?.package;
+      drawDiskSize(panel, pkg, choices, { ready: choices === null && Boolean(options.last),
+        stale: stale || pkg?.revision !== revision,
+        onOpen: (id, kind) => { $('buildOptionsCancel').click(); openAsset(id, kind); } });
     }));
     buildOptions.show({ ...options, sizeOf });
   }
@@ -85,7 +91,8 @@ export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNo
       mapIdentity: projectIdentity, loadoutArea: projectLoadoutArea, missions: projectMissions, blankBase: doc.blankBase };
     showOptions({
       title: `Build ${project.doc.name}`,
-      note: `${dirty() ? 'What is on screen, saved first as a new revision' : `Revision ${revision}, as saved`}, into ${doc.output?.shipAs} in the builds folder. It replaces the last package and installs nothing.`,
+      note: `${dirty() ? 'Saves edits as a new revision' : `Revision ${revision}, as saved`} · ${doc.output?.shipAs}`,
+      consequence: 'Replaces the last package. Nothing is installed.',
       identity: {
         imported: mapCatalogue?.maps.find(m => m.id === activeMapId)?.imported,
         preview: async () => {
@@ -147,7 +154,10 @@ export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNo
       openBuildWindow();
     }
     Object.assign(buildView, { status, failures: 0 });
-    if (status.state === 'failed' && !buildView.ended) buildView.fullLog = true;
+    if (status.state === 'failed' && !buildView.ended) {
+      buildView.fullLog = true;
+      $('buildLogs').open = $('buildStages').open = true;
+    }
     buildView.ended = status.state !== 'running';
     // Play in game asked for this build: play it once built (this attempt alone).
     if (buildView.ended && job.attempt && playAfterBuild?.attempt === job.attempt) {
@@ -173,6 +183,7 @@ export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNo
   }
   function openBuildWindow() {
     const el = $('buildModal');
+    $('buildLogs').open = $('buildStages').open = false;
     el.hidden = false;
     document.activeElement?.blur?.();
     el.focus();
@@ -198,12 +209,12 @@ export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNo
     // Play in game, once built: the package installed and the game started on it, from the window (playFinished)
     const install = buildView.install, playable = built && Boolean(status.package) && !playStatus?.unavailable;
     $('buildTitle').textContent = running ? `Building ${job.name}${kind}` : built ? `Built ${job.name}${kind}` : cancelled ? `${job.name}: build cancelled` : `${job.name} didn't build`;
-    $('buildClock').textContent = clock(elapsed);
+    $('buildClock').textContent = clock(elapsed) + ' elapsed';
     $('buildNote').textContent = failures >= 3
       ? 'The viewer\'s server isn\'t answering (was it restarted?). The build may still be running; trying again every 5 s.'
-      : running ? `Revision ${job.revision}, as saved${quick ? ', its lighting not baked' : ''}${buildView.thenInstall ? '; played in the game once built' : ''}. The editor waits until the build ends.`
-      : built ? `Revision ${job.revision}, in ${clock(elapsed)}.${quick ? ' Its lighting is not baked: in the game the edit\'s lighting is wrong, while pathing, cover and line of sight are as a full build makes them. Build with Bake the lighting ticked for the proper lighting.' : ''}${buildView.thenInstall || install ? ''
-        : playable ? ' Nothing is installed yet: Play in game installs it and starts the game in a battle on it.' : ' Nothing is installed: the package\'s README says how.'}`
+      : running ? `Saved revision ${job.revision}${buildView.thenInstall ? ' · Play after building' : ''}`
+      : built ? `Revision ${job.revision}.${quick ? ' Lighting may be wrong. Pathing, cover and sight match a baked build.' : ''}${buildView.thenInstall || install ? ''
+        : playable ? ' Nothing installed. Play in game · ' + playConsequence(playStatus ?? {}).consequence : ' Nothing installed. See the package README.'}`
       : `Revision ${job.revision}, stopped after ${clock(elapsed)}.`;
     $('buildResultDisk').hidden = !built;
     if (built) drawDiskSize($('buildResultDisk'), status.package);
@@ -218,7 +229,14 @@ export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNo
     const stages = Object.fromEntries((job.stages || []).map(s => [s.stage, s]));
     const list = $('buildSteps');
     list.replaceChildren();
-    for (const step of buildSteps(status)) {
+    const steps = buildSteps(status), now = steps.find(s => s.state === 'now');
+    const done = steps.filter(s => s.state === 'done').length;
+    $('buildStages').querySelector('.foldval').textContent = `${done} of ${steps.length} complete`;
+    const active = $('buildActive');
+    active.hidden = !running;
+    active.textContent = now ? `Stage ${steps.indexOf(now) + 1} of ${steps.length} · ${now.label}` : '';
+    if (now?.detail) text(active, 'div', now.detail, 'optionsnote');
+    for (const step of steps) {
       const li = text(list, 'li', '', step.state);
       text(li, 'span', '', 'stepmark');
       const what = text(li, 'span', step.label, 'what');
@@ -253,11 +271,12 @@ export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNo
       }
       if (warned.more) text(missionList, 'li', warned.more);
     }
-    // the bar: the time so far against the last build's, or a moving bar when there is none to go by
+    // The bar counts units within the current step. Elapsed time alone never advances it.
     const bar = $('buildBar'), shownBar = buildBar(status, estimate, elapsed);
-    bar.className = shownBar.className;
-    bar.firstElementChild.style.width = `${(100 * shownBar.share).toFixed(1)}%`;
-    $('buildBarText').textContent = shownBar.text;
+    bar.hidden = !running;
+    bar.className = now?.progress == null ? 'buildbar indeterminate' : 'buildbar';
+    bar.firstElementChild.style.width = `${Math.min(100, 100 * (now?.progress ?? 0))}%`;
+    $('buildBarText').textContent = estimate && running ? 'Overall · ' + shownBar.text : '';
     // the log: its latest lines, or all the server keeps (the last 40)
     // (written only when it changes; the full log follows its end unless it was scrolled up to read)
     const log = $('buildLog'), shown = logText(job, buildView.fullLog);
@@ -305,7 +324,7 @@ export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNo
     const measured = built && pkg?.assetWeight ? pkg.assetWeight : null, weightKey = measured ? `${pkg.buildId ?? pkg.folder}|${pkg.revision}` : null;
     if (weightKey !== weightDrawn) {
       weightDrawn = weightKey;
-      drawWeightBox($('buildResultWeight'), measured, { top: null, measured: true,
+      drawWeightBox($('buildResultWeight'), measured, { measured: true, mapBytes: pkg?.mainBytes,
                                                          onOpen: (id, kind) => { if (!$('buildClose').hidden) $('buildClose').click(); openAsset(id, kind); } });
     }
     // what the game materials named on made pieces' zones brought into the map (builds.py named_weight_of)
@@ -349,7 +368,7 @@ export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNo
   $('buildCopy').onclick = () => {
     navigator.clipboard?.writeText(buildView.status.package.folder).then(() => { $('buildCopy').textContent = 'Copied'; },
       () => { $('buildCopy').textContent = 'Copy failed'; });
-    setTimeout(() => { $('buildCopy').textContent = 'Copy the folder path'; }, 1500);
+    setTimeout(() => { $('buildCopy').textContent = 'Copy folder path'; }, 1500);
   };
   $('buildClose').onclick = closeBuildWindow;
   // Play in game from a finished build's window: that build installed and the game started on it (playBuilt), the
@@ -441,6 +460,16 @@ export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNo
   // without being opened again.
   function drawInstalls() {
     renderInstalls($('installInfo'), playStatus, mapLabel);
+    const { method, name, separate, paths } = playTarget(playStatus);
+    const blocked = playBlocked(playStatus);
+    const missing = !playStatus.error && !playStatus.lwr?.folder && !playStatus.install?.folder;
+    $('gameLaunch').textContent = playStatus.unavailable ? 'This server cannot start the game.'
+      : missing ? 'Choose a game folder in Settings → Game install and checks.'
+      : blocked || [method, 'Play in ' + name].filter(Boolean).join(' · ');
+    $('gameLaunch').title = blocked ?? paths;
+    $('gameLaunch').classList.toggle('warn', Boolean(blocked));
+    $('gameLocations').textContent = paths ? separate ? 'Separate play target' : 'One location' : 'Unavailable';
+    if (blocked || playStatus.gameError) $('installInfo').parentElement.open = true;
     renderPlayItems();
   }
   // (why the game can't be played now: play.js playBlocked)
@@ -487,9 +516,12 @@ export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNo
       // a map alone: the play dialog, for which of its missions and whether saving is on
       if (buildOptions.open) return;
       const only = missions.length < 2 ? missions[0]?.value ?? '0' : null;
+      const map = mapCatalogue?.maps.find(m => m.id === activeMapId);
+      const file = map?.packageBytes ? ` · Source file ${(map.packageBytes / 1e6).toFixed(2)} MB` : '';
       showOptions({
-        title: `Play ${mapLabel(activeMapId)} in the game`, build: false, ok: 'Play',
-        note: `Plays the original map (no edits) in ${playStatus.install.sameAsLwr ? 'the game install' : 'the install under Installs'}.`,
+        title: `Play ${mapLabel(activeMapId)}`, build: false, ok: 'Play',
+        note: `${map?.imported ? 'Imported' : 'Original'} map · Ignores project edits${file}${only && missions[0] ? ' · ' + missions[0].label : ''}`,
+        ...playConsequence(playStatus, Boolean(map?.imported)),
         missions, mission: missionPickValue, missionNote: playMissionNote, saving: savingOption(only ?? missionPickValue),
         squad: squadLine(playStatus.squad),
         onBuild: ({ mission, saving }) => {
@@ -504,29 +536,32 @@ export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNo
     // A project opens Build's panel (build_options.js): build it, baked or not, and play it once built; or, when its
     // last build is of what is on screen, play that as it is (then the default).
     if (buildOptions.open) return;
-    const where = playStatus.install.sameAsLwr ? 'the game install' : 'the install under Installs';
+    const id = project.doc.id;
+    const status = await projectApi.buildStatus(id).catch(() => null);
+    if (project?.doc.id !== id || buildOptions.open) return;
+    if (status) setLastBuild(id, status);
+    if (lastBuild?.state === 'running') { flashHint('The build is still running'); return; }
     const current = builtAsShown() ? lastBuild.package : null;
-    const what = dirty() ? 'What is on screen, saved first as a new revision,' : `Revision ${project.revision}`;
+    const what = dirty() ? 'Saves edits as a new revision' : `Revision ${project.revision}`;
     const zoneAt = playZone ? zonesNow().findIndex(z => z.id === playZone) : -1;
     showOptions({
-      title: `Play ${project.doc.name} in the game${zoneAt >= 0 ? `, landing at zone ${zoneAt + 1}` : ''}`,
-      note: `${what} installed in ${where} under a play name of its own, and the game started in a battle on it. ${current
-        ? `Its last build (lighting ${current.quick ? 'not baked' : 'baked'}) can be played as it is, or it can be built again first.`
-        : 'It is built first and played when the build ends.'}`,
+      title: `Play ${project.doc.name}${zoneAt >= 0 ? ` · Landing zone ${zoneAt + 1}` : ''}`,
+      note: [what, missions.length === 1 ? missions[0].label : '', current ? '' : 'Build required'].filter(Boolean).join(' · '),
+      ...playConsequence(playStatus),
       times: lastBuild?.package?.times ?? {}, bakeNote: bakeNote(), weight: weightForecast(project.doc.id),
       missions, mission: missionPickValue, missionNote: playMissionNote, saving: savingOption(missionPickValue),
       squad: squadLine(playStatus.squad),
       ok: 'Build and play', onBuild: ({ quick, mission, saving, packageOptions }) => playChosen(quick ? 'quick' : 'full', mission, saving, packageOptions),
-      last: current ? 'Play last build' : null, onLast: ({ mission, saving }) => playChosen('last', mission, saving),
-    }, projectApi.buildStatus(project.doc.id).catch(() => null));
+      last: current ? 'Play last build' : null, onLast: ({ mission, saving }) => playChosen('last', mission, saving, null, current.buildId),
+    }, Promise.resolve(status ?? lastBuild));
   }
-  async function playChosen(kind, mission = null, saving = false, packageOptions) {
+  async function playChosen(kind, mission = null, saving = false, packageOptions, buildId) {
     if (!project || lastBuild?.state === 'running') return;
     playMission = mission === null || mission === undefined ? missionPickValue : String(mission);
     playSaving = Boolean(saving);
     followPlayedMission(playMission);
     // (the build shown, named: a package swapped in since starts nothing, play.py)
-    if (kind === 'last') { if (builtAsShown()) sendPlay(withZone({ project: project.doc.id, buildId: lastBuild.package.buildId }), project.doc.name); return; }
+    if (kind === 'last') { if (builtAsShown()) sendPlay(withZone({ project: project.doc.id, buildId }), project.doc.name); return; }
     // save and build it, and play it when that build ends (followBuild)
     playAfterBuild = { project: project.doc.id, attempt: null };
     await buildProject(kind === 'quick', packageOptions);
@@ -570,10 +605,12 @@ export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNo
   // Build's panel: whether to bake the lighting, for Build (openBuild) and Play in game (playInGame).
   const buildOptions = createBuildOptions({
     els: { root: $('buildOptions'), form: $('buildForm'), title: $('buildOptionsTitle'), note: $('buildOptionsNote'),
-           paint256: $('buildPaint256'), paintRow: $('buildPaintRow'),
+           paint256: $('buildPaint256'), paint512: $('buildPaint512'), paintRow: $('buildPaintRow'),
+           rebuild: $('buildRebuild'), rebuildToggle: $('buildRebuildToggle'), consequence: $('buildConsequence'),
+           quick: $('buildQuick'), quickName: $('buildQuickName'), squadName: $('buildSquadName'),
            bake: $('buildBake'), bakeRow: $('buildBakeRow'), bakeNote: $('buildBakeNote'), estimate: $('buildEstimate'), ok: $('buildOptionsOk'), last: $('buildOptionsLast'),
            missionRow: $('buildMissionRow'), mission: $('buildMission'), missionNote: $('buildMissionNote'),
-           mapBakeHelp: $('buildMapBakeHelp'), testBakeHelp: $('buildTestBakeHelp'),
+           testBakeHelp: $('buildTestBakeHelp'),
            savingRow: $('buildSavingRow'), saving: $('buildSaving'), savingHelp: $('buildSavingHelp'),
            squadRow: $('buildSquadRow'), squad: $('buildSquad'),
            close: $('buildOptionsClose'), cancel: $('buildOptionsCancel'), weight: $('buildWeight') },
@@ -614,12 +651,10 @@ export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNo
     if (pending && !await pending) return;
     showPop(null);
     if (!builderMode || builder.loading || buildOptions.open || prefabTest.showExisting()) return;
-    let target;
     try {
       const status = await playApi.status();
       const blocked = playBlocked(status);
       if (blocked) { banner(blocked, [['Try again', openPrefabTest]]); return; }
-      target = status.install.folder;
       setPlayStatus(status);
     } catch (e) { banner(e.message, [['Try again', openPrefabTest]]); return; }
     if (buildOptions.open || prefabTest.showExisting()) return;
@@ -631,8 +666,10 @@ export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNo
       note: [`${x} × ${y} tiles, height ${size.bounds[2].toFixed(1)}–${size.bounds[5].toFixed(1)}, on a stage ${testStageLevels(size.bounds)} levels high`
         + '.',
         Math.max(x, y) > PREFAB_TILES ? `It is too large for the ${PREFAB_TILES} by ${PREFAB_TILES} tile stage: the test will say so.` : '',
-        revision, `Game install ${target}`].filter(Boolean).join(' '),
-      ok: 'Build and test', bake: false, prefabTest: true, saving: { key: playStatus?.saveKey ?? 'F5' }, weight: weightForecast(null),
+        revision].filter(Boolean).join(' '),
+      ...playConsequence(playStatus),
+      ok: playStatus.launch?.how === 'dry' ? 'Build test' : 'Build and launch game',
+      bake: false, prefabTest: true, saving: { key: playStatus?.saveKey ?? 'F5' }, weight: weightForecast(null),
       squad: squadLine(playStatus?.squad),
       onBuild: ({ quick, saving }) => prefabTest.start(builderDocument(), quick, dirty() || !builder.doc.revision, saving),
     });

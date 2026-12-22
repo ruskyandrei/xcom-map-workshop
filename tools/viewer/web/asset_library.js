@@ -1,13 +1,12 @@
 // The Open window's Assets side (the asset library plan, 10.1; design 1A of its mock designs): the user's models as
-// cards, beside the Maps and Prefabs sides, with the same switch in its head, find box and order. A card shows the
-// model's picture (drawn by the page: models_tab.js pictureOf), its size and triangles, what it adds to a map (its weight:
-// asset_weight.py's one placement, asked a card at a time) and how many times the open map or prefab places it; a star
-// keeps it among the favourites (the server's, this computer's). The materials made from the user's pictures are cards
+// cards beside the Maps and Prefabs sides. Each shows a picture, footprint and number of placements.
+// The selected asset has a details section with its triangle count and estimated weight. The
+// server keeps stars across browsers. The materials made from the user's pictures are cards
 // too (stage L4b): their sample drawn in the Game look (material_cards.js), their repeat, pictures and surface. The
 // chips: All, Models, Materials, Favourites, In this map (a model placed, a material a made piece names), Deleted. The
 // chosen card's file actions are under the cards: Rename (asked in the row), Duplicate, Reimport… (a model's: a new
 // file for it, its preview in the Import window), Export (a bundle: asset_exchange.py), Delete (asked in the row,
-// saying what in the open document it affects); a deleted one's Restore. Import… in the foot, or files dropped
+// saying what in the open document it affects); a deleted one's Restore. Import… beside search, or files dropped
 // anywhere on the window: pictures open the material view as a draft (material_view.js), a .glb the Import a model
 // window (asset_import.js), a bundle (.zip) its Import a bundle. Open, a double-click or Enter opens the model in the
 // asset view (asset_view.js), the material in the material view. It lists only the user's own files, never the game's.
@@ -33,11 +32,11 @@ import { createAssetPack } from './asset_pack.js';
 import { importedPack } from './asset_pack_rules.js';
 import { CHIPS, assetRows, cardLines, chipCounts, deletedWhen, emptyWords, placeWords, shownAssets, weightWords } from './asset_words.js';
 import { plural } from './dom_words.js';
+import { fileActions, libraryDetails } from './library_controls.js';
 import { lastBuild, roots } from './editor_state.js';
 import { createCardDialog } from './modal.js';
 
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
-const IMPORT = '+import';
 
 /** An asset exported as a bundle (`kind` model, or prefab with `models` or not): what it holds asked first (what it
  *  leaves out said), then its file saved by the browser. Gives the export's words. */
@@ -61,7 +60,7 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
   let reading = null, weightProject = null, weightBuild = null;
   const weights = new Map();      // id|revision -> one request shared by every redraw in this project and build
   // (a card's key: a model's id, a material's 'material:<id>', a deleted one's entry)
-  const keyOf = a => (a === IMPORT ? IMPORT : a.deleted ? a.entry : a.kind === 'material' || a.kind === 'look' ? `${a.kind}:${a.id}` : a.id);
+  const keyOf = a => (a.deleted ? a.entry : a.kind === 'material' || a.kind === 'look' ? `${a.kind}:${a.id}` : a.id);
   // (a deleted one marked as the Deleted chip's cards are: its actions are Restore's)
   const rowOf = key => (key?.startsWith('material:') ? ((m => m && { ...m, kind: 'material' })(materials.find(m => m.id === key.slice(9)))) : null)
     ?? (key?.startsWith('look:') ? ((m => m && { ...m, kind: 'look' })(looks.find(m => m.id === key.slice(5)))) : null)
@@ -91,11 +90,9 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
   }
   function buildChanged() {
     if (els.root.hidden || !weightScope()) return;
-    // Leave the current choice, controls and any rename in progress alone.
-    for (const c of cards()) {
-      const line = c.querySelector('.weightline'), row = line && rowOf(c.dataset.id);
-      if (row?.kind === 'model' && row.state === 'ok') weightLine(row, line);
-    }
+    const line = details.querySelector('.weightline');
+    const row = rowOf(chosen);
+    if (line && row?.kind === 'model' && row.state === 'ok') weightLine(row, line);
   }
   function weightLine(m, line) {
     const key = `${m.id}|${m.revision}`;
@@ -121,15 +118,6 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
   function card(m, usedHere) {
     const item = el('div', { className: 'card assetcard', tabIndex: -1 });
     item.setAttribute('role', 'option');
-    if (m === IMPORT) {
-      item.dataset.id = IMPORT;
-      item.classList.add('newcard');
-      item.append(el('span', { className: 'newart', innerHTML: '<svg class="i"><use href="#i-add"/></svg>' }),
-                  el('strong', { textContent: 'Import…' }), el('small', { textContent: chip === 'materials' ? 'The pictures of a material' : 'A .glb model, a bundle or pictures' }));
-      item.title = 'Import a model (a .glb file exported from Blender), a bundle (.zip), or the pictures of a material (colour, normal and others: they open as a draft)';
-      item.onclick = () => { choose(IMPORT); pickFile(); };
-      return item;
-    }
     if (m.deleted) {
       item.dataset.id = m.entry;
       item.classList.add('deletedcard');
@@ -143,9 +131,12 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
       const picture = m.state === 'ok' ? sample(m)
         : el('span', { className: 'newart', innerHTML: `<svg class="i"><use href="#${material ? 'i-material' : look ? 'i-look' : 'i-asset'}"/></svg>` });
       picture.classList.add('thumb');
-      const star = el('button', { type: 'button', className: `lookstar${m.favourite ? ' on' : ''}`, textContent: '★',
+      const star = el('button', { type: 'button', className: `lookstar${m.favourite ? ' on' : ''}`, textContent: m.favourite ? '★' : '☆',
                                   title: m.favourite ? 'A favourite: click to take it off' : 'Star it as a favourite' });
-      star.setAttribute('aria-label', 'Favourite');
+      star.setAttribute('aria-label', `Favourite ${m.name ?? m.id}`);
+      star.setAttribute('aria-pressed', Boolean(m.favourite));
+      star.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); };
+      star.ondblclick = e => e.stopPropagation();
       star.onclick = e => { e.stopPropagation(); void favourite(m); };
       if (pack.active) { star.disabled = true; star.hidden = !m.favourite; }
       const [kind, size] = cardLines(m);
@@ -154,14 +145,10 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
       if (here) tags.append(el('span', { className: 'tag', textContent: `×${here} here`, title: material ? `Named on ${plural(here, 'made piece')} in what is open`
         : look ? `${plural(here, 'made wall')} in what is open ${here === 1 ? 'shows' : 'show'} it as saved` : `Placed ${plural(here, 'time')} in what is open` }));
       if (m.state === 'newer') tags.append(el('span', { className: 'tag later', textContent: 'newer editor', title: 'Saved by a newer editor: listed, never written over' }));
-      const weight = el('small', { className: 'weightline' });
+      const caption = m.state === 'ok' && !material && !look ? kind.replace(/^Model · /, '').split(', ')[0] : kind;
       item.append(picture, el('div', { className: 'cardline' }, el('strong', { textContent: m.name ?? m.id }), star),
-                  el('small', { textContent: kind }), tags);
+                  el('small', { textContent: caption }), tags);
       if (pack.active) pack.decorate(item, m);
-      else {
-        item.append(el('small', { textContent: size }), weight);
-        if (m.state === 'ok' && !material && !look) weightLine(m, weight);
-      }
       item.title = [m.name, kind, size, (m.tags ?? []).join(', '), `${m.id} · revision ${m.revision}`].filter(Boolean).join('\n');
     }
     item.dataset.kind = m.kind ?? 'model';
@@ -172,10 +159,13 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
     if (!pack.active) item.ondblclick = () => { choose(item.dataset.id, true); submit(); };
     return item;
   }
+  const details = els.form.querySelector('#openAssetDetails');
+  const filters = els.form.querySelector('#openAssetFilters');
+  const more = els.form.querySelector('#openAssetMore');
   function chips(counts) {
     const options = CHIPS.filter(([key]) => !pack.active || key !== 'deleted');
     if (imported) options.push(['pack', 'Imported pack']);
-    els.chips.replaceChildren(...options.map(([key, word]) => {
+    const buttons = options.map(([key, word]) => {
       const b = el('button', { type: 'button', className: `mapchip${key === 'deleted' ? ' dimchip' : ''}` }, `${word} `, el('span', { className: 'n', textContent: String(counts[key]) }));
       b.dataset.chip = key;
       b.setAttribute('aria-pressed', String(key === chip));
@@ -183,10 +173,16 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
         chip = key;
         busy = null;
         render();
-        if (pack.active) els.chips.querySelector('[aria-pressed=true]')?.focus();
+        const matching = els.form.querySelector('[data-chip][aria-pressed=true]');
+        matching?.focus({ preventScroll: true });
       };
       return b;
-    }));
+    });
+    const extra = buttons.filter(b => ['favourites', 'here', 'deleted'].includes(b.dataset.chip));
+    more.replaceChildren(...extra);
+    els.chips.replaceChildren(...buttons.filter(b => !extra.includes(b)));
+    const selected = extra.find(b => b.dataset.chip === chip);
+    filters.querySelector('.foldval').textContent = [selected?.textContent, order === 'name' ? 'A to Z' : 'Last saved'].filter(Boolean).join(' · ');
   }
   function render() {
     if (els.root.hidden) return;
@@ -196,16 +192,19 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
     chips({ ...chipCounts(assets, deleted), pack: packRows.length });
     const inPack = chip === 'pack';
     const list = shownAssets(inPack ? { ...assets, rows: packRows } : assets, deleted, { words: els.filter.value, chip, order });
-    const canImport = chip !== 'deleted' && !inPack && !pack.active;
-    const shown = canImport ? [IMPORT, ...list] : list;
+    const shown = list;
     els.cards.replaceChildren(...shown.map(m => card(m, assets.here)));
     const empty = pack.active || inPack ? 'No assets match these filters.' : emptyWords(chip, assets.rows.length > 0);
     if (!list.length) els.cards.append(el('p', { className: 'cardsempty', textContent: !loaded ? 'Reading your assets…' : empty }));
     const ids = new Set(shown.map(keyOf));
-    if (!ids.has(chosen)) chosen = list[0] ? keyOf(list[0]) : (canImport ? IMPORT : null);
+    if (!ids.has(chosen)) chosen = list[0] ? keyOf(list[0]) : null;
     els.count.textContent = !loaded ? '' : `${plural(models.length + materials.length + looks.length, 'asset')}${deleted.length ? ` · ${deleted.length} deleted` : ''}`;
     note(error ? `Your assets could not be listed: ${error}` : '');
-    if (els.place) els.place.textContent = inPack ? 'These are the assets from the last pack, including any already in your library. Choose All to see the whole library.' : placeWords(chip);
+    if (els.place) {
+      els.place.hidden = !inPack;
+      els.place.textContent = 'Showing the imported pack, including reused assets. Choose All for the full library.';
+      els.filter.title = placeWords(chip);
+    }
     if (pack.active) pack.shown(list);
     paintChosen(false, assets.here);
   }
@@ -214,7 +213,7 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
     if (pack.active) return;
     acts(usedHere);
     const m = rowOf(chosen);
-    els.ok.textContent = chosen === IMPORT ? 'Import…' : m?.deleted ? 'Restore' : 'Open';
+    els.ok.textContent = m?.deleted ? 'Restore' : 'Open';
     els.ok.disabled = !chosen || Boolean(busy) || (m && !m.deleted && m.state !== 'ok' && m.state !== 'newer');
   }
   function choose(id, focus = false) {
@@ -228,7 +227,8 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
   };
   // The chosen card's actions (the mock's row): Rename, Duplicate, Delete; a deleted one's Restore.
   function acts(usedHere) {
-    const m = chosen && chosen !== IMPORT ? rowOf(chosen) : null;
+    const m = chosen && rowOf(chosen);
+    details.hidden = true;
     els.acts.replaceChildren();
     els.acts.hidden = !m;
     if (!m) return;
@@ -262,7 +262,14 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
         button('Keep it', `Leave the ${noun(m)} as it is`, () => { busy = null; paintChosen(true); }));
     } else {
       const ok = m.state === 'ok', material = m.kind === 'material', look = m.kind === 'look';
-      els.acts.append(el('strong', { textContent: m.name ?? m.id }),
+      const [kind, size] = cardLines(m);
+      const weight = el('small', { className: 'weightline' });
+      if (ok && !material && !look) weightLine(m, weight);
+      libraryDetails(details, m.name ?? m.id, ok ? size.split(' · ')[0] : kind,
+        kind, size, weight, m.tags?.join(', '), `${m.id} · Revision ${m.revision}`);
+      if (!ok) els.acts.append(el('span', { className: 'warn', textContent: size }));
+      else els.acts.append(el('strong', { textContent: m.name ?? m.id, title: m.name ?? m.id }));
+      const actions = [
         ...(ok ? [button('Rename', `Give the ${noun(m)} another name (its id stays)`, () => { busy = { id: keyOf(m), mode: 'rename' }; paintChosen(false); }),
                   button('Duplicate', `A copy of the ${noun(m)}, to change on its own`, () => duplicate(m)),
                   ...(material || look ? [] : [button('Reimport…', 'Take it again from a new .glb file: what changes is shown first, and its size, pivot, collision and slots\' settings are kept',
@@ -270,7 +277,8 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
                   button('Export', look ? 'Save it as a bundle to pass on: one .zip with its record and the materials of yours it names (the game\'s go by name)'
                     : material ? 'Save it as a bundle to pass on: one .zip with its record and its pictures'
                     : 'Save it as a bundle to pass on: one .zip with its record, its file and the files it was made from', () => void exportModel(m))] : []),
-        ...(m.state !== 'newer' ? [button('Delete', `Move the ${noun(m)} to the deleted assets`, () => { busy = { id: keyOf(m), mode: 'delete' }; paintChosen(false); })] : []));
+        ...(m.state !== 'newer' ? [button('Delete', `Move the ${noun(m)} to the deleted assets`, () => { busy = { id: keyOf(m), mode: 'delete' }; paintChosen(false); })] : [])];
+      if (actions.length) els.acts.append(fileActions(m.name ?? m.id, ...actions));
     }
     els.ok.disabled = Boolean(busy);
   }
@@ -349,11 +357,10 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
       looks = saved.looks ?? []; left = saved.left ?? null;
     } catch (e) { if (reading !== token) return; error = e.message; }
     loaded = true;
-    // (the first model chosen once they are read, as the mock has it; the Import card only while there is none)
     if (pick) {
       if (chip === 'pack' && !imported?.has(pick)) chip = 'all';
       chosen = pick;
-    } else if (chosen === IMPORT) chosen = null;
+    }
     onCounts(models.length + materials.length + looks.length);
     render();
     // (an action's row drawn again takes its button away: the chosen card keeps the keys, Esc closing the window)
@@ -363,7 +370,6 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
   function submit() {
     if (busy || !chosen) return;
     if (pack.active) { pack.toggle(rowOf(chosen)); return; }
-    if (chosen === IMPORT) { pickFile(); return; }
     const m = rowOf(chosen);
     if (!m) return;
     if (m.deleted) { void restore(m); return; }

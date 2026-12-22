@@ -24,7 +24,7 @@ import { draftMaterial, dropPicture, materialFileAddress, readMaterial, readPict
          uploadPicture } from './asset_api.js';
 import { exportAsset } from './asset_library.js';
 import { BAND, SAMPLES, SAMPLES_BOX, createMaterialStage } from './material_stage.js';
-import { BUILT, MAPPINGS, ROLES, ROLE_TIPS, ROLE_WORDS, SIZE_KEY, batchRefusal, changesOf, dirtyOf, drawnKey, editFromReading, editFromRecord,
+import { MAPPINGS, ROLES, ROLE_TIPS, ROLE_WORDS, SIZE_KEY, batchRefusal, changesOf, dirtyOf, drawnKey, editFromReading, editFromRecord,
          greenWords, hexTint, isPicture, pictureLine, readingRows, repeatDragged, repeatTyped, repeatWords, requestOf, sizeChoices, tintHex,
          usesLine, usesShort, valueTyped, weightWords, withPicture, withoutPicture, framedView } from './material_view_rules.js';
 import { data, setMaterialOpen, snapMode } from './editor_state.js';
@@ -328,8 +328,8 @@ export function createMaterialView({ $, frame, camera, controls, renderer, viewp
     save.onclick = () => void saveIt();
     const status = doc.aid ? `Material · revision ${doc.saved.revision}${doc.saved.savedAt ? ` of ${when(doc.saved.savedAt)}` : ''}${dirty ? ', changed since' : ''}`
       : 'Material · new, not saved';
-    const head = [el('div', { className: 'assethead' }, nameInput), el('div', { className: 'lightnote', textContent: status }),
-                  el('div', { className: 'row assetacts' }, tags, el('span', { className: 'spacer' }), save)];
+    const head = [el('div', { className: 'assethead' }, nameInput, el('div', { className: 'row assetacts' }, save)),
+      el('div', { className: 'lightnote', textContent: status })];
     if (doc.drawError) head.push(el('p', { className: 'lightnote warn', textContent: `Not drawn: ${doc.drawError}` }));
     if (page?.approximation) head.push(el('p', { className: 'lightnote', textContent: page.approximation }));
     const folds = [];
@@ -345,8 +345,6 @@ export function createMaterialView({ $, frame, camera, controls, renderer, viewp
     }
     // the uses, said (section 40, answer 1: no choice of them)
     const uses = page?.uses ?? [];
-    folds.push(fold('Uses', usesShort(uses), doc.open.Uses ?? false, el('p', { className: 'lightnote', textContent: usesLine(uses) }),
-      el('p', { className: 'lightnote', textContent: 'The samples show each: a wall panel with its foot band, a floor\'s patch and a ground patch.' })));
     // the pictures: each a slot that takes a drop
     const weight = page?.weight;
     const texture = role => weight?.textures?.find(t => t.role === SIZE_KEY[role]) ?? null;
@@ -357,7 +355,10 @@ export function createMaterialView({ $, frame, camera, controls, renderer, viewp
       const src = p ? pictureSrc(p) : null;
       const thumb = src ? el('img', { className: 'matthumb', src, alt: '', draggable: false }) : el('span', { className: 'matthumb none', textContent: p ? (p.kind ?? '').toUpperCase() : '+' });
       const acts = el('span', { className: 'matslotacts' });
-      const pick = el('button', { type: 'button', className: 'textbutton', textContent: p ? 'Replace…' : 'Add…', title: `${p ? 'Another picture for its' : 'A picture for its'} ${ROLE_WORDS[role].toLowerCase()} (or drop one on it)` });
+      const word = ROLE_WORDS[role].toLowerCase();
+      const pick = el('button', { type: 'button', className: 'icon', innerHTML: '<svg class="i"><use href="#i-folder"/></svg>',
+        title: `${p ? 'Replace' : 'Add'} ${word} picture…` });
+      pick.setAttribute('aria-label', pick.title);
       pick.onclick = () => choosePicture(role);
       acts.append(pick);
       if (p && role !== 'colour') {
@@ -366,12 +367,12 @@ export function createMaterialView({ $, frame, camera, controls, renderer, viewp
         clear.onclick = () => edit(x => withoutPicture(x, role), `${ROLE_WORDS[role]} cleared`);
         acts.append(clear);
       }
-      const name = el('div', { className: 'matslothead' }, el('strong', { textContent: ROLE_WORDS[role] }),
-                      el('small', { textContent: role === 'colour' ? 'needed' : p ? '' : 'optional' }), acts);
+      const name = el('div', { className: 'matslothead' }, el('strong', { textContent: ROLE_WORDS[role] }), acts);
       const lines = [name];
-      if (p) lines.push(el('div', { className: 'lightnote', textContent: pictureLine(p, t?.size ?? null, role === 'shine' && e.roughness) }));
-      else lines.push(el('div', { className: 'lightnote', textContent: 'Drop a picture here, or Add…' }));
-      if (p?.why) lines.push(el('div', { className: 'lightnote', textContent: `Read as ${ROLE_WORDS[role].toLowerCase()}: ${p.why}` }));
+      if (p) box.title = [ROLE_TIPS[role], pictureLine(p, t?.size ?? null, role === 'shine' && e.roughness), p.why].filter(Boolean).join('\n');
+      if (!p || role === 'colour' || role === 'shine' && e.roughness) lines.push(el('div', { className: 'lightnote',
+        textContent: role === 'colour' ? 'Required' : p ? 'Roughness' : 'Drop a picture here' }));
+      box.classList.toggle('optional', !p && role !== 'colour' && !refused);
       if (p && role === 'normal') {
         // (its green: the reading's guess, by its name or the game's DirectX, changed here)
         lines.push(el('div', { className: 'row glowrow' }, el('span', { className: 'lightnote', textContent: 'Green' }),
@@ -384,14 +385,15 @@ export function createMaterialView({ $, frame, camera, controls, renderer, viewp
       const own = SIZE_KEY[role];
       const first = Object.keys(e.pictures).find(r => SIZE_KEY[r] === own);
       if (choices.length > 1 && first === role) {
-        lines.push(el('div', { className: 'seg costseg', title: `Built at ${t.size[0]} × ${t.size[1]} for the game: what each size holds in memory, every mip counted` },
-          ...choices.map(c => {
-            const b = el('button', { type: 'button', className: c.on ? 'on' : '', title: `${c.size[0]} × ${c.size[1]}: about ${c.cost} of memory, ${c.disk} on disk` },
-                         c.label, el('small', { textContent: c.cost }));
-            b.setAttribute('aria-pressed', String(c.on));
-            b.onclick = () => { if (!c.on) edit(x => ({ ...x, sizes: { ...x.sizes, [own]: c.size } }), `${ROLE_WORDS[role]} built at ${c.size[0]} × ${c.size[1]} (${c.cost})`); };
-            return b;
-          })));
+        const size = el('select', { className: 'matselect matsize',
+          title: [`Built at ${t.size.join(' × ')}`, ...choices.map(c => `${c.size.join(' × ')} · ${c.cost} memory · ${c.disk} on disk`)].join('\n') },
+          ...choices.map((c, i) => el('option', { value: String(i), selected: c.on, textContent: `${c.label} px · ${c.cost}` })));
+        size.setAttribute('aria-label', `${ROLE_WORDS[role]} texture size`);
+        size.onchange = () => {
+          const choice = choices[Number(size.value)];
+          edit(x => ({ ...x, sizes: { ...x.sizes, [own]: choice.size } }), `${ROLE_WORDS[role]} · ${choice.size.join(' × ')} · ${choice.cost}`);
+        };
+        acts.prepend(size);
       }
       box.append(thumb, el('div', { className: 'matslotbody' }, ...lines));
       // a picture dropped on the slot: that picture for its role
@@ -405,9 +407,19 @@ export function createMaterialView({ $, frame, camera, controls, renderer, viewp
       return box;
     };
     const shown = ROLES.filter(r => e.pictures[r] || r === 'colour' || r === 'normal' || (!e.pictures.mask && ['shine', 'metal', 'glow'].includes(r)) || (r === 'mask' && e.pictures.mask));
-    const sizes = Object.keys(BUILT).filter(r => Object.keys(e.pictures).some(x => SIZE_KEY[x] === r))
-      .map(r => weight?.textures?.find(t => t.role === r)?.size?.[0]).filter(Boolean);
-    folds.push(fold('Pictures', `${Object.keys(e.pictures).length}${sizes.length ? ` · ${sizes.join(', ')}` : ''}`, doc.open.Pictures ?? true, ...shown.map(slot)));
+    const slots = shown.map(slot);
+    const pictures = el('div', { className: 'assetfold materialpictures' },
+      el('div', { className: 'row' }, el('strong', { textContent: 'Pictures' }),
+        el('span', { className: 'chip', textContent: `${shown.filter(role => e.pictures[role]).length} of ${shown.length}` })), ...slots);
+    const optional = slots.filter(s => s.classList.contains('optional'));
+    if (optional.length) {
+      const addPicture = el('select', { className: 'matselect', title: 'Add picture or drop one on a channel' },
+        el('option', { textContent: '+ Add picture…', value: '', disabled: true, selected: true }),
+        ...optional.map(({ dataset: { role } }) => el('option', { value: role, textContent: ROLE_WORDS[role] })));
+      addPicture.setAttribute('aria-label', 'Add picture');
+      addPicture.onchange = () => { choosePicture(addPicture.value); addPicture.value = ''; };
+      pictures.append(addPicture);
+    }
     // the values: the surface, and shine, glow and tint where the record reads them
     const surfaces = Object.keys(page?.surfaces ?? SURFACE_WORDS);
     const surface = el('select', { className: 'matselect', title: 'What it is: the game\'s physical material a surface of it takes (its footsteps, its bullet marks)' },
@@ -451,14 +463,15 @@ export function createMaterialView({ $, frame, camera, controls, renderer, viewp
     const keepBox = el('input', { type: 'checkbox', checked: keep });
     keepBox.onchange = () => { doc.keepShape = keepBox.checked; render(); };
     const mapping = MAPPINGS.find(m => m[0] === e.mapping) ?? MAPPINGS[0];
-    folds.push(fold('Repeat', repeatWords(e.repeat), doc.open.Repeat ?? true,
-      el('div', { className: 'row glowrow' }, el('span', { className: 'lightnote', textContent: 'Along' }), field(0),
-         el('span', { className: 'lightnote', textContent: 'Up' }), field(1)),
-      el('label', { className: 'check', title: 'Both numbers change together when one is typed or the dot dragged' }, keepBox, ' Keep its shape'),
-      el('p', { className: 'lightnote', textContent: `Or drag the white dot on a sample: one repeat's box grows from its corner (${stepWords(snapMode)}).` }),
+    const repeat = el('div', { className: 'assetfold matrepeat' },
+      el('div', { className: 'row', title: `Drag the white dot on a sample (${stepWords(snapMode)})` },
+        el('strong', { textContent: 'Repeat' }), el('small', { textContent: repeatWords(e.repeat) })),
+      el('div', { className: 'row' }, el('label', { className: 'matlabel' }, 'Along', field(0)),
+        el('label', { className: 'matlabel' }, 'Up', field(1)),
+        el('label', { className: 'check', title: 'Both values change together when typed or dragged' }, keepBox, ' Link')),
       segOf(MAPPINGS.map(([v, label, title]) => [v, label, title]), e.mapping, m => edit(x => ({ ...x, mapping: m }),
-        m === 'along' ? 'Along, fitted once up: the wall panel\'s foot band shows it' : 'Both ways')),
-      el('p', { className: 'lightnote', textContent: `${mapping[2]}.` })));
+        m === 'along' ? 'Along, fitted once up' : 'Both ways')));
+    repeat.title = mapping[2];
     // the test light (the stage light's own part), the weight, the notes
     folds.push(fold('Light', frame.stageLight.mode === 'map' ? `as in ${mapName()}` : 'the stage\'s', doc.open.Light ?? false,
       ...frame.stageLight.panel(el, false)));
@@ -475,11 +488,12 @@ export function createMaterialView({ $, frame, camera, controls, renderer, viewp
     credits.setAttribute('aria-label', 'Credits');
     credits.onchange = () => { const v = credits.value.trim() || null; if (v !== (doc.edit.credits ?? null)) edit(x => ({ ...x, credits: v }), 'Credits'); };
     const notes = [...(page?.notes ?? [])].map(n => n.words ?? n.message ?? n.code);
-    folds.push(fold('Notes', `${notes.length || ''}${notes.length ? ' · ' : ''}${e.licence ? e.licence : 'no licence said'}`, doc.open.Notes ?? false,
+    folds.push(fold('Material details', usesShort(uses), doc.open['Material details'] ?? false,
+      tags, el('p', { className: 'lightnote', textContent: usesLine(uses) }),
       el('label', { className: 'matlabel' }, 'Licence', licence), el('label', { className: 'matlabel' }, 'Credits', credits),
       ...(notes.length ? [el('ul', { className: 'notelist' }, ...notes.map(n => el('li', { textContent: n })))] : []),
       el('p', { className: 'lightnote', textContent: doc.aid ? `${doc.aid}${doc.saved.origin?.at ? ` · made ${when(doc.saved.origin.at)}` : ''}` : 'Not in your library until it is saved.' })));
-    panel.replaceChildren(...head, ...folds);
+    panel.replaceChildren(...head, ...folds.splice(0, doc.reading ? 1 : 0), repeat, pictures, ...folds);
     renderMenu();
   }
 
@@ -630,6 +644,15 @@ export function createMaterialView({ $, frame, camera, controls, renderer, viewp
 
   // ---- pictures dropped on the view: a draft, or put on the material open by their roles; a model or bundle imported
   const fileDrag = e => [...(e.dataTransfer?.items ?? [])].some(i => i.kind === 'file');
+  // Expose every valid channel while files are over the window, including empty optional channels.
+  const showTargets = e => {
+    if (doc && fileDrag(e) && !modalOpen()) $('assetPanel').classList.add('filedrag');
+  };
+  const hideTargets = () => $('assetPanel').classList.remove('filedrag');
+  window.addEventListener('dragenter', showTargets, true);
+  window.addEventListener('dragleave', e => { if (!e.relatedTarget) hideTargets(); }, true);
+  window.addEventListener('drop', hideTargets, true);
+  window.addEventListener('dragend', hideTargets);
   viewport.addEventListener('dragover', e => { if (fileDrag(e) && !modalOpen()) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
   viewport.addEventListener('drop', e => {
     if (!fileDrag(e) || modalOpen()) return;

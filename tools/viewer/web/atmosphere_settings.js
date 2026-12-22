@@ -179,11 +179,11 @@ export function createAtmosphereSettings({ $, gizmo, projectsAvailable, changed 
     if (!map) {
       els.note.textContent = 'This export says nothing of the map\'s fog and colour: open the map again to export it anew.';
       els.looks.replaceChildren(); els.volumes.hidden = true; els.changedChip.hidden = true;
+      $('mapLookSummary').textContent = 'Unavailable';
       return;
     }
-    els.note.textContent = 'The map\'s height fog and colour grade, seen in the Game look (K). The Build writes them on the map.'
-      + (projectsAvailable() ? '' : ' They are changed on a map opened from the map browser, not a preview.')
-      + (catalogueWhy ? ` The game's maps' looks can't be listed: ${catalogueWhy}.` : '');
+    els.note.textContent = [!projectsAvailable() && 'Open the original map to edit its look.',
+      catalogueWhy && 'Could not list the game’s looks. ' + catalogueWhy].filter(Boolean).join(' ');
     const v = now();
     els.fogOn.checked = Boolean(v.fog.bEnabled);
     for (const s of FOG_SLIDERS) show(sliders[s.key], v.fog[s.key] ?? 0);
@@ -196,7 +196,14 @@ export function createAtmosphereSettings({ $, gizmo, projectsAvailable, changed 
     show(sliders.Bloom_Scale, v.postProcess.bEnableBloom === false ? 0 : v.postProcess.Bloom_Scale ?? 1);
     words();
     const current = JSON.stringify(projectAtmosphere);
-    for (const b of els.looks.querySelectorAll('button.fogcard')) b.classList.toggle('on', b.dataset.record === current);
+    const active = [...els.looks.querySelectorAll('button.fogcard')].find(b => b.dataset.record === current);
+    const label = projectAtmosphere ? active?.textContent ?? 'Custom' : 'Map default';
+    els.changedChip.textContent = label;
+    $('mapLookSummary').textContent = (els.fogOn.checked ? 'On' : 'Off') + ' · ' + label;
+    for (const b of els.looks.querySelectorAll('button.fogcard')) {
+      b.classList.toggle('on', b === active);
+      b.setAttribute('aria-pressed', b === active);
+    }
     // the map's volumes that set its colour where the camera is inside them: named, read only
     const volumes = gradeVolumes(map), over = new Map(volumesOver(map, projectAtmosphere).map(v => [v.name, v.members]));
     els.volumes.hidden = !volumes.length;

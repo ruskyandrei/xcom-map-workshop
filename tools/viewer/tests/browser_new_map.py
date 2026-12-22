@@ -287,6 +287,8 @@ def verify_copy(page, starter):
     page.wait_for_function('viewer.mapSettings().choices.length > 0')
     assert page.locator('#mapSound').input_value() == '' and page.locator('#mapSoundVolume').is_disabled()
     forest = 'SoundAmbience-NorthAmerica.ForestAmbienceCue'
+    if not page.locator('#mapSoundSection').evaluate('e => e.open'):
+        page.locator('#mapSoundSection > summary').click()
     page.select_option('#mapSound', forest)
     assert page.evaluate('viewer.backgroundSound()') == dict(cue=forest)
     assert page.locator('#mapSoundVolume').is_enabled()

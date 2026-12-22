@@ -117,14 +117,16 @@ export function createProjectDialog({ els, api, mapLabel, onLoad, onSave }) {
   function say(message) { els.message.textContent = message ?? ''; els.message.hidden = !message; }
   function choose(id, fill = true, focus = false) {
     chosen = projects.find(p => p.id === id) ?? null;
-    if (mode === 'load') pathLine(chosen?.path);
+    if (mode === 'load') {
+      pathLine(chosen ? [chosen.path ?? chosen.file ?? chosen.name, 'revision ' + chosen.revision, savedWhen(chosen.savedAt)].join(' · ') : null);
+    }
     if (mode === 'save' && chosen && fill) els.destination.value = destination = chosen.folder ?? '';
     for (const row of els.list.querySelectorAll('.filerow')) {
       const on = row.dataset.id === chosen?.id;
       row.classList.toggle('on', on); row.setAttribute('aria-selected', on);
       if (on) { row.scrollIntoView({ block: 'nearest' }); if (focus) row.focus(); }
     }
-    if (chosen && fill) els.name.value = chosen.name ?? '';
+    if (mode === 'save' && chosen && fill) els.name.value = chosen.name ?? '';
     hideConfirm(); say(null); askPreview(true); update();
   }
   function update() {
@@ -136,12 +138,16 @@ export function createProjectDialog({ els, api, mapLabel, onLoad, onSave }) {
       button.classList.toggle('sorted', button.dataset.sort === sort.key);
       button.classList.toggle('down', button.dataset.sort === sort.key && sort.down);
     }
-    const list = shown().sort((a, b) => (sort.down ? -1 : 1) * SORTS[sort.key](a, b));
-    els.list.classList.toggle('grouped', Boolean(folders.length));
-    for (const part of sections(folders, list, folded, { filtered: mode === 'load' && els.show.value !== 'all' })) {
+    const words = mode === 'save' ? [] : els.name.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+    const list = shown().filter(p => {
+      const value = [p.name, p.folder, p.path, p.map, !p.error && mapLabel(p.map)].join(' ').toLocaleLowerCase();
+      return words.every(word => value.includes(word));
+    }).sort((a, b) => (sort.down ? -1 : 1) * SORTS[sort.key](a, b));
+    els.list.classList.toggle('grouped', Boolean(folders.length && !words.length));
+    for (const part of sections(folders, list, folded, { search: !!words.length, filtered: mode === 'load' && els.show.value !== 'all' })) {
       header(els.list, part, { fold(folder) {
         if (folded.has(folder)) folded.delete(folder); else folded.add(folder);
-        if (mode === 'load' && chosen && folded.has(chosen.folder)) chosen = null;
+        if (mode === 'load' && chosen && folded.has(chosen.folder ?? '')) chosen = null;
         render(); focusFolder(els.list, folder);
       } });
       for (const p of part.rows) addRow(p);
@@ -149,10 +155,16 @@ export function createProjectDialog({ els, api, mapLabel, onLoad, onSave }) {
     if (!els.list.childElementCount) {
       const empty = document.createElement('div'); empty.className = 'empty';
       empty.textContent = mode === 'save' ? 'No projects for this map yet: type a name to make one.'
-        : els.show.value === 'all' ? 'No projects yet.' : 'No projects for this map. Show all maps to see the others.';
+        : words.length ? 'No matching projects.' : els.show.value === 'all' ? 'No projects yet.' : 'No projects for this map. Show all maps to see the others.';
       els.list.append(empty);
     }
-    if (chosen && !list.includes(chosen)) chosen = null;
+    if (mode === 'load') {
+      const visible = enabled();
+      if (!visible.some(row => row.dataset.id === chosen?.id)) {
+        const match = visible.find(row => row.querySelector('.fname').textContent.toLocaleLowerCase().startsWith(words.join(' ')));
+        chosen = projects.find(p => p.id === (match ?? visible[0])?.dataset.id) ?? null;
+      }
+    }
     choose(chosen?.id, false);
   }
   function addRow(p) {
@@ -166,7 +178,9 @@ export function createProjectDialog({ els, api, mapLabel, onLoad, onSave }) {
     };
     if (p.id === context.current) tag('open', 'The project open now');
     if (p.recovery) tag('unsaved changes kept', 'Opening it offers back changes that were never saved');
-    const cells = [name, p.error ? 'unreadable' : mapLabel(p.map), p.error ? '' : String(p.revision ?? ''), savedWhen(p.savedAt)];
+    const map = p.error ? 'Unreadable · ' + p.error : mapLabel(p.map);
+    const cells = [name, mode === 'load' && els.name.value.trim() && folders.length ? folderLabel(p.folder) + ' · ' + map : map,
+      p.error ? '' : 'r' + p.revision, savedWhen(p.savedAt)];
     for (const cell of cells) {
       if (typeof cell === 'string') { const el = document.createElement('span'); el.textContent = cell; row.append(el); }
       else row.append(cell);
@@ -205,16 +219,11 @@ export function createProjectDialog({ els, api, mapLabel, onLoad, onSave }) {
     else matchName();
     if (document.activeElement !== els.name) { els.name.focus(); els.name.select(); }
   }
-  // Typing a name: Save picks the project of that name, if there is one; Load goes to the first name that starts so.
   function matchName() {
-    const typed = els.name.value.trim().toLocaleLowerCase(), visible = shown();
-    let match = null;
-    if (typed) {
-      if (mode === 'save') match = targetFor(typed);
-      else match = visible.find(p => !p.error && (p.name ?? '').toLocaleLowerCase().startsWith(typed))
-        ?? visible.find(p => !p.error && (p.name ?? '').toLocaleLowerCase().includes(typed));
-    }
-    if (match && folded.delete(match.folder)) render();
+    if (mode === 'load') { chosen = null; render(); return; }
+    const typed = els.name.value.trim();
+    const match = typed ? targetFor(typed) : null;
+    if (match && folded.delete(match.folder ?? '')) render();
     choose(match?.id ?? null, false);
   }
   function hideConfirm() { els.confirm.hidden = true; els.confirm.replaceChildren(); }
@@ -304,7 +313,11 @@ export function createProjectDialog({ els, api, mapLabel, onLoad, onSave }) {
     els.show.title = saving ? 'A project belongs to one map: saving lists this map\'s projects' : '';
     els.show.options[0].textContent = `This map (${mapLabel(context.mapId)})`;
     els.name.value = context.name ?? '';
-    els.name.placeholder = saving ? 'Name of the project' : 'Type to find a project';
+    els.name.type = saving ? 'text' : 'search';
+    els.name.placeholder = saving ? 'Name of the project' : 'Find project';
+    els.name.labels[0].classList.toggle('visually-hidden', !saving);
+    els.name.labels[0].textContent = saving ? 'Project name' : 'Find project';
+    els.form.classList.toggle('saving', saving);
     hideConfirm(); say(null);
     preview = null; listed = false; clearTimeout(previewTimer); showOutput();
     lastFocus = document.activeElement;

@@ -49,6 +49,7 @@ def check_trims_kept(page, wall, want, copy):
     wait_sides(page, wall, {**want, 'B': 'A'})
     page.evaluate('id => viewer.select(id)', wall)
     page.wait_for_selector('#wallFaceRows:not([hidden])')
+    page.locator('#wallFaceRows [data-face=B]').click()
     page.locator('#wallFaceB .facematch').click()
     wait_sides(page, wall, want)
     out['match'] = True
@@ -97,6 +98,7 @@ def check_wall_body(browser, url, open_viewer_=open_viewer):
     wait_sides(page, wall, {'A': {'trims': 'none'}})
     # Choose… on face 2's trims: the picker in face mode, both sides; a card of another look's side on the Looks side
     page.evaluate('id => viewer.select(id)', wall)
+    page.locator('#wallFaceRows [data-face=B]').click()
     trims_button(page, 'B', 'choose').click()
     page.wait_for_function(f"{STATE}?.sides !== undefined", timeout=60000)
     st = page.evaluate(STATE)

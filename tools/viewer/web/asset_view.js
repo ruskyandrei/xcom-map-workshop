@@ -350,14 +350,14 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   // (what one placement does to the tiles and their cover with a mode and cell: asked of the server once a choice)
   async function tilesFor(collision) {
     const token = state.tilesToken = {}, key = state.tilesAsked = tilesKey(collision);
-    let forecast = null, error = null;
+    let forecast = null, error = null, closed = [];
     try {
       // (the user's own boxes: the server's forecast of the edit's boxes, saved or not: asset_boxes.js draft)
-      if (collision.mode === 'own') { const d = await boxes.draft(collision, assetTurn); forecast = d.tiles ?? null; error = d.problem?.words ?? null; }
+      if (collision.mode === 'own') { const d = await boxes.draft(collision, assetTurn); closed = d.closed ?? []; forecast = d.tiles ?? null; error = d.problem?.words ?? null; }
       else forecast = await tilesOf(state.aid, collision.mode, cellOf(collision), assetTurn);
     } catch (e) { error = e.message; }
     if (!state || state.tilesToken !== token) return;
-    state.tiles = { key, forecast, error };
+    state.tiles = { key, forecast, error, closed };
     drawTiles();
     renderReply();
   }
@@ -405,7 +405,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     const d = el('details', { className: 'fold assetfold', open });
     d.append(el('summary', {}, el('span', { className: 'headname', textContent: name }), el('span', { className: 'foldval', textContent: value })), ...body);
     // (a fold made open queues its toggle event: one that comes after the view closed has no state to keep it in)
-    d.ontoggle = () => { if (state) state.open[name] = d.open; };
+    d.ontoggle = () => { if (state && d.isConnected) state.open[name] = d.open; };
     return d;
   };
   const segOf = (options, value, onPick, disabled = false) => el('div', { className: 'seg' }, ...options.map(([v, label, title]) => {
@@ -417,7 +417,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   // inspector detaches that field before its change event. Edits still redraw immediately.
   function renderReply() {
     const input = document.activeElement;
-    if (input?.matches('input, textarea') && $('assetPanel').contains(input)) {
+    if (input?.matches('input, textarea, select') && $('assetPanel').contains(input)) {
       input.addEventListener('blur', afterTyping, { once: true });
     } else render();
   }
@@ -426,6 +426,53 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     // Allow change to redraw first. If focus moved to another field, wait for that one too.
     requestAnimationFrame(() => { if (input.isConnected) renderReply(); });
   }
+  function sizeAndPivot(record, e, readOnly) {
+    const landmarks = [
+      ['ground', 'On the ground'], ['corner', 'Box corner'], ['centre', 'Middle of base'],
+      ['edge', 'Front edge'], ['origin', 'File origin'],
+    ];
+    const pivot = el('select', { className: 'matselect', title: pivotLine(record, e), disabled: readOnly },
+      el('option', { value: '', disabled: true, textContent: pivotLine(record, e) }),
+      ...landmarks.map(([value, textContent]) => el('option', { value, textContent })));
+    pivot.value = '';
+    pivot.onchange = () => edit(x => ({ ...x, pivot: pivotCommand(state.record, x, pivot.value) }), pivot.selectedOptions[0].textContent);
+    const tool = (name, key, mode) => el('button', { type: 'button', textContent: name, title: `${name} model (${key})`,
+      disabled: readOnly, onclick: () => pivotGizmo.setMode(mode) }, el('kbd', { textContent: key }));
+    const reset = el('button', { type: 'button', textContent: 'Reset size', title: 'Restore the size from the file', disabled: readOnly || e.size === 1 });
+    reset.onclick = () => edit(x => ({ ...x, size: 1 }), 'Reset size');
+    return el('div', { className: 'modelsize assetfold' },
+      el('div', { className: 'row' }, el('strong', { textContent: sizeLine(record, e).replace(', 1 storeys', ', 1 storey') }),
+        el('span', { className: 'lightnote', textContent: cap(factorLine(e.size)) })),
+      el('label', { className: 'row' }, 'Pivot', pivot),
+      el('div', { className: 'row' }, tool('Move', 'G', 'translate'), tool('Size', 'H', 'size'), reset));
+  }
+
+  // A gap is measured at the saved scale and pivot, like the solids. Locate it on the live model.
+  function collisionWarning(e, saved) {
+    const notes = saved ? state.record.facts?.collision?.notes ?? [] : state.solidsNotes ?? [];
+    if (!notes.length) return [];
+    const words = notes.map(n => n.words ?? n.message ?? n.code ?? n);
+    const own = state.tiles?.key === tilesKey(e.collision) ? state.tiles.closed.map(c => c.box) : [];
+    const gaps = own.length ? own : notes.filter(n => n.code?.endsWith('-closed')).map(n => n.box).filter(Array.isArray);
+    const dimensions = gaps[0]?.[0]?.map((v, i) => Math.round((gaps[0][1][i] - v) * 100) / 100);
+    const compact = dimensions && gaps.length === words.length
+      ? `${gaps.length} blocked opening${gaps.length === 1 ? '' : 's'} · ${dimensions.join(' × ')} units${gaps.length > 1 ? ' for the first' : ''}. Check the collision boxes.`
+      : cap(words[0]) + (words.length > 1 ? ` (+${words.length - 1})` : '');
+    const warning = el('div', { className: 'flagsask', title: words.join('\n'), textContent: compact });
+    if (!gaps.length || !assetCollision) return [warning];
+    let i = 0;
+    const locate = el('button', { type: 'button', textContent: 'Locate gap', title: 'Frame a blocked opening. Press F for the full model.' });
+    locate.onclick = () => {
+      const { k, move } = liveTransform(state.record, e);
+      frameModel(gaps[i].flatMap(point => point.map((v, axis) => v * k + move[axis])));
+      if (gaps.length > 1) {
+        i = (i + 1) % gaps.length;
+        locate.textContent = `Locate gap ${i + 1} of ${gaps.length}`;
+      }
+    };
+    return [warning, el('div', { className: 'row' }, locate)];
+  }
+
   function render() {
     if (!state) return;
     const { record, edit: e, readOnly } = state, panel = $('assetPanel');
@@ -458,26 +505,12 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     const place = el('button', { type: 'button', className: 'labelled accent', innerHTML: '<svg class="i"><use href="#i-add"/></svg><span>Place</span>',
                                  title: `Back to ${mapName()}, the model on the pointer: a click places it (Shift+click more, Esc stops)` });
     place.onclick = () => void placeIt();
-    const head = [el('div', { className: 'assethead' }, nameInput),
-      el('div', { className: 'lightnote', textContent: `Model · revision ${record.revision}${record.savedAt ? ` of ${when(record.savedAt)}` : ''}${dirty ? ', changed since' : ''}` }),
-      tags, el('div', { className: 'row assetacts' }, el('span', { className: 'spacer' }), place)];
+    const mode = assetWreck ? 'Wreck preview' : assetCollision ? 'Collision' : assetTiles ? 'Tiles' : assetLightmap ? 'Lightmap' : '';
+    const head = [el('div', { className: 'assethead' }, mode ? el('strong', { textContent: mode }) : nameInput,
+      ...(mode ? [] : [el('div', { className: 'row assetacts' }, place)])),
+      el('div', { className: 'lightnote', textContent: `${mode ? e.name : 'Model'} · Revision ${record.revision}${dirty ? ' · Unsaved' : ''}` })];
     if (readOnly) head.push(el('div', { className: 'flagsask', textContent: `${readOnly.words} It is shown here as this editor reads it, and never saved from here.` }));
     if (record.approximation) head.push(el('p', { className: 'lightnote', textContent: record.approximation }));
-    // size and pivot
-    const cmd = (label, which, title) => {
-      const b = el('button', { type: 'button', textContent: label, title, disabled: readOnly });
-      b.onclick = () => edit(x => ({ ...x, pivot: pivotCommand(state.record, x, which) }), label);
-      return b;
-    };
-    const sizeOne = el('button', { type: 'button', textContent: 'File\'s size', title: 'Back to the size the file has (1)', disabled: readOnly || e.size === 1 });
-    sizeOne.onclick = () => edit(x => ({ ...x, size: 1 }), 'File\'s size');
-    const sizeFold = fold('Size and pivot', sizeLine(record, e), state.open['Size and pivot'] ?? true,
-      el('p', { className: 'lightnote', textContent: `${cap(factorLine(e.size))}. Size (H) puts white handles on it: drag one to size it about its pivot.` }),
-      el('p', { className: 'lightnote', textContent: `Pivot: ${pivotLine(record, e).toLowerCase()}. Move (G) drags the model on it; a placement stands its pivot on its place.` }),
-      el('div', { className: 'row' }, cmd('On the ground', 'ground', 'Its lowest point on the floor'), cmd('Box corner', 'corner', 'Its box\'s low corner on the pivot: placed at a tile\'s corner, it covers whole tiles')),
-      el('div', { className: 'row' }, cmd('Foot\'s middle', 'centre', 'The middle of its foot on the pivot: placed at a tile\'s centre, it stands in the middle'),
-         cmd('Front edge', 'edge', 'The middle of its front edge on the pivot: placed on a tile\'s edge, its front runs along the tile line'),
-         cmd('File\'s origin', 'origin', 'The pivot the file has'), sizeOne));
     // materials: each slot's textures with their pictures and what each size costs (read only: chosen at import)
     const pictureCount = (record.pictures ?? []).reduce((n, s) => n + s.textures.reduce((k, t) => k + (t.pictures?.length ?? 0), 0), 0);
     const textureRow = tx => el('div', { className: 'texturerow' },
@@ -517,22 +550,22 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     // collision is shown, a mode chosen and not saved yet saying its own notes)
     const modes = record.collision.modes ?? [record.collision.mode], cells = record.collision.cells ?? [];
     const cell = cellOf(e.collision), saved = solidsKey(e.collision) === solidsKey(record.collision);
-    const said = saved ? (record.facts?.collision?.notes ?? []).map(n => n.words ?? n.message ?? n.code) : state.solidsNotes ?? [];
-    const colFold = fold('Collision', collisionShort(e.collision.mode, state.solids, cell), state.open.Collision ?? false,
-      // (My boxes says its boxes in its own rows: asset_boxes.js)
-      ...(e.collision.mode === 'own' ? [] : [el('p', { className: 'lightnote', textContent: `${collisionLine(e.collision.mode, state.solids, cell)}.` })]),
-      segOf(modes.map(m => [m, MODE_WORDS[m] ?? m, MODE_TIPS[m] ?? '']), e.collision.mode,
-            m => edit(x => ({ ...x, collision: { ...x.collision, mode: m } }), `Collision ${MODE_WORDS[m] ?? m}`), readOnly),
-      ...(e.collision.mode === 'own' ? boxes.rows(el, readOnly) : []),
+    const warning = collisionWarning(e, saved);
+    const collision = collisionShort(e.collision.mode, state.solids, cell);
+    const modeSelect = el('select', { className: 'matselect', disabled: readOnly, title: MODE_TIPS[e.collision.mode] ?? 'Collision mode' },
+      ...modes.map(value => el('option', { value, textContent: MODE_WORDS[value] ?? value, title: MODE_TIPS[value] ?? '' })));
+    modeSelect.value = e.collision.mode;
+    modeSelect.setAttribute('aria-label', 'Collision mode');
+    modeSelect.onchange = () => edit(x => ({ ...x, collision: { ...x.collision, mode: modeSelect.value } }), modeSelect.selectedOptions[0].textContent);
+    const showCollision = el('button', { type: 'button', textContent: 'Show collision', title: 'Inspect collision shapes (Shift+O)', onclick: () => setCollision(true) });
+    const colBody = [
+      el('div', { className: 'row' }, modeSelect),
+      ...warning,
+      ...(e.collision.mode === 'own' ? boxes.rows(el, readOnly) : [el('p', { className: 'lightnote', textContent: collisionLine(e.collision.mode, state.solids, cell) })]),
       ...(e.collision.mode === 'boxes' && cells.length ? [el('div', { className: 'row cellrow' }, el('span', { className: 'lightnote', textContent: 'Cells' }),
         segOf(cells.map(c => [c, String(c), `Boxes of ${c} units: ${c < 24 ? 'closer to its drawing, more boxes' : c > 24 ? 'fewer, coarser boxes' : 'the start'}`]),
               cell, c => edit(x => ({ ...x, collision: { ...x.collision, cell: c } }), `Collision cells of ${c}`), readOnly))] : []),
-      // (the first note in words, the rest counted and in its tip: a coarse cell's closed spaces come in numbers)
-      ...(said.length ? [el('p', { className: 'lightnote warn', title: said.join('\n'),
-                               textContent: `${cap(said[0])}${said.length > 1 ? ` (and ${said.length - 1} more)` : ''}.` })] : []),
-      ...tilesPart(e),
-      el('div', { className: 'row' }, el('button', { type: 'button', textContent: assetCollision ? 'Hide it (Shift+N)' : 'Show it (Shift+O)',
-        onclick: () => setCollision(!assetCollision) })));
+    ];
     // flags: the roles a placement takes
     const roles = rolesOf(record.roleDefaults, e);
     const flagFold = fold('Flags', rolesShort(roles), state.open.Flags ?? false,
@@ -545,31 +578,50 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
       el('p', { className: 'lightnote', textContent: 'What every placement takes, unless its own flags say otherwise.' }));
     // light
     const w = state.weight;
-    const lightWords = w?.light ? ` · about ${mb(w.light.memory)} a placement` : '';
-    const lightFold = fold('Light', `density ${e.light.density}${lightWords}`, state.open.Light ?? false,
+    const lightBody = [
+      ...lightmapView.summary(el),
+      el('strong', { textContent: 'Density · texels per unit' }),
       segOf(DENSITIES.map(d => [d, String(d), `${d} lightmap texels a unit: ${d < 0.2 ? 'lighter, blurrier shadows' : d > 0.2 ? 'sharper shadows, more memory' : 'the editor\'s start'}`]),
             e.light.density, d => edit(x => ({ ...x, light: { ...x.light, density: d } }), `Light density ${d}`), readOnly),
-      el('p', { className: 'lightnote', textContent: w?.light ? `A placement's light in this map's last build: about ${mb(w.light.memory)} of memory.`
-        : 'Each placement takes its own lightmap in a baked Build; Bake preview, in the dock, bakes this one\'s here.' }),
+      ...(w?.light ? [el('p', { className: 'lightnote', textContent: `Last build · ≈${mb(w.light.memory)} per placement` })] : []),
       ...(state.charts ? [el('p', { className: 'lightnote', textContent: `${state.charts}.`, title: `${state.chartsTip}.` })] : []),
       ...stageLight.panel(el, readOnly),
-      el('div', { className: 'row' }, el('button', { type: 'button', textContent: assetLightmap ? 'Hide the lightmap (Shift+N)' : 'Show the lightmap (Shift+M)',
-        title: 'The Lightmap view: the Build\'s layout of its lightmap at this density, drawn on it', onclick: () => setLightmap(!assetLightmap) })),
-      ...(assetLightmap ? [el('p', { className: 'lightnote', textContent: `${lightmapView.words}.` })] : []));
+    ];
     // weight
     const ww = weightWords(w);
     const weightBody = el('div');
     drawAssetWeight(weightBody, w);
     weightBody.append(...breaking.weightPart());
-    const weightFold = fold('Weight', ww ? `${ww.disk} · ${ww.memory}` : '…', state.open.Weight ?? false, weightBody);
+    const showLight = el('button', { type: 'button', textContent: 'Lightmap', title: 'Adjust density and stage lighting (Shift+M)', onclick: () => setLightmap(true) });
+    const weightFold = fold('Weight', ww ? ww.memory : '…', state.open.Weight ?? false, weightBody);
     // notes
     // (what the Build changes of the file: the record's conversions, and its mesh's from the light layout's counts)
     const notes = [...(record.notes ?? []), ...buildNotes(counts)];
-    const noteFold = fold('Notes', notes.length ? String(notes.length) : 'none', state.open.Notes ?? false,
+    const noteFold = fold('Details', [e.tags.join(', '), notes.length && `${notes.length} notes`].filter(Boolean).join(' · ') || 'Tags & source', state.open.Details ?? false,
+      tags,
+      ...(record.savedAt ? [el('div', { className: 'lightnote', textContent: `Saved · ${when(record.savedAt)}` })] : []),
       notes.length ? el('ul', { className: 'notelist' }, ...notes.map(n => el('li', { textContent: n }))) : el('p', { className: 'lightnote', textContent: 'The Build makes it as the file has it.' }),
       ...(counts ? [] : [el('p', { className: 'lightnote', textContent: 'Working out what the Build makes of its mesh…' })]),
       el('p', { className: 'lightnote', textContent: `From ${record.origin?.file ?? 'a file'}${record.origin?.at ? `, imported ${when(record.origin.at)}` : ''} · ${mb(record.bytes ?? 0)} · ${state.aid}` }));
-    panel.replaceChildren(...head, sizeFold, matFold, colFold, flagFold, breaking.fold(e, readOnly), lightFold, weightFold, noteFold);
+    const breakFold = breaking.fold(e, readOnly);
+    const normal = [sizeAndPivot(record, e, readOnly), ...warning, el('div', { className: 'row' }, showCollision, el('small', { textContent: collision })),
+      flagFold, breakFold, matFold, el('div', { className: 'row' }, showLight, el('small', { textContent: `Density · ${e.light.density}` })), weightFold, noteFold];
+    if (mode) {
+      const done = el('button', { type: 'button', textContent: 'Done', title: 'Back to Normal (Shift+N)', onclick: () => {
+        if (assetCollision) setCollision(false);
+        else if (assetTiles) setTiles(false);
+        else if (assetWreck) breaking.wreck.setOn(false);
+        else setLightmap(false);
+      } });
+      const body = assetLightmap ? lightBody : assetWreck ? [...breakFold.children].slice(1)
+        : assetTiles ? [el('strong', { textContent: collision }), ...tilesPart(e), ...warning]
+        : [...colBody, ...tilesPart(e)];
+      const footer = el('div', { className: 'row modefooter' }, ...(assetTiles ? [showCollision] : []),
+        el('span', { className: 'spacer' }), done);
+      panel.replaceChildren(...head, el('div', { className: 'assetfold modebody' }, ...body), footer);
+    } else panel.replaceChildren(...head, ...normal);
+    if (panel.dataset.mode !== mode) panel.scrollTop = 0;
+    panel.dataset.mode = mode;
     panelFor = state.aid;
     renderMenu();
   }
@@ -578,18 +630,23 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   // the saved size, pivot and flags (said where the edit has changed them)
   function tilesPart(e) {
     const t = state.tiles?.key === tilesKey(e.collision) ? state.tiles : null;
-    const lines = builtTiles ? [...tileLines(builtTiles), { text: 'As its Bake preview\'s build made them: the built tiles, not the forecast.' }]
-      : !t ? [{ text: 'Tiles and cover: working it out…' }]
-      : t.error ? [{ warn: true, text: `Tiles and cover could not be worked out: ${t.error}` }] : tileLines(t.forecast);
+    const forecast = builtTiles ?? t?.forecast;
+    const lines = tileLines(forecast), c = forecast?.counts;
+    if (!builtTiles && t?.error) lines.push({ warn: true, text: `Tile forecast unavailable · ${t.error}` });
+    else if (!forecast) lines.push({ text: 'Calculating tiles…' });
     const changed = ['size', 'pivot', 'flags'].filter(k => k in changesOf(state.base, e));
-    if (!builtTiles && t && !t.error && changed.length) lines.push({ text: `As saved for its ${changed.join(' and ')}: Save to see it with the new ones.` });
-    if (!builtTiles && t && !t.error) lines.push({ text: 'A forecast; after a Bake preview the built tiles are shown.' });
-    // (the Tiles view: drawn on the floor, at the turn chosen; R steps it)
-    const show = el('button', { type: 'button', textContent: assetTiles ? 'Hide (Shift+N)' : 'Show on the floor (Shift+I)',
-                                title: 'The Tiles view: the forecast drawn on the floor round the model', onclick: () => setTiles(!assetTiles) });
-    const turns = assetTiles ? [segOf(TURNS.map(k => [k, TURN_WORDS[k], `The forecast of a placement turned ${TURN_WORDS[k]} (R steps it)`]), assetTurn, k => turnTo(k))] : [];
-    return [el('div', { className: 'tilelines' }, ...lines.map(l => el('p', { className: `lightnote${l.warn ? ' warn' : ''}`, textContent: l.text }))),
-            el('div', { className: 'row tilesrow' }, ...turns, show)];
+    if (!builtTiles && forecast && changed.length) lines.push({ warn: true,
+      text: `Uses saved ${changed.join(' and ')}. Save for an updated forecast.` });
+    const facts = c ? [el('div', { className: 'tilecounts' }, ...[['Full', c.filled], ['Partial', c.partly], ['Cover', c.covered]]
+      .map(([label, value]) => el('div', {}, label, el('strong', { textContent: value })))),
+      el('p', { className: 'lightnote', textContent: 'Full and partial count occupied tiles. Cover counts neighbouring tiles.' })] : [];
+    const turns = assetTiles ? [el('label', { className: 'lightnote', textContent: 'Rotation' }),
+      segOf(TURNS.map(k => [k, TURN_WORDS[k], `Show a placement turned ${TURN_WORDS[k]} (R cycles)`]), assetTurn, k => turnTo(k))]
+      : [el('button', { type: 'button', textContent: 'Show tiles', title: 'Show tiles on the floor (Shift+I)', onclick: () => setTiles(true) })];
+    return [el('strong', { textContent: builtTiles ? 'Built tiles · Bake preview' : 'Tile forecast' }), ...facts,
+      el('div', { className: 'tilelines' }, ...lines.filter((l, i) => !c || i > 1 || i === 1 && c.covered)
+        .map(l => el('p', { className: `lightnote${l.warn ? ' warn' : ''}`, textContent: l.text }))),
+      el('div', { className: 'row tilesrow' }, ...turns)];
   }
 
   // ---- the header's Model menu
@@ -760,10 +817,10 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
       bake.draw(); renderReply();
     }).catch(() => null);
   }
-  function frameModel() {
+  function frameModel(bounds = null) {
     if (!state) return;
     camera.fov = EDITOR_FOV; cameraTurn = -1;
-    const b = boxNow(), centre = P((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2);
+    const b = bounds ?? boxNow(), centre = P((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2);
     const radius = Math.max(96, Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2);
     const dist = radius / Math.sin((camera.fov * Math.PI / 180) / 2) * 1.15;
     controls.target.copy(centre);
@@ -991,6 +1048,10 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   /** Each frame, before the view is drawn: the map stays aside, the handles follow the camera. */
   let modelShadowKey = null;
   function tick() {
+    if (state && assetCollision && boxes.picked != null) {
+      const badge = $('assetPanel').querySelector('.boxsnap');
+      if (badge && badge.textContent !== `Snap ${snapMode}`) badge.textContent = `Snap ${snapMode}`;
+    }
     if (!kept) return;          // (a model's document, or a material's in the same frame)
     hideMap();
     stageLight.tick();

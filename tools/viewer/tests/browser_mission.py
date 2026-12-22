@@ -234,6 +234,9 @@ def check_spawns_view(page):
         page.mouse.click(x, y)
         assert page.evaluate('viewer.pickedSpawn()') == pod['key'] and page.evaluate('viewer.gizmo.active') is None
         assert page.locator('#spawnPanel').is_visible() and page.locator('#spawnTitle').text_content().startswith('Pod')
+        assert page.locator('#spawnOverview').is_visible()
+        if not page.locator('#spawnInfo').is_visible():
+            page.locator('#spawnPanel [data-fold=spawnabout] summary').click()
         assert 'In the game' in page.locator('#spawnInfo').inner_text()
         page.keyboard.press('Shift+N')
         assert not page.evaluate('viewer.spawnsOn()') and not page.evaluate('viewer.spawnLayer.visible')

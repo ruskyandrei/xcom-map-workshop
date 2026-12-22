@@ -58,6 +58,7 @@ def prefab_library(browser, url):
     page.wait_for_function("document.getElementById('prefabFoot').textContent.startsWith('No prefabs yet')")
     # nothing selected: nothing to save
     page.evaluate('viewer.select(null)')
+    page.locator('#libPrefabs .fileactions summary').click()
     page.locator('#prefabSave').click()
     assert page.locator('#prefabDialog').is_hidden() and 'Select what should be the prefab' in page.locator('#dragHint').inner_text()
     page.keyboard.press('p')
@@ -118,8 +119,8 @@ def prefab_library(browser, url):
     page.locator('#volumePrefab').click()
     page.wait_for_selector('#prefabDialog:not([hidden])')
     what = page.locator('#prefabWhat').inner_text()
-    assert f"{ids['cars'] + 1} pieces" in what and '1 building' in what and f'pieces of {here}' in what and '1 group' in what, what
-    assert page.locator('#prefabLeft').is_hidden() and page.locator('#prefabOk').inner_text() == 'Save'
+    assert f"{ids['cars'] + 1} pieces" in what and '1 building' in what and here in what and '1 group' in what, what
+    assert page.locator('#prefabLeft').is_hidden() and page.locator('#prefabOk').inner_text() == 'Save prefab'
     page.locator('#prefabName').fill('')
     assert page.locator('#prefabOk').is_disabled()
     assert not page.is_checked('#prefabBottom')
@@ -167,7 +168,7 @@ def prefab_library(browser, url):
     page.keyboard.press('p')
     page.wait_for_selector('#prefabList .libitem')
     row = page.locator('#prefabList .libitem').first
-    assert 'Smoke prefab' in row.inner_text() and '1 building' in row.inner_text()
+    assert 'Smoke prefab' in row.inner_text() and '1 building' in row.get_attribute('title')
     page.evaluate("viewer.frame('playable')")
     canvas = page.locator('#viewport > canvas').bounding_box()
     spot = lambda fx, fy: (canvas['x'] + canvas['width'] * fx, canvas['y'] + canvas['height'] * fy)
@@ -314,7 +315,9 @@ def prefab_library(browser, url):
     page.wait_for_function("document.querySelectorAll('#prefabList .libitem').length === 2")
     page.locator('#prefabFilter').fill('two')
     assert page.locator('#prefabList .libitem').count() == 1 and '1 of 2 prefabs' in page.locator('#prefabFoot').inner_text()
-    assert [t.strip() for t in page.locator('#prefabList .libitem').first.locator('.prefabacts button').all_inner_texts()] == ['Edit']
+    assert page.locator('#prefabList .libitem').first.locator('.prefabacts button').get_attribute('title') == 'Edit prefab'
+    page.locator('#prefabList .libitem').first.focus()
+    assert page.locator('#prefabDetails summary').is_visible()
     page.locator('#prefabFilter').fill('')
     page.locator('#prefabAll').click()
     page.wait_for_selector('#openPrefabDialog:not([hidden])')
@@ -323,8 +326,9 @@ def prefab_library(browser, url):
     acts = page.locator('#openPrefabActs')
     page.locator('#openPrefabFilter').fill('two')
     assert page.locator('#openPrefabCards .card:not(.newcard)').count() == 1 and '1 of 2 prefabs' in page.locator('#openPrefabCount').inner_text()
-    assert page.locator('#openPrefabCards .card').first.get_attribute('data-id') == 'new'      # (New prefab first, whatever the filter)
+    assert page.locator('#openPrefabNew').is_visible()
     page.locator('#openPrefabCards .card:not(.newcard)').first.click()
+    acts.locator('.fileactions summary').click()
     acts.get_by_role('button', name='Rename').click()
     acts.locator('.prefabrename').fill('Two sedans')
     acts.locator('.prefabrename').press('Enter')
@@ -334,22 +338,26 @@ def prefab_library(browser, url):
     assert sorted(p['name'] for p in listed()) == ['Smoke prefab', 'Two sedans']
     sedans = next(p['id'] for p in listed() if p['name'] == 'Two sedans')
     card(sedans).click()
+    acts.locator('.fileactions summary').click()
     acts.get_by_role('button', name='Duplicate').click()
     page.wait_for_function("document.querySelectorAll('#openPrefabCards .card:not(.newcard)').length === 3")
     page.wait_for_function("document.querySelectorAll('#prefabList .libitem').length === 3")
     assert sorted(p['name'] for p in listed()) == ['Smoke prefab', 'Two sedans', 'Two sedans copy']
     card(saved['id']).click()
     with page.expect_download() as download:
+        acts.locator('.fileactions summary').click()
         acts.get_by_role('button', name='Export').click()
     exported = json.loads(Path(download.value.path()).read_text(encoding='utf8'))
     assert download.value.suggested_filename == 'Smoke prefab.json' and exported['id'] == saved['id'] and exported['schema'] == 'xcom-map-workshop/prefab'
     assert 'mesh' not in json.dumps(exported).lower().replace('meshcomponent', '')     # references and numbers only
     copy = next(p['id'] for p in listed() if p['name'] == 'Two sedans copy')
     card(copy).click()
+    acts.locator('.fileactions summary').click()
     acts.get_by_role('button', name='Delete').click()
     assert 'Delete Two sedans copy?' in acts.inner_text()
     acts.get_by_role('button', name='Keep it').click()
     assert len(listed()) == 3
+    acts.locator('.fileactions summary').click()
     acts.get_by_role('button', name='Delete').click()
     acts.get_by_role('button', name='Delete it').click()
     page.wait_for_function("document.querySelectorAll('#openPrefabCards .card:not(.newcard)').length === 2")
@@ -507,7 +515,7 @@ def prefab_effects(browser, url):
     page.keyboard.press('p')
     choose(page, 'libScope', 'prefabs')
     page.wait_for_selector('#prefabList .libitem')
-    assert '1 piece, 1 effect and 1 sound' in page.locator('#prefabList .libitem', has_text=f'Smoke effects {RUN}').inner_text()
+    assert '1 piece, 1 effect and 1 sound' in page.locator('#prefabList .libitem', has_text=f'Smoke effects {RUN}').get_attribute('title')
 
     def place(page):
         count, fxs = page.evaluate('viewer.roots.size'), page.evaluate('viewer.effectRoots.size')

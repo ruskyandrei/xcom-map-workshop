@@ -232,10 +232,11 @@ def check_card_and_rename(page, look, stamp):
     assert f'look:{look["id"]}' in {c['key'] for c in page.evaluate('viewer.assetWindow.state()')['cards']}, 'In this map'
     page.evaluate("() => viewer.assetWindow.setChip('looks')")
     page.wait_for_timeout(300)
-    # (the line under the chips is the Looks chip's own, not the models')
-    place = page.locator('#openAssetPlace').inner_text()
+    # The search tip describes the Looks scope.
+    place = page.locator('#openAssetFilter').get_attribute('title')
     assert place.startswith('A look') and '.glb' not in place, place
     card(page, look).click()
+    page.locator('#openAssetActs .fileactions summary').click()
     page.locator('#openAssetActs button', has_text='Rename').click()
     box = page.locator('#openAssetActs input.prefabrename')
     box.fill(f'Renamed look {stamp}')
@@ -249,6 +250,7 @@ def export_look(page, look, folder):
     """The look's card's Export: its bundle saved into `folder`."""
     card(page, look).click()
     with page.expect_download() as download:
+        page.locator('#openAssetActs .fileactions summary').click()
         page.locator('#openAssetActs button', has_text='Export').click()
     bundle = folder / download.value.suggested_filename
     download.value.save_as(str(bundle))
@@ -258,6 +260,7 @@ def export_look(page, look, folder):
 
 def delete_look(page, look):
     card(page, look).click()
+    page.locator('#openAssetActs .fileactions summary').click()
     page.locator('#openAssetActs button', has_text='Delete').first.click()
     page.locator('#openAssetActs button', has_text='Delete it').click()
     page.wait_for_function(f"() => fetch('/assets/looks.json', {{ cache: 'no-store' }}).then(r => r.json())"

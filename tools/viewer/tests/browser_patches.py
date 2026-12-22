@@ -98,7 +98,7 @@ def check_patches(browser, url, open_viewer):
     changes = [(x['text'], x['value'], x['warn'], x['tick']['checked']) for x in rows if x['change'] and x['change'] != 'script']
     assert changes == [('When one dumpster piece in each of 2 rework areas is destroyed, its hidden cover block goes with it', '2', False, True),
                        ('Stretches 2 ladders a little so the game links them again', '2', False, True),
-                       ('Every metal fence piece stops blocking sight', '9', True, True)], changes
+                       ('Every metal fence piece stops blocking sight', '3 of 9 outside', True, True)], changes
     head = next(x for x in rows if x['change'] == 'script')         # (the script's own tick, Part E)
     assert head['text'] == 'What its script does' and head['tick'] == dict(head['tick'], checked=True, disabled=False, mixed=False), head
     assert rows[0]['value'].startswith('25 parts') and rows[0]['on'], rows[0]

@@ -808,6 +808,9 @@ export function createSpawnsWiring({ $, boxEdgeAt, buildRoot, camera, controls, 
     $('spawnPanel').hidden = !shown || (!e && k < 0);
     $('spawnZoneEdit').hidden = k < 0;
     $('spawnEdit').hidden = true;
+    const overview = $('spawnOverview');
+    overview.replaceChildren();
+    overview.hidden = true;
     // (several picked: the selection's panel, spawn_selection.js)
     if (shown && spawnPicks.length > 1 && !zones) { picksPanel(); return; }
     const info = $('spawnInfo');
@@ -847,10 +850,30 @@ export function createSpawnsWiring({ $, boxEdgeAt, buildRoot, camera, controls, 
     if (uses.length) line('Uses', `${uses.join('; ')}.`);
     const words = consumerWords(o, { rules: spawnRulesData, mission: headerMission(), placed: validSpawnRules(projectSpawnRules), mapExcluded: Boolean(spawnRulesData?.excluded) });
     if (words.length && !stagePoint) line('In the game', words.join(' '));
-    if (!moved && missionReached(o) && missionFloorLost(o)) line('', 'The edit leaves no floor of the map under it: the Build warns of it.');
+    // The configured pod size is a placement rule. Only the battle decides what deploys.
+    if (o.kind === 'pod') {
+      const v = o.values ?? {}, lo = v.aliensMin?.value ?? v.numAliens?.value, hi = v.aliensMax?.value ?? lo;
+      if (lo != null) text(overview, 'strong', (lo === hi ? lo : `${lo}–${hi}`) + ' configured');
+      if (v.podGroup?.value != null) text(overview, 'span', 'Group ' + v.podGroup.value, 'chip');
+      if (spawnMovable(e)) text(overview, 'span', 'Snap · 1 tile', 'chip');
+      text(overview, 'div', 'The squad determines how many pods deploy. This spot may stay empty.', 'lightnote');
+    } else if (volume && spawnBoxNow(e)) {
+      const b = spawnBoxNow(e);
+      text(overview, 'strong', boxWords(b));
+      text(overview, 'span', `${Number(b[2].toFixed(2))}–${Number(b[5].toFixed(2))} units`, 'lightnote');
+    } else if (['bomb','powerNode'].includes(o.kind) && words.length) {
+      text(overview, 'div', words[0], 'lightnote');
+    }
+    const lost = !moved && missionReached(o) && missionFloorLost(o);
+    const lostPoint = !moved && e.layer === 'base' && ['pod', 'meld'].includes(o.kind) &&
+      missionFloorLost(baseEdit ? { ...o, location: baseEdit.location } : o);
+    if (spawnDeleted(e)) text(overview, 'span', 'Deleted', 'chip warn');
+    else if (lost || lostPoint) text(overview, 'span', 'Missing floor · Check placement', 'chip warn');
+    overview.hidden = !overview.childElementCount;
+    if (lost) line('', 'The edit leaves no floor of the map under it: the Build warns of it.');
     // (a base pod or Meld point: the Build counts the places left, mission_edits.py spawn_places, spawns plan SP5; one
     // the project moved, at its new place)
-    else if (!moved && e.layer === 'base' && ['pod', 'meld'].includes(o.kind) && missionFloorLost(baseEdit ? { ...o, location: baseEdit.location } : o)) {
+    else if (lostPoint) {
       line('', `The edit leaves no floor of the map under it: the Build counts its place as lost${o.kind === 'pod' ? ' and warns when fewer pod places are left than the map had' : ' and warns when its spawn group is left without a hard point'}.`);
     }
     if (e.layer === 'patch') line('', `From ${e.stream}, Long War's patch: shown, not edited.`);
@@ -950,7 +973,8 @@ export function createSpawnsWiring({ $, boxEdgeAt, buildRoot, camera, controls, 
         const tick = document.createElement('input');
         tick.type = 'checkbox'; tick.checked = now(key) === true;
         tick.onchange = () => set(key, tick.checked, `${label.trim()} ${tick.checked ? 'on' : 'off'}`);
-        wrap.append(tick, label);
+        wrap.append(tick, key === 'use' ? ' Use this pod' : label);
+        if (key === 'use') box.prepend(wrap);
         wrap.title = title;
       }
     } else if (base.kind === 'noSpawn') {

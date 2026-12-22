@@ -59,6 +59,7 @@ export function selectionWords(list, other = '') {
   return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0] ?? `0 ${other}pieces`;
 }
 // What a selected root is called in a list: a piece by its mesh, a light by its actor.
+const meshLabel = name => name.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2');
 export const rootName = r => (r.userData.volume ? `Floor box of ${buildingMeta.get(r.userData.volume.building)?.name || 'a building'}`
   : r.userData.light ? short(r.userData.source.actor) : r.userData.effect ? recordName(r.userData.source, data)
   : short(data.meshes[r.userData.source.mesh].name));
@@ -84,6 +85,7 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
   const groupables = () => [...copyable(), ...selectedBoxes()];
   // add: Ctrl/Shift-click toggles the piece in the selection. keep: only refresh the panel and highlight.
   // The piece panel shows only with a selection: name and what moves with it first, source paths folded away.
+  let inspectedId = null;
   function select(id, add = false, keep = false, cause = null) {
     const plain = (!keep || cause === PICK) && !volumesOn && !zonesOn && !diagonalOn && !effectsOn && !patchesOn &&
       !spawnsOn && !pickedZone && !pickedSpawn && !pickedEffect && (!selected || roots.has(selected) || lightRoots.has(selected));
@@ -114,6 +116,12 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     setSelected(id);
     { const was = pickedEffect; setPickedEffect(effectRoots.has(id) ? id : null); if (was !== pickedEffect) setEffectsDirty(true); }     // (one that starts off is drawn while it is picked)
     const root = roots.get(id) ?? lightRoots.get(id) ?? volumeRoots.get(id) ?? effectRoots.get(id);
+    // A new item opens at its heading. Repainting the same selection must keep the field under the pointer.
+    if (inspectedId !== id) {
+      $('inspector').scrollTop = 0;
+      if (root?.userData.effect) $('effectPanel').scrollTop = 0;
+      inspectedId = id;
+    }
     $('inspector').hidden = !root || Boolean(root.userData.volume);
     $('rail').classList.toggle('idle', !root);
     runHub('select-sections', root);     // each area's section of the piece panel shown or hidden (edit_hub.js)
@@ -142,16 +150,20 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
   function pieceHeading(details, obj, mesh) {
     // (a placed model: its name and its asset's revision, never its donor's; model_panel.js says the rest)
     const model = isModel(obj) ? obj.added.generated.model : null;
-    text(details, 'h2', model ? obj.model?.name ?? model.asset : short(mesh.name));
-    text(details, 'div', model ? `Model · revision ${model.revision}${obj.model?.missing ? '' : ' · your library'}`
-      : `${obj.actorClass} · ${obj.sourcePackage || data.source.file.split(/[\\/]/).at(-1)}`, 'sub');
+    const meshName = short(mesh.name);
+    const made = { fracWall: 'Wall', fracSlab: 'Floor', ground: 'Ground', shell: 'Shape' }[obj.added?.generated?.kind];
+    const name = model ? obj.model?.name ?? model.asset : made ?? meshLabel(meshName);
+    const count = gizmo.picks().ids.length;
+    text(details, 'h2', count > 1 ? `${count} selected` : name).title = model ? name : meshName;
+    const origin = model ? `Model · revision ${model.revision}` : obj.sourcePackage || data.source.file.split(/[\\/]/).at(-1);
+    text(details, 'div', count > 1 ? `Last picked · ${name}` : origin, 'sub').title = `${obj.actorClass} · ${origin}`;
     const chips = text(details, 'div', '', 'chips');
     chips.append(groupChip);
     return chips;
   }
 
   function pieceChips(chips, obj, others) {
-    if (others.length) {
+    if (others.length && gizmo.picks().ids.length !== others.length + 1) {
       const chip = text(chips, 'span', `Moves with ${selectionWords(others, 'other ')}`, 'chip');
       chip.title = [...new Set(others.map(rootName))].join('\n');
     }
@@ -167,7 +179,7 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
         : `${from}It is shown for reference: a project edits the map's own pieces, and the Build leaves this package as it is.`;
     }
     if (obj.provenance) text(chips, 'span', `Patch ${obj.provenance.type}`, 'chip');
-    if (obj.added && !isModel(obj)) text(chips, 'span', 'Added copy', 'chip').title = `A copy of ${short(obj.added.from.actor)}`;
+    if (obj.added && !obj.added.generated && !isModel(obj)) text(chips, 'span', 'Added copy', 'chip').title = `A copy of ${short(obj.added.from.actor)}`;
     // a piece of another map (library.js): the Build brings it from its home map
     if (obj.foreign) text(chips, 'span', `From ${obj.foreign.package}`, 'chip').title = foreignNote(obj);
     // export 15: the map's Kismet names the piece (the compiler's mission-linked: a warning when it is moved or deleted).
@@ -527,7 +539,7 @@ function createActorSearch({ $, flashHint, frame, select, showPop }) {
       const path = term && data.meshes?.[s.mesh]?.name;
       const mesh = path ? short(path) : '';
       if (term && s.actor.toLowerCase() !== term && !name.toLowerCase().includes(term)
-          && !mesh.toLowerCase().includes(term)) continue;
+          && !mesh.toLowerCase().includes(term) && !meshLabel(mesh).toLowerCase().includes(term)) continue;
       found.set(key, { id, actor: s.actor, name, mesh, root });
     }
     return [...found.values()];
@@ -570,6 +582,7 @@ function createActorSearch({ $, flashHint, frame, select, showPop }) {
   const height = 44;
   function draw() {
     const first = Math.max(0, Math.floor(list.scrollTop / height) - 4);
+    if (matches.length) $('actorCount').textContent = `${plural(matches.length, 'result')} · Match ${cursor + 1}`;
     const end = Math.min(matches.length, Math.ceil((list.scrollTop + list.clientHeight) / height) + 4);
     const visible = document.createDocumentFragment();
     for (let i = first; i < end; i++) {
@@ -584,9 +597,11 @@ function createActorSearch({ $, flashHint, frame, select, showPop }) {
       row.setAttribute('aria-setsize', matches.length);
       row.style.top = `${i * height}px`;
       row.style.height = `${height - 2}px`;
-      const label = hit.mesh || hit.name;
+      const label = hit.mesh ? meshLabel(hit.mesh) : hit.name;
       const detail = hit.mesh ? hit.name : source.actorClass || source.kind || source.sourcePackage || hit.actor;
+      const suffix = hit.name.match(/_(\d+)$/)?.[1];
       text(row, 'strong', label);
+      if (suffix && hit.mesh) text(row, 'span', '#' + suffix, 'matchid');
       text(row, 'small', detail + (hit.root.visible ? '' : ' · hidden in this view'));
       row.title = [hit.mesh, hit.actor, source.sourcePackage].filter(Boolean).join('\n');
       row.onmousedown = e => e.preventDefault();   // keep focus in the search field

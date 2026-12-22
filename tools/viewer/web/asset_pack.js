@@ -71,16 +71,20 @@ export function createAssetPack({ els, begin, render, hint, picture }) {
     if (!preview || reviewing) return;
     step(true, true);
     name.value ||= packName(preview.file);
-    const group = (title, list) => {
-      if (!list.length) return;
-      const heading = text(rows, 'div', title, 'mapgroup');
-      text(heading, 'span', list.length, 'n');
-      rows.append(...list.map(entry => rowOf(entry, true)));
-    };
-    group('Selected', summary.chosen);
-    group('Included automatically', summary.extra);
+    const heading = text(rows, 'div', 'Selected', 'mapgroup');
+    text(heading, 'span', summary.chosen.length, 'n');
+    rows.append(...summary.chosen.map(entry => rowOf(entry, true)));
+    if (summary.extra.length) {
+      const dependencies = document.createElement('details');
+      dependencies.className = 'fold';
+      const title = text(dependencies, 'summary', 'Included automatically');
+      text(title, 'span', `${summary.extra.length} assets`, 'foldval');
+      dependencies.append(...summary.extra.map(entry => rowOf(entry, true)));
+      rows.append(dependencies);
+    }
     rows.scrollTop = 0;
     get('Note').textContent = summary.note;
+    get('Note').classList.toggle('required', Boolean(preview.gameReferences || preview.bundleVersion === 2));
     paint();
     name.focus();
     name.select();

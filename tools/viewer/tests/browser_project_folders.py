@@ -58,7 +58,9 @@ def check(browser, url, root, shots):
         click(group + ' .foldertoggle')
         assert locate('#managerList .mrow').count() == 1
         locate('#managerSearch').fill('Countryside')
-        assert 'Countryside' in locate('#managerList .pmmeta').inner_text()
+        assert 'Countryside' in locate(group + ' .foldertoggle').inner_text()
+        assert locate(group + ' .foldertoggle').get_attribute('aria-expanded') == 'true'
+        assert 'Quayside' in locate('#managerList .mrow').inner_text()
         locate('#managerSearch').fill('')
         assert locate('#managerList .mrow').count() == 1
         click(group + ' input')
@@ -97,7 +99,11 @@ def check(browser, url, root, shots):
         click('#fileList [data-folder="Fields"] .foldertoggle')
         locate('#fileName').fill('Quay')
         assert 'Fields/Quayside.json' in locate('#filePath').inner_text()
-        assert locate('#fileList [data-folder="Fields"] .foldertoggle').get_attribute('aria-expanded') == 'true'
+        assert locate('#fileList .foldertoggle').count() == 0
+        assert locate('#fileList .filerow').count() == 2
+        locate('#fileName').fill('')
+        assert locate('#fileList [data-folder="Fields"] .foldertoggle').get_attribute('aria-expanded') == 'false'
+        assert locate('#fileList .filerow').count() == 1
         if shots: locate('#fileForm').screenshot(path=shots / 'open.png')
         click('#fileCancel')
         assert not errors, errors

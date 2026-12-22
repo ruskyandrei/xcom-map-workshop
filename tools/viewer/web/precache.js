@@ -18,6 +18,7 @@ export function duration(seconds) {
   return hours < 1.25 ? 'about an hour' : `about ${hours < 10 ? hours.toFixed(1).replace('.0', '') : Math.round(hours)} hours`;
 }
 export function size(bytes) {
+  if (!bytes) return '0 MB';
   if (bytes < 1e9) return `${Math.max(1, Math.round(bytes / 1e6))} MB`;
   return `${(bytes / 1e9).toFixed(bytes < 1e10 ? 1 : 0)} GB`;
 }
@@ -47,6 +48,47 @@ function mapsLine(plan) {
   if (!todo) return `All ${count(m.total)} maps are prepared.`;
   const old = m.outdated ? `, ${count(m.outdated)} of them prepared by an older version and done again` : '';
   return `${count(todo)} of ${count(m.total)} maps to prepare${old}: ${duration(e.seconds)}${e.bytes ? `, about ${size(e.bytes)}` : ''}. One map at a time.`;
+}
+
+/** Ready bars measure only the reported inventory. Counts for an unread library are unknown. */
+export function cacheRows(plan, draw) {
+  const p = plan?.pieces, m = plan?.maps;
+  const row = (total, left, estimate, note, more) => ({ total, left, estimate, note, more });
+  const pictures = draw && !draw.error;
+  return {
+    pieces: row(p?.ready ? p.total : null, p?.missing, plan?.estimates.pieces,
+      p?.stale ? 'The library changed. It will be read again first.' : '', plan && piecesLine(plan)),
+    maps: row(m?.available ? m.total : null, m && m.missing + m.outdated, plan?.estimates.maps,
+      m?.outdated ? `${count(m.outdated)} outdated` : '', plan && mapsLine(plan)),
+    pictures: row(pictures ? draw.looks.total + draw.pieces.total : null,
+      pictures && draw.looks.missing + draw.pieces.missing, draw?.estimate,
+      pictures ? [...draw.errors, !draw.pieces.ready && 'Piece pictures are counted after reading pieces.'].filter(Boolean).join(' ') : '',
+      picturesLine(draw)),
+  };
+}
+
+export function selectedCache(rows, keys) {
+  const result = { seconds: 0, bytes: 0, partial: false };
+  for (const key of keys) {
+    const { estimate, total, note } = rows[key];
+    result.seconds += estimate?.seconds ?? 0;
+    result.bytes += estimate?.bytes ?? 0;
+    if (!estimate || total == null || (key === 'pictures' && note)) result.partial = true;
+  }
+  return result;
+}
+
+const cost = ({ seconds, bytes }) => [seconds && duration(seconds), bytes && size(bytes)].filter(Boolean).join(' · ');
+function showRow(note, { total, left, estimate, more, note: extra }) {
+  note.title = more ?? '';
+  if (total == null) { note.textContent = more ?? 'Counting…'; return; }
+  const bar = document.createElement('span');
+  bar.className = 'weighttrack';
+  const portion = document.createElement('span');
+  portion.style.width = total ? `${100 * (total - left) / total}%` : '0';
+  bar.append(portion);
+  note.replaceChildren(`${count(total - left)} of ${count(total)} ready · ${count(left)} left`, bar,
+    [cost(estimate), extra].filter(Boolean).join(' · '));
 }
 
 // What the end of a run says: the server's job's, and the pictures'.
@@ -80,28 +122,25 @@ export function createPrecache({ els, pictures = () => null, onMapsDone = () => 
     const s = last ?? { state: 'idle' }, d = pictures()?.state() ?? { state: 'idle' };
     const draws = d.state === 'running', busy = s.state === 'running' || draws || picturesAfter;
     if (plan) {
-      els.piecesNote.textContent = piecesLine(plan);
-      els.mapsNote.textContent = mapsLine(plan);
       els.pieces.disabled = busy || Boolean(plan.pieces.error);
       els.maps.disabled = busy || !plan.maps.available;
       if (els.pieces.disabled && !busy) els.pieces.checked = false;
       if (els.maps.disabled && !busy) els.maps.checked = false;
     }
-    els.picturesNote.textContent = picturesLine(drawPlan);
     els.pictures.disabled = busy || !pictures() || Boolean(drawPlan?.error);
     if (els.pictures.disabled && !busy) els.pictures.checked = false;
-    if (plan) {
-      const need = (els.pieces.checked ? plan.estimates.pieces.bytes : 0) + (els.maps.checked ? plan.estimates.maps.bytes : 0)
-        + (els.pictures.checked && drawPlan?.estimate ? drawPlan.estimate.bytes : 0);
-      const short = plan.free != null && need > plan.free;
-      els.space.textContent = plan.free == null ? '' : short
-        ? `That is about ${size(need)}, and the cache's drive has ${size(plan.free)} free: it may fill up.`
-        : `The cache's drive has ${size(plan.free)} free.`;
-      els.space.classList.toggle('short', short);
-    }
     const serving = s.state === 'running';
     if (serving && s.options) { els.pieces.checked = s.options.pieces; els.maps.checked = s.options.maps; }
     if (busy) els.pictures.checked = draws || picturesAfter;
+    const rows = cacheRows(plan, drawPlan);
+    for (const [key, row] of Object.entries(rows)) showRow(els[key + 'Note'], row);
+    const keys = Object.keys(rows).filter(k => els[k].checked);
+    const totals = selectedCache(rows, keys);
+    const short = plan?.free != null && totals.bytes > plan.free;
+    els.space.textContent = [`${keys.length} selected`, plan?.free != null && `${size(plan.free)} free`,
+      short && 'The cache drive may fill up.'].filter(Boolean).join(' · ');
+    els.space.classList.toggle('short', short);
+    els.root.querySelector('#cacheStay').hidden = !els.pictures.checked;
     els.bar.hidden = !serving;
     els.bar.classList.toggle('indeterminate', serving && s.fraction == null);
     els.bar.firstElementChild.style.width = `${Math.round((s.fraction ?? 0) * 1000) / 10}%`;
@@ -122,8 +161,8 @@ export function createPrecache({ els, pictures = () => null, onMapsDone = () => 
       els.failures.append(head, ...failures.map(text => Object.assign(document.createElement('li'), { textContent: text })));
     }
     els.status.textContent = busy
-      ? `You can keep working; closing this window leaves it running.${draws || picturesAfter ? ' The pictures are drawn in this page: leave it open.' : ''}`
-      : [serverWords(s), pictureWords(d)].filter(Boolean).join(' ');
+      ? 'Closing this window leaves the job running.'
+      : [serverWords(s), pictureWords(d), cost(totals), totals.partial && 'Partial estimate'].filter(Boolean).join(' ');
     els.cancel.hidden = !busy;
     els.cancel.disabled = false;
     els.start.hidden = busy;

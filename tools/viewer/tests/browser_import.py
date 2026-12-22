@@ -95,10 +95,11 @@ def check_import_map(browser, url, open_viewer, run, skip):
         page.wait_for_function(f"document.querySelector('#mapList .maprow.on')?.dataset.id === '{name}'")
         row = page.locator(f'#mapList .maprow.on[data-id="{name}"]').first
         assert 'imported' in row.locator('.mname small').all_inner_texts(), row.inner_text()
-        assert page.locator('#mapGroups [data-group="imported"] .n').inner_text() == str(len(before) + 1)
-        assert page.locator(f'#mapList .maprow[data-id="{name}"]').count() == 2      # under Abduction and Terror
+        assert page.locator('#mapGroups option[value="imported"]').text_content() == f'Imported ({len(before) + 1})'
+        assert page.locator(f'#mapList .maprow[data-id="{name}"]').count() == 1
+        assert 'Abduction' in row.inner_text() and 'Terror' in row.inner_text()
         assert page.locator('#mapRemove').is_enabled()
-        page.locator('#mapGroups [data-group="imported"]').click()
+        page.locator('#mapGroups').select_option('imported')
         listed = page.evaluate("[...new Set([...document.querySelectorAll('#mapList .maprow')].map(r => r.dataset.id))]")
         assert sorted(listed) == sorted(before + [name]), (listed, before)
         # a taken name: the same file again
@@ -116,7 +117,7 @@ def check_import_map(browser, url, open_viewer, run, skip):
         page.locator('#mapConfirm button.primary').click()
         page.wait_for_function(f"!document.querySelector('#mapList .maprow[data-id=\"{name}\"]')")
         # (the chip goes with the last imported map)
-        assert page.locator('#mapGroups [data-group="imported"]').count() == (1 if before else 0)
+        assert page.locator('#mapGroups option[value="imported"]').count() == (1 if before else 0)
         assert page.evaluate(f"fetch('/maps.json').then(r => r.json()).then(j => j.maps.some(m => m.id === '{name}'))") is False
         out['removed'] = page.locator('#mapMessage').inner_text()
         # imported again and opened: its first open prepares it

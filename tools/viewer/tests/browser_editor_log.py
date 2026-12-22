@@ -100,10 +100,11 @@ def check_bug_report(page, base):
     page.locator('#helpButton').click()
     page.locator('#bugReportOpen').click()
     page.wait_for_selector('#bugReportModal:not([hidden])')
-    page.wait_for_function("document.querySelectorAll('#bugReportParts input').length >= 3")
+    page.wait_for_function("document.querySelector('#bugReportParts input[value=setup]')")
     parts = page.evaluate("[...document.querySelectorAll('#bugReportParts input')].map(i => [i.value, i.checked, !i.disabled])")
     keys = [k for k, _, _ in parts]
-    assert keys[:3] == ['log', 'previous', 'setup'], parts
+    assert [k for k in keys if k in ('log', 'previous', 'setup')] in (['log', 'previous', 'setup'], ['log', 'setup']), parts
+    assert all(can for _, _, can in parts), parts
     assert dict((k, (on, can)) for k, on, can in parts)['log'] == (True, True), parts
     page.locator('#bugReportWords').fill('A check of Save a bug report.')
     page.locator('#bugReportSave').click()

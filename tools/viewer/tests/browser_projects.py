@@ -66,7 +66,8 @@ def check_output_names(browser, url, errors):
     page.wait_for_function('id => viewer.project()?.id === id && viewer.project().revision === 2', arg=first['id'])
     assert page.evaluate('viewer.project().doc.output') == first['doc']['output']
     page.locator('#projectButton').click()
-    assert f'Builds as {word}' in page.locator('#projectInfo').inner_text()
+    page.locator('#projectDetails summary').click()
+    assert f'Build name · {word}' in page.locator('#projectDetails').inner_text()
     page.close()
     return dict(first=word, numbered=f'{word}_3')
 
@@ -91,9 +92,7 @@ def check_project_menu(page):
     assert page.locator('#projectRecent .projectitem').count() <= 3
     page.keyboard.press('Escape')
     assert page.locator('#projectMenu').is_hidden()
-    # the menu of the map that is open, next (the prefab menus plan): the map's name, on a whole map its settings,
-    # missions, picture, grid and Clear map; then Open's three buttons, A map…, A prefab… and An asset… with their counts, and New
-    # prefab; no prefab's items. A map… opens the map browser and gives the focus back to the button
+    # The map commands, the three sides of Open and the separate destructive command.
     # (the asset view's own button stands between them, hidden unless a model is open)
     assert page.evaluate("(() => { let e = document.querySelector('#projectButton').nextElementSibling; "
                          "while (e && e.hidden) e = e.nextElementSibling; return e.id; })()") == 'mapButton'
@@ -104,9 +103,10 @@ def check_project_menu(page):
     assert page.locator('#docInfo strong').inner_text() == page.locator('#mapTitle').inner_text()
     if page.evaluate('viewer.data.scope === "map" && !viewer.data.preview'):
         labels = [t.strip() for t in page.locator('#mapItems button:visible span').all_inner_texts()]
-        assert labels == ['Map settings…', 'Missions…', 'Map picture…', 'Map grid', 'Clear map…'], labels
+        assert labels == ['Map settings…', 'Missions…', 'Map picture…', 'Map grid'], labels
+        assert page.locator('#projectClear').is_visible() and page.locator('#docNewMap').is_visible()
     assert page.locator('#prefabItems').is_hidden()
-    assert [t.strip() for t in page.locator('.openpair button span').all_inner_texts()] == ['A map…', 'A prefab…', 'An asset…']
+    assert [t.strip() for t in page.locator('.openpair button span').all_inner_texts()] == ['Maps…', 'Prefabs…', 'Assets…']
     page.wait_for_function("/^[0-9]+ prefabs?$/.test(document.getElementById('openPrefabsCount').textContent)")
     assert page.locator('#openMapsCount').inner_text().endswith('maps')
     assert page.locator('#docNewPrefab').is_visible()
@@ -125,6 +125,8 @@ def check_project_menu(page):
     labels = [t.strip() for t in page.locator('#playMenu .menuitems button:visible span').all_inner_texts()]
     assert labels == ['Test squad setup…', 'Game maps…'], labels
     page.wait_for_function("document.querySelectorAll('#installInfo dd').length === 4")
+    if page.locator('#installInfo').is_hidden():
+        page.locator('#playMenu summary').click()
     assert page.locator('#installInfo dt').all_inner_texts() == ['Game', 'Plays in', 'Started', 'In the game']
     page.keyboard.press('Escape')
     assert page.locator('#playMenu').is_hidden()
@@ -176,6 +178,7 @@ def check_squad(page, saves=False):
     if units < 8:
         page.locator('#squadAdd').click()
         assert page.locator('#squadUnits li').count() == units + 1
+        page.locator('#squadIdentity summary').click()
         page.select_option('#squad-kind', 'mec')
         assert 'Now a MEC trooper' in page.locator('.squadkindnote').inner_text()
         assert page.locator('#squad-armour').input_value().startswith('eItem_Mec')
@@ -190,6 +193,7 @@ def check_squad(page, saves=False):
         assert page.locator('#squadUnits li').count() == units + 2
         page.locator('#squadRemove').click(); page.locator('#squadRemove').click()
         assert page.locator('#squadUnits li').count() == units
+    page.locator('#squadOptions summary').click()
     page.locator('#squadWide').check()
     page.locator('#squadWide').uncheck()
     page.keyboard.press('Escape')
@@ -198,6 +202,7 @@ def check_squad(page, saves=False):
     if saves:
         page.locator('#playButton').click(); page.locator('#settingsSquad').click()
         page.wait_for_function("document.querySelectorAll('#squadUnits li').length > 0")
+        page.locator('#squadOptions summary').click()
         page.fill('#squadName', 'Smoke squad')
         page.locator('#squadSave').click()
         page.wait_for_selector('#squadDialog', state='hidden')
@@ -209,6 +214,7 @@ def check_squad(page, saves=False):
           await fetch('/squad.json', {method: 'PUT', headers: {'Content-Type': 'application/json'},
                                       body: JSON.stringify({expectedRevision: revision, document: {...s.document, name: 'Elsewhere'}})}); }""",
                       mine['revision'])
+        page.locator('#squadOptions summary').click()
         page.fill('#squadName', 'Mine')
         page.locator('#squadSave').click()
         page.wait_for_function("document.querySelector('#squadStatus').textContent.includes('Saved elsewhere')")
@@ -221,7 +227,8 @@ def check_squad(page, saves=False):
         page.locator('#projectPlay').click()
         page.wait_for_selector('#buildOptions:not([hidden])')
         if page.locator('#buildSquadRow').is_visible():
-            assert page.locator('#buildSquad').inner_text().startswith('Squad')
+            assert page.locator('#buildSquadName').inner_text().startswith('Squad')
+            assert page.locator('#buildSquad').inner_text() == 'Edit squad…'
             page.locator('#buildSquad').click()
             page.wait_for_selector('#squadDialog:not([hidden])')
             page.locator('#squadCancel').click()
@@ -584,8 +591,9 @@ def check_prepare(browser, url, project_id=None):
     page.wait_for_function("window.viewer && document.querySelector('#loading').hidden", timeout=120000)
     modal = page.locator('#prepareModal')
     modal.wait_for(state='visible')
-    assert 'needs preparing again' in page.locator('#prepareTitle').inner_text()
-    assert 'about half a minute' in page.locator('#prepareNote').inner_text()
+    assert page.locator('#prepareTitle').inner_text().startswith('Prepare ')
+    assert 'unsaved edits stay intact' in page.locator('#prepareNote').inner_text()
+    assert 'About 30 seconds' in modal.locator('.preparetime').inner_text()
     page.wait_for_function("document.activeElement?.id === 'prepareOk'")
     box, view = page.locator('#prepareModal section').bounding_box(), page.viewport_size
     assert abs(box['x'] + box['width'] / 2 - view['width'] / 2) < 4 and abs(box['y'] + box['height'] / 2 - view['height'] / 2) < 40, box
@@ -605,7 +613,7 @@ def check_prepare(browser, url, project_id=None):
         # Build (Ctrl+B) asks to prepare the map instead of opening its panel
         page.keyboard.press('Control+b')
         modal.wait_for(state='visible')
-        assert 'can\'t be built yet' in page.locator('#prepareNote').inner_text()
+        assert 'before building the project' in page.locator('#prepareNote').inner_text()
         assert page.locator('#buildOptions').is_hidden()
         page.locator('#prepareLater').click()
         # a build that stopped for want of a newer export: its window offers Prepare the map, which starts it
@@ -637,7 +645,7 @@ def check_prepare(browser, url, project_id=None):
         page.locator('#buildPrepare').click()
         page.locator('#buildModal').wait_for(state='hidden')
         modal.wait_for(state='visible')
-        assert 'why it stopped' in page.locator('#prepareNote').inner_text()
+        assert 'build stopped' in page.locator('#prepareNote').inner_text()
         assert page.locator('#prepareLater').is_hidden() and page.locator('#prepareOk').is_disabled()
         page.wait_for_function("document.querySelector('#prepareStatus').textContent.includes('40%')", timeout=20000)
         # prepared: the page opens again
@@ -714,7 +722,7 @@ def check_prepare_routes(browser, url):
     page.evaluate('document.activeElement?.blur?.()')
     page.keyboard.press('Control+b')
     modal.wait_for(state='visible')
-    assert 'can\'t be built yet' in page.locator('#prepareNote').inner_text(), page.locator('#prepareNote').inner_text()
+    assert 'before building the project' in page.locator('#prepareNote').inner_text()
     assert page.locator('#buildOptions').is_hidden() and started['count'] == 0
     page.locator('#prepareLater').click()
     modal.wait_for(state='hidden')
@@ -740,7 +748,7 @@ def check_prepare_routes(browser, url):
     page.locator('#buildPrepare').click()
     page.locator('#buildModal').wait_for(state='hidden')
     modal.wait_for(state='visible')
-    assert 'why it stopped' in page.locator('#prepareNote').inner_text(), page.locator('#prepareNote').inner_text()
+    assert 'build stopped' in page.locator('#prepareNote').inner_text()
     assert page.locator('#prepareLater').is_hidden() and page.locator('#prepareOk').is_disabled()
     page.wait_for_function("document.querySelector('#prepareStatus').textContent.includes('40%')", timeout=20000)
     # prepared: the page opens again on the project
@@ -771,12 +779,15 @@ def check_play(browser, url, project_id=None, screenshot=None):
     def menu():
         if page.locator('#playMenu').is_hidden(): page.locator('#playButton').click()
         page.wait_for_function("document.querySelectorAll('#installInfo dd').length === 4")
+        if page.locator('#installInfo').is_hidden():
+            page.locator('#playMenu summary').click()
 
     def undo_everything():
         """Game maps (the Game menu), Undo everything: what it says it took out."""
         menu()
         page.locator('#projectMaps').click()
         page.wait_for_function("document.querySelector('#gameMapsCount').textContent !== ''")
+        page.locator('#gameBulk summary').click()
         page.locator('#gameMapsUndoAll').click()
         page.wait_for_function("/^(Taken out of the game|The editor had nothing)/.test(document.querySelector('#gameMapsMessage').textContent)", timeout=60000)
         text = page.locator('#gameMapsMessage').inner_text()
@@ -829,7 +840,8 @@ def check_play(browser, url, project_id=None, screenshot=None):
     page.wait_for_function("document.querySelectorAll('#installInfo dd')[3].textContent.startsWith(\"Nothing of the editor's\")")
     # Game maps (the Game menu): with nothing of the editor's in the game, Undo everything is greyed out
     page.locator('#projectMaps').click()
-    page.wait_for_function("document.querySelector('#gameMapsCount').textContent.includes('nothing changed by the editor')")
+    page.wait_for_function("document.querySelector('#gameChanges').textContent.includes('No record changes')")
+    page.locator('#gameBulk summary').click()
     assert page.locator('#gameMapsUndoAll').is_disabled()
     page.locator('#gameMapsDone').click()
     if project_id:
@@ -850,6 +862,13 @@ def check_play(browser, url, project_id=None, screenshot=None):
         assert page.locator('#buildOptionsOk').inner_text() == 'Build and play'
         assert page.locator('#buildOptionsLast').is_visible()
         page.wait_for_function("document.activeElement?.id === 'buildOptionsLast'")
+        assert page.locator('#buildOptionsOk').is_hidden()
+        page.locator('#buildRebuildToggle').click()
+        page.wait_for_selector('#buildOptionsOk.primary')
+        assert page.locator('#buildOptionsLast').is_hidden()
+        page.locator('#buildRebuildToggle').press('Enter')
+        page.wait_for_selector('#buildOptionsLast.primary')
+        page.locator('#buildOptionsLast').focus()
         page.keyboard.press('Enter')
         assert banner('Starting XCOM').count('revision') == 1
         assert page.locator('#buildModal').is_hidden()
@@ -872,7 +891,8 @@ def check_play(browser, url, project_id=None, screenshot=None):
         assert page.locator('#buildPlay').is_hidden()
         page.locator('#buildPlay').wait_for(state='visible', timeout=300000)
         page.wait_for_function("!document.querySelector('#buildPlay').disabled")
-        assert 'Play in game installs it' in page.locator('#buildNote').inner_text()
+        assert 'Nothing installed. Play in game' in page.locator('#buildNote').inner_text()
+        assert 'without starting XCOM' in page.locator('#buildNote').inner_text()
         assert page.locator('#buildPlay').get_attribute('title').startswith('Install this build in ')
         if screenshot: page.locator('#buildModal .buildbox').screenshot(path=str(screenshot.with_stem(screenshot.stem + '-play-built')))
         page.locator('#buildPlay').click()

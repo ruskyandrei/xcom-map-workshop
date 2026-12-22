@@ -313,7 +313,7 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
     }
     if (has('lights')) {
       if (!has('pieces') && !cleared) notes.push('The pieces keep the light baked into them until a Build with the bake.');
-      notes.push('The sun, moon and sky light stay.');
+      notes.push(has('zones') ? 'One landing zone, the sun, moon and sky light stay.' : 'The sun, moon and sky light stay.');
     }
     // (the landings the kept zone doesn't hold go whole in the Build: KB-38)
     if (has('zones') && ownLandings(data).length > 1) notes.push('The map\'s other landings go with their zones, their Skyrangers too.');
@@ -332,7 +332,7 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
     if (!projectsAvailable() || !ownSize()) { banner('Clear map is for a whole map, not a preview or the prefab builder.'); return; }
     refreshClearRows(true);
     clearDialog.root.hidden = false;
-    setTimeout(() => $('clearMapOk').focus(), 0);
+    setTimeout(() => $('clearMapCancel').focus(), 0);
   }
   function hideClearMap() { clearDialog.root.hidden = true; }
   clearDialog.keep.onchange = () => { remember(CLEAR_KEEP_OUTSIDE, clearDialog.keep.checked ? '1' : '0'); refreshClearRows(); };
@@ -497,7 +497,7 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
     const { missing } = exaltList({ level: d, kind, added: true, placed: moved, adds, landing: k >= 0 ? `Landing zone ${k + 1}` : null });
     return { chip: missing ? `${missing} to place` : 'Placed', chipTitle: missing ? `${missing} of the parts it needs are not placed yet: the Build refuses it until they are (the EXALT view's list shows which)`
       : 'Every part it needs is placed',
-             detail: `Nothing of ${d.stream} is used until placed: its parts in the EXALT view (Shift+T), whose list shows what it needs, its landing by a landing zone ticked for it in the Landing zones view.` };
+             detail: `EXALT view · ${d.stream}`, exalt: true };
   }
   // The project's missions set, one undo step: every base record and nothing added on a map that isn't cleared is the
   // default (null: saved as nothing).

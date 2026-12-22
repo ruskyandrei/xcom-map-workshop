@@ -37,7 +37,7 @@ import sys
 import time
 from pathlib import Path
 
-from browser_common import open_viewer, set_snap, skip, type_project_name
+from browser_common import open_damage, open_viewer, set_snap, skip, type_project_name
 from browser_walls import key
 
 HERE = Path(__file__).resolve().parent
@@ -204,7 +204,7 @@ def check_fold(page, m):
     # the baked shadow: None, said in a line, then Kept, then None to keep
     page.locator('#assetPanel .breakfold .seg button', has_text='None').last.click()
     page.wait_for_function("() => viewer.assetView.info().breaking.breaks.bakedShadow === 'none'", timeout=10000)
-    assert 'None: It casts no baked shadow' in page.locator('#assetPanel .breakfold').inner_text()
+    assert 'No baked shadow before or after breaking.' in page.locator('#assetPanel .breakfold').inner_text()
     page.locator('#assetPanel .breakfold .seg button', has_text='Kept').click()
     page.wait_for_function("() => !('bakedShadow' in viewer.assetView.info().breaking.breaks)", timeout=10000)
     page.locator('#assetPanel .breakfold .seg button', has_text='None').last.click()
@@ -234,7 +234,8 @@ def check_wreck_view(page):
     wv = breaking(page)['wreckView']
     assert wv['outline'] and wv['shown'] and not breaking(page)['ring'], wv
     page.wait_for_function("() => viewer.assetView.info().breaking.wreckView.tilesDrawn === 'wreck'", timeout=60000)
-    assert 'Wreck' in page.locator('#assetPanel .coverwords').inner_text()
+    assert 'Wreck' in page.locator('#assetPanel .wreckcounts').inner_text()
+    assert page.locator('#assetPanel .playbreak').is_disabled()
     # the Views list's switches: the whole model's tiles, then the wreck's; the whole model faint, then an outline
     page.locator('#viewsButton').click()
     page.locator('#wreckTilesOf button[data-of="whole"]').click()
@@ -331,6 +332,8 @@ def check_placed(page, m, b, blast, builder=False):
     assert 'Breaks at 40 HP' in words and m['wreckName'] in words, words
     if b.get('effect'):
         assert f"Effect: {b['effect']}" in words, words
+    open_damage(page)
+    assert page.locator('#durabilityMode').is_visible()
     assert page.locator('#durabilityMode option').first.inner_text() == 'Default (40 HP)'
     assert "Default is the asset's hit points" in page.locator('#durabilityNote').inner_text()
     page.wait_for_function(f"id => viewer.modelWreck.info().rings.some(r => r.id === id && r.blast === {blast!r})", arg=piece, timeout=20000)
@@ -350,12 +353,14 @@ def check_placed(page, m, b, blast, builder=False):
     page.wait_for_function("() => !viewer.modelWreck.info().rings.length", timeout=10000)
     if builder:
         return piece
-    # a model that stays whole: its row says so and opens its asset
+    # Models that stay whole keep the source action visible alongside the placement.
     whole = placed[m['wreck']]
     page.evaluate('id => viewer.select(id)', whole)
-    page.wait_for_function("() => !document.querySelector('#durabilityOpenRow').hidden", timeout=20000)
-    assert f"Stays whole: its asset, {m['wreckName']}, does not break" in page.locator('#durabilityNote').inner_text()
-    page.locator('#durabilityOpen').click()
+    page.locator('#modelOpen').wait_for()
+    assert 'Stays whole' in page.locator('#modelBreak').inner_text()
+    assert 'all placements' in page.locator('#modelSharing').inner_text()
+    assert page.locator('#durabilityOpen').is_hidden()
+    page.locator('#modelOpen').click()
     page.wait_for_function(f"() => viewer.assetView.info()?.id === {m['wreck']!r}", timeout=60000)
     page.locator('#assetButton').click()
     page.locator('#assetClose').click()
@@ -593,7 +598,8 @@ def check_built_broken(page, m, b, builder=False):
     state = ("id => { const s = viewer.roots.get(id).userData.source, actor = s.added?.actor ?? s.actor; "
              "return viewer.editState().added.find(r => r.actor === actor)?.state ?? null; }")
     page.evaluate('id => viewer.select(id)', piece)
-    page.wait_for_function("() => !document.querySelector('#pieceBreakBox').hidden", timeout=20000)
+    open_damage(page)
+    page.wait_for_selector('#pieceBreakBox', timeout=20000)
     assert page.locator('#pieceBreak').is_enabled() and page.locator('#pieceRepair').is_disabled()
     assert 'start the battle broken' in page.locator('#pieceBreak').get_attribute('title')
     key(page, 'b')
@@ -630,7 +636,8 @@ def check_built_broken(page, m, b, builder=False):
     key(page, 'Control+z')
     page.wait_for_function('n => viewer.roots.size === n', arg=count, timeout=10000)
     page.evaluate('id => viewer.select(id)', piece)
-    page.wait_for_function("() => !document.querySelector('#pieceBreakBox').hidden", timeout=20000)
+    open_damage(page)
+    page.wait_for_selector('#pieceBreakBox', timeout=20000)
     page.locator('#pieceRepair').click()
     page.wait_for_function("id => !viewer.roots.get(id).userData.propState", arg=piece, timeout=10000)
     page.evaluate('() => viewer.select(null)')
@@ -639,9 +646,8 @@ def check_built_broken(page, m, b, builder=False):
     # a model that stays whole: Break says why, and nothing changes
     whole = placed[m['wreck']]
     page.evaluate('id => viewer.select(id)', whole)
-    page.wait_for_function("() => !document.querySelector('#pieceBreakBox').hidden", timeout=20000)
-    assert page.locator('#pieceBreak').is_disabled()
-    assert 'stays whole in battle' in page.locator('#pieceBreak').get_attribute('title')
+    assert page.locator('#damageDetails').is_hidden()
+    assert 'stays whole in battle' in page.locator('#modelBreak').get_attribute('title')
     key(page, 'b')
     page.wait_for_function("() => document.querySelector('#dragHint').textContent.includes('stays whole in battle')", timeout=10000)
     assert page.evaluate("id => viewer.roots.get(id).userData.propState ?? null", whole) is None
@@ -667,6 +673,7 @@ def check_pair(ctx, stamp):
             row = page.locator('#assetImportFound .pairrow')
             assert 'Crate_wreck beside Crate' in row.inner_text(), row.inner_text()
             assert page.locator('.pairchoice button.on').inner_text() == 'A model and its wreck'
+            page.locator('#assetImportFound details summary').click()
             found = page.locator('#assetImportFound').inner_text()
             assert '12 in 1 part' in found, found                       # (the whole half's triangles)
             page.locator('.pairchoice button[data-pair="one"]').click()
@@ -685,6 +692,7 @@ def check_pair(ctx, stamp):
             page.wait_for_selector(f'#openAssetCards .card[data-id="{whole["id"]}"]', timeout=60000)
             page.locator(f'#openAssetCards .card[data-id="{whole["id"]}"]').click()
             with page.expect_file_chooser() as chooser:
+                page.locator('#openAssetActs .fileactions summary').click()
                 page.locator('#openAssetActs button', has_text='Reimport').click()
             chooser.value.set_files(str(second))
             page.wait_for_selector('#assetImportDialog:not([hidden])', timeout=20000)

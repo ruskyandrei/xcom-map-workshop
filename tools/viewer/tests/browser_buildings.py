@@ -1,7 +1,7 @@
 """Buildings, floor boxes, floor placement and tile checks for browser_smoke.py."""
 import re
 
-from browser_common import CAMERA, check_option, choose, look_down, settled, skip, type_pose
+from browser_common import CAMERA, check_option, choose, look_down, settled, skip, type_pose, library_filters
 
 
 def check_map_buildings(page):
@@ -485,6 +485,7 @@ def check_floor_on_no_collision(page, count):
     assert piece['ground'] == piece['below'], piece
     page.evaluate('viewer.select(null)')
     page.keyboard.press('p')
+    library_filters(page)
     page.locator('#libKind').select_option('Invisible')
     page.locator('.libitem[data-id="invisible-floor"]').click()
     look_down(page, [*piece['at'], piece['top']], 900)
@@ -576,6 +577,7 @@ def check_floor_placing(page, is_bar):
     floors = page.evaluate('viewer.pieces.entries().filter(e => e.floor).map(e => e.name)')
     assert floors, 'no floor entries'
     assert page.locator('#libKind option[value=floors]').inner_text() == f'Floors ({len(floors)})'
+    library_filters(page)
     page.locator('#libKind').select_option('floors')
     rows = page.locator('#libList .libitem')
     assert rows.count() == len(floors), (rows.count(), floors)

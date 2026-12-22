@@ -65,6 +65,12 @@ def check_skyranger(browser, url, open_viewer):
     assert p['line'].startswith('A long low curve'), p['line']
     assert 'leaves when the squad is out' in p['info'], p['info']
     assert page.locator('#landingPanel').is_hidden()
+    # Locate the landing footprint without changing the saved flight or dropping the selection.
+    page.locator('#skyrangerLocate').click()
+    assert page.evaluate("viewer.pickedZone()") == 'skyranger' and sky(page)['record'] is None
+    target = page.evaluate('viewer.controls.target.toArray()')
+    location = sky(page)['place']['location']
+    assert abs(target[1] - location[2] - 4) < 0.1, (target, location)
     # one Skyranger: no copy, cut or delete
     key(page, 'Delete'); assert hint_of(page).startswith('Not deleted: a map has one Skyranger'), hint_of(page)
     key(page, 'Control+c'); assert "It isn't copied: a map has one Skyranger" in hint_of(page), hint_of(page)

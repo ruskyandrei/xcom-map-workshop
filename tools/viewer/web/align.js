@@ -97,7 +97,7 @@ export function createAlign({ $, assemblyOf, copyablePieces, flashHint, floorBas
     $('alignPose').hidden = !gizmo.gridPiece;
     const pair = units.length >= 2;
     $('alignPair').hidden = !pair;
-    $('alignFold').textContent = pair ? 'to the target' : '';
+    $('alignFold').textContent = pair ? `${units.length} targets` : '';
     targetHelper.visible = pair;
     if (!pair) { setAlignTarget(null); return; }   // a chosen target lasts while two or more stay selected
     targetHelper.box.copy(unitBox(ref));

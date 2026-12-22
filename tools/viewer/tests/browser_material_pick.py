@@ -164,7 +164,11 @@ def check_material_pick(browser, url, open_viewer_=open_viewer):
         out[word] = choose_card(page, pid, 'top')
     # the eyedropper: face 2's row picked, I, a click on a game piece whose material a wall's face takes
     page.evaluate('id => viewer.select(id)', wall)
-    page.locator('#wallFaceB .facetext').click()
+    page.locator('#wallFaceRows [data-face=A]').click()
+    page.locator('#wallFaceA .facetext').click()
+    assert page.evaluate('viewer.zoneActive()') == {'id': wall, 'zone': 'A.surface'}
+    page.locator('#wallFaceRows [data-face=B]').click()
+    assert page.locator('#wallFaceA').is_hidden() and page.locator('#wallFaceB').is_visible()
     assert page.evaluate('viewer.zoneActive()') == {'id': wall, 'zone': 'B.surface'}
     offered, refused = page.evaluate(SECTIONS)
     assert offered and refused, (offered, refused)

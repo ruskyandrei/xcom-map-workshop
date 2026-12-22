@@ -1,7 +1,7 @@
 """Piece edits, groups, alignment and cover checks for browser_smoke.py."""
 from collections import Counter
 
-from browser_common import CAMERA, drag_handle, look_down, set_snap, settled, skip, type_pose
+from browser_common import CAMERA, drag_handle, look_down, set_snap, settled, skip, type_pose, library_filters, open_damage
 from browser_buildings import check_floor_on_no_collision, check_floor_paste
 
 
@@ -38,6 +38,7 @@ def check_disappearing_prop(page, find, pl, fields, glass):
     """A moving van door disappears. Its Damage panel explains Delete without B breaking the linked van."""
     door = page.evaluate(find, pl + 'XComDestructibleActor_17')
     assert page.evaluate(fields, door)['Destructible'] == 'Yes'
+    open_damage(page)
     assert page.locator('#pieceBreakBox').is_visible() and page.locator('#pieceBroken').is_visible()
     assert page.locator('#pieceBreak').is_disabled() and page.locator('#pieceRepair').is_disabled()
     assert not page.locator('#pieceBlastSize').is_visible() and not page.locator('#pieceFurtherRow').is_visible()
@@ -748,6 +749,11 @@ def check_align(page):
     c = next(k for k in free[1:] if k != b)
     page.evaluate('([a, b]) => { viewer.select(a); viewer.select(b, true); }', [a, b])
     assert page.locator('#alignBox').is_visible()
+    # Red X, blue Y, green Z and a neutral Turn label.
+    colours = page.evaluate(r"""() => [...document.querySelectorAll('#alignPair .axis')].map(label =>
+        getComputedStyle(label).color.match(/\d+/g).map(Number))""")
+    assert len(colours) == 4 and [row.index(max(row)) for row in colours[:3]] == [0, 2, 1], colours
+    assert max(colours[3]) - min(colours[3]) < 30, colours
     target = page.locator('#alignTarget')
     assert target.input_value() == b and '(last picked)' in target.locator('option:checked').inner_text()
     assert target.locator('option').count() == 2
@@ -878,6 +884,7 @@ def check_blocker(page, recipe, count, cx, cy, drawn):
     latest version, and back to high cover keeps its own."""
     page.evaluate('viewer.select(null)')
     page.keyboard.press('p')
+    library_filters(page)
     page.locator('#libKind').select_option('Invisible')
     page.locator('.libitem[data-id="cover-block"]').click()
     page.mouse.move(cx, cy)
@@ -921,6 +928,7 @@ def check_cover(page):
     count = page.evaluate('viewer.roots.size')
     page.evaluate('viewer.select(null)')
     page.keyboard.press('p')
+    library_filters(page)
     page.locator('#libKind').select_option('Invisible')
     names = page.locator('.libitem strong').all_inner_texts()
     assert sorted(names) == ['Cover block', 'Invisible floor', 'Invisible ladder'], names     # (the ladder: browser_ladders.py)
@@ -1063,6 +1071,7 @@ def check_cover(page):
     # the invisible floor: no height or cover to set, a thin plate under its location
     page.evaluate('viewer.select(null)')
     page.keyboard.press('p')
+    library_filters(page)
     page.locator('#libKind').select_option('Invisible')
     page.locator('.libitem[data-id="invisible-floor"]').click()
     # the ground's collision (collision.json), asked for as the entry is chosen: the floor goes 1 unit over it

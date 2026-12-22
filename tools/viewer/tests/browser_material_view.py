@@ -187,13 +187,21 @@ def check_draft(page, stamp):
     assert info(page)['edit']['normal'] == {'green': 'directx', 'by': 'given'} and info(page)['undo'] == 1
     key(page, 'Control+z')
     assert info(page)['edit']['normal']['green'] == 'opengl' and info(page)['undo'] == 0
-    # a size: the colour's next smaller one, its cost on its button
-    sizes = page.locator('#assetPanel .matslot[data-role="colour"] .costseg button')
-    page.wait_for_function("() => document.querySelectorAll('#assetPanel .matslot[data-role=\"colour\"] .costseg button').length > 1", timeout=60000)
-    assert all(sizes.nth(k).locator('small').inner_text() for k in range(sizes.count()))
-    other = next(k for k in range(sizes.count()) if sizes.nth(k).get_attribute('aria-pressed') == 'false')
-    label = sizes.nth(other).inner_text()
-    sizes.nth(other).click()
+    # A clean inspector shows filled channels. A file drag reveals all five valid targets.
+    page.evaluate("""() => {const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(new File(['test'], 'new.png', {type:'image/png'}));
+        document.querySelector('#assetPanel').dispatchEvent(new DragEvent('dragenter', {dataTransfer, bubbles:true}));}""")
+    assert page.locator('#assetPanel .matslot:visible').count() == page.locator('#assetPanel .matslot').count()
+    page.evaluate("document.querySelector('#assetPanel').dispatchEvent(new DragEvent('dragleave', {bubbles:true}))")
+    assert not page.locator('#assetPanel .matslot.optional:visible').count()
+    # The colour channel's size selector lists memory costs.
+    sizes = page.locator('#assetPanel .matslot[data-role="colour"] .matsize')
+    sizes.wait_for(timeout=60000)
+    labels = sizes.locator('option').all_text_contents()
+    assert all(' px · ' in label for label in labels)
+    other = next(i for i in range(len(labels)) if str(i) != sizes.input_value())
+    label = labels[other]
+    sizes.select_option(str(other))
     chosen = info(page)['edit']['sizes']['colour']
     assert str(chosen[0]) in label, (chosen, label)
     page.wait_for_function(f"() => {INFO}?.drawnNow && {INFO}.page.weight.textures.some(t => t.role === 'colour' && t.size[0] === {chosen[0]})", timeout=120000)
@@ -438,18 +446,20 @@ def check_material_cards(page, of, stamp, folder):
     page.wait_for_selector('#openAssetDialog:not([hidden])', timeout=20000)
     page.wait_for_function("() => viewer.assetWindow.count !== null", timeout=30000)
     page.evaluate("() => viewer.assetWindow.setChip('materials')")
-    # (the line under the chips is the Materials chip's own, not the models')
-    place = page.locator('#openAssetPlace').inner_text()
+    # The search tip describes the Materials scope.
+    place = page.locator('#openAssetFilter').get_attribute('title')
     assert place.startswith('A material') and '.glb' not in place, place
     card = lambda key: page.locator(f'#openAssetCards .card[data-id="{key}"]')     # noqa: E731
     act = lambda label: page.locator('#openAssetActs button', has_text=label).first      # noqa: E731
     before = {m['id'] for m in page.evaluate(MATERIALS)}
     card(f'material:{of}').click()
+    page.locator('#openAssetActs .fileactions summary').click()
     act('Duplicate').click()
     page.wait_for_function(f"ids => ({MATERIALS})().then(ms => ms.some(m => !ids.includes(m.id)))", arg=sorted(before), timeout=30000)
     copy = next(m for m in page.evaluate(MATERIALS) if m['id'] not in before)
     name = f'Smoke{stamp} copy renamed'
     card(f'material:{copy["id"]}').click()
+    page.locator('#openAssetActs .fileactions summary').click()
     act('Rename').click()
     box = page.locator('#openAssetActs input.prefabrename')
     box.fill(name)
@@ -457,6 +467,7 @@ def check_material_cards(page, of, stamp, folder):
     page.wait_for_function(f"([id, name]) => ({MATERIALS})().then(ms => ms.some(m => m.id === id && m.name === name))",
                            arg=[copy['id'], name], timeout=30000)
     card(f'material:{copy["id"]}').click()
+    page.locator('#openAssetActs .fileactions summary').click()
     act('Delete').click()
     act('Delete it').click()
     page.wait_for_function(f"id => ({MATERIALS})().then(ms => !ms.some(m => m.id === id))", arg=copy['id'], timeout=30000)
@@ -469,6 +480,7 @@ def check_material_cards(page, of, stamp, folder):
     page.evaluate("() => viewer.assetWindow.setChip('materials')")
     card(f'material:{copy["id"]}').click()
     with page.expect_download() as download:
+        page.locator('#openAssetActs .fileactions summary').click()
         act('Export').click()
     bundle = folder / download.value.suggested_filename
     download.value.save_as(str(bundle))
@@ -671,6 +683,7 @@ def check_card_delete(page, first, made, crate):
     page.wait_for_function("() => viewer.assetWindow.count !== null", timeout=30000)
     page.evaluate("() => viewer.assetWindow.setChip('materials')")
     card(f'material:{first["id"]}').click()
+    page.locator('#openAssetActs .fileactions summary').click()
     act('Delete').click()
     act('Delete it').click()
     page.wait_for_function(f"id => ({MATERIALS})().then(ms => !ms.some(m => m.id === id))", arg=first['id'], timeout=30000)

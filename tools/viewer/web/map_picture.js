@@ -80,6 +80,8 @@ export function createMapPicture({ els, api = pictureApi, onUse, onRemove, grabV
   const say = (message, warn = false) => { els.status.textContent = message; els.status.hidden = !message; els.status.classList.toggle('warn', warn); };
   function update() {
     els.use.disabled = busy || !source;
+    els.use.hidden = !source;
+    els.form.classList.toggle('cropping', Boolean(source));
     els.remove.disabled = busy || !context?.own;
     els.take.hidden = !grabView;
     els.empty.hidden = Boolean(source);
@@ -259,7 +261,7 @@ export function createMapPicture({ els, api = pictureApi, onUse, onRemove, grabV
     } catch (error) { say(`The picture was not removed: ${error.message}`, true); }
     finally { busy = false; if (context) update(); }
   };
-  els.close.onclick = hide;
+  els.close.onclick = els.form.querySelector('#mapPictureDone').onclick = hide;
   els.root.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); hide(); } });
 
   return {
@@ -269,9 +271,7 @@ export function createMapPicture({ els, api = pictureApi, onUse, onRemove, grabV
       context = { id: project.id, name: project.name, map, own: own ?? null, borrow };
       source = null; frame = null; busy = false;
       els.title.textContent = `Map picture of ${project.name}`;
-      els.note.textContent = 'The picture of the map on the game\'s mission screens. Long War Rebalance 3 shows a map\'s own picture; '
-        + 'plain Enemy Within and earlier Long War versions don\'t look for one. Choose an image or drop one here, then set the frame: '
-        + 'the Build writes the picture into the map.';
+      els.note.textContent = 'Custom mission pictures require Long War Rebalance 3.';
       say('');
       update();
       els.root.hidden = false;

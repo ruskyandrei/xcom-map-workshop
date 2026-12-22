@@ -211,9 +211,11 @@ export function createMapGrid({ $, alongLine, boxOf, controls, flashHint, gizmo,
     panel.hidden = !gridTool;
     if (!gridTool) return;
     const own = ownSize(), rule = gridRule();
+    $('gridAxes').hidden = !own || !rule;
     if (!own || !rule) { $('gridSize').textContent = 'This view has no map grid to change.'; $('gridHow').textContent = ''; $('gridGroundRow').hidden = true; $('gridNotes').hidden = true; return; }
     const [nx, ny, nz] = dims, same = dims.every((v, k) => v === own.dims[k]);
-    $('gridSize').textContent = `${nx} × ${ny} tiles, ${nz} level${nz === 1 ? '' : 's'}${same ? ': the map\'s own' : ` (the map's own: ${own.dims[0]} × ${own.dims[1]} × ${own.dims[2]})`}.`;
+    $('gridAxes').querySelectorAll('b').forEach((node, i) => { node.textContent = [nx, ny, nz][i]; });
+    $('gridSize').textContent = same ? 'Original size · tiles and levels' : `Original · ${own.dims.join(' × ')}`;
     $('gridHow').textContent = cleared || generated()
       ? 'Drag red for X, blue for Y or green for height. Resize in whole tiles and levels. The near corner stays fixed. Your placements don’t move.'
       : 'Drag a handle to make the map larger: red along X and blue along Y by whole tiles, green higher by whole levels. It can\'t be smaller or lower than the map\'s own: clear the map for that.';

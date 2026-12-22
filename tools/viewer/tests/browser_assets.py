@@ -124,6 +124,7 @@ def check_import(page, good):
     ids = [m['id'] for m in listing(page)['models']]
     before = len(ids)
     import_file(page, good)
+    page.locator('#assetImportFound details summary').click()
     found = page.locator('#assetImportFound').inner_text()
     for row in ('Size', 'Triangles', 'Materials', 'Collision', 'Light'):
         assert row in found, (row, found)
@@ -265,12 +266,17 @@ def check_build(page):
     page.wait_for_function('() => viewer.project()?.revision === 1 && !viewer.project().dirty', timeout=60000)
     key(page, 'Control+b')
     page.wait_for_selector('#buildWeight:not([hidden])', timeout=120000)
+    page.locator('#buildWeight summary').click()
     forecast = page.locator('#buildWeight').inner_text()
-    assert 'a forecast' in forecast and NAME in forecast and 'about' in forecast, forecast
+    assert 'a forecast' in forecast.lower() and NAME in forecast and '≈' in forecast, forecast
+    page.locator('#buildWeight summary').click()
     page.locator('#buildOptionsOk').click()
     page.wait_for_selector('#buildClose:not([hidden])', timeout=900000)
+    page.locator('#buildResultWeight summary').click()
     measured = page.locator('#buildResultWeight').inner_text()
-    assert 'measured in the built map' in measured and NAME in measured and 'of the map' in measured, measured
+    assert 'Estimated' in measured and NAME in measured and 'of map file' in measured, measured
+    page.locator('#buildResultWeight [data-rank=disk]').click()
+    assert 'MB' in page.locator('#buildResultWeight .weightrank').first.inner_text()
     page.locator('#buildClose').click()
     # Build options again: the forecast asked of the document as the Build reads it (its records' own ids, the map),
     # so the unchanged placement's light is the build's just made (KB-194)
@@ -336,9 +342,8 @@ def check_saved_follows(page, aid):
     assert after['flags'].get('Blocks walking') is False, after
     # its collision None, saved: the placement collides no more
     open_model(page, aid)
-    page.locator('#assetPanel summary', has_text='Collision').click()
-    fold = page.locator('#assetPanel details', has=page.locator('summary', has_text='Collision'))
-    fold.locator('.seg button', has_text='None').first.click()
+    page.locator('#assetPanel button', has_text='Show collision').click()
+    page.locator('#assetPanel [aria-label="Collision mode"]').select_option('none')
     page.wait_for_function("() => viewer.assetView.info().edit.collision.mode === 'none'", timeout=10000)
     key(page, 'Control+s')
     page.wait_for_function(f"() => viewer.assetView.info()?.revision === {revision + 2} && !viewer.assetView.info().dirty", timeout=60000)
@@ -371,6 +376,7 @@ def check_refused_and_restore(page, bad, aid, errors):
     # deleted from its card, under Deleted, restored
     page.locator(f'#openAssetCards .card[data-id="{aid}"]').click()
     seen = len(errors)
+    page.locator('#openAssetActs .fileactions summary').click()
     page.locator('#openAssetActs button', has_text='Delete').click()
     page.locator('#openAssetActs button', has_text='Delete it').click()
     page.wait_for_function(f"async () => !(await (await fetch('/assets/models.json', {{ cache: 'no-store' }})).json()).models.some(m => m.id === {aid!r})",
@@ -381,7 +387,8 @@ def check_refused_and_restore(page, bad, aid, errors):
     assert len(gone) <= 1, errors[seen:]
     for k in reversed(gone):
         errors.pop(k)
-    page.locator('#openAssetChips button', has_text='Deleted').click()
+    page.locator('#openAssetFilters summary').click()
+    page.locator('#openAssetMore button', has_text='Deleted').click()
     page.locator('#openAssetCards .card.deletedcard', has_text=aid).first.click()
     page.locator('#openAssetActs button', has_text='Restore').click()
     page.wait_for_function(f"async () => (await (await fetch('/assets/models.json', {{ cache: 'no-store' }})).json()).models.some(m => m.id === {aid!r})",
@@ -453,6 +460,7 @@ def check_dropped(page, good):
     page.wait_for_selector('#assetImportDialog:not([hidden])', timeout=20000)
     page.wait_for_function("() => !document.querySelector('#assetImportFound').hidden", timeout=120000)
     assert 'smoke-dropped.glb' in page.locator('#assetImportDialog').inner_text()
+    page.locator('#assetImportFound details summary').click()
     assert 'Collision' in page.locator('#assetImportFound').inner_text()
     page.locator('#assetImportCancel').click()
     page.wait_for_selector('#assetImportDialog', state='hidden', timeout=20000)
@@ -483,6 +491,7 @@ def check_reimport(page, folder):
     assets_side(page)
     page.locator(f'#openAssetCards .card[data-id="{aid}"]').click()
     with page.expect_file_chooser() as chooser:
+        page.locator('#openAssetActs .fileactions summary').click()
         page.locator('#openAssetActs button', has_text='Reimport').click()
     chooser.value.set_files(str(second))
     page.wait_for_selector('#assetImportDialog:not([hidden])', timeout=20000)
@@ -527,9 +536,12 @@ def check_tiles(page, aid):
     page.wait_for_function("() => viewer.assetView.info().tilesDrawn === 'boxes|24|0'", timeout=60000)
     assert page.evaluate("() => !document.querySelector('#editTiles').hidden && document.querySelector('#editTiles').classList.contains('on')")
     assert 'Tiles view' in page.locator('#dragHint').inner_text()
-    page.locator('#assetPanel summary', has_text='Collision').click()
-    page.locator('#assetPanel .seg button', has_text='Hulls').click()
+    page.locator('#assetPanel button', has_text='Show collision').click()
+    page.locator('#assetPanel [aria-label="Collision mode"]').select_option('hulls')
+    page.locator('#assetPanel button', has_text='Show tiles').click()
     page.wait_for_function("() => viewer.assetView.info().tilesDrawn === 'hulls||0'", timeout=60000)
+    counts = page.evaluate('viewer.assetView.info().tiles.counts')
+    assert page.locator('#assetPanel .tilecounts strong').all_inner_texts() == [str(counts[k]) for k in ('filled', 'partly', 'covered')]
     key(page, 'r')
     page.wait_for_function("() => viewer.assetView.info().tilesDrawn === 'hulls||1'", timeout=60000)
     assert abs(page.evaluate('() => viewer.assetView.info().turned') + 3.14159 / 2) < 0.01
@@ -669,6 +681,7 @@ def check_prefab_material_export(page, folder):
                                                        buffer=json.dumps(doc).encode()))
     page.locator(f'#openPrefabCards .card[data-id="{pid}"]').click()
     acts = page.locator('#openPrefabActs')
+    acts.locator('.fileactions summary').click()
     export = acts.get_by_role('button', name='Export', exact=True)
     export.click()
     box = acts.locator('.exportwith input')
@@ -694,6 +707,7 @@ def check_exchange(ctx, page, aid, folder):
     assets_side(page)
     page.locator(f'#openAssetCards .card[data-id="{aid}"]').click()
     with page.expect_download() as download:
+        page.locator('#openAssetActs .fileactions summary').click()
         page.locator('#openAssetActs button', has_text='Export').click()
     bundle = folder / download.value.suggested_filename
     download.value.save_as(str(bundle))
@@ -911,7 +925,7 @@ def check_lightmap(page):
     assert lm['edges']['boundary'] > 0 and lm['drawn'] >= 1 and lm['error'] is None, lm
     assert page.evaluate("() => document.querySelector('#editLightmap').classList.contains('on')")
     assert 'Lightmap view' in page.locator('#dragHint').inner_text()
-    page.locator('#assetPanel summary', has_text='Light').click()
+    assert page.locator('#assetPanel .lightplots').is_visible()
     # (the panel is drawn again as the layout comes: a click on a button it has just replaced is tried again)
     for _ in range(5):
         page.locator('#assetPanel .seg button', has_text='0.8').click()
@@ -919,7 +933,7 @@ def check_lightmap(page):
         if asset_info(page)['edit']['light']['density'] == 0.8:
             break
     page.wait_for_function("() => viewer.assetView.info().lightmap?.density === 0.8", timeout=60000)
-    assert 'Lightmap at 0.8 texels a unit' in page.locator('#assetPanel').inner_text()
+    assert 'Lightmap at 0.8 texels a unit' in page.locator('#assetPanel .lightplots').get_attribute('title')
     key(page, 'Control+z')
     key(page, 'Shift+N')
     page.wait_for_function('() => viewer.assetView.info().lightmap === null', timeout=10000)
@@ -1012,7 +1026,7 @@ def check_bake(page, other):
     # the Tiles view reads its build's tiles, and says so
     key(page, 'Shift+I')
     page.wait_for_function('() => viewer.assetView.info().builtTiles !== null', timeout=20000)
-    assert 'Bake preview\'s build made them' in page.evaluate("() => document.querySelector('#assetPanel').textContent")
+    assert 'Built tiles · Bake preview' in page.locator('#assetPanel').inner_text()
     key(page, 'Shift+N')
     # stale after a size change (the top handle dragged), current again on undo
     key(page, 'h')

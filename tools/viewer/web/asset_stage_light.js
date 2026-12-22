@@ -264,7 +264,8 @@ export function createStageLight({ $, camera, controls, renderer, world, stage, 
     colour.disabled = bright.disabled = !t.on;
     void readOnly;
     return [el('div', { className: 'row testlight' }, el('label', { className: 'check' }, on, ' Test light'), colour, bright),
-            el('p', { className: 'lightnote', textContent: mapMode() ? stageWords('map', mapName()) : stageWords('stage', mapName()) })];
+            el('p', { className: 'lightnote', title: mapMode() ? stageWords('map', mapName()) : stageWords('stage', mapName()),
+              textContent: mapMode() ? `As in ${mapName()} · excludes scenery and lamps` : 'Stage sun · T to turn' })];
   }
 
   /** The test hooks': where on the screen a ring of the sun's gizmo is nearest the camera ('Y' its heading's, 'X' its

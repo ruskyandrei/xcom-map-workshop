@@ -243,9 +243,9 @@ export function foundNote(check) {
 
 export const PART_WORDS = { texture: 'pictures', mesh: 'meshes', light: 'light', material: 'materials', effect: 'effects and sounds' };
 /** The cheapest remedy of a warning in words. */
-export function remedyWords(remedy) {
+export function remedyWords(remedy, memory = mb) {
   if (!remedy) return '';
-  const saves = `about ${mb(remedy.saves)}`;
+  const saves = `about ${memory(remedy.saves)}`;
   if (remedy.what === 'light') return remedy.density ? `Its light at density ${remedy.density} saves ${saves}.` : `Its light at half its density saves ${saves}.`;
   if (remedy.what === 'pictures') return `Its pictures at half their size save ${saves}.`;
   if (remedy.what === 'sizes') return `Placed at one size, not ${remedy.sizes}, it saves ${saves}.`;
@@ -254,7 +254,7 @@ export function remedyWords(remedy) {
 /** The box's words (asset_weight.py's record): { head, sub, tag, figures [{big, small, hot}], bar [{kind, share}],
  *  rows [{id, name, placed, meshes, disk, memory}], more (the count past the rows shown), note, warn {words, id, name}
  *  or null }. `names`: {id: name} the page knows (a measured box names none of its own); `top`: rows shown (null: all). */
-export function boxWords(box, { names = {}, top = null } = {}) {
+export function boxWords(box, { names = {}, top = null, memory = mb } = {}) {
   if (!box) return null;
   const nameOf = a => a.name ?? names[a.id] ?? a.id;
   const measured = box.state === 'measured';
@@ -284,11 +284,11 @@ export function boxWords(box, { names = {}, top = null } = {}) {
   let warn = null;
   if (box.warn) {
     const heavy = assets.find(a => a.id === box.warn.id);
-    const name = box.warn.name ?? heavy?.name ?? names[box.warn.id] ?? box.warn.id;
+    const name = heavy?.paint ? 'Painted ground' : box.warn.name ?? heavy?.name ?? names[box.warn.id] ?? box.warn.id;
     const part = heavy ? Object.entries(heavy.bytes ?? {}).sort((a, b) => b[1] - a[1])[0]?.[0] : null;
     warn = { id: box.warn.id, name,
-             words: `More than the ${mb(box.limit, 0)} of custom art the editor advises for one map: the game holds all of it for the whole battle. `
-               + `Heaviest: ${name}, about ${mb(box.warn.memory)}${part ? `, most of it ${PART_WORDS[part] ?? part}` : ''}. ${remedyWords(box.warn.remedy)}` };
+             words: `More than the ${memory(box.limit, 0)} of custom art the editor advises for one map: the game holds all of it for the whole battle. `
+               + `Heaviest: ${name}, about ${memory(box.warn.memory)}${part ? `, most of it ${PART_WORDS[part] ?? part}` : ''}. ${remedyWords(box.warn.remedy, memory)}` };
   }
   return { head: 'Your assets', sub: measured ? 'measured in the built map' : plural(assets.length, 'asset'),
            tag: measured ? (box.since ? `${change(box.since.disk)} since the last build` : '') : 'a forecast',

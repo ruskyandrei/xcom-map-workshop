@@ -399,18 +399,27 @@ def check_first_open(browser, url, project_id=None, cold_url=None):
 
 def check_live_matches(page):
     """Typing only filters. Arrows and clicks select and frame actors without closing the list."""
+    def view():
+        return page.evaluate('[viewer.gizmo.active, viewer.controls.target.toArray()]')
+
+    def same_view(expected):
+        # OrbitControls can change the last floating-point bit of a framed target on the next draw.
+        actual = view()
+        assert actual[0] == expected[0], (actual, expected)
+        assert all(abs(a - b) < 1e-9 for a, b in zip(actual[1], expected[1])), (actual, expected)
+
     page.keyboard.press('Control+f')
     query = page.locator('#actorQuery')
     results = page.locator('#actorResults')
     rows = results.get_by_role('option')
-    before = page.evaluate('[viewer.gizmo.active, viewer.controls.target.toArray()]')
+    before = view()
     query.fill('  x ')
     assert results.is_hidden() and page.is_hidden('#actorMiss') and rows.count() == 0
     query.fill('xc')
     count = int(page.locator('#actorCount').inner_text().split()[0])
     assert count > 50 and 0 < rows.count() < count
     assert query.get_attribute('aria-expanded') == 'true'
-    assert page.evaluate('[viewer.gizmo.active, viewer.controls.target.toArray()]') == before
+    same_view(before)
     assert results.bounding_box()['y'] >= query.bounding_box()['y'] + query.bounding_box()['height']
     assert results.bounding_box()['y'] + results.bounding_box()['height'] <= page.viewport_size['height']
     query.press('ArrowUp')
@@ -422,7 +431,7 @@ def check_live_matches(page):
     assert results.is_visible() and results.evaluate('el => el.scrollTop') == offset
     assert rows.nth(-2).get_attribute('aria-selected') == 'true'
     assert query.input_value() == 'xc' and page.locator('#actorQuery:focus').count()
-    before = page.evaluate('[viewer.gizmo.active, viewer.controls.target.toArray()]')
+    before = view()
     query.fill('NoSuchActor_999')
     assert page.is_visible('#actorMiss') and results.is_hidden() and rows.count() == 0
     query.fill('l')
@@ -431,7 +440,7 @@ def check_live_matches(page):
     assert results.is_visible()
     query.fill('ladder')
     assert rows.count() >= 2
-    assert page.evaluate('[viewer.gizmo.active, viewer.controls.target.toArray()]') == before
+    same_view(before)
     clicked = []
     for index in (0, 1):
         row = rows.nth(index)
@@ -440,13 +449,13 @@ def check_live_matches(page):
         assert query.input_value() == 'ladder' and results.is_visible()
         assert row.get_attribute('aria-selected') == 'true' and query.get_attribute('aria-activedescendant') == row.get_attribute('id')
         assert page.evaluate("viewer.roots.get(viewer.gizmo.active).userData.source.actor.split('.').at(-1)") == actor
-        clicked.append(page.evaluate('[viewer.gizmo.active, viewer.controls.target.toArray()]'))
+        clicked.append(view())
     assert clicked[1][1] != before[1] and clicked[0][1] != clicked[1][1]
     for key, index in (('ArrowUp', 0), ('ArrowDown', 1)):
         page.keyboard.press(key)
         assert results.is_visible() and page.locator('#actorQuery:focus').count()
         assert rows.nth(index).get_attribute('aria-selected') == 'true'
-        assert page.evaluate('[viewer.gizmo.active, viewer.controls.target.toArray()]') == clicked[index]
+        same_view(clicked[index])
     page.click('#selected')
     assert page.is_hidden('#actorSearch') and not rows.count()
     page.keyboard.press('Control+f')
@@ -459,24 +468,37 @@ def check_live_matches(page):
 
 
 def check_mesh_search(browser, url, page, errors):
-    """A displayed mesh name works both on the map and in a prefab saved from the match."""
-    def find(p, query):
+    """Find the same mesh by its displayed name and exact identifier in a map and a saved prefab."""
+    def find(p, query, keyboard=False):
         p.keyboard.press('Control+f')
-        p.fill('#actorQuery', query)
+        field = p.locator('#actorQuery')
+        field.fill(query)
         option = p.locator('#actorResults').get_by_role('option').first
-        assert option.locator('strong').inner_text() == 'Dumpster_A'
-        option.click()
-        assert p.is_visible('#actorSearch') and option.get_attribute('aria-selected') == 'true', query
-        p.keyboard.press('Escape')
+        assert option.locator('strong').inner_text() == 'Dumpster A', query
+        if keyboard:
+            assert field.get_attribute('aria-activedescendant') == option.get_attribute('id')
+            field.press('Enter')
+        else:
+            active = p.evaluate('viewer.gizmo.active')
+            option.hover()
+            assert option.get_attribute('title').splitlines()[0] == 'Dumpster_A'
+            assert p.evaluate('viewer.gizmo.active') == active
+            option.click()
+            assert p.is_visible('#actorSearch') and option.get_attribute('aria-selected') == 'true', query
+            field.press('Escape')
         assert p.is_hidden('#actorSearch'), query
-        return p.locator('#details h2').inner_text()
+        heading = p.locator('#details h2')
+        assert heading.inner_text() == 'Dumpster A'
+        assert heading.get_attribute('title') == 'Dumpster_A'
+        return p.evaluate('viewer.gizmo.active')
 
-    assert find(page, 'dUmPsTeR_a') == 'Dumpster_A'
+    assert find(page, 'Dumpster A') == find(page, 'dUmPsTeR_a', keyboard=True)
     assert 'dumpster' not in page.evaluate('viewer.roots.get(viewer.gizmo.active).userData.source.actor').lower()
     prefab = page.evaluate("name => viewer.savePrefab(name)", f'Mesh lookup {time.time_ns()}')
     assert page.evaluate('viewer.changes().total') == 0
     builder = open_viewer(browser, base(url) + '?prefab=' + prefab['id'], errors)
-    assert find(builder, 'umpste') == 'Dumpster_A'
+    selected = find(builder, 'umpste')
+    assert find(builder, 'Dumpster_A') == find(builder, 'Dumpster A', keyboard=True) == selected
     assert builder.evaluate('!viewer.dirty()')
     builder.close()
 
@@ -632,6 +654,89 @@ def check_find_defaults(browser, url):
     return dict(actor=short)
 
 
+def check_manager_selection(browser, url):
+    """Exercise folder, search and batch scopes. Intercept the export before it reaches the server."""
+    errors, requests = [], []
+    page = open_viewer(browser, base(url) + '?map=' + MAP, errors)
+    projects = [dict(id=str(i), name=f'Map {i}', map=MAP, revision=1, folder='City' if i < 4 else '',
+                     build=dict(revision=1, independent=i == 0, pairedCouncil=i == 4, imported=i == 5))
+                for i in range(8)]
+    projects[3]['build'] = None
+    projects[6]['building'] = True
+    projects[7]['build']['editorVersion'] = '1'
+    record = dict(folder='Older', name='Older', version=1, maps=[dict(project='0', mode='replace')])
+    page.route('**/manager.json', lambda route: route.fulfill(json=dict(
+        folders=['City'], projects=projects, editorVersion='2', install=dict(ready=False, why='Missing target'))))
+    page.route('**/manager/packs.json', lambda route: route.fulfill(json=dict(packs=[record])))
+
+    def intercept(route):
+        requests.append(route.request.post_data_json)
+        route.fulfill(json=dict(name='Block', packed=projects[:3], notes=[], skipped=[], folder='Block',
+                               version=1, size=64, zip='Block.zip'))
+
+    page.route('**/manager/pack', intercept)
+    find = page.locator
+    try:
+        page.click('#projectButton')
+        page.click('#projectManage')
+        city = '#managerList [data-folder="City"]'
+        page.click(city + ' .foldertoggle')
+        page.click('#managerShow [data-show=ready]')
+        page.click(city + ' input')
+        assert find(city + ' input').evaluate('e => document.activeElement === e')
+        assert '3 of 3 matches selected' in find(city).inner_text()
+        assert find('#managerCount').inner_text() == '3 selected · 3 hidden'
+        whole = find(city + ' .folderwhole')
+        assert whole.inner_text() == 'Whole folder (4)'
+        whole.press('Enter')
+        assert find('#managerCount').inner_text() == '4 selected · 4 hidden'
+        assert whole.inner_text() == 'Clear folder (4)'
+        whole.click()
+        assert find('#managerCount').inner_text() == '0 selected'
+        find('#managerSearch').fill('Map 2')
+        assert find('#managerList .mrow').count() == 1
+        whole.click()
+        assert find('#managerCount').inner_text() == '4 selected · 3 hidden'
+        whole.click()
+        find('#managerSearch').fill('')
+        page.click(city + ' input')
+        page.click('#managerShow [data-show=all]')
+        assert find(city + ' input').evaluate('e => e.indeterminate')
+        find('#managerAll').check()
+        assert find('#managerCount').inner_text() == '7 selected · 3 hidden'
+        find('#managerSearch').fill('City')
+        assert find('#managerList .mrow').count() == 4
+        find('#managerAll').check()
+        find('#managerSearch').fill('')
+        assert find(city + ' .foldertoggle').get_attribute('aria-expanded') == 'false'
+        page.click('#managerForm [data-job=install]')
+        assert find('#managerInstall').is_disabled() and 'Missing target' in find('#managerWhere').inner_text()
+        find('#managerAllModes').select_option('replace')
+        page.click('#managerForm [data-job=pack]')
+        find('#managerPackName').fill('Block')
+        for width, height in [(1280, 800), (800, 636), (1024, 768)]:
+            page.set_viewport_size(dict(width=width, height=height))
+            assert find('#managerPackName').input_value() == 'Block'
+            assert find('#managerPack').inner_text() == 'Export map pack (6)'
+            assert find('#managerCount').inner_text() == '8 selected · 4 hidden'
+            assert '3 hidden · included' in find('.pmscope').inner_text()
+            assert find('#managerPicked select').evaluate_all('rows => rows.every(e => e.value === "replace")')
+            assert find('#managerPicked .pmfixed').count() == 3
+        page.click('#managerPack')
+        find('#managerMessage .pmresult').wait_for()
+        assert requests[0]['modes'] == {'0': 'additional', '1': 'replace', '2': 'replace',
+                                         '4': 'replace', '5': 'additional', '7': 'replace'}
+        assert sorted(requests[0]['projects']) == sorted(requests[0]['modes'])
+        find('#managerPackChoice').select_option('Older')
+        assert find('#managerPack').is_disabled() and find('#managerPicked .pmwarn').is_visible()
+        find('#managerPicked select').select_option('additional')
+        assert find('#managerPack').is_enabled() and find('#managerPicked .pmfixed').is_visible()
+        assert not errors, errors
+        return len(projects)
+    finally:
+        page.close()
+
+
 def check_pack_notes(browser, url):
     """A large export's notes stay available without covering the controls. No files are packed or installed."""
     errors = []
@@ -650,6 +755,7 @@ def check_pack_notes(browser, url):
     page.locator('#projectManage').click()
     page.wait_for_selector('#managerList .mrow')
     page.locator('#managerAll').check()
+    page.locator('#managerForm [data-job="pack"]').click()
     page.locator('#managerPackName').fill('Harbour')
     page.locator('#managerPack').click()
     msg = page.locator('#managerMessage')
@@ -661,10 +767,10 @@ def check_pack_notes(browser, url):
 
     def check_fit():
         problems = msg.evaluate("""m => {
-          const box = e => e.getBoundingClientRect(), side = box(document.querySelector('.pmside'));
+          const box = e => e.getBoundingClientRect(), side = box(document.querySelector('#managerForm .mapfoot'));
           const b = box(document.querySelector('#managerPack')), notes = m.querySelector('.pmnotes');
           const list = box(document.querySelector('#managerList')), picked = document.querySelector('#managerPicked');
-          const bottom = Math.min(innerHeight, side.bottom, box(m).top);
+          const bottom = Math.min(innerHeight, side.bottom);
           return [
             b.top < side.top || b.bottom > bottom || b.left < side.left || b.right > Math.min(innerWidth, side.right)
               ? ['export', b.toJSON(), side.toJSON(), bottom] : null,
@@ -727,6 +833,7 @@ def check_pack_notes(browser, url):
 
 CHECKS = {'two-windows': ('twoWindows', check_two_windows), 'replace': ('replace', check_replace_confirmed),
           'pack-notes': ('packNotes', check_pack_notes),
+          'selection': ('selection', check_manager_selection),
           'waiting-save': ('waitingSave', check_failed_save_waits), 'build-binding': ('buildBinding', check_build_binding),
           'first-open': ('firstOpen', check_first_open)}
 

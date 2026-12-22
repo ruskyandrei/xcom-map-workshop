@@ -52,6 +52,7 @@ export function createMapSettings({ $, camera, gizmo, projectsAvailable, showPop
   // The window's controls as the project has the sound now
   function paint() {
     const mine = own(), editable = Boolean(mine && beds && projectsAvailable());
+    $('mapSoundSummary').textContent = mine ? 'Loading sounds…' : 'Unavailable';
     els.choice.disabled = els.volume.disabled = els.play.disabled = !editable;
     if (!mine) {
       els.note.textContent = data?.backgroundSound === undefined ? 'This export says nothing of the map\'s background sound: open the map again to export it anew.'
@@ -73,6 +74,8 @@ export function createMapSettings({ $, camera, gizmo, projectsAvailable, showPop
     els.volume.value = String(now.volume);
     els.volumeValue.textContent = volumeWords(now.volume);
     els.volume.disabled = !editable || now.cue === null;
+    $('mapSoundSummary').textContent = !now.cue ? 'None' : bedLabel(beds, now.cue) + ' · ' + volumeWords(now.volume);
+    $('mapSoundSummary').title = $('mapSoundSummary').textContent;
   }
   // A change, one undo step: the project's record for the choice and the volume in the window now
   function commit() {
@@ -92,6 +95,7 @@ export function createMapSettings({ $, camera, gizmo, projectsAvailable, showPop
     els.density.disabled = els.noHold.disabled = !editable;
     els.density.value = readable ? told?.alienDensity ?? '' : '';
     els.noHold.checked = readable && told?.holdTheLine === 'No';
+    $('mapLwrSummary').textContent = readable ? (els.density.value || 'Any size') + (els.noHold.checked ? ' · Hold off' : '') : 'Newer version';
     els.lwrNote.textContent = `What ${MAP_INFO_SINCE} and later is told of this map. It travels with the map in a map pack (Manage projects, Export map pack).`
       + (landingLines?.kind === 'ew' ? ' Plain Enemy Within reads none of it.' : '')
       + (!readable ? ' This project\'s was written by a newer editor: it is kept as saved, and this editor\'s Build leaves it out.' : '')
@@ -162,6 +166,7 @@ export function createMapSettings({ $, camera, gizmo, projectsAvailable, showPop
     els.root.hidden = false;
     sun.setSunWindow(true);
     identity.paint(); paint(); paintLwr(); paintAtmosphere(); paintSun();
+    $('mapSettingsTitle').textContent = 'Map settings · ' + (project?.doc.name || $('mapTitle').textContent || data.name);
     showAtmosphere();
     els.form.scrollTop = 0;
     $('mapSettingsDone').focus({ preventScroll: true });

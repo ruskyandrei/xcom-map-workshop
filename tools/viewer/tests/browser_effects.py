@@ -22,14 +22,16 @@ def check_effect_values(browser, url):
     fx = root('Emitter_38')
     page.evaluate(f'viewer.pickEffect({fx!r})')
     page.wait_for_selector('#effectValues:not([hidden])')
-    row = lambda name: page.locator('#effectValues .effectvalue').filter(has=page.locator('.name', has_text=name)).first
-    # (every saved parameter first, as saved; then what its system offers that it doesn't save)
-    names = page.locator('#effectValues .effectvalue .name').all_inner_texts()
-    assert names[:2] == ['Chunk_Color', 'Chunk_Brightness'] and 'Dust_Desaturation' in names, names
+    row = lambda name: page.locator(f'#effectValues [data-parameter="{name}"]')
+    # The short display names retain the exact particle parameter as a tooltip and binding.
+    assert row('Chunk_Color').locator('.name').inner_text() == 'Chunk Colour'
+    assert row('Chunk_Brightness').get_attribute('title') == 'Chunk_Brightness'
+    assert row('Dust_Desaturation').count() == 1 and not row('Dust_Desaturation').is_visible()
     page.locator('#effectValues input[type=checkbox]').uncheck()
     row('Chunk_Brightness').locator('input[type=number]').fill('3')
     row('Chunk_Brightness').locator('input[type=number]').press('Enter')
     page.wait_for_function("id => viewer.effectState(id).values?.parameters?.Chunk_Brightness === 3", arg=fx)
+    page.locator('#effectValues details > summary').click()
     row('Dust_Desaturation').locator('input[type=number]').fill('0.5')
     row('Dust_Desaturation').locator('input[type=number]').press('Enter')
     page.wait_for_function("id => viewer.effectState(id).values?.parameters?.Dust_Desaturation === 0.5", arg=fx)
@@ -83,6 +85,9 @@ def check_effect_values(browser, url):
     page.mouse.move(hx, hy); page.mouse.down(); page.mouse.move(hx + (hx - ox) * 0.3, hy, steps=6); page.mouse.up()
     outer = page.evaluate('id => viewer.effectState(id).values?.radiusMax', sound)
     assert outer and outer > 750, (outer, handles, page.evaluate('viewer.lightHandles()'))
+    assert page.locator('#effectValues .soundprofile').is_visible()
+    assert page.locator('#effectValues .valuepair input').count() == 2
+    page.locator('#effectRanges').check()
     pair = page.locator('#effectValues .valuepair').first.locator('input[type=number]')
     pair.nth(0).fill('0.5'); pair.nth(0).press('Enter')
     page.wait_for_function("id => viewer.effectState(id).values?.volume?.[0] === 0.5", arg=sound)
