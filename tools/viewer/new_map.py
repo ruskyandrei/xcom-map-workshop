@@ -428,9 +428,13 @@ def handle(imports, request):
     project_id = request.get('id') or str(uuid4())
     _, scene = catalogue.read_scene(entry['exportPath'])
     zone = spawns.own_landings(scene)[0]['zone']
+    # Use the Bar and Pier's unexplored colour in place of the multiplayer stage's black.
+    # Keep this editable on creation. Restoring the shared source must leave old projects alone.
+    unseen = [round(v / 255, 6) for v in (14, 18, 31, 255)]
     doc = dict(schema=documents.SCHEMA, schemaVersion=documents.SCHEMA_VERSION, id=project_id, name=plan['name'],
                mode='edit', nextSerial=1, source=source, output=plan['output'], overrides=[], added=[], groups=[],
                buildings=[], missions=[dict(record=0)], blankBase=plan['blankBase'], mapIdentity=plan['mapIdentity'],
+               atmosphere=dict(postProcess=dict(XComFogOfWarColor=unseen)),
                landingZones=[dict(zone, id='start', ew=True)])
     store.save(project_id, doc, 0)
     ready = dict(plan['requirements'], package=True, exported=True, ready=True, sha256=entry['sha256'])

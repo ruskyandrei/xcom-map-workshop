@@ -37,6 +37,7 @@ class BlankCommand(fx.Computer):
         self.assertEqual(shown.exception.code, 0)
         self.assertIn('Skyranger or Rope', out.getvalue())
         self.assertIn('5 to 256 tiles', ' '.join(out.getvalue().split()))
+        self.assertIn('blue fog of war', ' '.join(out.getvalue().split()))
         self.assertNotIn('experimental', out.getvalue().lower())
         self.assertIn('generates mission names automatically', out.getvalue())
         self.assertNotIn('title', out.getvalue().lower())
@@ -152,6 +153,24 @@ class NewMap(unittest.TestCase):
         silent = package()
         self.assertIsNone(background_sound.background_sound(silent))
         self.assertFalse(silent.refs(silent.own(seq, 'SequenceObjects')))
+
+    def test_new_map_fog_survives_generation_and_is_editable(self):
+        workspace_server.start(self.ws, ports=[8794])
+        self.command('blank', 'Harbour', '--key', 'dock', '--size', '16', '16', '8')
+        folder = map_runs.map_of(self.ws, 'dock')
+        def colours():
+            members = self.command('settings', 'show', 'dock')['atmosphere']['members']
+            return {m['member']: m['value'] for m in members}
+        expected = {'postProcess.XComFogOfWarColor': [0.054902, 0.070588, 0.121569, 1.0]}
+        self.assertEqual(colours(), expected)
+        folder.generator.write_text("def generate(ctx):\n    ctx.doc.colour(Scene_Desaturation=0.1)\n",
+                                    encoding='utf-8', newline='\n')
+        self.command('generate', 'dock')
+        self.assertEqual(colours(), {**expected, 'postProcess.Scene_Desaturation': 0.1})
+        folder.generator.write_text("def generate(ctx):\n    ctx.doc.colour(XComFogOfWarColor=None)\n",
+                                    encoding='utf-8', newline='\n')
+        self.command('generate', 'dock')
+        self.assertNotIn('postProcess.XComFogOfWarColor', colours())
 
     def test_new_map_ground_keeps_startup_routes(self):
         workspace_server.start(self.ws, ports=[8794])

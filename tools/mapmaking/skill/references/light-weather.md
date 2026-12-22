@@ -25,6 +25,15 @@ to the playing grid. Check soldiers in sun and shade at each landing and near th
 edges in a fresh battle. The Game look does not show the game's lighting on moving units.
 Tactical fog of war and the atmosphere's height fog are separate.
 
+**Check background light before adding lamps.** In a baked build, look across the landing at
+a roof, a wall in shade and a path between lights. If those surfaces disappear even in sight,
+adjust the sky light and the sun or moon. If only unexplored terrain turns black, check
+`postProcess.XComFogOfWarColor` in `mapmaker settings show <key>`. New maps start with
+the Bar and Pier's dark blue. Older projects keep their saved settings. A generator can use
+`d.colour(XComFogOfWarColor=[0.054902, 0.070588, 0.121569, 1.0])` for that blue.
+`HaveSeenTintColor` controls previously explored terrain. Compare all three states in a
+fresh battle with fog of war on. The editor preview cannot show the squad's actual visibility.
+
 - **Start from a base whose light already fits** (see [base map](base-map.md)); far scenery keeps its baked light
   whatever the new time.
 - **Set the time first, by command:** `mapmaker settings time <key> <hours>` drives the editor's own time bar

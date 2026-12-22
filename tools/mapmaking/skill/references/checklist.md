@@ -5,6 +5,10 @@ or the picture that shows it. The pages beside this one say why each matters ([b
 [placement.md](placement.md), [cover-audit.md](cover-audit.md), [in-the-game.md](in-the-game.md)).
 
 - **Compiler:** no errors; read every warning kind, by code.
+- **Background light and fog of war.** Read the sky light and fog colours with
+  `mapmaker settings show <key>`. After a lighting bake, check an unlit route and the distant
+  outline from the landing. In battle, compare unseen terrain, a scouted area after moving away
+  and the same area in view. Keep those states distinct. See [light and weather](light-weather.md).
 - **Wait after the dropship intro.** Compare the startup tiles in `mapmaker check build <key>`
   (`coverage.tiles.rebuildQueued`) across builds. The count covers the main map's rebuild volumes.
   Mission scripts and streamed levels can add work. On cleared maps the Build can reuse stored tiles

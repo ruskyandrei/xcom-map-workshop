@@ -152,6 +152,7 @@ def add_command(commands):
                       description='Create an independent Abduction map from the installed game in this workspace only. '
                       'The editor generates mission names automatically. For LWR loadout text see settings identity --help. '
                       'The flat layout includes one editable landing zone with six soldier starts. '
+                      'New maps use the Bar map\'s blue fog of war. Check lighting and fog with settings show. '
                       'On LWR, inspect the original ground with mapmaker paint inspect <key> starter:ground. '
                       'Choose Skyranger or Rope in Landing zones. Change missions and resize the grid later '
                       'in the editor or set missions and stage in a generator. '

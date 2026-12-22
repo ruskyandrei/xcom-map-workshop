@@ -305,7 +305,8 @@ def generate(ctx):
 - **A landing, spawns and a mission that fit** the base's missions ([missions.md](references/missions.md)), and a
   chosen background sound.
 - **Light and weather that suit the brief** ([light-weather.md](references/light-weather.md)): `mapmaker settings
-  time <key> <hours>`, kept by every later generation. For experimental continuous rain on a New map use
+  time <key> <hours>`, kept by every later generation. Check the sky light in shade and the fog
+  of war beyond the squad's sight, especially at night. For experimental continuous rain on a New map use
   `mapmaker settings rain <key> on`. This includes rain audio, thunder and lightning flashes in game.
 - **Check the exact piece for cover.** The yellow *No cover* warning beside Flags means collision is off even
   though Gives cover is on. For cover, choose a [matching actor with collision](references/pieces.md#what-a-piece-does-in-battle)

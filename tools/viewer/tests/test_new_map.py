@@ -197,6 +197,8 @@ class NewMap(unittest.TestCase):
         self.assertEqual(first['id'], project_id)
         self.assertEqual(first['project'], self.store.load(project_id))
         self.assertEqual(first['project']['missions'], [{'record': 0}])
+        self.assertEqual(first['project']['atmosphere'], {
+            'postProcess': {'XComFogOfWarColor': [0.054902, 0.070588, 0.121569, 1.0]}})
         self.assertEqual(first['project']['blankBase']['version'], 2)
         self.assertEqual(first['project']['landingZones'], [
             dict(id='start', ew=True, location=[48, -144, 64], direction='north', kind='normal')])
