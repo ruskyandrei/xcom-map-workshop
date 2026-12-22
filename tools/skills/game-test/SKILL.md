@@ -216,8 +216,13 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
   and compare: a way round by another ladder reads more. Going down, the game's drops reach 10 storeys, so only a
   climb down from higher than that rules out a drop by height alone. A soldier left on a ladder's top tile blocks
   the next climb there. To identify a shorter descent, compare new `XGAction_ClimbLadder` instances with their
-  `m_kLadder` and `m_bAscending` during the move. Check `XGAction_DropDown` as well. If the action cannot be
-  identified, report the destination reached and leave the method of descent unclear.
+  `m_kLadder` and `m_bAscending` during the move. Check `XGAction_DropDown` as well.
+  If a short move finishes before the query, use the unclear check's retry. Aim first. Read
+  `getall WorldInfo TimeDilation`, set `WorldInfo TimeDilation 0.15` with the console's `set`
+  command, send the press and release separately and query the action immediately. Restore
+  the recorded value in a cleanup step even if the read fails, before saving or leaving the
+  battle. This caught a one-storey climb in a Wildfire test. If the action remains unidentified,
+  report the destination reached and leave the method of traversal unclear.
 - **Storeys**: `--floor 0` is the ground and the inside of a building (its roof is cut away for the pick); roofs and
   upper storeys need a higher one, and the game takes the ladder or stairs by itself. Read the height `aim` reports
   to see which storey a number is on that map. Aim at an upper storey from within about ten tiles. The count stops at

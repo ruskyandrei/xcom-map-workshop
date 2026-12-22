@@ -756,7 +756,8 @@ lightmap UV range by 2/62 lifted mean brightness along the join from 51.98 to 65
 nearby. Applied before relighting, the change let a single caster shade a four-block junction
 without repeating the shadow. The [starter drawing](../tools/bake/starter_draw.py) now applies
 that inset to assigned starter ground. [EXP-222](experiments/EXP-222-starter-ground-paint.md)
-found a continuous path across four planes. Unassigned ground retains the stock chart (KB-208).
+found a continuous path across four planes. Unassigned ground still used the stock chart
+in that test. See [F-1047](#toolchain) for the KB-208 fix.
 
 ### F-1007 · A starter road can retain the original actors and their stored routes
 
@@ -12714,14 +12715,47 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
 
 ## Toolchain
 
+### F-1049 · The experimental wall helper failed in play
+
+**Failed battle check** (22 December 2026, [EXP-236](experiments/EXP-236-release-battles.md#a-wall-and-invisible-high-cover)).
+Both high blocks obstructed movement and gave 50 cover on their north sides. A standard shot
+beside the wall retained both blocks. A distant blast destroyed the middle wall and left both
+blocks intact. The disposable game crashed immediately after a blast
+at the east wall. No post-break save exists. The cause is unconfirmed. Do not ship the
+meshless helper from F-1043. KB-1 retains the compiler warning and prop workaround.
+
+### F-1048 · A named ladder descent after save and load
+
+**Verified in play** (22 December 2026, [EXP-236](experiments/EXP-236-release-battles.md#wildfire)).
+After the combined Wildfire edits, actions identified ladders 10, 11 and 25 in both directions.
+Number 11 had no stored descent before rebuilding. A quicksave on 25's roof restored the soldier
+there. The action on the way down named that same ladder with `m_bAscending=False`. All three
+combined saves contained both ways on these ladders. The original, sight-only, blocks-only
+and combined battles all offered 19 ascents and 15 ladder descents. All four offered drops
+down on 5, 23, 26 and 27. No extra descent was lost. A prediction from the level alone
+does not settle the mission's final routes. KB-105 remains open for the top-only queue.
+
+### F-1047 · Starter movement and grass in LWR battles
+
+**Verified in play** (22 December 2026, [EXP-236](experiments/EXP-236-release-battles.md)).
+The six-soldier landing worked on the 45 × 54 blank and after growth from 26 × 34 to 37 × 41.
+A soldier walked onto a repaired stop and off it on each. On Quick, ordinary joins looked
+continuous but two dark patches remained near deployment. Choosing matching clear lightmap
+rectangles for six original planes removed both. On a fresh bake a prop's cutaway exposed a
+sharp corner where adjacent planes filled buried grass independently. Sharing light samples at
+the top edges reduced the largest measured step there from 60.33 to 0.69 on the 0–255 scale.
+The matched overhead and oblique views showed a continuous shadow. This closes KB-208 for
+the verified original LWR grass. Plain EW keeps its own lighting layout. The separate raised
+patch report in KB-210 remains open.
+
 ### F-1046 · Unassigned starter grass at lightmap joins
 
 **Verified in LWR builds and the viewer** (22 December 2026,
 [EXP-235](experiments/EXP-235-release-fix-checks.md)). Private drawing meshes with an inset top
 chart and padding for the bilinear samples gave matching means at the four unshadowed joins
 and four-plane junction. The Game preview needed the built corners too. A full bake with
-a prop near the join still needs a battle check for shadow placement. Plain EW keeps its
-original lighting layout. KB-208 remains open for those checks.
+a prop near the join needed a battle check for shadow placement. See F-1047 for the
+correction and matched game views. Plain EW keeps its original lighting layout.
 
 ### F-1045 · Current floor estimates and building readback
 
@@ -12754,7 +12788,8 @@ had one hit point, no area damage and only the invincible high block as its chil
 appeared once in the level and in the same three local columns out of eight. No reverse link was
 present. No battle established that adjacent column damage reaches the helper exclusively or that
 movement and cover update after a reload. KB-1 stays open. Builds retain the existing links and
-the compiler reports a dependent block without a parent prop.
+the compiler reports a dependent block without a parent prop. See F-1049 for the failed
+battle check of the experimental helper.
 
 ### F-1042 · Startup advice follows the effective grid
 
@@ -12773,6 +12808,7 @@ each. The work sets retained 12,486, 11,238 and 13,370 tiles respectively. World
 during the order change. Another pass added no volume. Two incomplete stored climbs and three startup
 route warnings remained in each build. A top queued without its foot has no safe ordering repair.
 Streamed volumes, mission changes and movement after loading a save are outside this test.
+See F-1048 for the subsequent live and saved comparisons.
 
 ### F-1040 · Missing steps on starter maps
 
@@ -12781,7 +12817,7 @@ blank, [starter routes](../tools/bake/starter_routes.py) added 214 ordinary step
 without changing old links, floor fields or other stores. Checking the final Quick and full packages
 reached all 2,430 destinations. The same test passed on 54 × 54, 37 × 41, 26 × 34 and an 18 × 19
 crop with four isolated stops. No second pass changed the result. This closes the stored gap
-in KB-209. No fresh deployment was attempted.
+in KB-209. F-1047 records the subsequent fresh deployments.
 
 ### F-1039 · Release checks on starter maps, ladders, cover and building floors
 

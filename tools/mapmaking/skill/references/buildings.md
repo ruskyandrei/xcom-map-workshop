@@ -353,7 +353,8 @@ this way:
     (`ladder-short`; at 48 or less the game plays the climb the wrong way).
   - It takes no donor, components, cover, light, flags, size, state or blasts; a pitch or roll is built as 0.
   - All three animations climb 1 to 10 storeys, onto invisible floors and onto a roof behind a parapet, and a shot
-    across it is not stopped. A climb down can't be told from a drop: plan ladders as routes up.
+    across it is not stopped. Plan ladders as routes up. Reaching the foot alone cannot tell a
+    climb down from a drop.
 - **A sized ladder** (`sizeBy` on Z) is drawn at its size and climbed from its foot to the floor its top reaches. It
   needs a floor at its new top (`ladder-climb` warns otherwise). Its climb can still end up to half a storey off, and
   one sized to a roof behind a parapet may stop up to a storey short: prefer a copied ladder of the right height.
@@ -362,4 +363,5 @@ this way:
   The writer puts affected original tops before their feet when both are queued. A missing stored link
   (`ladder-not-stored`) matters before rebuilding. A predicted loss afterwards (`ladder-lost`) can
   persist if the top alone is queued. Streamed volumes and mission-specific changes can affect the
-  actual order. In battle check a climb down separately from a drop, then check again after loading.
+  actual order. A battle can offer a drop even where a package predicts a climb down.
+  Watch the descent in battle and check again after loading.

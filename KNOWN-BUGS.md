@@ -31,21 +31,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   light and shadow textures and original plane transforms.
 - **Finding.** [F-1018](research/findings-register.md), [EXP-224](research/experiments/EXP-224-painted-surfaces.md).
 
-### KB-208 · Dark lines across the ground on a New map
-
-- **What happens.** A straight dark line can run along a join between starter planes. It crosses
-  the grass and any change of colour. The floor is continuous.
-- **Since.** Seen on 20 December 2026 with Workshop 0.11.1 and LWR 3.00.01. The original blank
-  mesh already samples the edge of its lighting.
-- **Workaround.** Rebuild flat LWR New maps. Quick and full builds now correct intact planes
-  without assigning paint. A prop casting across a join still needs an in-game shadow check.
-  Plain EW keeps its original layout pending verification.
-- **Cause.** The stock top's lightmap coordinates sample neighbouring dark texels. Insetting the
-  top's chart before lighting removed the line in a test package.
-- **Finding.** [F-1008](research/findings-register.md), [EXP-216](research/experiments/EXP-216-starter-ground-colours.md)
-  and [EXP-222](research/experiments/EXP-222-starter-ground-paint.md). The new package and preview
-  checks are in [EXP-235](research/experiments/EXP-235-release-fix-checks.md).
-
 ### KB-136 · A model that burned before it blew burns again after a load, as the game's own cars do
 
 - **What happens.** A model whose blast burns first (the car's, the large one) burns for a turn, then blows and leaves
@@ -79,7 +64,8 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 - **What happens.** A rebuild that queues a ladder top alone can still lose the descent.
   Rebuilding Wildfire with the current writer now preserves all 19 predicted descents after
-  sight and cover edits. The outcome in battle still needs verification. A drop may still work.
+  sight and cover edits. In the combined Wildfire battle, the three affected ladders worked in
+  both directions. The four drops in the save also occurred on unmodified Wildfire.
 - **Since.** Seen on 19 December 2026 in Workshop 0.11.1. The first affected version is unknown.
 - **Workaround.** Check every ladder on the built map. On the tested ship, centring the affected
   ladders on their existing tiles with Snap off put their tops first in the rebuild. Recheck the
@@ -90,7 +76,8 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Finding.** [F-426](research/findings-register.md#tiles-cover-and-placement),
   [EXP-180](research/experiments/EXP-180-wildfire-roof-sight.md) and the
   [separate controls](research/experiments/EXP-234-release-rechecks.md#ladders). See also
-  [F-1041](research/findings-register.md#toolchain) for the ordering correction.
+  [F-1041](research/findings-register.md#toolchain) for the ordering correction and
+  [EXP-236](research/experiments/EXP-236-release-battles.md#wildfire) for the live and saved routes.
 
 ### KB-76 · A battle on a large grid can stop before the first turn
 
@@ -121,10 +108,10 @@ line, and its finding in the [findings register](research/findings-register.md) 
   destroyed; a made wall passes its destruction on by damaging the pieces its parts list, which the block ignores.
   Letting the block take that damage would let ordinary shots break it too.
 - **Finding.** [F-143](research/findings-register.md) (found in
-  [EXP-88](research/experiments/EXP-88-review-fixes-in-game.md), check 1), which also names a fix to try: a hidden
-  helper prop with no collision in the wall's group that takes the block with it. The editor now
-  warns about groups with no parent prop. [F-1043](research/findings-register.md#toolchain)
-  describes the package trial and the missing battle check.
+  [EXP-88](research/experiments/EXP-88-review-fixes-in-game.md), check 1). The editor warns about
+  groups with no parent prop. The [experimental helper](research/experiments/EXP-236-release-battles.md#a-wall-and-invisible-high-cover)
+  failed its battle check. The disposable game crashed after the adjacent blast, before a
+  post-break save. Its cause is unconfirmed. The editor never adds that helper.
 
 ### KB-3: A moved or deleted piece leaves its separate light and decals behind
 
