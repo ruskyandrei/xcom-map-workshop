@@ -12714,6 +12714,22 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
 
 ## Toolchain
 
+### F-1039 · Release checks on starter maps, ladders, cover and building floors
+
+**Open** (22 December 2026, [EXP-234](experiments/EXP-234-release-rechecks.md)).
+The startup warning still misses a wide grid. On a fresh blank, adding only 214
+ordinary steps into and out of 18 isolated stops restored reciprocal reach in
+memory. Original planes still sample the dark edge of the lightmap. Cover blocks
+alone can change the predicted descent of three untouched Wildfire ladders.
+An invisible block linked only to a drawn wall still has no parent prop.
+
+The EXALT panel missed an added floor while a bush passed the compiler’s check.
+A copy in an added building produced a false cutaway note. Generated ground
+could lose a floor listing through its donor’s collision or gain a distant one
+when forced. The editor and written map disagreed on generated wall, slab and
+ground listings. These are offline results for KB-76, KB-209, KB-208, KB-105,
+KB-1, KB-55, KB-59, KB-52, KB-63 and KB-65. No change to the writer was made.
+
 ### F-1038 · A full compact map preserved tactical play and reload
 
 **Verified on one map** (21 December 2026, [EXP-233](experiments/EXP-233-compact-map-game-check.md)).

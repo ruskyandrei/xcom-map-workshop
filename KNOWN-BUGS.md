@@ -89,8 +89,9 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ### KB-105 · Rebuilding a wide roof can cost an untouched ladder its way down
 
-- **What happens.** After a change to roof sight and the addition of long cover blocks, Check build
-  predicts a climb up but no climb down on ladders away from the changed roof. A drop may still work.
+- **What happens.** Changing roof sight or adding long cover blocks can make Check build
+  predict a climb up but no climb down on distant ladders. Either edit alone reproduced
+  the prediction on Wildfire. A drop may still work.
 - **Since.** Seen on 19 December 2026 in Workshop 0.11.1. The first affected version is unknown.
 - **Workaround.** Check every ladder on the built map. On the tested ship, centring the affected
   ladders on their existing tiles with Snap off put their tops first in the rebuild. Recheck the
@@ -98,8 +99,9 @@ line, and its finding in the [findings register](research/findings-register.md) 
   Check startup access separately. The test build still lacks some links during the spawn check.
 - **Cause.** The game can rebuild tiles beyond the boxes used to select original ladders for
   ordering. Rebuilding the foot before the top can lose the link down.
-- **Finding.** [F-426](research/findings-register.md#tiles-cover-and-placement) and
-  [EXP-180](research/experiments/EXP-180-wildfire-roof-sight.md). The missing link is a prediction.
+- **Finding.** [F-426](research/findings-register.md#tiles-cover-and-placement),
+  [EXP-180](research/experiments/EXP-180-wildfire-roof-sight.md) and the
+  [separate controls](research/experiments/EXP-234-release-rechecks.md#ladders).
 
 ### KB-76 · A battle on a large grid can stop before the first turn
 
@@ -357,7 +359,8 @@ line, and its finding in the [findings register](research/findings-register.md) 
   (KB-55). Check the built floor and a route into the area before relying on the objective.
 - **Cause.** `holdTilesOf` (exalt_wiring.js) reads the export's `tactical.floorTiles` alone, while the compiler
   (`mission_edits` capture check) adds the project's floors (`floor_edits.added_floors`, `floor_now`).
-- **Finding.** None: read from the code (the EXALT branch's Codex review, its finding 14).
+- **Finding.** [F-1039](research/findings-register.md#toolchain),
+  [EXALT panel and compiler checks](research/experiments/EXP-234-release-rechecks.md#cover-and-objectives).
 
 ### KB-60: On plain EW, a kept Skyranger can be silent in a battle at a map's second or third landing
 
@@ -401,12 +404,13 @@ line, and its finding in the [findings register](research/findings-register.md) 
   decoration) and standing inside a building is not put on that building's floor lists by the Build, so the game's
   cutaway never hides it with its floor. A made shape (kind `shell`) is listed by its own collision; the older ground
   kind still goes by its donor's.
-- **Since.** Ground shapes (November 2026). Read from the code; not played.
+- **Since.** Ground shapes (November 2026). Confirmed in built package records on 22 December.
 - **Workaround.** Make the ground shape on a donor that collides.
 - **Cause.** `native_copy.list_made_walls` hands `buildings.rule` the donor, whose collision the rule tests; a ground
   shape's own copy always collides. A made copy set to hide with its floor (`hidesWithFloor`) is also measured by
   its donor's mesh at the copy's pose rather than its own box (`native_copy.list_forced`).
-- **Finding.** None: read in the made shapes branch's outside review (its finding 11's neighbours).
+- **Finding.** [F-1039](research/findings-register.md#toolchain),
+  [generated ground and forced floor lists](research/experiments/EXP-234-release-rechecks.md#building-lists).
 
 ### KB-64: A made piece on a sized donor whose mesh is set off from its actor is drawn beside where it is built
 
@@ -428,12 +432,13 @@ line, and its finding in the [findings register](research/findings-register.md) 
   buildings that the project does not change hides and shows with the floors its donor piece was listed on, not with
   the floors its own box stands in. The Build lists it by its own box, so the game's cutaway can hide it on other
   floors than the editor showed. A made shape (kind `shell`) is drawn by its own box.
-- **Since.** Made pieces in the map's buildings (November 2026). Read from the code; not played.
-- **Workaround.** Trust the built map. In a building whose boxes the project changes (the Buildings view) the editor
-  lists the piece by its own box.
+- **Since.** Made pieces in the map's buildings (November 2026). Confirmed against built packages on 22 December.
+- **Workaround.** Check the floor lists in the built package. For generated ground,
+  check the source piece's collision too (KB-63).
 - **Cause.** `floor_listings.js` `mapListings` gives an added copy its donor's saved listings, while
   `native_copy.list_made_walls` applies the rule to the piece's own box.
-- **Finding.** None: read while fixing the made shapes branch's outside review (its finding 14).
+- **Finding.** [F-1039](research/findings-register.md#toolchain),
+  [page and package comparison](research/experiments/EXP-234-release-rechecks.md#building-lists).
 
 ### KB-66: A copied backdrop piece with Blocks walking on can be walked through
 
