@@ -578,7 +578,8 @@ class Doc:
 
     def set(self, key, value):
         """A top-level project field such as landingZones, missions, stage, mapIdentity, loadoutArea, sun, atmosphere or rain.
-        On a New map set rain to True for experimental continuous rain in game, False to turn it off.
+        On a New map set rain to True for continuous rain with sound, thunder and lightning flashes in game
+        (experimental), False to turn it off.
         Setting stage with a grid of [width, depth, levels] also updates dimensions for further placements.
         mapIdentity takes a complete independent setting, or None for an ordinary map's variant.
         Leave it unset to keep the starter's choice. Only New map creates a blankBase recipe.

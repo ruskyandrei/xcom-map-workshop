@@ -239,7 +239,10 @@ class Rain(fx.Computer):
         folder.write_record(id=doc['id'], name=doc['name'], map=data['name'], sha256=sf.SHA)
         self.assertFalse(self.command('show', 'yard')['rain'])
         self.assertEqual(self.command('rain', 'yard', 'on')['keptInBase'], ['rain'])
-        self.assertTrue(self.command('show', 'yard')['rain'])
+        from map_settings import settings_lines
+        shown = self.command('show', 'yard')
+        self.assertTrue(shown['rain'])
+        self.assertIn('thunder and lightning flashes', ' '.join(settings_lines(shown)))
         self.assertEqual(folder.base(), dict(doc, rain=True))
         self.assertFalse(self.command('rain', 'yard', 'on')['changed'])
         self.assertEqual(self.stand.projects.load(doc['id'])['revision'], 2)

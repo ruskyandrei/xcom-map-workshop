@@ -128,10 +128,13 @@ Tactical fog of war and the atmosphere's height fog are separate.
 - **For continuous rain on a New map**, use `mapmaker settings rain <key> on` or tick
   **Continuous rain (game only)** in Map settings under Fog and colour. Check
   `mapmaker settings show <key>`. Use `mapmaker settings rain <key> off` to disable it.
-  Quick and baked builds add the intro's weather controller at moderate intensity. The build manifest's
-  `rain` entry records the source and volume. The editor shows the setting but cannot preview falling drops.
-  Choose a background sound separately. This option is experimental. Ask the player to check outdoor
-  rain, cover under roofs and transitions between storeys. Existing game maps keep their own weather.
+  Quick and baked builds add the intro's moderate storm, including rain audio, rumbling thunder
+  and intermittent lightning flashes with delayed claps. Tell the player to expect flashes.
+  Background sound plays separately. Leave it off if it would double the rain.
+  The build manifest's `rain` entry records the preset, sound cues, light strength and volume bounds.
+  This option is experimental. Only the game plays the storm. Check the sound at the landing,
+  flashes over several turns, rain outdoors, shelter under roofs and transitions between storeys.
+  Existing game maps keep their own weather.
 
 - **A blizzard is four things:** a background sound, falling-snow emitters in a grid over the whole map with their
   parameters, low mist emitters, and fog and light. Mist emitters hide the editor's Game-look picture more than they
@@ -146,6 +149,10 @@ Tactical fog of war and the atmosphere's height fog are separate.
   at runtime. Searching the placeable effects alone misses this weather system. When checking another map,
   look for the controller, volume and storm setting together. Check falling drops outdoors and shelter under a
   solid roof in the game. A wet surface, a storm sound or a still editor picture cannot confirm either behaviour.
+- **Check the direction of local water effects.** Compare pitch and roll with the source actor.
+  A copied drip line aimed with yaw alone can spray sideways. The Hurricane street's ragged
+  drip line points down at a pitch of -90 degrees. Inspect it from the side in game. For standing
+  water use a puddle mesh.
 - **For wet surfaces and local splashes**, search `FX_Water` with `mapmaker library puddle` and `mapmaker library drip`.
   The placeable pieces include
   - standing and running water as flat meshes: `ASE_Puddle_Simple`, `ASE_Puddle_Simple_B`, `ASE_Puddle_Rivulets`

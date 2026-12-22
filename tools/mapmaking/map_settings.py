@@ -608,7 +608,7 @@ def run_rain(args):
     result = Result('settings rain', args.key)
     result.data.update(rain=bool(value), changed=back is not None)
     finish(folder, owner, 'settings rain', ('rain',), before, back, result, again)
-    result.summary = f'Continuous rain is {args.mode}. Build to apply it in the game. The editor does not preview falling rain.'
+    result.summary = f'Continuous rain is {args.mode}. Build to apply rain, thunder and lightning flashes in the game.'
     result.next = result.next or f'mapmaker compile {args.key}'
     return result
 
@@ -702,7 +702,8 @@ def settings_lines(s):
         lines.append('  %s: %s (the map\'s own: %s)%s' % (m['member'], m['value'], m['own'],
                                                           ', the hour\'s' if m['member'] in a['hour']['time'] else ''))
     if 'rain' in s:
-        lines.append('Continuous rain is %s (experimental, game only).' % ('on' if s['rain'] else 'off'))
+        lines.append('Continuous rain is %s (experimental, game only).' % (
+            'on with rain audio, thunder and lightning flashes' if s['rain'] else 'off'))
     snd = s['sound']
     if snd.get('own'):
         lines.append('Background sound: %s%s%s' % (snd['label'], '' if snd['cue'] is None else ' at %d%%' % round(snd['volume'] * 100),
@@ -834,8 +835,8 @@ def add_commands(commands):
     identity_settings.add_command(commands)
     p = commands.leaf('rain', run_rain, 'Turn continuous rain on or off for a New map (experimental, game only)',
                       group='settings', description='Save the New map rain setting. Quick and baked builds use the '
-                      'intro weather controller at moderate intensity. The background sound stays as chosen. '
-                      'The editor does not show falling rain. Use settings show to read the saved choice.')
+                      'intro storm with rain audio, thunder and intermittent lightning flashes. The chosen background '
+                      'sound plays separately. The editor has no storm preview. Use settings show to read the saved choice.')
     p.add_argument('key', help='the map key')
     p.add_argument('mode', choices=('on', 'off'))
     p = commands.leaf('time', run_time, 'Set the time of day with the page\'s own Sun, moon and sky controls, and save',
