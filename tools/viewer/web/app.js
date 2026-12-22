@@ -1589,7 +1589,7 @@ $('groupBreak').onchange = e => {
   e.target.blur();   // the shortcuts (Ctrl+G, Ctrl+C) ignore keys typed in a field
   if (!group) return;
   changeGroups(next => { next.get(group.id).breakTogether = on; },
-               on ? 'The group breaks together in the game' : 'The group\'s pieces break on their own in the game');
+               on ? 'Break together is on for this group' : 'Break together is off for this group');
 };
 gizmo.controls.addEventListener('dragging-changed', e => { dragHint(e.value); if (!e.value) editChanged(); });
 // The light section's fields: a typed value commits on Enter or when the field is left (one undo step); Escape puts it back.

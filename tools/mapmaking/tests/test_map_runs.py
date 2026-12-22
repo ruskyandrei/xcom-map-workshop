@@ -652,6 +652,32 @@ class Building(fx.Computer):
         self.assertIn(warning, [f['code'] for f in answer['findings'] if f['level'] == 'warning'], answer)
         self.assertEqual(json.loads(self.project_bytes())['stage']['grid'], grid)
 
+    def test_compile_names_the_block_that_has_only_a_drawn_wall(self):
+        path = game_scene_path(self.ws)
+        scene = map_runs.read_json(path)
+        loc = scene['objects'][1]['location']
+        donor = sf.placed('XComFracLevelActor_601', '10', 'XComFracLevelActor', loc, layer='base', sourcePackage=sf.MAP)
+        scene['objects'].append(donor)
+        map_runs.write_json(path, dict(scene, lights=[], lightMetadata=dict(version=1, areaMatcher=1), diagnostics=[]))
+        wall = dict(id='00000000-0000-4000-8000-000000000001', actor=donor['actor'] + '_copy1',
+                    generated=dict(kind='fracWall', version=1, wall=dict(x0=0, x1=384, openings=[], seed=5)),
+                    components=[donor['component']], location=loc, rotation=[0, 0, 0],
+                    **{'from': dict(package=sf.MAP, level='base', actor=donor['actor'])})
+        block = dict(id='00000000-0000-4000-8000-000000000002', actor=sf.P + 'CoverBlock_copy2',
+                     template=dict(kind='cover', version=1), cover=dict(width=1, length=1, type='high', height=1),
+                     location=loc, rotation=[0, 0, 0])
+        group = dict(id='panel', locked=True, breakTogether=True, members=[dict(added=p['actor']) for p in (wall, block)])
+        doc = dict(self.base, added=[wall, block], groups=[group])
+        self.stand.projects.store.save(self.id, doc, self.base['revision'])
+        with self.stand.serving():
+            code, answer, _ = sf.run_main('compile', 'yard', '--workspace', self.ws.root)
+        self.assertEqual(code, 0, answer)
+        warning, = [i for i in answer['findings'] if i['code'] == 'group-block-no-parent']
+        self.assertEqual(warning['level'], 'warning')
+        self.assertIn('CoverBlock_copy2', warning['message'])
+        self.assertIn('panel', warning['message'])
+        self.assertEqual(json.loads(self.project_bytes())['groups'], [group])
+
     def test_compile_warns_on_a_deleted_frame_and_a_backdrop_fence(self):
         path = game_scene_path(self.ws)
         scene = map_runs.read_json(path)

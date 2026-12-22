@@ -1,7 +1,7 @@
 // The same default health cases are checked through the compiler and in the inspector.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { defaultDurability, durabilityKind, MODEL_DURABILITY, modelBreakWords } from '../web/durability.js';
+import { breakParent, defaultDurability, durabilityKind, MODEL_DURABILITY, modelBreakWords } from '../web/durability.js';
 import { optionsOf, recordFields, stateOfRoot } from '../web/piece_records.js';
 import { stateKey, validAdded, validOverride } from '../web/project.js';
 import { stepDetail } from '../web/build_window.js';
@@ -46,6 +46,12 @@ const whole = { added: model, model: { asset: 'crate' } };
 const breaking = { added: model, model: { asset: 'crate', breaks: { hitPoints: 90, blast: 'car' },
                                          breaksWords: ['It breaks in battle at 90 hit points, and leaves nothing.', 'A car\'s explosion: radius 165 (1.7 tiles).'] } };
 assert.equal(durabilityKind(whole), null);
+for (const source of [breaking, { actorClass: 'XComCollectible' }, { actorClass: 'XComDestructibleActor' }]) {
+  assert.ok(breakParent({ source }));
+  assert.ok(!breakParent({ source, durability: 'indestructible' }));
+}
+for (const source of [whole, { actorClass: 'XComFracLevelActor' }, { added: copy }, { cover: { type: 'high' } }])
+  assert.ok(!breakParent({ source }));
 assert.equal(defaultDurability(whole), null);
 assert.equal(modelBreakWords(whole), MODEL_DURABILITY);
 assert.equal(durabilityKind(breaking), 'prop');

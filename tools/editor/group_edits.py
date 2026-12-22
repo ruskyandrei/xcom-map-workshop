@@ -35,6 +35,14 @@ def breaking(copy):
 BREAKING_COVERS = ('high', 'low', 'block')
 
 
+def block_warning(group, blocks):
+    """Shown with the project's names, or with the prefab's own names in a stage test."""
+    return (f'Group {group} has no breakable prop to remove {", ".join(blocks)}. '
+            'Breaking a wall, floor or roof alone leaves the obstruction in place. '
+            'Add a breakable prop directly to this group beside the affected section, or remove the '
+            + ('block.' if len(blocks) == 1 else 'blocks.'))
+
+
 def member_key(m):
     """The viewer's key for a group member: an added piece by its output name ({added}), an original by its target
     ({package, level, actor}), another group by its id ({group}: groups nest; prefab plan 5.4), one of the project's
@@ -67,8 +75,9 @@ class GroupEdits:
         built as a hidden prop (tools/bake/cover_blocks.py) and goes when a breakable piece of the group is
         destroyed; with a block one breakable piece is enough, and it may be the map's own. A wall made from numbers
         in such a group (custom geometry plan, M3 item 4) lists the group's props and cover blocks in its columns by
-        them (wallGroups; tools/bake/frac_walls.group_columns), so they go when that part of the wall breaks: with a
-        made wall one prop or cover block is enough, and the group's props are made in the map. A locked group's moving as one
+        them (wallGroups; tools/bake/frac_walls.group_columns). Only a prop can pass its destroyed state to a
+        block. Keep existing wall and slab group numbers even where the block has no parent (KB-1).
+        A locked group's moving as one
         is the editor's alone, and so is nesting: a member that is another group ({group}) names a group of the
         project that is in no other group and does not hold this one (else a note, group-nesting: nothing of nesting
         reaches the game), and takes no part in breaking together, which is over a group's own pieces. A group this
@@ -205,9 +214,14 @@ class GroupEdits:
                 self.c.note('group-indestructible', '%s stays in the group. Break together skips it because its '
                             'durability is set to Indestructible.' % name, **where)
             if walls and (links or blocks):
-                if len(walls) > 1:
+                # Both kinds carry wallGroups. Only fracWall gets column entries in frac_walls._list_in_columns.
+                wall_count = sum(copies[key]['generated']['kind'] == 'fracWall' for key, _ in walls)
+                if wall_count > 1:
                     self.c.note('group-walls', 'the group has %d made walls: each lists the group\'s props and cover blocks '
-                              'it stands by' % len(walls), **where)
+                              'it stands by' % wall_count, **where)
+                if wall_count < len(walls):
+                    self.c.note('group-slab', 'A drawn floor or roof moves with its group but cannot trigger '
+                                'Break together.', **where)
             elif len(links) < (1 if blocks else 2):
                 self.c.note('group-unbreakable', 'the group breaks together but has %d breakable piece(s), so nothing is linked'
                           '%s' % (len(links), ' (a cover block goes when a prop of its group is destroyed)' if blocks else ''),
@@ -240,6 +254,13 @@ class GroupEdits:
                 for e in self.c.entities:
                     if e.get('kind') == 'add' and 'added|' + e['entity'] == key:
                         e['actorClass'] = 'XComDestructibleActor'    # built as a hidden prop
+            if blocks:
+                # Match native_copy.link_children after filtering. A wall column deals damage, which the
+                # invincible block ignores. A prop instead changes its child's state directly (F-143).
+                entry['blockParents'] = entry['copies'] + entry['originals']
+                if not entry['blockParents']:
+                    self.c.warn('group-block-no-parent', block_warning(entry['id'], entry['blocks']),
+                                blocks=entry['blocks'], **where)
 
     def cut_groups(self):
         """A placed model that breaks and is made as several meshes (its cuts, each a breaking actor) and is in no group

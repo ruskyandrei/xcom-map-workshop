@@ -12714,6 +12714,16 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
 
 ## Toolchain
 
+### F-1043 · A wall column can list a hidden helper
+
+**Package trial only** (22 December 2026). Repeated the [Bar wall case](experiments/EXP-234-release-rechecks.md#cover-and-objectives)
+on disposable Quick and baked copies with one hidden, meshless helper. The non-colliding helper
+had one hit point, no area damage and only the invincible high block as its child. Both actors
+appeared once in the level and in the same three local columns out of eight. No reverse link was
+present. No battle established that adjacent column damage reaches the helper exclusively or that
+movement and cover update after a reload. KB-1 stays open. Builds retain the existing links and
+the compiler reports a dependent block without a parent prop.
+
 ### F-1042 · Startup advice follows the effective grid
 
 **Verified in the editor** (22 December 2026). The two failures in [EXP-160](experiments/EXP-160-startup-grid.md)

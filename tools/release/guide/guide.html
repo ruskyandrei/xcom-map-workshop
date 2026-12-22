@@ -1367,10 +1367,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     <li data-n="2"><b>Ungroup</b> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd>) ends the group: its pieces are
       separate again. To move one piece of a group on its own, pick it with <kbd>Ctrl</kbd> and the wheel
       (<a href="#step-pick">the piece behind</a>), or ungroup, move it, and group them again.</li>
-    <li data-n="3"><b>Break together in the game:</b> when one of the group's breakable pieces is damaged or destroyed,
-      the others are too. Use it for a cover piece made of two, so it can't be left half standing. A cover block
-      in the group goes when one of those pieces is destroyed. Grouping is the editor's alone; this option is what
-      reaches the game.</li>
+    <li data-n="3"><b>Break together in the game</b> links the group's breakable props so they share damage
+      and destruction. Use it for a cover piece made of two, so it can't be left half standing.
+      Destroying a linked prop also removes the group's cover blocks. A wall alone cannot remove them.</li>
   </ol>
 </div>
 <p><b class="ui">Add to group</b> shows beside Group when one whole group and pieces (or lights, or buildings) that
@@ -1408,9 +1407,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>Effects, sounds and lens flares</b> join a group the same way: select them with the pieces, with the Normal
     view's <b class="ui">Effects and sounds</b> switch on, and press <b class="ui">Group</b>. They then move, copy and
     go with the group like its lights.</li>
-  <li><b>A cover block over a piece that can be destroyed:</b> group the block with the piece and tick
-    <b class="ui">Break together in the game</b>. When the piece is destroyed the block goes too, so no invisible
-    wall is left. One breakable piece is enough, and nothing else destroys the block. An invisible floor stays.</li>
+  <li><b>A cover block over a breakable prop</b> can go with it. Group them and tick
+    <b class="ui">Break together in the game</b>. Include the prop directly in the group.
+    An indestructible prop or a prop in a nested group cannot remove the block. An invisible floor stays.</li>
 </ul>
 <h4 id="align-to">Align</h4>
 <p>Use Align to drop a selection onto a surface, put it on the grid or a level, or line up several pieces with one of them.</p>
@@ -1833,8 +1832,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     what is left; <b class="ui">Stretch</b> makes one profile over the whole height, the bands at its bottom and top
     keeping their sizes and the face taking the rest. In the game such a wall breaks a storey at a time either
     way.</li>
-  <li><b>In a group that breaks together,</b> a prop, a door or a <a href="#cover">cover block</a> goes when the wall
-    behind it does: <a href="#groups">Groups</a>.</li>
+  <li><b>When a wall breaks,</b> a nearby prop in its <a href="#groups">break group</a> can break too.
+    A <a href="#cover">cover block</a> alone stays and can still stop movement. Remove the block or add a
+    breakable prop directly to the group beside that wall section. Check cover and movement in battle.</li>
   <li><b>In a building's floor boxes</b> a made wall cuts down with the others: <a href="#buildings">Buildings</a>.</li>
 </ul>
 
@@ -2263,11 +2263,11 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <ul>
   <li><b>Units can't walk through a block</b>, and the units beside it get its cover. In the game you won't see
     it.</li>
-  <li id="cover-break"><b>Over a piece that can be destroyed, make the block break with it.</b> A block alone is
+  <li id="cover-break"><b>Over a breakable prop, make the block break with it.</b> A block alone is
     never destroyed, so a block over a car leaves an invisible wall when the car is gone.
     <a href="#groups">Group</a> the block with the piece and tick <b class="ui">Break together in the game</b>: the
-    block then goes when the piece is destroyed. One breakable piece is enough, and it can be one of the map's own,
-    left where it stands.</li>
+    block then goes when the prop is destroyed. One breakable prop is enough, and it can be one of the map's own,
+    left where it stands. A drawn wall, floor or roof alone cannot remove a block.</li>
   <li><b>On a slope</b> (a ramp, a hillside) the game gives no cover to a soldier standing on the sloped tiles, from
     a block or anything else: there a block only stops movement, and gives cover to soldiers on flat ground beside
     it.</li>

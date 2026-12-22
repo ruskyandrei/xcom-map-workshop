@@ -2275,7 +2275,8 @@ def add_commands(commands):
     words = ' The candidate is saved on the workspace\'s own server with the copy\'s revision; the copy before it and the diff are kept in a new run. Nothing reaches the user\'s editor.'
     p = commands.leaf('pair-cover', run_pair_cover, 'Make a cover block break together with the pieces it stands for',
                       group='patch', description='Make a cover block and the breakable piece or pieces it gives cover for a group '
-                      'of their own that breaks together, so the block goes when they break. Each leaves the group it was in.' + words)
+                      'of their own that breaks together, so the block goes when they break. Each leaves the group it was in. '
+                      'Use a breakable prop. A wall alone cannot remove the block. Check compile for group-block-no-parent.' + words)
     p.add_argument('key', help='the map folder')
     p.add_argument('block', help='the cover block (its added name, or the last part of it)')
     p.add_argument('pieces', nargs='+', help='the breakable pieces: added names, or base:<actor> for the map\'s own')

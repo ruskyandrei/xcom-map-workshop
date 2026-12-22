@@ -17,6 +17,7 @@ for folder in (TOOLS / 'viewer', TOOLS / 'bake', TOOLS / 'upk'):
         sys.path.append(str(folder))
 
 import compiler  # noqa: E402
+from group_edits import block_warning  # noqa: E402
 import ladder_edits  # noqa: E402
 from game_files import lwr_file  # noqa: E402
 from export import EXPORT_VERSION  # noqa: E402
@@ -369,6 +370,11 @@ def compile_stage(project, scene, library, ids, donors, assets=None):
 
     def named(row):
         # (with the piece's name in the prefab, in the message too: the stage's own names mean nothing to the user)
+        if row['code'] == 'group-block-no-parent':
+            group = next((k for k, v in ids['group'].items() if v == row['group']), row['group'])
+            names = {compiler.short(k): compiler.short(v) for k, v in labels.items()}
+            blocks = [names.get(b, b) for b in row['blocks']]
+            return dict(row, group=group, blocks=blocks, message=block_warning(group, blocks))
         if row.get('entity') not in labels:
             return dict(row)
         label = labels[row['entity']]

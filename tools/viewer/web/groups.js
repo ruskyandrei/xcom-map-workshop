@@ -18,7 +18,7 @@
 // grouped, the selection's highlight and the group chip, the selection and the hints. It keeps no state of its own:
 // the groups, their index and their pieces now (liveCache) are editor_state.js's.
 import { isFloor } from './cover.js';
-import { modelBreaks } from './durability.js';
+import { breakParent, modelBreaks } from './durability.js';
 import { onHub } from './edit_hub.js';
 import { effectRoots, effectsOn, groupIndex, groups, lightRoots, lightsOn, liveCache, prefabLibrary, roots, selected, setGroups,
          setLiveCache, volumeRoots } from './editor_state.js';
@@ -92,17 +92,15 @@ export function createGroups({ $, flashHint, gizmo, goTo, groupables, groupChip,
   const liveGroup = key => { const g = groupIndex.get(key); return g && liveKeys(g).length >= 2 ? g : undefined; };
   // Pieces that can break in the game: destructible props (collectibles build as such). Breaking together is over a
   // group's own pieces: the groups inside it have the option for themselves.
-  const BREAKABLE = new Set(['XComDestructibleActor', 'XComCollectible']);
-  // (a placed model whose asset breaks is built as a prop, so it counts: durability.js modelBreaks)
-  const breakableCount = g => ownKeys(g).filter(k => { const o = liveMembers().get(k)[0].userData.source;
-    return BREAKABLE.has(o.actorClass) || (o.added?.generated?.kind === 'model' && Boolean(modelBreaks(o))); }).length;
+  const breakableCount = g => ownKeys(g).filter(k => breakParent(liveMembers().get(k)[0].userData)).length;
   // Its cover blocks (high or low, not invisible floors): in a group that breaks together the Build makes each as a
   // hidden prop, which goes when a breakable piece of the group is destroyed. One breakable piece is enough with a block.
   const breakBlockCount = g => ownKeys(g).filter(k => { const c = liveMembers().get(k)[0].userData.source.cover; return c && !isFloor(c); }).length;
-  // Its made walls (custom geometry plan, M3 item 4): in a group that breaks together each lists the group's props and
-  // cover blocks in the parts of it they stand by (the Build's frac_walls.group_columns), so they go when that part breaks.
-  // With a made wall one prop or cover block is enough.
-  const breakWallCount = g => ownKeys(g).filter(k => liveMembers().get(k)[0].userData.source.added?.generated?.kind === 'fracWall').length;
+  // Only made walls can pass damage to props through their columns. The writer skips slabs.
+  const breakWallCount = g => ownKeys(g).filter(k => {
+    const { source, durability } = liveMembers().get(k)[0].userData;
+    return durability !== 'indestructible' && source.added?.generated?.kind === 'fracWall';
+  }).length;
   // Its placed models whose assets stay whole (the asset library plan, 6.6): plain pieces with no hit points, which
   // never break with it (one whose asset breaks is a breakable piece of it).
   const modelCount = g => ownKeys(g).filter(k => { const o = liveMembers().get(k)[0].userData.source;
@@ -191,13 +189,21 @@ export function createGroups({ $, flashHint, gizmo, goTo, groupables, groupChip,
     $('groupBreak').disabled = !can && !g.breakTogether;
     const note = $('groupNote');
     const own = ownKeys(g).length, stay = own - breakable - blocks - (can ? walls : 0), models = modelCount(g);
+    if (blocks && !breakable && (walls || g.breakTogether)) {
+      // Keep the option and saved groups as they were. Explain the missing link even before it is ticked.
+      note.hidden = false;
+      note.classList.toggle('how', !g.breakTogether);
+      note.textContent = 'When a wall, floor or roof breaks, the block still stops movement. Add a breakable prop directly to this group beside the block, or remove the block.';
+      $('groupBreakRow').title = 'Only a linked prop can remove a block when destroyed. A wall alone cannot.';
+      return;
+    }
     note.hidden = !(!can || (g.breakTogether && (stay > 0 || blocks || walls || inner || models)));
     note.classList.toggle('how', !can);
     $('groupBreakRow').title = !can ? 'Needs two breakable pieces (props) of the group\'s own, or one and a cover block or a made wall' : BREAK_TOGETHER_TITLE;
     note.textContent = !can
       ? `Breaking together needs two breakable pieces (props) of the group's own, or one and a cover block or a made wall: this group has ${breakable}${blocks ? ` and ${plural(blocks, 'cover block')}` : ''}${walls ? ` and ${plural(walls, 'made wall')}` : ''}. The map's walls and scenery move with a group but don't break with it${inner ? ', and the groups inside it have the option for themselves' : ''}.`
-      : [walls ? `Its props and cover blocks go when the part of ${walls === 1 ? 'its made wall' : 'a made wall of it'} they stand by breaks.` : '',
-         blocks ? `${blocks === 1 ? 'Its cover block goes' : `Its ${blocks} cover blocks go`} when a breakable piece of the group is destroyed${walls ? ' or the wall behind it breaks' : ''}; nothing else destroys ${blocks === 1 ? 'it' : 'them'}.` : '',
+      : [walls ? 'Breaking a wall section can destroy nearby props in this group.' : '',
+         blocks ? `Destroying a linked prop removes ${blocks === 1 ? 'the cover block' : `all ${blocks} cover blocks`} in this group.` : '',
          stay > 0 ? `${plural(stay, 'piece')} of the group ${stay === 1 ? 'is' : 'are'} not breakable and stay${stay === 1 ? 's' : ''} standing.` : '',
          inner ? 'The groups inside it break by their own option.' : '',
          models ? `${models === 1 ? 'Its model doesn\'t' : `Its ${models} models don't`} break with it: ${models === 1 ? 'its asset stays' : 'their assets stay'} whole, with no hit points.` : ''].filter(Boolean).join(' ');

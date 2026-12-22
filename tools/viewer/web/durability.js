@@ -10,6 +10,14 @@ const classes = { XComDestructibleActor: 'prop', XComInteractiveLevelActor: 'pro
  *  its asset stays whole. */
 export const modelBreaks = piece => piece?.model?.breaks ?? null;
 
+// Only these pieces can be parents in native_copy.link_children. A made wall can damage a prop,
+// but a block ignores that damage. A nested group's props have their own links.
+export function breakParent({ source, durability }) {
+  if (durability === 'indestructible') return false;
+  if (source.added?.generated?.kind === 'model') return Boolean(modelBreaks(source));
+  return ['XComDestructibleActor', 'XComCollectible'].includes(source.actorClass);
+}
+
 export function durabilityKind(piece, generated = piece?.added?.generated) {
   const kind = classes[piece?.actorClass];
   // (a placed model whose asset breaks is built as a prop: its hit points the asset's, a placement's over them)

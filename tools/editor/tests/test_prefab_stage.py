@@ -405,6 +405,20 @@ class StageTests(unittest.TestCase):
         self.assertEqual([(e['code'], e['actor']) for e in issues], [('off-grid', 'Wall')])
         self.assertEqual(issues[0]['message'], 'The wall is off grid.')
 
+    def test_wall_group_warning_uses_the_prefabs_block_and_group_names(self):
+        ids = dict(added={'Panel': stage.LEVEL + '.PrefabTest_copy1', 'Box': stage.LEVEL + '.PrefabTest_copy10'},
+                   group={'Facade': 'stage-id'}, building={})
+        warning = dict(code='group-block-no-parent', group='stage-id', blocks=['PrefabTest_copy10'],
+                       message='Group stage-id has no breakable prop to remove PrefabTest_copy10.')
+        report = dict(errors=[], leftOut=[], warnings=[warning], entities=[], buildings=[], donors=[])
+        with patch.object(stage.compiler, 'compile_project', return_value=(None, report)):
+            _, errors, issues = stage.compile_stage(PROJECT, {}, None, ids, {})
+        self.assertFalse(errors)
+        self.assertTrue(issues[0]['message'].startswith('Group Facade has no breakable prop to remove Box.'))
+        self.assertEqual(issues[0]['blocks'], ['Box'])
+        self.assertEqual(issues[0]['group'], 'Facade')
+        self.assertEqual(report['warnings'][0]['blocks'], ['PrefabTest_copy10'])
+
     def test_compile_says_an_off_grid_piece_once_with_its_name(self):
         entity = 'PrefabTest_copy1'
         ids = dict(added={'Door': entity}, building={})

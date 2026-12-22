@@ -409,8 +409,9 @@ class Doc:
         return actor
 
     def group(self, actors, locked=True, together=False, extra=()):
-        """A group of added pieces. `together`: they break together. Group only what must break together or move as
-        one thing, never a zone of the map."""
+        """Group only what must move or break as one. With together=True, linked props share damage.
+        A cover block or Blocker needs a breakable prop directly in this group to remove it.
+        A drawn wall alone leaves the block in place. Check compile for group-block-no-parent."""
         members = sorted([{'added': a} for a in actors] + list(extra), key=lambda m: json.dumps(m, sort_keys=True))
         group = {'id': self._id(), 'locked': locked, 'breakTogether': together, 'members': members}
         self.groups.append(group)

@@ -421,6 +421,32 @@ class Placing(unittest.TestCase):
         with self.assertRaises(ValueError):
             d.document()
 
+    def test_generated_and_edited_wall_groups_warn_without_a_prop(self):
+        import change_ops
+        from types import SimpleNamespace
+        d = self.doc
+        scene = self.scene.s
+        scene.update(lights=[], lightMetadata=dict(version=1, areaMatcher=1), diagnostics=[])
+        donor = sf.placed('XComFracLevelActor_31', '10', 'XComFracLevelActor', [0, 2600, 0], layer='base', sourcePackage=sf.MAP)
+        scene['objects'].append(donor)
+        brick = d.sources.get('look:wall:Warehouse Brick')
+        d.sources.get(brick['donor'])['parts'][0].update(actor=donor['actor'], component=donor['component'])
+        wall = d.wall(dict(brick, mesh='Crates.Meshes.CrateA'), d.x(4), d.y(4), d.z(0), 0, 384)
+        block = d.cover('high', d.x(5), d.y(4), d.z(0), 96, 96)
+        d.group([wall, block], together=True)
+        generated = d.document()
+        members = ['added:' + p['id'] for p in generated['added']]
+        changes = SimpleNamespace(operation='group-wall', changes=[dict(op='group', members=members, together=True)])
+        edited = change_ops.Edit(dict(generated, groups=[]), changes, self.scene).run().doc
+        for doc in (generated, edited):
+            _, report = compiler.compile_project(doc, scene)
+            self.assertEqual(report['errors'] + report['leftOut'], [])
+            warning, = [w for w in report['warnings'] if w['code'] == 'group-block-no-parent']
+            self.assertEqual(warning['group'], doc['groups'][0]['id'])
+        code, answer, _ = sf.run_main('api', 'd.group')
+        self.assertEqual(code, 0, answer)
+        self.assertIn('breakable prop', answer['summary'])
+
     def test_two_blocks_on_one_piece_never_put_it_in_two_groups(self):
         d = self.doc
         [crate] = d.at_tile('CrateA', 2, 2, z=d.z(0))

@@ -161,13 +161,14 @@ OPERATIONS = {
                        'automatic listing. This leaves the walkable floor setting alone.',
                        [TARGET_FIELD, ('flags', 'object', '{role: true, false or null}'), WAS], required=('target', 'flags')),
     'group': Operation('7a', 'Group two or more things (pieces, lights, buildings, groups), as Ctrl+G does: each leaves '
-                       'the group it was in. `together`: they break together.',
+                       'the group it was in. With `together` enabled, linked props share damage. A block needs '
+                       'a breakable prop directly in this group. A drawn wall alone leaves the block in place.',
                        [('ref', 'ref', 'a name for the group'), ('members', 'targets', 'what the group holds'),
                         ('together', 'bool', 'break together (default false)')], required=('members',)),
     'ungroup': Operation('7a', 'End a group, as Ungroup does: its members take its place in the group that held it.',
                          [TARGET_FIELD, WAS], required=('target',)),
     'pair-cover': Operation('7a', 'Make a cover block and the breakable pieces it gives cover for a group of their own that '
-                            'breaks together, so the block goes when they break.',
+                            'breaks together, so the block goes when they break. Use props. Walls cannot remove blocks.',
                             [('block', 'target', 'the cover block'), ('pieces', 'targets', 'the breakable pieces')],
                             required=('block', 'pieces')),
     'cover': Operation('7a', 'Add an invisible cover block, as a generator\'s d.cover and the editor\'s Add panel make one: '

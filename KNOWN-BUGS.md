@@ -121,7 +121,9 @@ line, and its finding in the [findings register](research/findings-register.md) 
   Letting the block take that damage would let ordinary shots break it too.
 - **Finding.** [F-143](research/findings-register.md) (found in
   [EXP-88](research/experiments/EXP-88-review-fixes-in-game.md), check 1), which also names a fix to try: a hidden
-  helper prop with no collision in the wall's group that takes the block with it.
+  helper prop with no collision in the wall's group that takes the block with it. The editor now
+  warns about groups with no parent prop. [F-1043](research/findings-register.md#toolchain)
+  describes the package trial and the missing battle check.
 
 ### KB-3: A moved or deleted piece leaves its separate light and decals behind
 

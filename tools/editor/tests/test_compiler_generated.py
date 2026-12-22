@@ -365,6 +365,51 @@ class GeneratedTests(unittest.TestCase):
         self.assertIn('group-unbreakable', noted(report))
         self.assertNotIn('wallGroups', [o for o in spec['objects'] if o['type'] == 'copy'][0])
 
+    def test_wall_columns_alone_cannot_remove_blocks(self):
+        wall = made(WALL)
+        slab = made(dict(kind='fracSlab', version=1, slab=dict(x0=0.0, x1=384.0, y0=0.0, y1=288.0,
+                                                              seed=4, holes=[], look='floor')))
+        blocks = [dict(id='00000000-0000-4000-8000-%012d' % n, actor=PL + 'CoverBlock_copy%d' % n,
+                       template=dict(kind='cover', version=2), location=[96 * n, 576, 0], rotation=[0, 0, 0],
+                       cover=dict(width=1, length=1, type=kind, height=1))
+                  for n, kind in enumerate(('high', 'low', 'block', 'floor'), 2)]
+        prop = target('XComDestructibleActor_4')
+        for surface, mode in [(wall, 'none'), (wall, 'nested'), (wall, 'deleted'), (slab, 'none'),
+                              (wall, 'prop'), (wall, 'indestructible'), (wall, 'off')]:
+            with self.subTest(kind=surface['generated']['kind'], mode=mode):
+                s = scene()
+                for o in s['objects']:
+                    if o['actor'] == prop['actor']:
+                        o['destruction'] = dict(kind='prop', health=45, toughness='Wood', flags=[])
+                extra = []
+                members = [dict(added=a['actor']) for a in [surface, *blocks]]
+                if mode == 'nested':
+                    extra.append(dict(id='nested', members=[prop, target('XComLevelActor_1')]))
+                    members.append(dict(group='nested'))
+                elif mode in ('prop', 'deleted', 'indestructible'):
+                    members.append(prop)
+                overrides = ([dict(target=prop, deleted=True)] if mode == 'deleted' else
+                             [dict(target=prop, durability=mode)] if mode == 'indestructible' else [])
+                group = dict(id='panel', breakTogether=mode != 'off', members=members)
+                doc = document(overrides, [surface, *blocks], schemaVersion=22, groups=[group, *extra])
+                spec, report = compile_project(doc, s)
+                self.assertFalse(refused(report), report)
+                warnings = [w for w in report['warnings'] if w['code'] == 'group-block-no-parent']
+                self.assertEqual(len(warnings), int(mode not in ('prop', 'off')))
+                native = compiler.native_split(spec)[1]
+                self.assertEqual([c.get('breakGroup') for c in native['covers']],
+                                 [None] * 4 if mode == 'off' else [1, 1, 1, None])
+                if mode == 'off':
+                    continue
+                entry = next(g for g in report['groups'] if g['id'] == 'panel')
+                self.assertEqual(entry['blockParents'], ['XComDestructibleActor_4'] if mode == 'prop' else [])
+                if warnings:
+                    warning, = warnings
+                    self.assertEqual(warning['group'], 'panel')
+                    self.assertEqual(warning['blocks'], ['CoverBlock_copy2', 'CoverBlock_copy3', 'CoverBlock_copy4'])
+                    self.assertIn('breakable prop', warning['message'])
+                    self.assertNotIn('CoverBlock_copy5', warning['message'])
+
     def test_only_a_fracturing_piece_is_made_from_numbers(self):
         spec, report = compiled([dict(add('XComLevelActor_1', 1, (0, 600, 0)), generated=WALL)])
         self.assertIn('malformed', codes(report))

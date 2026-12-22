@@ -4162,7 +4162,7 @@ def wall_columns(st):
         import frac_walls
         group_listings = frac_walls.group_columns(g, p, generated_records, members)
         for d in group_listings:
-            print("    %s: breaks with its group's made wall, listed in %d of its columns"
+            print("    %s: listed in %d wall columns for group damage"
                   % (labels.get(d['piece'], d['piece']), len(d['columns'])))
     # made walls and slabs and the fracturing pieces they touch list each other's columns, by the game's rule (M3 item 3)
     neighbour_listings = []

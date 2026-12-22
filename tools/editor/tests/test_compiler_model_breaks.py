@@ -272,6 +272,19 @@ class BreakingModels(unittest.TestCase):
         spec, report = self.compile([placed('Crate_copy1', durability='indestructible'), prop], groups=groups)
         self.assertIn('group-indestructible', fx.noted(report))
 
+    def test_a_breaking_model_can_remove_a_walls_block_unless_indestructible(self):
+        self.breaks(hitPoints=10)
+        wall = fx.made(dict(kind='fracWall', version=1, wall=dict(x0=0, x1=384, openings=[], seed=4)), serial=2)
+        block = dict(id='b3', actor=PL + 'CoverBlock_copy3', template=dict(kind='cover', version=1),
+                     cover=dict(width=1, length=1, type='high', height=1), location=[0, 576, 0], rotation=[0, 0, 0])
+        for options in ({}, dict(durability='indestructible')):
+            added = [placed('Crate_copy1', **options), wall, block]
+            group = dict(id='wall', breakTogether=True, members=[dict(added=p['actor']) for p in added])
+            _, report = self.compile(added, groups=[group])
+            self.assertFalse(fx.refused(report), report)
+            self.assertEqual(report['groups'][0]['blockParents'], [] if options else ['Crate_copy1'])
+            self.assertEqual('group-block-no-parent' in fx.warned(report), bool(options))
+
     def test_a_model_of_several_cuts_breaks_as_one(self):
         record = self.store.load('model', 'crate')
         record['light'] = dict(density=1.0)

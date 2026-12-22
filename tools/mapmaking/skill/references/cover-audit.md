@@ -342,9 +342,13 @@ d.cover('high', x2, y2, z, 2 * 96, 96, [-12, 192])      # a high block over two 
   group, so a larger group must leave them out. In a generator, give the block's piece in `cover(..., on=...)`: the
   document makes those groups last, so no other id moves.
 - **Scenery that cannot break** (a level actor, a static mesh, a made hill) needs no group.
-- **A block grouped with a made wall keeps its cover when the wall is blown up.** Keep the block out of the wall's
-  group, or add a breakable prop to the group standing by the wall part next to the block (when that part breaks, the
-  prop goes and takes the block), or delete the block where the wall is meant to go.
+- **A wall alone cannot remove a block.** High and low cover and Blockers can still stop movement after
+  a wall disappears. A drawn floor or roof cannot remove them either. Remove the block or include a
+  breakable prop directly in the same group beside that wall section. A nested or indestructible prop
+  cannot do this. Use `mapmaker patch pair-cover <key> <block> <piece>` for a prop, never a wall.
+  Read `mapmaker compile <key> --json` for `group-block-no-parent` and the report's `groups` for
+  `blockParents`. A link shows which prop can remove a block. It cannot prove a wall break will
+  destroy that prop. Ask the map maker to check movement and cover after breaking the wall in battle.
 - **A plant in its planter, a load on its pallet:** group the two to break together too, so no plant floats over a
   broken tub. The Build's log has a `break group` line for each such group.
 - **Check:** the cover check's third list (no fault), and the compile report's `groups` (each such group one block

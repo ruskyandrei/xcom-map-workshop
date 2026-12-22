@@ -288,8 +288,9 @@ def check_walls(browser, url, open_viewer, type_project_name, project_url, at=(-
     page.wait_for_selector('#groupBreakRow:not([hidden])')
     assert page.locator('#groupBreak').is_enabled()
     page.locator('#groupBreak').check()
+    assert 'Break together is on' in page.locator('#dragHint').text_content()
     note = page.locator('#groupNote').inner_text()
-    assert 'go when the part of its made wall they stand by breaks' in note, note
+    assert 'wall' in note and 'prop' in note and 'cover block' not in note, note
     page.evaluate('viewer.gizmo.undo()'); page.evaluate('viewer.gizmo.undo()')
     page.evaluate('id => viewer.select(id)', wall)
     assert state(page, wall) == kept, (state(page, wall), kept)
