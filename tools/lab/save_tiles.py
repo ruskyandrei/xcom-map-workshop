@@ -1,15 +1,19 @@
-"""What the game made of a map's tiles, read out of a tactical save: its static tile flags beside the map's baked ones.
+"""Read a tactical save's outgoing links or compare its tile flags with the baked map.
 
 A tactical save holds the battle's static tile store (the flags the bake wrote and the game's tile rebuild rewrote:
 research/native-code-notes.md, "World data tile storage"), in the layout the map's XComWorldDataContainer saves it
 in. So after a run of an edited map, a save made during it shows, without the game, whether the rebuild gave a copy's
 tiles a floor (bit 0x2000), marked them occupied (0x8000), or cleared a hidden piece's (EXP-28 run 1).
 
+  python -B tools/lab/save_tiles.py <save> <map.upk> --links X Y Z [--links ...]
   python -B tools/lab/save_tiles.py <save> <map.upk> --tiles X0 X1 Y0 Y1 Z [--tiles ...]
   python -B tools/lab/save_tiles.py <save> <map.upk> --box X0 X1 Y0 Y1 Z0 Z1 [--box ...]
 
 <save> is a save file of the game (in the lab copy: <lab copy>/XEW/XComGame/SaveData/save<n>), <map.upk> the map the
 mission plays (the variant, or its base map: the tile grid is the same), read for the grid and the baked flags.
+--links takes tile numbers. Ask at both ends to see whether the saved graph allows a climb in each
+direction. A ClimbLadder link and a DropDown link are distinct. The reference pair identifies a path object
+within this save. The links cannot tell which move a soldier actually chose.
 --tiles takes tile numbers, --box a world box (x, y, z up), printed a level at a time. Each tile reads
 `baked -> saved`, six hex digits each, then F for a floor and O for occupied; a tile whose flags changed is starred.
 
@@ -25,6 +29,7 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS / 'upk'))
 import lzo1x  # noqa: E402
 import wdparse  # noqa: E402
+import world_links  # noqa: E402
 
 HEADER = 1024
 TAG = 0x9E2A83C1
@@ -64,6 +69,37 @@ def static_store(blob, dims, chunks):
         start = at - 4 * chunks - 8
         if start >= 0 and struct.unpack_from('<II', blob, start) == (chunks, chunks):
             return wdparse.parse(blob, start)
+
+
+def saved_floors(blob, static):
+    """Read through the next store to check the variable-sized floor records ended in the right place."""
+    dims = static['NX'], static['NY'], static['NZ']
+    offset = static['end']
+    floors = {}
+    for kind in ('flags', 'saved-floor', 'vector'):
+        try:
+            store = world_links.parse_store(blob, offset, kind)
+        except (IndexError, struct.error, OverflowError) as error:
+            raise ValueError(f'Incomplete {kind} store in the tactical save.') from error
+        if store['dims'] != dims:
+            raise ValueError(f'The {kind} store dimensions differ from the grid of the tactical save.')
+        if kind == 'saved-floor':
+            floors = {r['tile']: r['value'] for c in store['chunks'] for r in c['tiles'] if r['present']}
+        offset = store['end']
+    return floors
+
+
+def link_lines(floors, tile):
+    """Each outgoing link in stored order, including parallel links to the same tile."""
+    if tile not in floors:
+        return [f'{tile} no floor record']
+    lines = []
+    for link in floors[tile]['links']:
+        action = ' '.join(world_links.TRAVERSAL[t] if t < len(world_links.TRAVERSAL) else f'type-{t}'
+                          for t in link['types']) or 'ordinary'
+        points = [tuple(round(v, 3) for v in point) for point in link['pos']]
+        lines.append(f"{tile} -> {link['to']} {action} cost={link['cost']:g} ref={link['obj']} points={points}")
+    return lines or [f'{tile} no outgoing links']
 
 
 def baked_store(package):
@@ -109,12 +145,19 @@ def main(argv=None):
     a.add_argument('map', type=Path)
     a.add_argument('--tiles', action='append', nargs=5, type=int, default=[], metavar=('X0', 'X1', 'Y0', 'Y1', 'Z'))
     a.add_argument('--box', action='append', nargs=6, type=float, default=[], metavar=('X0', 'X1', 'Y0', 'Y1', 'Z0', 'Z1'))
+    a.add_argument('--links', action='append', nargs=3, type=int, default=[], metavar=('X', 'Y', 'Z'),
+                   help='outgoing links from a saved tile, including traversal type and object reference. '
+                        'Repeat for each end of a ladder to distinguish ClimbLadder from DropDown.')
     args = a.parse_args(argv)
-    if not args.tiles and not args.box:
-        a.error('give --tiles or --box')
+    if not (args.tiles or args.box or args.links):
+        a.error('give --tiles, --box or --links')
     baked, p = baked_store(args.map)
     dims = (baked['NX'], baked['NY'], baked['NZ'])
-    saved = static_store(decompress(args.save.read_bytes()), dims, baked['nchunks'])
+    for tile in args.links:
+        if not all(0 <= v < limit for v, limit in zip(tile, dims)):
+            a.error(f'--links tile {tuple(tile)} lies outside the grid {dims}')
+    blob = decompress(args.save.read_bytes())
+    saved = static_store(blob, dims, baked['nchunks'])
     ranges = [tuple(t) for t in args.tiles]
     if args.box:
         sys.path.insert(0, str(TOOLS / 'bake'))
@@ -126,7 +169,16 @@ def main(argv=None):
             ty = [int((v - grid['ty']) // TILE) for v in (y0, y1 - 1e-3)]
             for z in range(int((z0 - grid['tz']) // LEVEL), int((z1 - 1e-3 - grid['tz']) // LEVEL) + 1):
                 ranges.append((tx[0], tx[1], ty[0], ty[1], z))
-    print('%s: %d x %d x %d tiles; baked -> saved, F floor, O occupied, * changed' % ((args.map.stem,) + dims))
+    if args.links:
+        try:
+            floors = saved_floors(blob, saved)
+        except ValueError as error:
+            a.error(str(error))
+        print(f'{args.map.stem} saved outgoing links (tile coordinates)')
+        for tile in args.links:
+            print('\n'.join(link_lines(floors, tuple(tile))))
+    if ranges:
+        print('%s: %d x %d x %d tiles; baked -> saved, F floor, O occupied, * changed' % ((args.map.stem,) + dims))
     for x0, x1, y0, y1, z in ranges:
         lines, (before, after, changed) = rows(baked, saved, x0, x1, y0, y1, z)
         print('tiles x %d..%d, y %d..%d, level %d: floors %d -> %d, %d tile(s) changed' % (x0, x1, y0, y1, z, before, after, changed))

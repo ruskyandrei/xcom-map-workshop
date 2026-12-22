@@ -49,10 +49,17 @@ TILE = (96.0, 96.0, 64.0)
 
 # ---------------------------------------------------------------------------------------------------------- parsing
 
-def parse_link(b, o):
+def _reference(b, o, saved):
+    """The package stores an export index. Keep the two words of a tactical save as an opaque pair."""
+    if saved:
+        return struct.unpack_from('<ii', b, o), o + 8
+    return struct.unpack_from('<i', b, o)[0], o + 4
+
+
+def parse_link(b, o, *, saved=False):
     """One PathingTraversalData at o: (dict, end offset)."""
-    x, y, z, cost, obj = struct.unpack_from('<iiifi', b, o)
-    p = o + 20
+    x, y, z, cost = struct.unpack_from('<iiif', b, o)
+    obj, p = _reference(b, o + 16, saved)
     nt = struct.unpack_from('<I', b, p)[0]; p += 4
     types = list(b[p:p + nt]); p += nt
     nv = struct.unpack_from('<I', b, p)[0]; p += 4
@@ -88,16 +95,19 @@ def parse_element(kind, b, o):
         return struct.unpack_from('<I', b, o)[0], o + 4
     if kind == 'vector':
         return struct.unpack_from('<3f', b, o), o + 12
-    if kind == 'floor':
+    if kind in ('floor', 'saved-floor'):
+        saved = kind == 'saved-floor'
         loc = struct.unpack_from('<3f', b, o); nrm = struct.unpack_from('<3f', b, o + 12)
         lo = o + 24
         n = struct.unpack_from('<I', b, lo)[0]; p = lo + 4
         links = []
         for _ in range(n):
-            l, p = parse_link(b, p); links.append(l)
-        ramp = b[p]; actor, volume = struct.unpack_from('<ii', b, p + 1)
+            l, p = parse_link(b, p, saved=saved); links.append(l)
+        ramp = b[p]
+        actor, end = _reference(b, p + 1, saved)
+        volume, end = _reference(b, end, saved)
         return dict(loc=loc, normal=nrm, links=links, list_off=lo, list_end=p, ramp=ramp, actor=actor,
-                    volume=volume), p + 9
+                    volume=volume), end
     if kind == 'interact':
         n = struct.unpack_from('<I', b, o)[0]; p = o + 4
         pts = []
