@@ -236,19 +236,23 @@ export function createScenePieces({ assetUrl, builtModel, camera, content, cover
   const SEE_THROUGH = ['BLEND_Translucent', 'BLEND_Additive', 'BLEND_Modulate'];
   /** Whether a program draws its material: a colour, or an unlit material's glow (which may fold to black). */
   const programDraws = program => Boolean(program?.outputs?.diffuse || (program?.unlit && !program.refused?.glow));
-  async function withProgram(mat, program, info, sky = false) {
+  async function withProgram(mat, program, info, sky = false, masked = false) {
     if (!programsOn || !programDraws(program)) return mat;
     let glsl;
     const blend = info?.blend ?? 'BLEND_Opaque', see = SEE_THROUGH.includes(blend);
     // a cut-out by the program's own mask where it has one (else the alpha the export picked), see-through by its
     // opacity (A7); glow and unlit materials by its glow (A6)
-    const extra = [...(mat.alphaTest ? ['mask'] : []), ...(blend === 'BLEND_Translucent' ? ['opacity'] : [])];
+    // Some foliage masters store a zero clip value but their shader computes a signed mask of its own.
+    const zeroClip = masked && blend === 'BLEND_Masked' && info.alphaTest === 0;
+    const extra = [...(mat.alphaTest || zeroClip ? ['mask'] : []), ...(blend === 'BLEND_Translucent' ? ['opacity'] : [])];
     const outputs = programsAsked === 'colour' ? ['diffuse'] : [...PROGRAM_OUTPUTS, ...extra].filter(o => program.outputs[o]);
     // (the piece's bounds, which the material is shared across, made in the vertex shader: programBounds)
     try { glsl = programGlsl(program, outputs, { objectBounds: true }); }
     catch (error) { console.warn(`a program not drawn: ${error.message}`); return mat; }
     const maps = await Promise.all(glsl.samplers.map(s => texture(s.record.texture, Boolean(s.record.srgb))));
     if (maps.some(m => !m)) return mat;                // a texture that failed to load: drawn as before
+    // Enable Three's test on the program's binary result and keep the alpha texture for the sun's shadow.
+    if (zeroClip && glsl.outputs.includes('mask')) mat.alphaTest = 1 / 255;
     const uniforms = {};
     for (const u of glsl.uniforms) {
       const record = program.constants[u.constant];
@@ -456,7 +460,7 @@ gl_Position.z = gl_Position.w * 0.999999;`);
     // rather than silently treating the DXT alpha channel as an ordinary RGB map.
     withLocalLights(mat);
     // (after the local lights' patch: the program's chains onto it)
-    if (info.program) await withProgram(mat, info.program, info, sky);
+    if (info.program) await withProgram(mat, info.program, info, sky, masked);
     return mat;
   }
   // Meshes and materials load once and are shared by every piece that uses them, copies included.
