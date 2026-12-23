@@ -311,6 +311,19 @@ class Command(mfx.Computer):
     def corner(self, face):
         return yard(face, at=self.wall_at)
 
+    def test_why_reports_the_stored_cover_point_separately_from_the_floor(self):
+        built = self.corner(OVER)
+        floor = list(built.view().floor[SOLDIER]['loc'])
+        point = (floor[0], floor[1] + 20.625, floor[2] - 19)
+        built.ld.location = {SOLDIER: point}
+        code, answer = self.main(built, 'cover', 'why', 'made', *map(str, SOLDIER), '0', '0', '0')
+        self.assertEqual(code, 0)
+        covered, empty = answer['data']['tiles']
+        self.assertEqual(covered['floorPoint'], floor)
+        self.assertEqual(covered['coverPoint'], list(point))
+        self.assertIn('cover point (%.2f, %.2f, %.2f)' % point, answer['summary'])
+        self.assertIsNone(empty['coverPoint'])
+
     def test_a_corner_listed_then_restored(self):
         first = self.run
         before = tree(self.ws.builds, self.ws.projects)

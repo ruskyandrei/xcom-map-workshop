@@ -76,12 +76,14 @@ class ShellsOnTheirDonors(unittest.TestCase):
     - GroundOff: the ground role with its Floor turned off, on the backdrop plane (finding 7).
     - Roof: a structure on the backdrop plane inside the Bar's building (findings 7 and 11).
     - Ghost: a structure with collision mode none on the colliding asphalt inside the Bar's building (finding 11).
-    - Deck: a structure whose Floor is turned on, the only made floor of the build (finding 8)."""
+    - Deck: a structure whose Floor is turned on, the only made floor of the build (finding 8), on a
+      backdrop whose actor and component both exclude the floor trace."""
 
     @classmethod
     def setUpClass(cls):
         import gen_mesh
         import native_copy
+        import native_lights
         import package_grow
         from package import Package
         import props as legacy_props
@@ -101,7 +103,7 @@ class ShellsOnTheirDonors(unittest.TestCase):
             dict(actor='XComLevelActor_237', label='Roof', location=[-1200.0, 500.0, 120.0], generated=shell()),
             dict(actor='XComLevelActor_131', label='Ghost', location=[-1200.0, 800.0, 120.0],
                  generated=shell(collision=dict(mode='none'))),
-            dict(actor='XComLevelActor_131', label='Deck', location=[300.0, -1000.0, 300.0], generated=shell(),
+            dict(actor='XComLevelActor_237', label='Deck', location=[300.0, -1000.0, 300.0], generated=shell(),
                  flags=dict(floor=True))]
         for c in copies:
             c['rotation'] = [0, 0, 0]
@@ -116,6 +118,12 @@ class ShellsOnTheirDonors(unittest.TestCase):
         at = native_copy.Walker(p, g).value(bytes(data), start, len(data), 'BodySetup[0]')
         g.edit(e['off'] + at, struct.pack('<i', 0))
         g.edit(e['off'] + gen_mesh.read(p, mesh)['start'] + 28, struct.pack('<i', 0))
+        # The pump canopy's backdrop saved bWorldGeometry off. Exercise the mesh's gate as well.
+        backdrop = p.by_name[PL + 'XComLevelActor_237']
+        for index, key in ((backdrop, 'bWorldGeometry'), (p.own(backdrop, 'StaticMeshComponent'), 'BlockZeroExtent')):
+            data = native_lights.set_property(native_copy.Walker(p, g), g, g.export_data(index),
+                                              native_lights.props_start(p, index), key, 'BoolProperty', None, b'\x00')
+            g.relocate(index, bytes(data))
         bare = out / 'bare' / 'URB_Bar.upk'
         bare.parent.mkdir()
         g.write(str(bare))
@@ -171,6 +179,20 @@ class ShellsOnTheirDonors(unittest.TestCase):
         self.assertIs(q.effective(actor, 'bPathColliding', True), False)
         self.assertEqual(self.flags['Roof']['after']['floor'], 'off')
         self.assertIs(q.effective(actor, 'bCollideActors', False), True)
+
+    def test_floor_trace_finds_the_deck_but_the_other_copies_keep_their_flags(self):
+        import numpy as np
+        import tile_build
+        import tile_world
+        q, deck = self.q, self.sec['Deck']
+        world = tile_world.World(q, include=lambda i: i == deck, scripts=BAR.parent)
+        hit = tile_build.find_floor(world, np.array([396., -904., 287.]))
+        self.assertIsNotNone(hit)
+        self.assertEqual(hit['piece'].actor, deck)
+        self.assertAlmostEqual(hit['loc'][2], 316., places=3)
+        for other in (q.by_name[PL + 'XComLevelActor_237'], self.sec['Roof']):
+            self.assertIs(q.own(other, 'bWorldGeometry'), False)
+            self.assertIs(q.own(q.own(other, 'StaticMeshComponent'), 'BlockZeroExtent'), False)
 
     def test_a_structure_is_on_its_buildings_floor_list_by_its_own_collision(self):
         found = {d['wall']: d for d in self.m['nativeCopies'].get('madeWallFloors', [])}

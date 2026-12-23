@@ -23,6 +23,16 @@ join the storeys they claim to. For pasting a game building whole, read [prefabs
 - **Storey heights fit the stairs used.** Flights come in fixed rises: the police station's filled wooden flight and
   the industrial metal ones rise 192, some other wooden flights 272.
 
+For a canopy that soldiers can land on, enable collision and Floor. On a fresh build check an edge and
+the middle with `mapmaker tactical tile <key> <i> <j> <level> --explain --json`. Look for a floor at the
+roof height, a valid destination and links across the roof. A mouse hit on the roof can occur
+even with no floor there. A detached canopy can support grappling without stairs. Test landing
+separately. On a partly occupied tile (both `0x8000` and `0x10000` in `flags`), a soldier can
+grapple onto the edge but be unable to turn flight off over the same deck. Check the height
+of the top relative to the nearest 64-unit level boundary before changing the supports.
+In one case raising only the top by six units placed the floor just inside the next level
+and allowed landing. Rebuild and check both levels for a single stop at the new height.
+
 ## How the cutaway works
 
 - **A floor hides the pieces its list names while the cursor is below it. A piece two floors both list never

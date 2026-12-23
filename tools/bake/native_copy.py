@@ -1912,17 +1912,24 @@ def ground_collision(g, p, actor, mapping):
     return changed
 
 
-def shell_collision(g, p, actor, mapping, collides=True):
+def shell_collision(g, p, actor, mapping, collides=True, *, floor=False):
     """A made shape's copy (made shells plan, 6.3, 6.4): `collides`, as a ground shape's copy (bCollideActors on the
     actor; CollideActors and BlockRigidBody on its mesh components), its floor and the rest left to its role's flags
     (set_roles writes them); not `collides` (collision mode 'none': scenery), those three written off, so no trace
-    meets it whatever its mesh saves. Returns the names changed."""
+    meets it whatever its mesh saves. A colliding floor must also meet the engine's zero-extent line
+    (tile_world.World._place): a backdrop donor can have world geometry or that trace switched off.
+    Returns the names changed."""
     import native_lights
     walker = Walker(p, g)
     changed = []
     value = b'\x01' if collides else b'\x00'
-    parts = [(actor, ('bCollideActors',))]
-    parts += [(ci, ('CollideActors', 'BlockRigidBody')) for ci in subtree(p, actor) if static_mesh(p, ci) > 0]
+    actor_keys = ('bCollideActors',)
+    mesh_keys = ('CollideActors', 'BlockRigidBody')
+    if collides and floor:
+        actor_keys += ('bWorldGeometry',)
+        mesh_keys += ('BlockZeroExtent',)
+    parts = [(actor, actor_keys)]
+    parts += [(ci, mesh_keys) for ci in subtree(p, actor) if static_mesh(p, ci) > 0]
     for source, names in parts:
         index = mapping.get(source, source)
         data = bytearray(g.export_data(index))
@@ -3928,7 +3935,8 @@ def clone_copies(st):
                 ground_collision(g, p, ai, mapping)
                 walked.add(ai)
             else:
-                shell_collision(g, p, ai, mapping, collides=piece_flags.shell_collides(gen['shell']))
+                shell_collision(g, p, ai, mapping, collides=piece_flags.shell_collides(gen['shell']),
+                                floor=(c.get('flags') or {}).get('floor', False))
         # a made piece draws a mesh of its own, so its copy is shown whatever its donor was: the blank stage's floor
         # plates, which a made shape may take as its donor, are hidden by its equipping (shell.py --hide-ground), and
         # the S0 game check found its made shapes hidden with them

@@ -12722,6 +12722,38 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
 
 ## Toolchain
 
+### F-1054 · A fetched starter did not reproduce its original digest
+
+**Open** (23 December 2026, KB-224, preparing [EXP-241](experiments/EXP-241-slope-cover-and-canopy.md)).
+Preparing a 72 × 72 × 14 version 2 flat starter in an empty workspace passed
+the input checks but [generation](../tools/viewer/new_map.py) stopped at the
+source digest check. Restoring the original package, record and matching export
+from the same local installation passed the workspace check and both builds.
+
+### F-1053 · The floor sample and the cover stance can straddle a small footing
+
+**Verified** (23 December 2026, [EXP-241](experiments/EXP-241-slope-cover-and-canopy.md)).
+On a slope the save had full cover toward +X at a reachable stop. Walking there
+put the soldier 20.64 units uphill of the tile centre and outside its 20-unit
+footing. The selected soldier had cover value zero. Moving that rock 18 units
+toward the approach kept the same cover flags and gave the soldier 50 on
+arrival. Compare the floor and cover points with
+[cover why](../tools/mapmaking/cover_checks.py) and read the soldier's cover
+before changing selection.
+
+### F-1052 · A made canopy can take mouse hits but miss the floor trace
+
+**Verified** (23 December 2026, [EXP-241](experiments/EXP-241-slope-cover-and-canopy.md)).
+A structure with Floor on inherited disabled world geometry from its source.
+The original save had no floor across the canopy and flight refused to land.
+The [copy writer](../tools/bake/native_copy.py) now enables world geometry
+and zero-extent blocking on colliding made structures with Floor on.
+The new package contains all 45 destinations. The second battle had 44 free
+and a Meld container occupying the remaining tile. A soldier grappled onto
+the edge. Landing from flight still failed on this partly occupied floor.
+Moving the upper surface from Z 314 to 320 put the stops on the next level
+without partial occupancy. Grappling and landing both worked there.
+
 ### F-1051 · A single editable patch can replace the original starter planes
 
 **Battle verified** (22–23 December 2026, [EXP-240](experiments/EXP-240-plain-map-ground.md)).

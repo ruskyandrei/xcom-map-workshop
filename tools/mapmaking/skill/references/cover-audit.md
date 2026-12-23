@@ -62,9 +62,15 @@ Breakable and blast-cut floors still use their fragments so a hole can stay open
    In `data.tiles` read the floor height, flags and the way pointing into the obstacle. The ramp bit
    (`0x4000`) skips the shield even when the hit would give cover. Check `stored` as well as `rule`.
    A taller rock or a forced cover block alone cannot fix that skip.
-   Keep an explicit list of expected faces, including tiles with no stop. Count a face as fixed only
-   when a reachable stop has a stored shield toward the intended obstacle. Report any remaining
-   exclusions and what physically blocks each one.
+   Compare `floorPoint` and `coverPoint` in world units. A filled tile can retain a floor sample,
+   so check the stop status first. A shield can appear in the move preview
+   even when the soldier takes a final step uphill off a small invisible floor and loses cover.
+   Check where the cover point falls in XY relative to the footing. Its stored Z can be below the
+   visible slope. Try bringing the face slightly nearer the tile centre, then recheck the opposite
+   side, both flanks and all approaches. In battle, read the shield after walking to the tile.
+   Keep an explicit list of expected faces, including tiles with no stop. A reachable stop with
+   a stored shield is an offline prediction. Report any remaining exclusions and what physically
+   blocks each one.
 2. **Keep the visible slope.** Try an invisible floor under the soldier's feet on the affected tile
    only. Fit each top just above the measured surface at that tile's centre. Leave the intervening
    slopes walkable. For example, if the floor is at 34.5 world units, try a top at 36.5. Use the

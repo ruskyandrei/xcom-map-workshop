@@ -643,6 +643,14 @@ def why_tile(built, tile, hits=False, diagonal=False, names=None, data=None):
         t, view.flag(t), word,
         'none' if not floor else 'at %.1f on %s' % (floor['loc'][2], name(floor['actor']) if hasattr(floor.get('actor'), 'name') else floor.get('actor'))))
     record = dict(tile=list(t), flags='0x%07x' % view.flag(t), cover='0x%07x' % word, floor=floor['loc'][2] if floor else None, ways=[])
+    # The game's cover point can lie uphill of the floor sample, even off a small invisible floor.
+    # Keep the stored coordinates distinct from the per-direction sweep and the pawn's final pose.
+    point = getattr(ld, 'location', {}).get(t)
+    record['floorPoint'] = list(floor['loc']) if floor else None
+    record['coverPoint'] = list(point) if point is not None and word & 0xf else None
+    if record['coverPoint'] and floor:
+        lines.append('  stored floor point (%.2f, %.2f, %.2f), cover point (%.2f, %.2f, %.2f)' %
+                     (*floor['loc'], *point))
     if data is not None:
         data.append(record)
     if not view.inside(t):
@@ -957,7 +965,10 @@ def add_commands(commands):
                           'project names them where the build\'s piece is one of its records. --hits lists what each way\'s '
                           'sweep meets; --diagonal adds the diagonals. With --prefab <name> it reads the prefab\'s newest '
                           'ready test build, tiles counted on the test stage (check cover --prefab lists them).'))
-    p.epilog = ('For raised floors, rebuild first and compare a tile inside the room with one over pavement. '
+    p.epilog = ('On slopes compare floorPoint and coverPoint in data.tiles. A filled tile can retain a floor sample. '
+                'The soldier can settle at a different '
+                'height from these stored world coordinates. For raised floors, rebuild first and compare a tile '
+                'inside the room with one over pavement. '
                 'These results describe the stored build. Check the same positions after the battle rebuild. '
                 'Use mapmaker tactical --help for built tile, pair, route and area queries.')
     p.add_argument('key', nargs='?', help='the map\'s key')
