@@ -7,7 +7,10 @@ them, and what fills the tiles.
 
 The summary and coverage.tiles.rebuildQueued count distinct tiles queued by the main map's startup
 rebuild volumes. A smaller queue can shorten the wait after the dropship intro. Mission scripts
-and streamed levels can add tiles in play.
+and streamed levels can add tiles in play. With --json, coverage.tiles.border
+compares the expected perimeter perLayer with keptByLayer after that queue,
+starting at the bottom. queued counts perimeter tiles due for a rebuild.
+interior counts surviving border marks inside the playable area.
 
 The package is the newest build attempt's, of the project as it is saved now (a build of an earlier save is refused;
 --build-run reads a named attempt, one of an earlier save as historical, while its package is still in place),
@@ -733,9 +736,11 @@ def check_build(result, built, parts=PARTS):
             result.error('part-failed', 'the %s part could not run (%s: %s): nothing it checks is known' % (part, type(error).__name__, error))
     for note in built.notes:
         result.warn('ladders-unread', note)
+    import playable_border
     coverage['tiles'] = dict(floors=len(tiles.standing), destinations=len(tiles.stops), buildings=len(built.buildings),
                              areas=len(built.areas), groundStarts=len(built.starts), landing=len(built.landing),
-                             rebuildQueued=len(built.order))
+                             rebuildQueued=len(built.order),
+                             border=playable_border.coverage(tiles.dims, tiles.flags, built.order))
     return coverage
 
 

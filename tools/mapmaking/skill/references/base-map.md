@@ -61,6 +61,13 @@ The origin and placed objects stay where they were. Rebuild with `mapmaker build
 to update the playable bounds. If a resized New map built with 0.11.0 shows reachable tiles
 that reject moves or kill units, rebuild the saved project with a fixed editor. Keep its starter.
 For a playtest, check movement across the old edge on continuous ground inside the new grid.
+For missing red boundary stripes, rebuild the saved map. Run
+`mapmaker check build pier --only start --json` and read `data.coverage.tiles.border`.
+Compare `keptByLayer` with `perLayer` on the floor and the layer just above it.
+`interior` should be zero. The main map's queue can still touch special tiles
+such as ladder endpoints. Mission scripts and streamed levels can rebuild more
+tiles. In a battle, point at the last walkable tile, look for red stripes and
+check movement to cover and back. A saved battle keeps its previous tile data.
 Check the [mission requirements](missions.md)
 before adding EXALT, UFO or Council bomb missions.
 

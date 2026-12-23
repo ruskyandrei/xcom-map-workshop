@@ -3056,6 +3056,20 @@ class Build:
         self.stage('rain', **report)
         return report
 
+    def playable_border(self, path):
+        """Keep the final map's perimeter after the battle rebuild, including a resize alone."""
+        grid = (self.shelled or {}).get('grid')
+        if not (grid or self.doc.get('blankBase') or self.cleared or self.natives or self.native['hides']
+                or self.hidden_pieces or self.flags_edit or self.states_edit or self.marks_edit or self.stream_tiles):
+            return {}
+        paths.use('bake')
+        import playable_border
+        try:
+            native = self.fixture().get('nativeCopies', {}) if (self.lit / (self.variant + '.fixture.json')).is_file() else {}
+            return playable_border.preserve(path, self.install_cooked, native, resized=bool(grid))
+        except (OSError, ValueError, KeyError, struct.error) as error:
+            raise BuildError('Could not preserve the playable boundary: %s' % error) from None
+
     def package(self):
         staging = self.work / 'package'
         if staging.exists():
@@ -3082,6 +3096,9 @@ class Build:
         # an imported base's streams the install lacks ship with the build, under the variant's names
         replace.update(self.library_stream_copies(cooked_dir, records, replace))
         rain = self.add_rain(cooked_dir)
+        border = self.playable_border(cooked_dir / (self.variant + '.upk'))
+        if border:
+            self.stage('playableBorder', **border)
         routes = None
         if self.doc.get('blankBase'):
             paths.use('bake')
@@ -3173,6 +3190,7 @@ class Build:
                  # (build_materials.py; asset_pins.build_changes reads its maps' digests)
                  **({'namedMaterials': named} if named else {}),
                  **({'starterRoutes': routes} if routes else {}),
+                 **({'playableBorder': border} if border else {}),
                  **({('starterCharts' if self.starter_result.get('stock') else 'starterSurface'): self.starter_result}
                     if self.starter_result else {}),
                  # (and what they added to the package this one replaces: the Build window's change since the last build)

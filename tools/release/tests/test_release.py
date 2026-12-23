@@ -31,6 +31,7 @@ class ReleaseTests(unittest.TestCase):
                        'viewer/asset_packs.py', 'viewer/asset_exchange.py', 'mapmaking/asset_bundle_commands.py',
                        'bake/starter_landing.py', 'bake/starter_lighting.py', 'editor/rope_intro.py',
                        'bake/starter_draw.py', 'bake/starter_routes.py', 'bake/ladder_rebuild.py', 'bake/starter_joins.py',
+                       'bake/playable_border.py', 'bake/border_volumes.py',
                        'mapmaking/blank_maps.py', 'mapmaking/identity_settings.py',
                        'bake/native_copy.py', 'bake/relight.py', 'upk/package_grow.py', 'viewer/version.py',
                        # the modules named for what they do (review finding 53): the config lines, the lighting

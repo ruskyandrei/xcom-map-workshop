@@ -5072,15 +5072,22 @@ What was read afterwards:
 
 ### F-1058 · The movement preview needs the tile edge flags lost during a rebuild
 
-**Open** (23 December 2026, [EXP-244](experiments/EXP-244-playable-boundary.md), KB-228).
+**Verified** (23 December 2026, [EXP-244](experiments/EXP-244-playable-boundary.md)
+and [EXP-245](experiments/EXP-245-keep-playable-boundary.md), formerly KB-228).
 The level border manager tests `0x07800000` on nearby tiles. On a resized
 farm, the startup rebuild reached all 294 perimeter tiles on each of the
 bottom two layers. Every one had the right directional flags before play
 and none retained them in the turn-one save. The world bounds agreed with
 the package. On higher layers only the queued tiles lost their marks,
 as predicted by [the native passes](native/cover-build.md#1-order-of-work-for-one-tile)
-and F-150. Any fix must account for the final grid dimensions and preserve
-the updated movement and cover data at the edges.
+and F-150.
+
+The [boundary pass](../tools/bake/playable_border.py) now computes the
+affected edge tiles before play, corrects the marks on resized grids and
+excludes those columns from the main level's startup rebuild. The farm
+kept all 5,880 perimeter marks. The red stripes appeared, and walking to
+the fence and back gave and removed half cover. A tile that requires a
+live interaction, or a later rebuild by a script, can still lose its mark.
 
 ### F-1021 · One wall tile differs before and after the battle rebuild
 

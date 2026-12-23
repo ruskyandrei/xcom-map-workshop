@@ -172,14 +172,12 @@ def clear_phantom_floors(m):
             m.static[t] = flags & ~tile_rule.FLOOR
 
 
-def link_new_floors(ld, planned):
-    """Join the new floors in time for the spawn check. Repair stale steps (KB-74).
-    Overlay all the changes before predicting any link, including both ends of stairs and ladders."""
-    fresh = {t: r['floor'] for t, r in planned.items()
-             if r['static'] & tile_rule.FLOOR and r['floor'] is not None and not r['floor']['links']}
-    if not fresh:
-        return 0
-    m = tile_links.Map(ld.p)
+def link_map(ld, planned):
+    """Give the link predictor both ends of each step, including unchanged neighbours."""
+    m = tile_links.Map.__new__(tile_links.Map)
+    m.p, m.corner, m.dims = ld.p, ld.corner, ld.dims
+    m.static, m.cover, m.coverloc, m.interact = dict(ld.flags), dict(ld.cover), dict(ld.location), ld.interact
+    m.floor = {t: v['record'] for t, v in ld.floors.items()}
     for t, r in planned.items():
         m.static[t] = r['static']
         m.cover[t] = r['cover']
@@ -192,6 +190,17 @@ def link_new_floors(ld, planned):
         else:
             m.coverloc[t] = r['location']
     clear_phantom_floors(m)
+    return m
+
+
+def link_new_floors(ld, planned):
+    """Join the new floors in time for the spawn check. Repair stale steps (KB-74).
+    Overlay all the changes before predicting any link, including both ends of stairs and ladders."""
+    fresh = {t: r['floor'] for t, r in planned.items()
+             if r['static'] & tile_rule.FLOOR and r['floor'] is not None and not r['floor']['links']}
+    if not fresh:
+        return 0
+    m = link_map(ld, planned)
     predictor = tile_links.Predictor(m, ld.world, ld.p)
     bt.count('linkSources', len(fresh))
     links = {}

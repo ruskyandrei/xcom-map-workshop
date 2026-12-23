@@ -395,6 +395,10 @@ class Command(fx.Computer):
         answer = json.loads(stdout.getvalue())
         self.assertEqual(code, 0, answer)
         self.assertEqual(answer['data']['coverage']['tiles']['rebuildQueued'], 8)
+        border = answer['data']['coverage']['tiles']['border']
+        self.assertEqual(border['perLayer'], 44)
+        self.assertEqual(border['keptByLayer'], [0] * 6)
+        self.assertEqual(border['interior'], 0)
         self.assertIn('8 startup tiles', answer['summary'])
 
     def test_tactical_prefab_translation_leaves_vectors_alone(self):
@@ -594,6 +598,7 @@ class Command(fx.Computer):
         parser = mapmaker.parser()
         help_text = parser._subparsers._group_actions[0].choices['check']._subparsers._group_actions[0].choices['build'].format_help()
         self.assertIn('rebuildQueued', help_text)
+        self.assertIn('coverage.tiles.border', help_text)
         for part in bc.PARTS:
             self.assertIn(part, help_text)
 

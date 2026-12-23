@@ -795,6 +795,8 @@ class Builds(unittest.TestCase):
         # test sets `packed` (then each file is marked) or `pack_fails`
         self.packed, self.pack_fails, self.compressed_calls = False, None, []
         self.lit_package = None     # the bytes the edit's tool writes as the variant map, when a test gives a package
+        # Fake packages have no world data. Exercise the real packaging stage up to its UPK reader.
+        self.border = self.enterContext(mock.patch('playable_border.preserve', return_value={}))
         self.addCleanup(setattr, build, 'compress_package', build.compress_package)
         build.compress_package = self.compress_package
         # the lighting texels no record reads (unread_texels.py, tested in the bake suite): a made-up plan
@@ -1412,6 +1414,20 @@ class Builds(unittest.TestCase):
         stage = next(s for s in m['stages'] if s['stage'] == 'light')
         self.assertEqual((stage['baked'], stage['cache'], m['quick']), (False, None, True))
         self.assertNotIn('lightingUnchanged', stage)
+
+    def test_resize_alone_preserves_the_boundary_before_publishing_in_both_modes(self):
+        a, b = self.grown_only()
+        self.border.return_value = dict(protected=72, stillQueued=0)
+        for quick in (False, True):
+            with self.subTest(quick=quick), a, b:
+                self.border.reset_mock()
+                m = self.make(stamp='110100' if quick else '110000', quick=quick).run()
+                self.border.assert_called_once()
+                self.assertEqual(self.border.call_args.args[0].name, VARIANT + '.upk')
+                self.assertEqual(self.border.call_args.kwargs, dict(resized=True))
+                self.assertEqual(m['playableBorder'], self.border.return_value)
+                stages = [r['stage'] for r in m['stages']]
+                self.assertLess(stages.index('playableBorder'), stages.index('compress'))
 
     def test_a_grown_grid_with_a_missions_object_moved_builds_baked_with_the_maps_own_lighting(self):
         # KB-2's other road: a resize with a mission object moved in its stream reached native_copy.py --bake, whose
