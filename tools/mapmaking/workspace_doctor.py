@@ -164,7 +164,7 @@ def _bound_editor(result, ws, manifest):
     plan = workspace.plan_update(ws, workspace.managed_files(command if command else here), dict(manifest.get('managed') or {}))
     stale = [n for n, a in plan.items() if a in ('add', 'update', 'restore', 'remove')]
     if manifest.get('editor') != VERSION or stale:
-        result.warn('skill-outdated', 'the skill and instructions here are from %s %s; this is %s (%d file(s) differ)'
+        result.warn('skill-outdated', 'the skills and instructions here are from %s %s; this is %s (%d file(s) differ)'
                     % (NAME, manifest.get('editor'), VERSION, len(stale)), next='mapmaker skill update')
     for name in (n for n, a in plan.items() if a in ('kept', 'conflict')):
         result.note('changed-by-hand', '%s was changed here (kept by updates)' % name, name)

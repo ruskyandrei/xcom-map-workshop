@@ -54,12 +54,12 @@ class Init(fx.Computer):
 
     def test_both_agents_get_the_same_skill(self):
         ws = self.workspace()
-        a, b = (ws.root / home for home in workspace.SKILL_HOMES)
-        files = sorted(p.relative_to(a).as_posix() for p in a.rglob('*') if p.is_file())
-        self.assertEqual(files, sorted(p.relative_to(b).as_posix() for p in b.rglob('*') if p.is_file()))
-        self.assertIn('SKILL.md', files)
-        for name in files:
-            self.assertEqual(workspace.sha256((a / name).read_bytes()), workspace.sha256((b / name).read_bytes()), name)
+        for homes, source, field in ((workspace.SKILL_HOMES, workspace.SKILL, 'skill'),
+                                     (workspace.REVIEW_HOMES, workspace.REVIEW_SKILL, 'reviewSkill')):
+            files = workspace.skill_files(source)
+            self.assertEqual(ws.load()[field], workspace.skill_version(files))
+            for home in homes:
+                self.assertEqual(workspace.skill_files(ws.root / home), files, home)
         # nothing of the workspace is a link out of it
         self.assertFalse([p for p in ws.root.rglob('*') if p.is_symlink()])
 
@@ -152,6 +152,9 @@ class Init(fx.Computer):
         # the answer names what to read next: the instructions and the skill, which are there
         self.assertTrue(Path(first.data['instructions']).is_file())
         self.assertTrue(all(Path(p).is_file() for p in first.data['skills']))
+        self.assertEqual(len(first.data['skills']), 2)
+        self.assertEqual(len(first.data['reviewSkills']), 2)
+        self.assertTrue(all(Path(p).is_file() for p in first.data['reviewSkills']))
         self.assertIn('AGENTS.md', first.next)
         self.assertIn('SKILL.md', first.next)
 
@@ -209,11 +212,29 @@ class Update(fx.Computer):
         """A copy of the skill and templates a test can change, as a newer editor's."""
         kit = self.home / 'kit'
         shutil.copytree(workspace.SKILL, kit / 'skill')
+        shutil.copytree(workspace.REVIEW_SKILL, kit / 'map-review')
         shutil.copytree(workspace.TEMPLATES, kit / 'templates')
         return kit
 
     def update(self, ws, kit, apply=True):
-        return workspace.update(ws, apply=apply, skill=kit / 'skill', templates=kit / 'templates')
+        return workspace.update(ws, apply=apply, skill=kit / 'skill', templates=kit / 'templates', review=kit / 'map-review')
+
+    def test_review_skill_keeps_a_local_edit_and_updates_the_other_copy(self):
+        ws, kit = self.workspace(), self.kit()
+        old = ws.load()
+        mine, other = (home + '/SKILL.md' for home in workspace.REVIEW_HOMES)
+        (ws.root / mine).write_bytes(b'local\n')
+        (kit / 'map-review' / 'SKILL.md').write_bytes(b'updated\n')
+        preview = self.update(ws, kit, apply=False)
+        self.assertEqual(preview.data['actions']['conflict'], 1)
+        self.assertEqual(preview.data['actions']['update'], 1)
+        self.assertFalse((ws.state / 'incoming' / mine).exists())
+        self.update(ws, kit)
+        self.assertEqual((ws.root / mine).read_bytes(), b'local\n')
+        self.assertEqual((ws.state / 'incoming' / mine).read_bytes(), b'updated\n')
+        self.assertEqual((ws.root / other).read_bytes(), b'updated\n')
+        self.assertEqual(old['skill'], ws.load()['skill'])
+        self.assertNotEqual(old['reviewSkill'], ws.load()['reviewSkill'])
 
     def test_nothing_to_do_when_current(self):
         ws = self.workspace()
@@ -263,10 +284,13 @@ class Update(fx.Computer):
 
     def test_a_deleted_managed_file_is_put_back(self):
         ws, kit = self.workspace(), self.kit()
-        (ws.root / '.agents/skills/map-making/SKILL.md').unlink()
+        missing = ['.agents/skills/map-making/SKILL.md', '.claude/skills/map-review/references/field-checks.md']
+        for name in missing:
+            (ws.root / name).unlink()
         result = self.update(ws, kit)
-        self.assertEqual(result.data['actions'].get('restore'), 1)
-        self.assertTrue((ws.root / '.agents/skills/map-making/SKILL.md').is_file())
+        self.assertEqual(result.data['actions'].get('restore'), len(missing))
+        for name in missing:
+            self.assertTrue((ws.root / name).is_file())
 
     def test_lessons_and_maps_are_never_touched(self):
         ws, kit = self.workspace(), self.kit()

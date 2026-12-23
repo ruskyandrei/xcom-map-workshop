@@ -368,6 +368,12 @@ skipped did not cover everything. A thing not seen in the game is said so. A dra
 open it again, as `mapmaker open <key>` gives it: the workspace's path, the key, the project's name and id, the
 command that starts the workspace's test server, the address to open and when to stop the server.
 
+When handing over a completed map, offer [map-review](../map-review/SKILL.md) once, after the report.
+For example, "Would you like a separate pass on how the map plays and how the rooms and cover fit the setting?"
+Wait for a request or acceptance before starting it. A review starts with findings only unless fixes were requested.
+Skip the offer for work in progress, routine edits, prefabs, or a review already requested, offered or declined.
+Keep the usual checks above in every handoff. The offer never delays delivery or an authorised transfer.
+
 ## Lessons
 
 When a map teaches something that would have saved time or a mistake (a fact of the game, a trap, a check worth

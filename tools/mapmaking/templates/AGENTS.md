@@ -1,8 +1,12 @@
 # Making XCOM maps in this workspace
 
-This folder is a map-making workspace of XCOM Map Workshop. Use the `map-making` skill for any work on a map or a
-prefab here: `.agents/skills/map-making/SKILL.md` (Codex) or `.claude/skills/map-making/SKILL.md` (Claude Code), the
-same text. Read it before the first command.
+This is an XCOM Map Workshop workspace. Before the first command read the skill for the requested task.
+Codex and Claude Code get the same texts.
+
+- To make, change or check a map or prefab, read `.agents/skills/map-making/SKILL.md` (Codex) or
+  `.claude/skills/map-making/SKILL.md` (Claude Code). Normal checks include a cover audit.
+- Only for a requested map review or an accepted offer at handoff, read `.agents/skills/map-review/SKILL.md`
+  or `.claude/skills/map-review/SKILL.md`. A request for a report alone leaves the map unchanged.
 
 - Run the map maker from this folder with `.\mapmaker.cmd <command>` in PowerShell or `bash ./mapmaker.sh <command>` in Git Bash.
   `.\mapmaker.cmd --help` lists the commands and `.\mapmaker.cmd doctor` checks what they need. Where the doctor

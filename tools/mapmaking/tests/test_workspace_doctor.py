@@ -361,6 +361,36 @@ class Probe(unittest.TestCase):
 class Sessions(fx.Computer):
     """Runs in processes of their own, as one session and then a later one run the command."""
 
+    def test_upgrade_to_optional_map_review_from_a_making_only_workspace(self):
+        ws = self.workspace()
+        old = ws.load()
+        old.pop('reviewSkill')
+        for home in workspace.REVIEW_HOMES:
+            shutil.rmtree(ws.root / home)
+            old['managed'] = {k: v for k, v in old['managed'].items() if not k.startswith(home + '/')}
+        ws.manifest_file.write_bytes(json.dumps(old).encode())
+        (ws.root / 'LESSONS.md').write_bytes(b'local lesson')
+        (ws.maps / 'yard').mkdir()
+        (ws.maps / 'yard' / 'brief.md').write_bytes(b'keep my yard')
+        code, doctor = mapmaker('doctor', '--no-browser', '--workspace', ws.root, '--json')
+        self.assertEqual(code, 0, doctor)
+        self.assertIn('skill-outdated', {f['code'] for f in doctor['findings']})
+        args = ('skill', 'update', '--workspace', ws.root, '--json')
+        code, preview = mapmaker(*args)
+        self.assertEqual(code, 0, preview)
+        self.assertEqual(preview['data']['actions']['add'], 2 * len(workspace.skill_files(workspace.REVIEW_SKILL)))
+        self.assertEqual(ws.load(), old)
+        self.assertFalse(any((ws.root / home).exists() for home in workspace.REVIEW_HOMES))
+        code, applied = mapmaker(*args, '--apply')
+        self.assertEqual(code, 0, applied)
+        for home in workspace.REVIEW_HOMES:
+            self.assertEqual(workspace.skill_files(ws.root / home), workspace.skill_files(workspace.REVIEW_SKILL))
+        self.assertEqual(ws.load()['skill'], old['skill'])
+        self.assertEqual(ws.load()['reviewSkill'], preview['data']['reviewSkill'])
+        self.assertEqual((ws.root / 'LESSONS.md').read_bytes(), b'local lesson')
+        self.assertEqual((ws.maps / 'yard' / 'brief.md').read_bytes(), b'keep my yard')
+        self.assertEqual(mapmaker(*args)[1]['summary'], 'Nothing to update.')
+
     def test_files_one_run_writes_a_later_run_reads(self):
         ws = self.home / 'later run \u00e9'
         code, answer = mapmaker('init', ws, '--json')

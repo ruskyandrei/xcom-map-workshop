@@ -10,10 +10,12 @@ folder of the user's outside this one. Write nothing inside this folder: an upda
      date, with the user's own changes kept; a folder holding anything else, or one inside this folder, is refused.
    - `mapmaker.cmd init` with no folder makes or finds the default workspace, `XCOM map workspace` in the user's
      Documents.
-   - The answer names the workspace's instructions and skill. If your sandbox lets you write only in this folder,
+   - The answer names the workspace's instructions and skills. If your sandbox lets you write only in this folder,
      ask the user to open you in the workspace folder, or to let you write there.
-2. In this same session, read the workspace's `AGENTS.md` and the `map-making` skill it names
-   (`.claude\skills\map-making\SKILL.md` or `.agents\skills\map-making\SKILL.md` in the workspace), and follow them.
+2. In this same session, read the workspace's `AGENTS.md` and the skill for the requested task.
+   - For ordinary work read `.claude\skills\map-making\SKILL.md` or `.agents\skills\map-making\SKILL.md`.
+   - Only for a requested review or an accepted offer at handoff read `.claude\skills\map-review\SKILL.md`
+     or `.agents\skills\map-review\SKILL.md`.
 3. From then on run the workspace's own `mapmaker.cmd`, in the workspace folder.
 4. What you make stays in the workspace until the user says otherwise. A map, prefab or model reaches their editor
    only through the commands the skill names (`mapmaker publish <key> --editor`, `mapmaker put <key> --editor`,

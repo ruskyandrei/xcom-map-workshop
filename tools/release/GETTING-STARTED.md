@@ -275,7 +275,7 @@ your editor only when you tell it to.
 
 1. Make a workspace: in the editor's folder run `mapmaker.cmd init "<a new folder>"`, or `mapmaker.cmd init` alone
    for the default one, `XCOM map workspace` in your Documents. The folder gets the instructions the agent reads,
-   the `map-making` skill and a `mapmaker.cmd` of its own. Run on a workspace, the same command finds it and brings
+   the `map-making` and `map-review` skills and a `mapmaker.cmd` of its own. Run on a workspace, the same command finds it and brings
    it up to date.
 2. Open your agent in that folder and describe the place and the mission, for example:
 
@@ -285,7 +285,9 @@ your editor only when you tell it to.
 
 3. The agent chooses a base map, writes a generator, checks the result and builds it, all inside the workspace and
    on a test server of the workspace's own. Your editor, projects, prefabs and game are not touched.
-4. When you say so, it saves the project into your editor (`publish`). Open it there, edit it, build it and play it
+4. At handoff you can accept an optional `map-review` or ask for one later. It looks for blocked routes, cover
+   that feels out of place, sight lines, empty rooms and mission problems. Ask for fixes if you want edits too.
+5. When you say so, it saves the project into your editor (`publish`). Open it there, edit it, build it and play it
    as any project. For a later change, ask the agent again: it reads your saved project first and changes only what
    you asked for, keeping your edits. If you saved in between, it stops and reads again.
 

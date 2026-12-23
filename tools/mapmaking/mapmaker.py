@@ -112,20 +112,22 @@ def run_open(args):
 
 def add_commands(commands):
     p = commands.leaf('init', run_init, 'Make a workspace in a new or empty folder, or find one and bring it up to date',
-                      description='Make <folder> a workspace: the skill and instructions for Codex and Claude Code, a launcher '
-                      '(mapmaker.cmd) and stores of its own. Run on a workspace, it finds it, brings its managed files up '
-                      'to date (keeping those changed by hand, and LESSONS.md and the maps as they are) and binds its '
-                      'launcher to this editor. With no folder it makes or finds the default workspace, "%s" in your '
+                      description='Make <folder> a workspace with map-making and optional map-review skills for Codex and '
+                      'Claude Code, a launcher (mapmaker.cmd) and stores of its own. In an existing workspace it updates '
+                      'managed files and binds the launcher to this editor. It keeps hand edits, LESSONS.md and maps. '
+                      'With no folder it makes or finds the default workspace, "%s" in your '
                       'Documents. It never writes inside the editor\'s own folder, and a folder holding anything else is '
-                      'left alone. Its answer names the instructions and the skill to read next.' % workspace.DEFAULT_NAME)
+                      'left alone. Its answer names both skills. Reviews run only on request.' % workspace.DEFAULT_NAME)
     p.add_argument('folder', type=Path, nargs='?', help='a new or empty folder, or a workspace, outside the editor and its '
                    'projects (default: "%s" in Documents)' % workspace.DEFAULT_NAME)
     p.add_argument('--game', type=Path, help='the game folder to read (default: the one the editor is set to)')
-    commands.group('skill', 'The skill and instructions the editor manages in a workspace')
-    p = commands.leaf('update', run_update, 'Say what an update of the skill and instructions would change, or make it',
-                      group='skill', description='Bring the managed files (the skill for each agent, AGENTS.md, CLAUDE.md, '
-                      'README.md, mapmaker.cmd) up to this editor\'s. Without --apply it only lists what would change. A '
-                      'file changed by hand is kept, and the editor\'s newer text is put in .mapmaker/incoming to compare. '
+    commands.group('skill', 'Manage the map-making and optional map-review skills and workspace instructions')
+    p = commands.leaf('update', run_update, 'Preview or apply an update of the skills and workspace instructions',
+                      group='skill', description='Update map-making and map-review for Codex and Claude Code, the '
+                      'instructions, launchers and worked examples. Ask the agent for map-review to check an existing map '
+                      'or accept its offer at handoff. Updating the skills runs no review. Without --apply this command '
+                      'only lists what would change. Hand edits are kept and the editor\'s newer text is put in '
+                      '.mapmaker/incoming to compare. '
                       'LESSONS.md and the maps are never touched.')
     p.add_argument('--apply', action='store_true', help='make the changes')
     p = commands.leaf('doctor', run_doctor, 'Check what the workspace needs: the editor, the game, the browser, its server',

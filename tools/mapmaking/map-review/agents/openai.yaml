@@ -1,0 +1,4 @@
+interface:
+  display_name: "XCOM Map Review"
+  short_description: "Review XCOM maps for tactics, atmosphere and fit"
+  default_prompt: "Use $map-review to check this XCOM map for blocked routes, believable cover and mission issues. Report findings only."

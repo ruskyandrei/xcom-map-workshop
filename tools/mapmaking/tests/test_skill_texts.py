@@ -21,7 +21,8 @@ paths.use('mapmaking')
 import mapmaker  # noqa: E402
 
 ROOT = HERE.parent
-TEXTS = sorted(itertools.chain((ROOT / 'skill').rglob('*.md'), (ROOT / 'templates').glob('*.md'),
+SKILLS = (ROOT / 'skill', ROOT / 'map-review')
+TEXTS = sorted(itertools.chain(*(root.rglob('*.md') for root in SKILLS), (ROOT / 'templates').glob('*.md'),
                                (ROOT / 'examples').rglob('*.md')))
 # the installed editor's own texts that show map maker commands: the agent's entry point at its top, and the
 # getting-started page (its README)
@@ -86,6 +87,16 @@ class Commands(unittest.TestCase):
         self.assertLessEqual({'SKILL.md', 'AGENTS.md', 'README.md', 'checklist.md', 'published-projects.md'}, names)
         self.assertTrue(all(p.is_file() for p in INSTALLED))
         self.assertTrue(all(shown(p.read_text(encoding='utf-8')) for p in INSTALLED))
+
+    def test_the_optional_skill_is_discoverable_from_launcher_help(self):
+        parser = mapmaker.parser()
+        for command in ([], ['init'], ['skill', 'update'], ['review']):
+            with self.subTest(command=command):
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as stop:
+                    parser.parse_args(command + ['--help'])
+                self.assertEqual(stop.exception.code, 0)
+                self.assertIn('map-review', out.getvalue())
 
     maxDiff = None
 
@@ -361,9 +372,20 @@ class Pages(unittest.TestCase):
             self.assertEqual([c for c in data.decode('utf-8') if ord(c) > 127], [], path.name)
 
     def test_the_skill_names_every_reference(self):
-        skill = (ROOT / 'skill' / 'SKILL.md').read_text(encoding='utf-8')
-        for page in sorted((ROOT / 'skill' / 'references').glob('*.md')):
-            self.assertIn('references/%s' % page.name, skill, page.name)
+        for root in SKILLS:
+            skill = (root / 'SKILL.md').read_text(encoding='utf-8')
+            for page in sorted((root / 'references').glob('*.md')):
+                self.assertIn('references/%s' % page.name, skill, page.name)
+
+    def test_review_is_a_separate_offer_at_handoff(self):
+        making, review = ((root / 'SKILL.md').read_text(encoding='utf-8') for root in SKILLS)
+        link = '../map-review/SKILL.md'
+        before, report = making.split('## The report', 1)
+        self.assertNotIn(link, before)
+        self.assertEqual(report.count(link), 1)
+        self.assertTrue(review.startswith('---\nname: map-review\n'))
+        self.assertIn('Report findings by default', review)
+        self.assertIn('$map-review', (SKILLS[1] / 'agents/openai.yaml').read_text(encoding='utf-8'))
 
 
 if __name__ == '__main__':

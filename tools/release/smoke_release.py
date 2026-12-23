@@ -9,13 +9,13 @@ anything is published. Nothing is installed in the game and nothing outside dist
 2. The zip read back: one folder XCOM-Map-Workshop-<v>; VERSION.txt names the version; README.md is
    tools/release/GETTING-STARTED.md, and AGENTS.md and CLAUDE.md are the agent's entry point (INSTALLED-AGENTS.md,
    INSTALLED-CLAUDE.md), never the repository's developer instructions; "User Guide.html" has the version's "New in
-   <v>" table; the launchers (CRLF), the licence files, the bundled Python and the map maker with its skill are there;
+   <v>" table; the launchers (CRLF), the licence files, the bundled Python and the map maker with both skills are there;
    nothing a release must never hold (a game package, a workspace's or editor's stores, the private folder:
    make_release.refused); every file of ours under tools/ (compiled .pyc aside) equals the repository's.
 2b. The installed folder as an agent given only its path finds it (install_root_steps), with the bundled Python and
    no development Python: the entry files name the launcher; the folder's mapmaker.cmd, run there, makes a workspace
-   at dist/smoke-<v>/agent ws é (a stand-in game folder beside it is all init reads) and finds it again; init inside
-   the installation is refused; and no file of the installation changed.
+   at dist/smoke-<v>/agent ws é with both skills for Codex and Claude Code (a stand-in game folder beside it is all
+   init reads) and finds it again. It refuses init inside the installation and leaves the installation unchanged.
 3. The zip unpacked to dist/smoke-<v> (a short path: the bundled Python's paths pass Windows' 260 characters in the
    scratchpad) and started with its own Python, as its launcher does, on a test port (8790-8799), with scratch
    projects and builds folders, --dry-play and a scratch settings file (XCOM_MAP_WORKSHOP_SETTINGS) naming a scratch
@@ -75,9 +75,13 @@ import shared_fixtures  # noqa: E402
 from version import NAME, VERSION  # noqa: E402
 from make_release import refused  # noqa: E402
 
+# Source folder under tools/mapmaking, skill name in a workspace, required files in both.
+SKILLS = (('skill', 'map-making', ('SKILL.md',)),
+          ('map-review', 'map-review', ('SKILL.md', 'agents/openai.yaml', 'references/field-checks.md')))
 NEEDED = ('VERSION.txt', 'README.md', 'User Guide.html', 'XCOM Map Workshop.cmd', 'mapmaker.cmd', 'LICENSE.txt',
           'THIRD-PARTY-NOTICES.txt', 'python/python.exe', 'tools/viewer/viewer.py', 'tools/mapmaking/mapmaker.py',
-          'tools/mapmaking/skill/SKILL.md', 'AGENTS.md', 'CLAUDE.md')
+          'AGENTS.md', 'CLAUDE.md') + tuple('tools/mapmaking/%s/%s' % (source, name)
+                                           for source, _, files in SKILLS for name in files)
 # the installed folder's own files that are a source's bytes as they are: {name in the zip: source in tools/release}
 AS_SOURCE = {'README.md': 'GETTING-STARTED.md', 'AGENTS.md': 'INSTALLED-AGENTS.md', 'CLAUDE.md': 'INSTALLED-CLAUDE.md'}
 # the generator the map maker step runs when --generator names none: a cover block and a lamp in the middle of the
@@ -267,6 +271,22 @@ def stand_in_game(folder):
     return folder
 
 
+def skill_copy_problems(app, ws, client, data):
+    """Check both entry points advertised by init and their required files in a fresh workspace."""
+    problems = []
+    for source, skill, files in SKILLS:
+        paths = data.get('skills' if skill == 'map-making' else 'reviewSkills') or []
+        entry = ws / client / 'skills' / skill / 'SKILL.md'
+        if entry.resolve() not in {Path(path).resolve() for path in paths}:
+            problems.append('init missed ' + entry.relative_to(ws).as_posix())
+        for name in files:
+            original = app / 'tools/mapmaking' / source / name
+            copy = ws / client / 'skills' / skill / name
+            if not original.is_file() or not copy.is_file() or copy.read_bytes() != original.read_bytes():
+                problems.append(copy.relative_to(ws).as_posix())
+    return problems
+
+
 def install_root_steps(app, trial, env, step):
     """An agent given only the installed folder, as its AGENTS.md leads one (the module's step 2b): the entry files
     are there and name the launcher; the installed folder's mapmaker.cmd, run from that folder by the bundled Python,
@@ -292,6 +312,10 @@ def install_root_steps(app, trial, env, step):
     step('install root: its mapmaker.cmd init makes a workspace at "%s"' % ws.name, made,
          'exit %s, %s' % (code, data.get('instructions')) if made else 'exit %s; %s' % (code, answer.get('summary') or tail))
     if made:
+        for client in ('.agents', '.claude'):
+            problems = skill_copy_problems(app, ws, client, data)
+            step('install root: %s gets map-making and map-review' % client, not problems,
+                 ', '.join(problems) if problems else 'init names both skills and required files match the editor')
         code, answer, data, tail = init(ws)
         step('install root: init again finds the workspace', code == 0 and data.get('found') == 'workspace',
              'exit %s, %s' % (code, data.get('found') or answer.get('summary') or tail))

@@ -4,8 +4,8 @@ making plan, sections 2 and 3).
     <workspace>/
       AGENTS.md  CLAUDE.md  README.md       instructions for the agent and its user        (managed)
       mapmaker.cmd and mapmaker.sh          run this editor's mapmaker here                (managed)
-      .agents/skills/map-making/            the skill, for Codex                           (managed)
-      .claude/skills/map-making/            the same files, for Claude Code                (managed)
+      .agents/skills/                       map-making and map-review, for Codex          (managed)
+      .claude/skills/                       the same files, for Claude Code                (managed)
       LESSONS.md                            what this user's maps taught                   (the user's)
       maps/<key>/                           one map each: brief, generator, sources, runs  (the user's)
       .mapmaker/
@@ -46,9 +46,12 @@ FORMAT = 1                      # raised when a workspace's layout changes so th
 STATE = '.mapmaker'
 HERE = Path(__file__).resolve().parent
 SKILL = HERE / 'skill'
+REVIEW_SKILL = HERE / 'map-review'
 TEMPLATES = HERE / 'templates'
 EXAMPLES = HERE / 'examples'
-SKILL_HOMES = ('.agents/skills/map-making', '.claude/skills/map-making')    # Codex's and Claude Code's project skills
+AGENT_SKILLS = ('.agents/skills', '.claude/skills')
+SKILL_HOMES = tuple(home + '/map-making' for home in AGENT_SKILLS)
+REVIEW_HOMES = tuple(home + '/map-review' for home in AGENT_SKILLS)
 INSTRUCTIONS = ('AGENTS.md', 'CLAUDE.md', 'README.md')
 LAUNCHER = 'mapmaker.cmd'
 BASH_LAUNCHER = 'mapmaker.sh'
@@ -198,7 +201,8 @@ def skill_files(skill=SKILL):
     """The skill's files, {path under the skill: bytes}; SKILL.md must be among them."""
     files = {p.relative_to(skill).as_posix(): p.read_bytes() for p in sorted(skill.rglob('*')) if p.is_file()}
     if 'SKILL.md' not in files:
-        raise Stop(UNAVAILABLE, 'this editor has no map-making skill (%s is missing): install it again' % (skill / 'SKILL.md'))
+        name = 'map-making' if skill.name == 'skill' else skill.name
+        raise Stop(UNAVAILABLE, 'this editor has no %s skill (%s is missing): install it again' % (name, skill / 'SKILL.md'))
     return files
 
 
@@ -230,14 +234,15 @@ def example_files(examples=None):
     return out
 
 
-def managed_files(command, skill=SKILL, templates=TEMPLATES, examples=None):
-    """Every file the editor manages in a workspace, {path under the workspace: bytes}: the skill once for each
+def managed_files(command, skill=SKILL, templates=TEMPLATES, examples=None, review=REVIEW_SKILL):
+    """Every file the editor manages in a workspace, {path under the workspace: bytes}: both skills for each
     agent, the instructions, the launcher and the worked examples."""
     out = {'examples/%s' % name: data for name, data in example_files(examples).items()}
-    files = skill_files(skill)
-    for home in SKILL_HOMES:
-        for name, data in files.items():
-            out['%s/%s' % (home, name)] = data
+    for source, homes in ((skill, SKILL_HOMES), (review, REVIEW_HOMES)):
+        files = skill_files(source)
+        for home in homes:
+            for name, data in files.items():
+                out['%s/%s' % (home, name)] = data
     for name in INSTRUCTIONS:
         out[name] = (templates / name).read_bytes()
     out[LAUNCHER] = launcher_text(command).encode('utf-8')
@@ -349,11 +354,11 @@ def game_setting(given=None):
 
 
 def where_to_read(ws):
-    """What an agent reads and runs once a workspace is made or found, {name: path}: its instructions, its skill (one
-    copy for each agent) and its launcher."""
+    """Keep the original map-making paths in skills. List optional review paths separately."""
     return dict(workspace=str(ws.root), instructions=str(ws.root / 'AGENTS.md'),
-                skills=[str(ws.root / home / 'SKILL.md') for home in SKILL_HOMES], launcher=str(ws.root / LAUNCHER),
-                bashLauncher=str(ws.root / BASH_LAUNCHER))
+                skills=[str(ws.root / home / 'SKILL.md') for home in SKILL_HOMES],
+                reviewSkills=[str(ws.root / home / 'SKILL.md') for home in REVIEW_HOMES],
+                launcher=str(ws.root / LAUNCHER), bashLauncher=str(ws.root / BASH_LAUNCHER))
 
 
 def init(folder=None, game=None, command=None, stores=None, install=None):
@@ -372,8 +377,8 @@ def init(folder=None, game=None, command=None, stores=None, install=None):
                    code='unreadable', next='check that this session may read and write there (an agent\'s sandbox '
                    'may keep it out), or name another folder')
     result.data.update(where_to_read(ws), found=state)
-    read_next = ('read %s and the skill it names (%s) in this session, then run the workspace\'s own %s from that '
-                 'folder' % (ws.root / 'AGENTS.md', ws.root / SKILL_HOMES[1] / 'SKILL.md', LAUNCHER))
+    read_next = ('read %s and the appropriate SKILL.md (map-making for map work, map-review only on request), '
+                 'then run the workspace\'s own %s from that folder' % (ws.root / 'AGENTS.md', LAUNCHER))
     if state == 'workspace':
         manifest = ws.load()
         if game is not None:
@@ -438,14 +443,14 @@ def plan_update(ws, fresh_files, recorded):
     return plan
 
 
-def update(ws, apply=False, command=None, skill=SKILL, templates=TEMPLATES, fresh=False):
+def update(ws, apply=False, command=None, skill=SKILL, templates=TEMPLATES, fresh=False, review=REVIEW_SKILL):
     """`skill update`: bring the managed files up to this editor's. Without `apply` it only says what it would do.
     The new files are all written to .mapmaker/staged first and then moved into place one by one, the record last:
     an update cut short is finished by running it again."""
     result = Result('skill update', str(ws.root))
     manifest = {} if fresh else ws.load()
     command = command or launcher_command()
-    files = managed_files(command, skill, templates)
+    files = managed_files(command, skill, templates, review=review)
     recorded = dict(manifest.get('managed') or {})
     plan = plan_update(ws, files, recorded)
     words = {'add': 'new', 'update': 'updated', 'restore': 'put back', 'remove': 'removed', 'kept': 'yours, kept',
@@ -459,7 +464,8 @@ def update(ws, apply=False, command=None, skill=SKILL, templates=TEMPLATES, fres
         else:
             result.note(action, '%s: %s' % (name, words[action] if apply else 'would be ' + words[action]), name)
     changes = [n for n, a in plan.items() if a not in ('current', 'kept')]
-    result.data.update(skill=skill_version(skill_files(skill)), editor=VERSION, applied=bool(apply),
+    result.data.update(skill=skill_version(skill_files(skill)), reviewSkill=skill_version(skill_files(review)),
+                       editor=VERSION, applied=bool(apply),
                        actions={a: sum(1 for v in plan.values() if v == a) for a in sorted(set(plan.values()))})
     if not apply:
         result.summary = ('Nothing to update.' if not changes else '%d file(s) would change.' % len(changes))
@@ -490,7 +496,7 @@ def update(ws, apply=False, command=None, skill=SKILL, templates=TEMPLATES, fres
     shutil.rmtree(staged, ignore_errors=True)
     ws.state.mkdir(parents=True, exist_ok=True)
     atomic_files.write_text(ws.manifest_file, json.dumps(dict(
-        format=FORMAT, editor=VERSION, skill=result.data['skill'], launcher=command,
+        format=FORMAT, editor=VERSION, skill=result.data['skill'], reviewSkill=result.data['reviewSkill'], launcher=command,
         created=manifest.get('created') or _now(), updated=_now(), managed=recorded), indent=2, sort_keys=True) + '\n')
     result.summary = ('Up to date.' if not changes else '%d file(s) changed.' % len(changes))
     return result

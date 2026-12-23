@@ -1722,6 +1722,11 @@ them is seen as a change to it.
   The picture pair uses the same camera. Check play keeps the measured floor and link data compressed
   with the attempt for comparison only. Review needs both snapshots for tile deltas. The comparison is
   historical evidence and never makes an older check current.
+- **Optional design review.** `init` lists the two `map-making` entry points in `data.skills` and the
+  [map-review](../tools/mapmaking/map-review/SKILL.md) entry points in `data.reviewSkills`. `skill update`
+  manages both with the usual local edit protection. The `skill` and `reviewSkill` fields identify their
+  respective source versions. An agent can offer a review at handoff. The user chooses whether to start it.
+  The `review` comparison command and the normal build checks remain independent.
 - **Map features.** Features reads the prepared source, imported mission donors, original patches,
   current overrides, diagonal cover and copy hash. The same operations in patch apply and Doc.feature
   write the existing project schema. Hold areas include the capture group. A patch script switch and

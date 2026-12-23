@@ -12,7 +12,7 @@ floor boxes or effect markers visible, check **Normal** in the **Views** list. T
 the project or mapmaker's pictures. **Enable saving by default** is separate. Check the Play
 options with the user. A mission that requires saving keeps it on.
 
-The installed editor ships the `map-making` skill. The source repository's separate `game-test` skill needs a
+The installed editor ships `map-making` and the optional `map-review`. The repository's separate `game-test` skill needs a
 dedicated lab copy of the game. Never count an offline validation as a battle or start the game for the user.
 
 ## Offline first, then only what is left

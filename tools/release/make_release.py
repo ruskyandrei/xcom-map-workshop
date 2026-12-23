@@ -20,7 +20,7 @@ What goes in (dist/release/XCOM-Map-Workshop-<version>/, then the zip and the in
   tools/editor, tools/bake, tools/upk, tools/mapmaking, tools/shapes, which the bundled Python's ._pth names; tools/lab
   is searched too, and a shipped module that imports one of its tools stops the release, since the lab ships nothing;
   tools/ itself for paths.py), plus EXTRAS that are run as subprocesses by path or read as data; the map maker's data
-  (DATA: its skill and workspace templates, and the examples tools/mapmaking/examples/EXAMPLES.txt lists), as Git
+  (DATA: its skills and workspace templates, and the examples tools/mapmaking/examples/EXAMPLES.txt lists), as Git
   tracks them; the page (the files Git tracks in tools/viewer/web, so an untracked file there never ships) with its
   pinned three.js (checked against setup_vendor.py's checksums). A working tree with uncommitted changes under tools/
   gets a warning, and a staged file that nothing here names, or that looks like a game package or a workspace's or
@@ -116,11 +116,11 @@ EXTRAS = ('viewer/requirements.txt', 'viewer/version.py',
           # the script an artist runs inside Blender to export a model for the editor (it imports Blender's bpy: no
           # module of ours imports it, and the embedded Python never runs it)
           'blender/export_for_workshop.py')
-# the map maker's data, copied as Git tracks it (never an untracked file): its skill and the workspace's templates
+# the map maker's data, copied as Git tracks it (never an untracked file): its skills and the workspace's templates
 # whole, and of its examples only what EXAMPLES.txt there lists (one path a line under examples/, a file or a folder of
 # them; # starts a comment), with the list, so an example ships once it is named there and not before. None of it is
 # imported: a workspace copies these files.
-DATA = ('mapmaking/skill', 'mapmaking/templates')
+DATA = ('mapmaking/skill', 'mapmaking/map-review', 'mapmaking/templates')
 EXAMPLES = 'mapmaking/examples'
 EXAMPLES_LIST = 'EXAMPLES.txt'
 # what never ships under tools/, whatever list names it: a game's packages and textures, a workspace's state and maps,

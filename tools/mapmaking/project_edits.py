@@ -792,13 +792,14 @@ def add_commands(commands):
     p.add_argument('--dry-run', action='store_true',
                    help='check the candidate and report its diff without saving the working copy or consuming the operation')
 
-    p = commands.leaf('review', run_review, 'Compile the copy and what it is compared with; tell new warnings from old',
+    p = commands.leaf('review', run_review, 'Compare two project versions and distinguish new warnings from old ones',
                       description=(
-                          'Compile the working copy and the side it is compared with (by default the baseline fetched from the '
-                          'user\'s editor, <key>@baseline; --against takes any mapmaker diff side) with the editor\'s own '
-                          'compiler, as a Build takes them, and say each error, warning and record left out as new with the '
-                          'change, there before, or gone; with the whole diff and the steps of a review (pictures, quick build '
-                          'and its checks, the put preview). Both compiles are kept in the copy\'s run.'))
+                          'Compile the working copy and its fetched baseline (<key>@baseline), or use --against to '
+                          'choose any mapmaker diff side. See the full diff and which errors, warnings and omitted '
+                          'records are new, unchanged or gone. Both compiles are kept in the copy\'s run. '
+                          'Quick builds, play checks and put previews are separate commands. '
+                          'For a design and playability review of a single map, ask your agent for the optional '
+                          'map-review skill.'))
     p.add_argument('key', help='the map\'s key')
     p.add_argument('--no-pictures', action='store_true', help='compile and diff only, omitting the automatic side-by-side editor views and measured play differences')
     p.add_argument('--against', metavar='<side>', help='what the copy is compared with (default: <key>@baseline)')

@@ -27,10 +27,10 @@ TRAINYARD, NO_TRAINYARD = labpaths.install_map('URB_Trainyard')
 LONGER = os.environ.get('XCOM_PRE_RELEASE_TESTS')
 
 
-def shed(closed=False, crates=True):
+def shed(closed=False, crates=True, wide=False):
     """A yard of 16 by 16 tiles: made ground, a shed of four walls round tiles 8 to 11 with a door in its south wall at
-    tile 9 (none when `closed`), a crate 130 high at (4, 12), one 60 high at (4, 13). (PlayMap with no drawn
-    geometry, the build)."""
+    tile 9 (also 10 when `wide`, none when `closed`), a crate 130 high at (4, 12), one 60 high at (4, 13).
+    (PlayMap with no drawn geometry, the build)."""
     b = fx.Build(dims=(16, 16, 2))
     b.ground()
     t = fx.TILE
@@ -38,7 +38,7 @@ def shed(closed=False, crates=True):
         b.wall(8 * t, 8 * t, 12 * t, 8 * t, name='South wall')
     else:
         b.wall(8 * t, 8 * t, 9 * t, 8 * t, name='South wall')
-        b.wall(10 * t, 8 * t, 12 * t, 8 * t, name='South wall')
+        b.wall((11 if wide else 10) * t, 8 * t, 12 * t, 8 * t, name='South wall')
     b.wall(8 * t, 12 * t, 12 * t, 12 * t, name='North wall')
     b.wall(8 * t, 8 * t, 8 * t, 12 * t, name='West wall')
     b.wall(12 * t, 8 * t, 12 * t, 12 * t, name='East wall')
@@ -117,6 +117,23 @@ class Rooms(unittest.TestCase):
 
 
 class Doors(unittest.TestCase):
+    def test_map_review_example_catches_loss_of_one_lane_in_a_reachable_room(self):
+        page = Path(__file__).resolve().parents[1] / 'map-review' / 'references' / 'field-checks.md'
+        example = json.loads(page.read_text(encoding='utf-8').split('```json\n', 1)[1].split('```', 1)[0])
+        clear = run(play_of(shed(wide=True)), example)
+        self.assertEqual(codes(clear, 'error'), [], clear.findings)
+        self.assertEqual(clear.data['coverage']['doors']['declared'], 2)
+        narrowed = run(play_of(shed()), example)
+        # Both directions through B fail. The room and round trip through A still pass.
+        self.assertCountEqual(codes(narrowed, 'error'), ['door-no-link', 'clearance-no-link'] * 2)
+        self.assertIn('B approach', first(narrowed, 'clearance-no-link'))
+        # A crate one step inside leaves both thresholds working. Only the clearance catches it.
+        furnished, t = shed(wide=True), fx.TILE
+        furnished.box('Case', 'XComDestructibleActor', [10 * t + 3, 9 * t + 3, 3], [11 * t - 3, 10 * t - 3, 130])
+        blocked = run(play_of(furnished), example)
+        self.assertEqual(codes(blocked, 'error'), ['clearance-not-destination'])
+        self.assertIn('B approach', first(blocked, 'clearance-not-destination'))
+
     def test_a_door_links_both_ways(self):
         r = run(play_of(shed()), {'doors': [{'name': 'shed door', 'a': [9, 7, 0], 'b': [9, 8, 0]}]})
         self.assertEqual(codes(r, 'error'), [])

@@ -120,7 +120,7 @@ and test what an agent can do through that interface in the same change.
 | `tools/editor/` | The compiler and the Build: a project into a variant package, the edit made in the map itself. |
 | `tools/bake/` | Our lighting baker and the code that copies, moves and removes pieces inside a map. |
 | `tools/upk/` | Readers and writers for the game's packages. |
-| `tools/mapmaking/` | The map maker: the `mapmaker` command an AI agent makes, checks and hands over maps with, the `map-making` skill it follows (`skill/`), the workspace's starter texts and a worked example. |
+| `tools/mapmaking/` | The `mapmaker` command, [map-making](tools/mapmaking/skill/SKILL.md), the optional [map-review](tools/mapmaking/map-review/SKILL.md) for a finished or existing map, the workspace's starter texts and worked examples. |
 | `tools/shapes/` | The tools for shapes made from numbers (hulls, curved walls, high ground): the game's kit pieces read as shapes, made parts, and the shape checks. |
 | `tools/release/` | What makes a release: the installer and zip, the guide, the release notes. |
 | `tools/lab/`, `tools/patch/`, `tools/re/`, `tools/udk/`, `unrealscript/` | The tools of the experiments: driving the game in a lab copy, patch maps made with the UDK, reading the game's executable. The editor's Build does not need them. |

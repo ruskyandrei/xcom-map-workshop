@@ -315,6 +315,12 @@ class ReleaseTests(unittest.TestCase):
             (repo / 'tools/mapmaking/skill').mkdir(parents=True)
             (repo / 'tools/mapmaking/mapmaker.py').write_bytes(b'm\n')
             (repo / 'tools/mapmaking/skill/SKILL.md').write_bytes(b's\n')
+            review = {'tools/mapmaking/map-review/SKILL.md': b'review\n',
+                      'tools/mapmaking/map-review/agents/openai.yaml': b'policy\n',
+                      'tools/mapmaking/map-review/references/field-checks.md': b'checks\n'}
+            for rel, data in review.items():
+                (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+                (repo / rel).write_bytes(data)
 
             def make(v, files):
                 path = Path(tmp) / ('%s.zip' % len(list(Path(tmp).glob('*.zip'))))
@@ -330,7 +336,12 @@ class ReleaseTests(unittest.TestCase):
                     'tools/mapmaking/skill/SKILL.md': b's\n', 'AGENTS.md': b'# installed\n', 'CLAUDE.md': b'@AGENTS.md\n',
                     # pip's own folders inside the bundled Python are not ours to judge
                     'python/Lib/site-packages/x/cache/y.txt': b''}
-            self.assertEqual(smoke_release.check_zip(make('9.9.9', good), '9.9.9', repo), ([], 4))
+            good.update(review)
+            self.assertEqual(smoke_release.check_zip(make('9.9.9', good), '9.9.9', repo), ([], 7))
+            for rel in review:
+                incomplete = good.copy()
+                del incomplete[rel]
+                self.assertEqual(smoke_release.check_zip(make('9.9.9', incomplete), '9.9.9', repo)[0], ['missing: ' + rel])
             bad = dict(good, **{'tools/viewer/a.py': b'changed\n', 'tools/viewer/extra.py': b'',
                                 'User Guide.html': b'<th>New in 9.9.8</th>', 'VERSION.txt': 'XCOM Map Workshop 9.9.8',
                                 'mapmaker.cmd': b'@echo off\nexit /b 0\n', 'tools/mapmaking/skill/shots/a.png': b'',
@@ -347,6 +358,31 @@ class ReleaseTests(unittest.TestCase):
                 'must never ship: tools/mapmaking/skill/shots/a.png (%s)' % smoke_release.refused('tools/mapmaking/skill/shots/a.png')]))
             # a zip made for another version: its folder isn't the version's
             self.assertIn('missing: VERSION.txt', smoke_release.check_zip(make('9.9.8', good), '9.9.9', repo)[0])
+
+    def test_smoke_checks_both_agents_skill_copies_and_entry_points(self):
+        import smoke_release
+        with tempfile.TemporaryDirectory() as tmp:
+            app, ws = Path(tmp) / 'editor', Path(tmp) / 'workspace'
+            for rel in ('skill/SKILL.md', 'map-review/SKILL.md', 'map-review/agents/openai.yaml',
+                        'map-review/references/field-checks.md'):
+                source = app / 'tools/mapmaking' / rel
+                source.parent.mkdir(parents=True, exist_ok=True)
+                source.write_bytes(rel.encode('ascii'))
+            data = dict(skills=[], reviewSkills=[])
+            for client in ('.agents', '.claude'):
+                for source, name, field in (('skill', 'map-making', 'skills'), ('map-review', 'map-review', 'reviewSkills')):
+                    home = ws / client / 'skills' / name
+                    shutil.copytree(app / 'tools/mapmaking' / source, home)
+                    data[field].append(str(home / 'SKILL.md'))
+                self.assertEqual(smoke_release.skill_copy_problems(app, ws, client, data), [])
+            self.assertEqual(smoke_release.skill_copy_problems(app, ws, '.agents', dict(data, reviewSkills=[])),
+                             ['init missed .agents/skills/map-review/SKILL.md'])
+            missing = '.agents/skills/map-review/agents/openai.yaml'
+            changed = '.claude/skills/map-review/references/field-checks.md'
+            (ws / missing).unlink()
+            (ws / changed).write_bytes(b'old text\n')
+            self.assertEqual(smoke_release.skill_copy_problems(app, ws, '.agents', data), [missing])
+            self.assertEqual(smoke_release.skill_copy_problems(app, ws, '.claude', data), [changed])
 
     def test_smoke_servers_use_separate_scratch_asset_libraries(self):
         import smoke_release
@@ -452,14 +488,16 @@ class MapMakerShips(unittest.TestCase):
 
     def test_examples_and_data_stay_out_of_the_import_graph(self):
         names = names_of(make_release.modules())
-        self.assertEqual([n for n in names if n.startswith(('mapmaking/examples/', 'mapmaking/skill/', 'mapmaking/templates/'))], [])
+        self.assertEqual([n for n in names if n.startswith(('mapmaking/examples/', 'mapmaking/skill/',
+                                                           'mapmaking/map-review/', 'mapmaking/templates/'))], [])
         # the structure test refuses a shipped module that imports an example
         structure = json.loads((make_release.REPO / 'tools/repo/structure.json').read_text(encoding='utf-8'))
         self.assertIn('tools/mapmaking/examples/*', [p for ps in structure['not shipped'].values() for p in ps])
         self.assertFalse([p for ps in structure['not shipped'].values() for p in ps if p.startswith('tools/shapes/')])
         # and nothing compiled is written into the data folders, which a workspace copies as they are
         pattern = re.compile(make_release.not_compiled())
-        for path in (r'C:\x\tools\mapmaking\skill\a.py', r'C:\x\tools\mapmaking\templates\b.py', 'C:/x/tools/mapmaking/examples/y/g.py'):
+        for path in (r'C:\x\tools\mapmaking\skill\a.py', r'C:\x\tools\mapmaking\templates\b.py',
+                     'C:/x/tools/mapmaking/map-review/a.py', 'C:/x/tools/mapmaking/examples/y/g.py'):
             self.assertTrue(pattern.search(path), path)
         for path in (r'C:\x\tools\mapmaking\mapmaker.py', r'C:\x\tools\shapes\make.py', r'C:\x\python\Lib\site-packages\skill\a.py'):
             self.assertFalse(pattern.search(path), path)
@@ -469,6 +507,8 @@ class MapMakerShips(unittest.TestCase):
             root = Path(tmp)
             base = root / 'tools' / 'mapmaking'
             files = {'skill/SKILL.md': 'x', 'skill/references/a.md': 'a', 'templates/AGENTS.md': 'g',
+                     'map-review/SKILL.md': 'review', 'map-review/agents/openai.yaml': 'policy',
+                     'map-review/references/field-checks.md': 'checks',
                      'examples/yard/generator.py': 'def generate(ctx): pass\n', 'examples/yard/yard_parts.py': 'p = 1\n',
                      'examples/other/generator.py': 'o = 1\n'}
             for rel, text in files.items():
@@ -477,23 +517,24 @@ class MapMakerShips(unittest.TestCase):
             git(root, 'init', '-q')
             git(root, 'add', '.')
             (base / 'skill' / 'scratch.md').write_text('not tracked', encoding='utf-8')
+            (base / 'map-review' / 'scratch.md').write_text('not tracked', encoding='utf-8')
             (base / 'examples' / 'yard' / 'notes.txt').write_text('not tracked', encoding='utf-8')
             rel = lambda ps: sorted(p.relative_to(base).as_posix() for p in ps)  # noqa: E731
             # no list: no example ships; an untracked file never does
-            self.assertEqual(rel(make_release.data_files(root)), ['skill/SKILL.md', 'skill/references/a.md', 'templates/AGENTS.md'])
+            managed = sorted(name for name in files if not name.startswith('examples/'))
+            self.assertEqual(rel(make_release.data_files(root)), managed)
             listed = base / 'examples' / make_release.EXAMPLES_LIST
             listed.write_text('# the examples that ship\nyard   # the tutorial\n', encoding='utf-8')
             self.assertNotIn('examples/yard/generator.py', rel(make_release.data_files(root)))     # (the list is untracked)
             git(root, 'add', str(listed))
             self.assertEqual(rel(make_release.data_files(root)), [
-                'examples/EXAMPLES.txt', 'examples/yard/generator.py', 'examples/yard/yard_parts.py',
-                'skill/SKILL.md', 'skill/references/a.md', 'templates/AGENTS.md'])
+                'examples/EXAMPLES.txt', 'examples/yard/generator.py', 'examples/yard/yard_parts.py', *managed])
             # a path that leaves the examples, or names nothing Git tracks, stops the release
             for wrong in ('../skill', 'missing'):
                 listed.write_text(wrong + '\n', encoding='utf-8')
                 with self.assertRaises(SystemExit):
                     make_release.data_files(root)
-        # in this checkout: the skill and the templates, nothing from elsewhere; and both worked examples whole (making
+        # in this checkout: both skills and the templates, nothing from elsewhere; and both worked examples whole (making
         # a new map, and changing a project the user has), every file Git tracks of each
         data = names_of(make_release.data_files())
         examples = make_release.TOOLS / make_release.EXAMPLES
@@ -504,8 +545,11 @@ class MapMakerShips(unittest.TestCase):
             self.assertTrue(files, name)
             self.assertLessEqual(files, data, name)
         self.assertIn('mapmaking/skill/SKILL.md', data)
+        self.assertLessEqual({'mapmaking/map-review/SKILL.md', 'mapmaking/map-review/agents/openai.yaml',
+                              'mapmaking/map-review/references/field-checks.md'}, data)
         self.assertTrue({'mapmaking/templates/%s' % n for n in ('AGENTS.md', 'CLAUDE.md', 'LESSONS.md', 'README.md')} <= data)
-        self.assertEqual([n for n in data if not n.startswith(('mapmaking/skill/', 'mapmaking/templates/', 'mapmaking/examples/'))], [])
+        self.assertEqual([n for n in data if not n.startswith(('mapmaking/skill/', 'mapmaking/map-review/',
+                                                              'mapmaking/templates/', 'mapmaking/examples/'))], [])
 
     def test_the_staged_tools_hold_what_ships_and_nothing_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -514,6 +558,8 @@ class MapMakerShips(unittest.TestCase):
             expected = {p.relative_to(make_release.REPO).as_posix() for p in files}
             self.assertEqual(make_release.staged_problems(stage, expected), [])
             for needed in ('mapmaking/mapmaker.py', 'mapmaking/map_generator.py', 'mapmaking/skill/SKILL.md',
+                           'mapmaking/map-review/SKILL.md', 'mapmaking/map-review/agents/openai.yaml',
+                           'mapmaking/map-review/references/field-checks.md',
                            'mapmaking/templates/AGENTS.md', 'mapmaking/examples/EXAMPLES.txt',
                            'mapmaking/examples/freight-yard/README.md', 'mapmaking/examples/depot-gate/README.md',
                            'mapmaking/examples/depot-gate/changes.json', 'shapes/make.py', 'shapes/fit.py', 'shapes/land.py',
@@ -556,7 +602,7 @@ class MapMakerShips(unittest.TestCase):
             self.assertEqual(guide.count('id="agent-%s"' % slug), 1)
         for phrase in ('mapmaker.cmd init', 'mapmaker.cmd doctor', 'freight-yard', 'depot-gate',
                        'mapmaker validate', 'prefab recover', 'open yard --start', 'skill update --apply',
-                       'XCOM_MAP_BROWSER', 'Brave', 'WebGL2'):
+                       'XCOM_MAP_BROWSER', 'Brave', 'WebGL2', 'map-review'):
             self.assertIn(phrase, agents)
         for slug in ('setup', 'first', 'edit', 'prompts', 'review', 'resume'):
             section = agents.split('id="agent-%s"' % slug, 1)[1].split('<h3', 1)[0]
@@ -578,7 +624,8 @@ class MapMakerShips(unittest.TestCase):
         # the workspace's instructions and skill read in the same session, and the work done from there
         for words in ('installed XCOM Map Workshop editor', 'Write nothing inside this folder', 'mapmaker.cmd init "<folder>"',
                       '`mapmaker.cmd init` with no folder', 'XCOM map workspace', 'In this same session, read the workspace\'s `AGENTS.md`',
-                      r'.claude\skills\map-making\SKILL.md', r'.agents\skills\map-making\SKILL.md', 'workspace\'s own `mapmaker.cmd`'):
+                      r'.claude\skills\map-making\SKILL.md', r'.agents\skills\map-making\SKILL.md',
+                      r'.claude\skills\map-review\SKILL.md', r'.agents\skills\map-review\SKILL.md', 'workspace\'s own `mapmaker.cmd`'):
             self.assertIn(words, text)
         # the default it names is the map maker's own
         sys.path.insert(0, str(make_release.TOOLS))
