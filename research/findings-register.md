@@ -5070,6 +5070,18 @@ What was read afterwards:
 
 ## Tiles, cover and placement
 
+### F-1058 · The movement preview needs the tile edge flags lost during a rebuild
+
+**Open** (23 December 2026, [EXP-244](experiments/EXP-244-playable-boundary.md), KB-228).
+The level border manager tests `0x07800000` on nearby tiles. On a resized
+farm, the startup rebuild reached all 294 perimeter tiles on each of the
+bottom two layers. Every one had the right directional flags before play
+and none retained them in the turn-one save. The world bounds agreed with
+the package. On higher layers only the queued tiles lost their marks,
+as predicted by [the native passes](native/cover-build.md#1-order-of-work-for-one-tile)
+and F-150. Any fix must account for the final grid dimensions and preserve
+the updated movement and cover data at the edges.
+
 ### F-1021 · One wall tile differs before and after the battle rebuild
 
 **Open** (21 December 2026, [EXP-226](experiments/EXP-226-interior-cover.md), KB-212).

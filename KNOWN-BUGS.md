@@ -9,6 +9,19 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-228 · The red boundary stripes can disappear on a built map
+
+- **What happens.** Moving the cursor along the last playable row can show
+  the path and cover preview without the red wall. A resized farm lost the
+  stripes along its entire ground perimeter.
+- **Since.** Observed on 23 December 2026 with a Workshop 0.11.1 build in LWR 3.
+- **Workaround.** No confirmed way to restore the stripes in the editor.
+  Use the grid boundary when placing scenery to mark the edge visually.
+- **Cause.** The battle recalculates tiles inside rebuild volumes and clears
+  the directional flags that the border renderer reads.
+- **Finding.** [F-1058](research/findings-register.md#tiles-cover-and-placement)
+  and [EXP-244](research/experiments/EXP-244-playable-boundary.md).
+
 ### KB-227 · A green figure can linger over a lower deck in Abduction
 
 - **What happens.** A second figure stayed visible in a room after the floor
