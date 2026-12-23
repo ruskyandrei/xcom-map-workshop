@@ -649,6 +649,20 @@ The same module's prefab import already checks a proposal reference.
 
 ## Rendering
 
+### F-1057 · A separate figure remained after a raised floor cut away
+
+**Open** (23 December 2026, KB-227). A follow-up Abduction on the shared
+layout from [EXP-242](experiments/EXP-242-pod-effects-on-upper-floors.md)
+kept four pods and their four figures and omitted all 24 loose effects.
+With fog disabled, moving the view from the main deck to the service level
+hid the placed pod and its nearby figure. A second green figure in a
+neighbouring room was still visible over the lower level. A wider view
+confirmed it at requested floor 0 and last shown floor 1. None of the four
+listed body positions was in that room. A Terror battle on the same
+files did not show that extra figure in the same view. The Abduction
+save had no changes to movement links or cover in that area. Its origin,
+frequency and appearance with ordinary fog are unknown.
+
 ### F-1056 · The space above and below a working Data Recovery array
 
 **Partial** (23 December 2026, [EXP-243](experiments/EXP-243-radar-deck-clearance.md),

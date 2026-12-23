@@ -9,6 +9,17 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-227 · A green figure can linger over a lower deck in Abduction
+
+- **What happens.** A second figure stayed visible in a room after the floor
+  under it cut away. Seen once during inspection with fog disabled.
+- **Since.** Observed on 23 December 2026 in a lit LWR 3 battle.
+- **Workaround.** Rotate the view or return to the upper level. Check the
+  package and the live occupants before moving any placed bodies.
+- **Cause.** Unconfirmed. The actor list contains no placed body at that
+  position. The nearby pod and its own figure hid correctly.
+- **Finding.** [F-1057](research/findings-register.md#rendering).
+
 ### KB-226 · An elevated EXALT array can remain visible after its deck cuts away
 
 - **What happens.** The radar can look suspended above the service level when
