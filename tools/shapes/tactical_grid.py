@@ -118,10 +118,8 @@ class Grid(BuildTiles):
         if self.rebuilt is None:
             predictor = tile_links.Predictor(self.m, self.collision(), self.m.p)
             links = {t: predictor.tile(t) for t in sorted(self.standing)}
-            extra = {}
-            predictor.ladders(extra)
-            for t, more in extra.items():
-                links.setdefault(t, []).extend(more)
+            # The ladder step replaces the first drop at the top of each ladder.
+            predictor.ladders(links)
             self.rebuilt = {t: list(link_rows(row, self.standing)) for t, row in links.items()}
         return self.rebuilt
 

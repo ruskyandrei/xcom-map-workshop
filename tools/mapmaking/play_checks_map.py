@@ -83,13 +83,10 @@ class PlayMap:
         self.links = {t: predictor.tile(t) for t in sorted(self.floors)}
         self.notes = []
         if p is not None:
-            ladders = {}
             try:
-                predictor.ladders(ladders)
+                predictor.ladders(self.links)
             except Exception as error:  # noqa: BLE001 (a ladder that does not read leaves its links out, said)
                 self.notes.append('the ladders\' links were not read (%s)' % error)
-            for t, extra in ladders.items():
-                self.links[t] = self.links.get(t, []) + extra
         self.kinds = play_checks.SOLDIER
         self.forward = collections.defaultdict(list)
         self.back = collections.defaultdict(list)

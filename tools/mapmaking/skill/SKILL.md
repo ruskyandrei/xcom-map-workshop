@@ -231,6 +231,9 @@ instead of --from to start at the second zone. Use --basis predicted to match Ta
 on a built map or prefab stage. After moving an obstacle, check reach and a route through the
 newly open tiles. Compare with --basis stored (the command default) for the links available
 before the battle rebuilds them. Those can still describe the old obstacle.
+For a ladder, check both directions between the foot and the top. A climb down replaces
+the first drop at the top. A drop toward a different tile can still be legitimate.
+Use `mapmaker tactical tile <key> 3 8 0 --explain --json` at the top to compare the links.
 Costs are cumulative. Verify the action count in play.
 
 Use `mapmaker tactical scan <key> --to 4 3 0 --only flanks --level 0 --json` for incoming threats.

@@ -195,15 +195,13 @@ class Tiles:
         if self._links is None:
             import tile_links
             self._pred = tile_links.Predictor(self.m, self.world(), self.target.p)
-            self._links = {t: self._pred.tile(t) for t in self.floors}
-            ladders = {}
+            links = {t: self._pred.tile(t) for t in self.floors}
             try:
-                self._pred.ladders(ladders)
+                self._pred.ladders(links)
             except Exception as error:  # noqa: BLE001  a ladder that does not read leaves its links out, said
                 self.target.notes.append('ladders not read for the links: %s' % error)
-            for t, extra in ladders.items():
-                if t in self._links:
-                    self._links[t] = self._links[t] + extra
+            # A ladder can add its other end outside the building's window.
+            self._links = {t: links[t] for t in self.floors}
         return self._links
 
     def between(self, a, b):

@@ -532,6 +532,52 @@ class Command(fx.Computer):
         self.assertEqual([[0,0,0], [0,1,0], [0,2,0]], route['tiles'])
         self.assertEqual('unreachable', ask('route', '--to', '0', '2', '0', '--basis', 'stored')['status'])
 
+    def test_tactical_ladder_replaces_first_drop_and_keeps_the_other_side(self):
+        import numpy as np
+        import play_checks
+        import play_checks_map
+        import tile_links
+        from tactical_grid import Grid
+
+        # A ladder now reaches a platform whose stored links still drop off both sides.
+        foot, top, other = (0, 1, 0), (1, 1, 3), (2, 1, 0)
+        tiles = fx.tiles([foot, top, other], stored={top: [fx.link(foot, DROP), fx.link(other, DROP)]})
+        m = tile_links.Map.__new__(tile_links.Map)
+        m.dims, m.corner, m.static, m.floor = tiles.dims, tiles.corner, tiles.flags, tiles.floors
+        m.cover, m.coverloc, m.p = {}, {}, SimpleNamespace(cls=lambda actor: 'XComLadder')
+        frame = np.eye(4)
+        frame[:3, 3] = tiles.point(foot)
+        grid = Grid(m)
+        grid.world = SimpleNamespace()
+        ws = self.workspace()
+        run = SimpleNamespace(upk=ws.root / 'Yard.upk', label=lambda result: None,
+                              manifest=dict(variant='Yard', buildId='A', files={}), finish=lambda result: result)
+
+        def descent(*basis):
+            stdout = io.StringIO()
+            with patch.object(bc.project_checks, 'BuiltRun', return_value=contextlib.nullcontext(run)), \
+                    patch.object(Grid, 'read', return_value=grid), contextlib.redirect_stdout(stdout):
+                code = mapmaker.main(['tactical', 'route', 'yard', '--from', *map(str, top), '--to', *map(str, foot),
+                                      *basis, '--workspace', str(ws.root), '--json'])
+            self.assertEqual(code, 0, stdout.getvalue())
+            return json.loads(stdout.getvalue())['data']['result']['legs'][0]['steps'][0]['action']
+
+        with patch('native_copy.level_actors', return_value=[1]), \
+                patch.object(tile_links.Predictor, 'ladder_frame', return_value=(frame, 192)):
+            self.assertEqual('ClimbLadder', descent('--basis', 'predicted'))
+            self.assertEqual('DropDown', descent())
+            self.assertEqual('DropDown', descent('--basis', 'stored'))
+            self.assertEqual([(other, 'DropDown'), (foot, 'ClimbLadder')],
+                             [(e['to'], e['action']) for e in grid.predicted()[top]])
+            play = play_checks_map.PlayMap(m, grid.world, m.p)
+            self.assertEqual([(other, DROP), (foot, LADDER)], play.forward[top])
+            self.assertEqual([LADDER], play.linked(foot, top))
+            window = play_checks.Tiles.__new__(play_checks.Tiles)
+            window.m, window.floors, window._world, window._links = m, {top: tiles.point(top)}, grid.world, None
+            window.target = SimpleNamespace(p=m.p, notes=[])
+            self.assertEqual({top}, set(window.links()))
+            self.assertEqual(play.forward[top], [(e['to'], play_checks.kind_of(e)) for e in window.links()[top]])
+
     def test_a_map_with_no_build_is_unavailable(self):
         ws = self.workspace()
         (ws.maps / 'yard').mkdir(parents=True)

@@ -35,6 +35,12 @@ or the picture that shows it. The pages beside this one say why each matters ([b
   approach with (articulation points), and keep a second lane where one position can shut an approach. For a terror
   map, reserve the civilians' positions and check the neighbouring destinations are still reached. A map with no
   declared rooms cannot pass a claim about every room: report coverage and missing inputs.
+- **Cover and walkways.** Check the actual mesh and its use in the source map. A closed case
+  can belong outdoors where a computer rack cannot. Trace each lane of a wide doorway from one
+  tile inside to one tile outside in both directions. Check the next step too. Walk along both
+  sides of a building to catch a dead end. A reachable room and working cover can still hide
+  a blocked lane. Check ladder exits, stair landings and the view through the windows again
+  after furnishing a room.
 - **Ramps and stairs.** After adding or changing a flight, run `mapmaker tactical ramps <key> --json` on
   the quick build. Inspect each one-way or blocked result. Include both landings and test shots from the
   side and underneath with [the slope checks](cover-audit.md#sloping-roofs-and-ramps). Keep an existing
