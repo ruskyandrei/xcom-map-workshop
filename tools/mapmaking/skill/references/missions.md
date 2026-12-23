@@ -69,6 +69,12 @@ of them are checked in the compile report first and confirmed in the game.
   of three levels at one wall although the whole map was connected. Put the stair or ladder out of a hold area on the
   direct approach, and the drop in line with its foot; the game check confirms it (see [in the game](in-the-game.md)).
 
+For a rotating EXALT array, check the deck above as well as the nearby stops.
+A visible, reachable base can leave the antenna sticking through a higher walkway
+and interrupt diagonal movement on it. Prefer open sky with space to turn.
+Check the same position from both storeys in Data Recovery and walk through
+the nearest entrance with the array present.
+
 ## Fog pods, bodies and Meld
 
 - **A fog pod site** is the pod on a tile's middle, sunk 6 to 20, something broken under it, flat rubble round it,

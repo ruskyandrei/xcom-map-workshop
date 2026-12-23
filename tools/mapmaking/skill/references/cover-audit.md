@@ -159,7 +159,12 @@ check can run before the battle restores a ladder link.
    game's rule finds between two tiles' middles, with the cover blocks, flags and collision as the Build wrote them.
    It reads only a build of the project as saved now: after a save it answers a conflict until you build again, and
    a baked build is audited on its own (the quick build's audit is not its).
-2. **Run `mapmaker check cover <key>`** (`mapmaker check cover --prefab <prefab>` for a prefab's test). It gives four lists:
+2. **Run `mapmaker check cover <key>`** (`mapmaker check cover --prefab <prefab>` for a prefab's test).
+   Read any `cover-scale` warning even when every side passes. It identifies a copy whose
+   [uneven scaling](pieces.md) can remove collision in battle. The build can still show a
+   blocked tile and shields beside it. Inspect the named meshes, restore the original size
+   or scale equally on all axes, then rebuild. Check whether the piece blocks its own tile
+   and protects adjacent soldiers in a fresh battle. The four lists cover the following.
    - the game's cover rule over the tiles beside every piece that looks like cover: each piece with a side tile that
      reads none, and the step that stopped it (`no hit`: nothing the cover sweep meets stands between the tiles;
      `location outside the tile`: the face is too far and the hit lies in another tile; `facing`: the piece is

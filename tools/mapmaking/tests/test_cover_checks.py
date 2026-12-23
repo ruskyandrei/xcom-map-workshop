@@ -411,14 +411,23 @@ class OnePivot(unittest.TestCase):
         self.assertIn('2 piece(s) pasted from Yard Workshop (2)', note['message'])
         self.assertIn('mapmaker check cover --prefab "Yard Workshop"', note['message'])
 
+    def test_resized_collision_warning_ignores_decorations_and_other_stage_pieces(self):
+        document, built, d = made(lambda d: d.at_tile('crate', 5, 5))
+        crate = next(a for a in document['added'] if pc.kind_of(a) == 'copy')
+        crate['flags'] = dict(cover=False)
+        losses = [dict(copy=name, sizeBy=[.85, 1, 1], meshes=['Case']) for name in (crate['actor'], 'NotInPrefab')]
+        result = Result('check cover', 'made')
+        cc.check_cover(result, built, document, d.scene, d.sources.kept, d.tags,
+                       manifest=dict(stages=[dict(sizes=dict(collisionLost=losses))]))
+        self.assertNotIn('cover-scale', codes(result))
+
 
 class Command(mfx.Computer):
-    def setUp(self):
-        super().setUp()
+    def prepare(self, y=5.45):
         self.ws = self.workspace()
         self.d = fx.doc(output=dict(shipAs='MadeYard', patch='MadeYard_patch'))
         fx.ground(self.d, self.d.sources)
-        self.d.at_tile('crate', 5, 5.45)
+        self.d.at_tile('crate', 5, y)
         self.document = dict(self.d.document(), revision=1)
         self.folder = map_runs.MapFolder(self.ws, 'made')
         self.folder.write_record(id=self.document['id'], name='Made Yard', map='MadeMap')
@@ -438,17 +447,43 @@ class Command(mfx.Computer):
         return code, json.loads(out.getvalue())
 
     def test_no_build_is_unavailable(self):
+        self.prepare()
         code, answer = self.main('check', 'cover', 'made')
         self.assertEqual((code, answer['status']), (4, 'unavailable'))
         self.assertEqual(answer['next'], 'mapmaker build made --quick')
 
     def test_a_replaced_build_is_stale(self):
+        self.prepare()
         sf.built_attempt(self.run, self.ws.builds, 'att-1')
         sf.write_package(self.ws.builds, self.document['id'], 1, 'att-2', variant='MadeYard')        # a later build's
         code, answer = self.main('check', 'cover', 'made')
         self.assertEqual((code, answer['status'], answer['data']['code']), (3, 'conflict', 'stale-build'))
 
+    def test_a_resize_warning_reaches_the_cover_command_even_when_every_side_passes(self):
+        self.prepare(y=5)
+        folder, manifest = sf.built_attempt(self.run, self.ws.builds)
+        crate = next(a for a in self.document['added'] if pc.kind_of(a) == 'copy')
+        lost = dict(copy=pc.short(crate['actor']), sizeBy=[.87, 1, 1], meshes=['Case.Meshes.ShortCase'])
+        manifest['stages'] = [dict(stage='snapshot'), dict(sizes=dict(collisionLost=[lost]))]
+        map_runs.write_json(folder / 'manifest.json', manifest)
+        b = fx.Build()
+        b.ground()
+        b.crate(crate)
+        built = cc.Built(loaded=b.bake(), poses=b.poses)
+        with mock.patch.object(pc.game_scene, 'scene_of', return_value=self.d.scene), \
+                mock.patch.object(cc, 'Built', return_value=built):
+            code, answer = self.main('check', 'cover', 'made')
+        self.assertEqual(code, 0)
+        self.assertEqual(answer['data']['coverage']['rule']['sideTiles'], 4)
+        self.assertEqual(answer['data']['coverage']['rule']['lacking'], 0)
+        warnings = [f for f in answer['findings'] if f['code'] == 'cover-scale']
+        self.assertEqual(len(warnings), 1)
+        self.assertEqual((warnings[0]['level'], warnings[0]['actor']), ('warning', crate['actor']))
+        self.assertEqual(warnings[0]['meshes'], lost['meshes'])
+        self.assertEqual(warnings[0]['sizeBy'], lost['sizeBy'])
+
     def test_the_audit_and_the_plan_are_kept_with_the_run(self):
+        self.prepare()
         sf.built_attempt(self.run, self.ws.builds, 'att-1')
         b = fx.Build()
         b.ground()

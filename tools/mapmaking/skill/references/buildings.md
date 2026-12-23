@@ -20,6 +20,12 @@ join the storeys they claim to. For pasting a game building whole, read [prefabs
   editor's origin were two units out of step.
 - **A cleared map has even cursor storeys 192 apart** from the grid's bottom. A building with `cursorFloors: true`
   brings its own, so the mouse wheel stops on its floors.
+- **Test a shared cutaway across changes of height.** With a soldier on the highest deck,
+  move the pointer over a shorter wing without touching the wheel. The requested level can
+  stay the same while the local cutaway drops below the soldier. If the deck vanishes,
+  extend the occupied cursor floors across the shared footprint. Check the floor lists
+  again for tall pieces and verify both the upper view and the lower room in battle.
+  Empty camera stops above a landing do not require another walkable slab.
 - **Storey heights fit the stairs used.** Flights come in fixed rises: the police station's filled wooden flight and
   the industrial metal ones rise 192, some other wooden flights 272.
 

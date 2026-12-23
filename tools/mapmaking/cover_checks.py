@@ -473,13 +473,30 @@ def report_audit(result, rows, passed):
                 passedOver={why: len(v) for why, v in sorted(passed.items())})
 
 
+def report_scale_losses(result, pieces, manifest):
+    """Pass on the writer's scale warnings (F-319) for this map or prefab. Stored shields can survive
+    the build even when the engine drops the collision in battle. A convex part can still work."""
+    copies = {game_scene.short(p['actor']): p for p in pieces.items
+              if p['kind'] == 'copy' and (p['record'].get('flags') or {}).get('cover') is not False}
+    for stage in (manifest or {}).get('stages') or []:
+        for loss in (stage.get('sizes') or {}).get('collisionLost') or []:
+            p = copies.get(game_scene.short(loss['copy']))
+            if p:
+                result.warn('cover-scale', '%s is scaled unevenly. In battle the game can drop collision on %s '
+                            'even where the built tiles show cover. Restore the original size or scale all axes '
+                            'equally, then check the tile and its neighbours again.' % (
+                                p['label'], ', '.join(loss['meshes'])), p['record'].get('location'),
+                            actor=p['actor'], sizeBy=loss['sizeBy'], meshes=loss['meshes'])
+
+
 def check_cover(result, built, document, scene, sources=None, tags=None, donor=None, pasted=None, identity=None, key=None,
-                assets=None):
+                assets=None, manifest=None):
     """The four lists on a built map and the document it was built from; counts in result.data['coverage'], the corner
     leans' rows in result.data['leans'], each with the build's `identity` (its project, revision, package hash, run).
     `pasted`: the pieces pastes made ({actor: prefab name}), left out and named with the command that audits them.
     `key`: the map's, for the commands the answer names."""
     pieces = project_checks.Pieces(document, scene, sources, tags, None, donor, assets)
+    report_scale_losses(result, pieces, manifest)
     labels = {p['actor']: p['label'] for p in pieces.items}
     coverage = result.data.setdefault('coverage', {})
     origin = list(scene.origin)
@@ -745,7 +762,7 @@ def check_prefab_cover(ws, prefab):
     built = Built(build.upk, ws=ws)
     import model_assets
     check_cover(result, built, document, build.scene, tags=tags, donor=project_checks.donor_scenes(ws), identity=identity,
-                assets=model_assets.Assets.of(ws))
+                assets=model_assets.Assets.of(ws), manifest=build.manifest)
     result.data.update(translation=build.shift, tile=build.tile)
     result.note('stage', build.stage_words())
     earlier = next(((build.folder / ('cover-words-%s.json' % r['test']), r['test'])
@@ -792,7 +809,7 @@ def run_check_cover(args):
         run.label(result)
         import model_assets
         check_cover(result, built, run.document, run.scene, run.sources, run.tags, project_checks.donor_scenes(ws), run.pasted,
-                    identity=map_identity(run), key=args.key, assets=model_assets.Assets.of(ws))
+                    identity=map_identity(run), key=args.key, assets=model_assets.Assets.of(ws), manifest=run.manifest)
         keep_words(result, built, run.run.path(WORDS), *earlier_words(run))
         cover_summary(result)
         result.next = ('read each fault\'s step: mapmaker cover why %s <i> <j> <level> --hits; fix, build again and check again'
@@ -896,7 +913,10 @@ def add_commands(commands):
     p = commands.leaf('cover', run_check_cover, 'The cover audit on the newest build: each piece and cover block against '
                       'the game\'s cover rule, blocks against the tile lines and their pieces, corner leans', group='check', description=(
                           'The cover audit of the newest build (mapmaker build <key> --quick is enough): will each thing that '
-                          'looks like cover give the cover a player expects, on every side? Four lists:\n'
+                          'looks like cover give the cover a player expects, on every side?\n'
+                          'A cover-scale warning flags unevenly sized copies that may lose collision in battle even when\n'
+                          'their stored sides pass. Restore their original size or scale equally on all axes.\n'
+                          'Four lists:\n'
                           '  1. the game\'s cover rule over the tiles beside every piece that looks like cover (a copy of the\n'
                           '     cover family, 40 or more high by its collision, no door, not in a pasted prefab, its cover\n'
                           '     not switched off by flags={\'cover\': False}; a copied car with its doors and glass is one\n'
