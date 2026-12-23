@@ -73,8 +73,8 @@ New in 1.0.0:
   on first use. Rebuild older maps and replace installed copies or export new packs to pick up fixes.
 - **Assets → Import…** brings in a static `.glb`. Check size, collision and cover, choose a wreck
   for a breakable model and place it from **Add → Models**.
-- **Paint** a path across ground pieces. On a flat Long War Rebalance starter, choose
-  **Starter ground → Use Ground Forest Dirt** to paint across the original planes.
+- **New map…** gives you one untextured patch the size of your starting grid. Select it,
+  choose a **Look** and open **Paint**. Later grid changes leave the patch at its current size.
 - **Assets → Export pack…** collects models, wrecks and materials for other map makers.
   Players only need the built map pack.
 - Choose a background sound or try **Continuous rain** in battle.

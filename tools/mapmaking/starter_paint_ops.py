@@ -62,7 +62,7 @@ def _change(doc, request, snap, assign, layout):
     bounds = layout['bounds']
     old = doc.get('starterSurface')
     if not layout['blocks'] and request.get('op') != 'reset':
-        raise ValueError('There are no active starter blocks to paint. Restore their original placements and floors.')
+        raise ValueError('There are no active original blocks to paint. Use an added patch or restore the original floors.')
     if request == {'op': 'assign'}:
         return old or starter_surface.record(doc), bounds, None, 0, []
     if request == {'op': 'reset', 'restore': True} and request['restore'] is True:

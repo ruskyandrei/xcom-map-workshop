@@ -46,7 +46,7 @@ export function createPieceStatus({ $, changes, gizmo, lightPose, lightViewOnly,
     // a hidden chip keeps no words: with nothing changed it kept "not saved", which a test reading the page's text
     // took for shown
     $('editCount').textContent = $('editCount').hidden ? '' : builderMode ? status : [count.moved && `${count.moved} moved`, count.added && `${count.added} added`,
-      count.deleted && `${count.deleted} deleted`, count.lights && plural(count.lights, 'light edit'),
+      count.deleted && `${count.deleted} deleted`, count.patch && 'ground patch', count.lights && plural(count.lights, 'light edit'),
       count.identity && 'independent map',
       count.effects && plural(count.effects, 'effect or sound edit'),
       count.starter && 'starter ground painted',

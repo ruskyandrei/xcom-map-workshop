@@ -21,6 +21,7 @@ import map_import  # noqa: E402
 import map_sources  # noqa: E402
 import mapsini  # noqa: E402
 import new_map  # noqa: E402
+import new_map_ground  # noqa: E402
 import outputnames  # noqa: E402
 import projects  # noqa: E402
 import settings  # noqa: E402
@@ -44,12 +45,33 @@ def pretend_export(src, cache, scope, game, records, starter):
                  missions=[dict(kind='Abduction')], intro=dict(stream=export.INTRO),
                  landings=[dict(actors=[dict(role='frame', location=[48, -144, 0],
                                              rotation=[0, 0, 0], path='Frame')])])
+    scene['tileGrid'].update(origin=[-2112, -1344, 0], size=[96, 96, 64])
+    scene['meshes'] = {'1': dict(name='Level_Design_Construction_Kit.Meshes.CFloor_864', vertices=24, triangles=12)}
+    scene['objects'] = [dict(actor=f'TheWorld.PersistentLevel.XComLevelActor_{i}_{j}', layer='base',
+                             actorClass='XComLevelActor', mesh='1', component=f'Floor_{i}_{j}',
+                             location=[-1680 + i * 864, -912 + j * 864, 0], rotation=[0] * 3,
+                             scale=[1] * 3, materials=['2'])
+                        for i in range((data['grid'][0] + 8) // 9) for j in range((data['grid'][1] + 8) // 9)]
     (folder / 'scene.json').write_bytes(json.dumps(scene).encode('ascii'))
     (folder / 'plane.glb').write_bytes(b'ground')
     return folder, scene
 
 
-class NewMap(unittest.TestCase):
+class PatchChecks:
+    def assert_patch(self, doc):
+        nx, ny, _ = doc['blankBase']['grid']
+        planes = doc['overrides']
+        self.assertEqual(len(planes), ((nx + 8) // 9) * ((ny + 8) // 9))
+        self.assertTrue(all(r['deleted'] and r['target']['package'] == doc['source']['map'] for r in planes))
+        patch, = doc['added']
+        self.assertIn(patch['from'], [r['target'] for r in planes])
+        self.assertEqual(patch['location'], [-2112, -1344, 0])
+        self.assertEqual(patch['generated'], dict(kind='ground', version=5, ground=dict(
+            shape='patch', free=1, plain=True, x0=0, y0=0, x1=96 * nx, y1=96 * ny, z0=-6, z1=0)))
+        self.assertNotIn('starterSurface', doc)
+
+
+class NewMap(PatchChecks, unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -203,6 +225,25 @@ class NewMap(unittest.TestCase):
         self.generator.assert_not_called()
         self.assertFalse(self.library.exists())
 
+    def test_grid_changes_leave_the_ground_in_place_and_never_add_more_plates(self):
+        doc = self.make()['project']
+        initial = json.dumps(doc, sort_keys=True)
+        for grid in ([54, 45, 19], [18, 45, 10], [54, 18]):
+            self.assertEqual(new_map_ground.stage_for(doc, dict(grid=grid)), dict(grid=grid))
+        for grid in ([55, 45, 12], [54, 47], [255, 245, 30]):
+            stage = dict(grid=grid)
+            self.assertEqual(new_map_ground.stage_for(doc, stage), dict(grid=grid, ground=False))
+            self.assertEqual(stage, dict(grid=grid))
+            for older in (dict(doc, added=[]), dict(doc, added=[dict(doc['added'][0], id='other')])):
+                self.assertIs(new_map_ground.stage_for(older, stage), stage)
+        self.assertEqual(json.dumps(doc, sort_keys=True), initial)
+
+    def test_incomplete_original_floor_cannot_create_a_partial_project(self):
+        with mock.patch('new_map_ground.initialize', side_effect=ValueError('missing plane')):
+            with self.assertRaisesRegex(projects.ProjectError, 'missing plane'):
+                self.make()
+        self.assertFalse(self.store.list())
+
     def test_one_source_for_two_independent_projects_no_user_edits_or_multiplayer_record(self):
         project_id = str(uuid4())
         first = self.make(id=project_id)
@@ -215,7 +256,7 @@ class NewMap(unittest.TestCase):
         self.assertEqual(first['project']['landingZones'], [
             dict(id='start', ew=True, location=[48, -144, 64], direction='north', kind='normal')])
         self.assertEqual(first['project']['mapIdentity'], dict(mode='independent', title='Harbour'))
-        self.assertEqual(first['project']['overrides'], [])
+        self.assert_patch(first['project'])
         self.assertTrue(first['requirements']['ready'])
         with self.assertRaises(projects.ProjectError):
             self.make(id=project_id)
@@ -407,7 +448,7 @@ class NewMap(unittest.TestCase):
         self.assertEqual(self.generator.call_count, 2)
 
 
-class InstalledSource(unittest.TestCase):
+class InstalledSource(PatchChecks, unittest.TestCase):
     def test_real_rectangular_starter_builds_and_reopens_in_disposable_stores(self):
         self.check_layout([45, 54, 12], 30)
 
@@ -432,6 +473,7 @@ class InstalledSource(unittest.TestCase):
                                    player=SimpleNamespace(settings=dict(game=game), lock=threading.Lock()))
             imports = map_import.Imports(live, library, store)
             doc = new_map.handle(imports, dict(name='New Map Test', grid=grid, preview=False))['project']
+            self.assert_patch(doc)
             name = doc['source']['map']
             item, scene = catalogue.read_scene(live.catalogue['maps'][name]['root'])
             self.assertEqual(item['sha256'], doc['source']['sha256'])

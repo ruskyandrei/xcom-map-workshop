@@ -1123,7 +1123,7 @@ const { breakAt, breakRow, drawBroken, mapBreakable, propBreakable, redrawStates
 // Reset all, each one undo step; made after the factories whose functions they call (nothing of them runs as
 // the page loads).
 const { deleteNow, deleteSelection, resetAll, resetSelected, undoStep } = createDeleteReset({
-  addEffectRoots, addLightRoots, addRoots, baseMatrix, busy, BUSY_PIECES, clearedChanged, copyable, deleteVolumes,
+  addEffectRoots, addLightRoots, addRoots, addedObject, baseMatrix, buildRoot, busy, BUSY_PIECES, clearedChanged, copyable, deleteVolumes, movedMatrix,
   drawBroken, effectViewOnly, flashHint, gizmo, liveVolumes, mapEdits, mapRestoreChange, nextFrame, patchDelete, redrawStates, removeEffectRoots,
   removeLightRoots, removeRoots, restingHint, sceneChanged, selectedBoxes, setLightValues, setMissionMoves, setStage,
   syncSpawnRule, valuesEdited });

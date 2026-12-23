@@ -278,7 +278,9 @@ OPERATIONS = {
                            required=('target',)),
     'made': Operation('7b', 'Set numbers of a made wall, floor or ground in the free form (x0..z1, tall, openings, holes, '
                       'sides, mapping, shape, look, points, materials; a wall\'s fragments, smaller or larger pieces than its '
-                      'look\'s); null takes one out. Held to the compiler\'s free form.',
+                      'look\'s); null takes one out. Held to the compiler\'s free form. On ground, setting look to a '
+                      'catalogue name or a material path from mapmaker looks ground chooses a look for a plain patch. '
+                      'Use mapmaker prepare first if the workspace piece library has not been scanned.',
                       [TARGET_FIELD, ('set', 'object', '{number: value or null}'), WAS], required=('target', 'set')),
     'paint': Operation('P2b', 'Paint over the selected material on a patch, block or ramp below 60 degrees. '
                        'The first stroke converts a tile-drawn version 2 '
@@ -287,7 +289,8 @@ OPERATIONS = {
                        'On Balcony Low floors use char, on Pier AWH Floor Sub clean. Neither accepts smooth. '
                        'For a ground shell choose its chart and use shell-local XY. '
                        'Snap steps diameters and turns and moves relative to the first hit. '
-                       'On starter:ground use world XY and stroke {"op":"assign"} before painting. '
+                       'On the editable New map patch added:starter-ground use local XY and a brush picture. '
+                       'On legacy LWR starter:ground use world XY and stroke {"op":"assign"} before painting. '
                        'Reset keeps the assignment. {"op":"reset","restore":true} restores stock ground.',
                        [TARGET_FIELD, ('targets', 'targets', 'joined native tops with matching mapping, in the first top\'s local frame'),
                         ('stroke', 'object', STROKE_HELP), WAS,

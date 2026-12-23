@@ -4,9 +4,9 @@ A map editor for **XCOM: Enemy Within**, made for **Long War Rebalance**. It ope
 browser, lets you change it, and builds the result into a new map, a *variant*, that the game plays like its own.
 The editor builds into a separate folder and leaves the game's files alone until you choose a game action.
 
-- **New map…** in the map browser creates a flat layout from local game files. Choose a preset or
-  enter the width, depth and levels. **Map grid** lets you grow or shrink it later without clearing
-  your work. You start with six soldier positions and an Abduction mission. Use **Missions…** to
+- **New map…** starts with one untextured ground patch spanning the grid you choose.
+  Select it, choose a **Look** and open **Paint**. If you change **Map grid** later, resize the patch
+  separately. You start with six soldier positions and an Abduction mission. Use **Missions…** to
   add Terror, Data recovery, Covert extraction, Crashed UFO, Landed UFO or Council bomb (LWR only).
   You can remove Abduction once another mission is selected. In **Landing zones** choose
   the default Skyranger or **Rope** intro. Install as **Additional** for

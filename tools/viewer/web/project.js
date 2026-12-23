@@ -203,6 +203,10 @@ export const tidyBuilding = b => (b.deleted ? { id: b.id, ...(b.name ? { name: b
 export const STAGE_GRID_MAX = 256, STAGE_LEVELS_MAX = 30;
 // The stock blank used by prefab tests (compiler_tables.py STAGE_MAPS) still only grows until cleared.
 export const STAGE_MAPS = ['CB2_MP_Blank'];
+// A Look change keeps the original patch identifiable by the map maker (new_map_ground.py).
+export const PATCH_ID = 'starter-ground';
+export const isOriginalPlane = (data, o) => !o.added && o.layer === 'base'
+  && data?.meshes?.[o.mesh]?.name === 'Level_Design_Construction_Kit.Meshes.CFloor_864';
 // The landing zones the project sets (Clear map plan, section 4): the whole list, in order, written as LWR's LZArray
 // lines and, for the first zones that name no mission, as the map's own landings moved in place. Each is { id,
 // location: [x, y, z] (the line's StartLoc), direction: 'north' | 'east' | 'south' | 'west' (StartDir), kind:

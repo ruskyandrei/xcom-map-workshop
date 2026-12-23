@@ -31,6 +31,7 @@ import math
 from compiler_tables import FLOOR_THICK, HEADROOM, STOREY, TILE, short, tile_corner, world_box
 import ladders
 import made_cursors
+import new_map_ground
 import piece_flags
 import floor_listing
 
@@ -610,8 +611,8 @@ class FloorEdits:
             nx, ny, nz = grid
             floors = {(x, y, z) for x, y, z in floors if x < nx and y < ny and z < nz}
         if grid and self.c.doc.get('blankBase') and not self.c.mission_edits.pieces_cleared:
-            # New map uses planes across the entire source. The shell fills only the new strips.
-            if self.c.doc['stage'].get('ground') is not False:
+            # Only older starters extend their original planes into the new strips.
+            if new_map_ground.stage_for(self.c.doc, self.c.doc['stage']).get('ground') is not False:
                 ox, oy, _ = self.c.scene['tileGrid']['dimensions']
                 floors.update((x, y, 0) for x in range(nx) for y in range(ny) if x >= ox or y >= oy)
         return floors

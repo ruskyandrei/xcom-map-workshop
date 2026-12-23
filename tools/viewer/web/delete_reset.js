@@ -10,7 +10,8 @@
 // the map's buildings changed and restored, the map's size, the cleared mark's follow-ups, the spawn moves and rule, a
 // broken piece drawn and the hints. What the other areas draw after a step follows the edit hub's runs (clear,
 // landing-zones, project-missions: edit_hub.js). It keeps no state of its own.
-import { areaBindings, buildingMeta, clearedParts, effectRoots, groups, hintTimer, landingZones,
+import { TILE } from './constants.js';
+import { areaBindings, buildingMeta, clearedParts, data, effectRoots, groups, hintTimer, landingZones,
          lightRoots, missionMoves, ownSet, patchAreas, pickedEffect, projectAtmosphere, projectBackgroundSound, projectPatches, projectCleanup, projectSun, projectSkyranger,
          project, projectDiagonal, projectMapInfo, projectMissions, projectSpawnRules, projectIdentity, setProjectIdentity, projectLoadoutArea, setProjectLoadoutArea, roots,
          setAreaBindings, setPatchAreas, setProjectAtmosphere, setProjectBackgroundSound, setProjectPatches, setProjectCleanup, setProjectSun, setProjectSkyranger,
@@ -18,13 +19,13 @@ import { areaBindings, buildingMeta, clearedParts, effectRoots, groups, hintTime
          setClearedParts, setGroups, setLandingZones, setLightsDirty, setMergedBuildings, setPickedZone,
          setProjectMissions, setProjectSpawnRules, stage, volumesOn } from './editor_state.js';
 import { runHub } from './edit_hub.js';
-import { independentIdentity } from './project.js';
+import { independentIdentity, isOriginalPlane, PATCH_ID } from './project.js';
 import { cloneGroups } from './groups.js';
 import { cloneBlasts, isStream } from './piece_records.js';
 import { selectionWords } from './selection.js';
 import { plural } from './dom_words.js';
 
-export function createDeleteReset({ addEffectRoots, addLightRoots, addRoots, baseMatrix, busy, BUSY_PIECES,
+export function createDeleteReset({ addEffectRoots, addLightRoots, addRoots, addedObject, baseMatrix, buildRoot, busy, BUSY_PIECES, movedMatrix,
                                     clearedChanged, copyable, deleteVolumes, drawBroken, effectViewOnly, flashHint, redrawStates,
                                     gizmo, liveVolumes, mapEdits, mapRestoreChange, nextFrame, patchDelete, removeEffectRoots,
                                     removeLightRoots, removeRoots, restingHint, sceneChanged, selectedBoxes,
@@ -103,9 +104,31 @@ export function createDeleteReset({ addEffectRoots, addLightRoots, addRoots, bas
       undo: () => { gizmo.applyMatrices(moved, before); lights.forEach((r, k) => setLightValues(r, values[k])); for (const r of stays) r.userData.stays = true; valued.forEach((r, k) => { r.userData.values = fxValues[k]; }); sceneChanged(); },
     });
   }
-  // Reset all: the map as exported. Added pieces go, deleted ones return, moved ones go home, broken ones are mended,
-  // groups end, and the grid, the landing zones and the clear mark are the map's own again; one undo step.
-  function resetAll() {
+  // New maps keep their blank patch on Reset all. Recreate it on the local corner
+  // plane, even if a Look replaced its donor. Older projects keep the exported floor.
+  async function resetAll() {
+    const current = project, doc = current?.doc;
+    if (!doc?.blankBase || !doc.added?.some(a => a.id === PATCH_ID)) return resetPieces();
+    const planes = [...roots.values()].filter(r => isOriginalPlane(data, r.userData.source));
+    const held = document.body.inert;
+    document.body.inert = true;
+    try {
+      // Match starter_surface.ORIGIN. Exported component centres have single-precision drift.
+      const [nx, ny] = doc.blankBase.grid, [x, y] = [-2112, -1344];
+      const source = planes.find(({ userData: { source: o } }) =>
+        Math.abs(o.location[0] - x - 4.5 * TILE) < 0.01 && Math.abs(o.location[1] - y - 4.5 * TILE) < 0.01)?.userData.source;
+      if (!source) throw Error('The original ground template is missing.');
+      const location = [x, y, 0], rotation = [0, 0, 0];
+      const generated = { kind: 'ground', version: 5, ground: { shape: 'patch', free: 1, plain: true,
+        x0: 0, y0: 0, x1: nx * TILE, y1: ny * TILE, z0: -6, z1: 0 } };
+      const patch = await buildRoot(addedObject(source, movedMatrix(source, location, rotation, null),
+        { actor: source.actor + '_copy1', entity: PATCH_ID, location, rotation, generated }));
+      if (current === project) resetPieces(patch, planes);
+    } catch (error) { flashHint(`Could not reset the ground. ${error.message}`); }
+    finally { document.body.inert = held; }
+  }
+  // Reset the whole scene in one undo step, including the initial ground if any.
+  function resetPieces(patch = null, planes = []) {
     const all = [...roots.values()], lights = [...lightRoots.values()];
     const added = all.filter(r => r.userData.source.added), deleted = [...all, ...lights].filter(r => r.userData.deleted);
     const flagged = all.filter(r => !r.userData.source.added && r.userData.flags), flagsBefore = flagged.map(r => r.userData.flags);
@@ -174,7 +197,10 @@ export function createDeleteReset({ addEffectRoots, addLightRoots, addRoots, bas
         if (stated.length) redrawStates(stated);
         removeRoots(added); removeLightRoots(addedLights); removeEffectRoots(addedEffects); for (const r of stays) r.userData.stays = false;
         for (const r of valued) r.userData.values = null;
-        for (const r of deleted) r.userData.deleted = false; gizmo.applyMatrices(moved, home, unsized);
+        for (const r of deleted) r.userData.deleted = false;
+        for (const r of planes) r.userData.deleted = true;
+        if (patch) addRoots([patch]);
+        gizmo.applyMatrices(moved, home, unsized);
         for (const r of changed) setLightValues(r, r.userData.baseValues);
         restore.redo();
         for (const r of ownBoxes) r.userData.deleted = true;
@@ -184,6 +210,8 @@ export function createDeleteReset({ addEffectRoots, addLightRoots, addRoots, bas
         setAreaBindings(new Map()); setGroups(new Map()); runHub('clear'); setLightsDirty(true); sceneChanged();
       },
       undo: () => {
+        if (patch) removeRoots([patch]);
+        for (const r of planes) r.userData.deleted = false;
         flagged.forEach((r, k) => { r.userData.flags = flagsBefore[k]; });
         for (const r of listed) r.userData.hidesWithFloor = true;
         for (const [r, value] of durability) r.userData.durability = value;

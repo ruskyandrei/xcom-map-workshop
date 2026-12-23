@@ -104,7 +104,7 @@ def block_at(location):
     return key
 
 
-def _originals(scene, own):
+def original_planes(scene, own):
     grid = scene.get('tileGrid') or {}
     if (grid.get('dimensions') != own or grid.get('size') != [96, 96, 64]
             or len(grid.get('origin') or []) != 3
@@ -162,7 +162,7 @@ def layout(doc, scene):
     if scene.get('name') != name or (scene.get('source') or {}).get('sha256') != doc['source']['sha256']:
         raise ValueError('The New map export does not match the project source.')
     own = doc['blankBase']['grid']
-    originals = _originals(scene, own)
+    originals = original_planes(scene, own)
     edits = {}
     for r in doc.get('overrides') or []:
         t = r.get('target') if isinstance(r, dict) else None

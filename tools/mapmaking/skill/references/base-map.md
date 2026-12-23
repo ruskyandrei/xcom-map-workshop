@@ -6,7 +6,7 @@ before a single piece is placed. Choosing well saves relighting, rebuilding a ba
 
 ## Starting on flat ground
 
-**New map** starts with flat ground, the Bar's night sky, one editable landing zone,
+**New map** starts with one editable ground patch, the Bar's night sky, one editable landing zone,
 six soldier starts and one Abduction mission. The [Skyranger](missions.md#the-skyranger) flies to
 the landing by default. Adjust the backdrop in [Sun, moon and sky](light-weather.md#time-of-day-fog-and-colour):
 a day needs the sky changed too, `mapmaker settings time <key> 13:00 --sky follow`.
@@ -25,9 +25,9 @@ log. Keep installation and game tests under the user's control.
 2. Create it with `mapmaker blank "Pier 7" --key pier --size 47 53 14`. After an interruption repeat
    the same command. The starter is kept in `maps/pier/base.json` for later generations.
 3. Use `mapmaker settings show pier --json` and `mapmaker inspect pier` to check the grid, mission,
-   floor and identity. You can replace the starter plates with [ground](ground.md#laying-ground) or keep the
-   plates and give them a decorative skin with its Floor flag off. Check any replaced floor for gaps, collision
-   and accessible starts. Use `mapmaker compile pier`,
+   floor and identity. The patch starts plain. Paint it directly with local XY, give it a Look, or delete it
+   before laying your own [ground](ground.md#laying-ground). Check any replaced floor for gaps, collision and
+   accessible starts. Use `mapmaker compile pier`,
    `mapmaker build pier --quick` and `mapmaker check build pier`.
 4. A New map starts silent. To add [background sound](missions.md#background-sound), try
    `mapmaker settings sound pier Forest --volume 60`. Use `mapmaker settings sound pier --none` to remove it.
@@ -43,7 +43,9 @@ log. Keep installation and game tests under the user's control.
 ### Resize and change missions
 
 Keep the saved starting recipe. In the editor use Map grid and Missions. In a generator set
-`stage` before placing pieces so that `d.dimensions` reflects the new size. This example shrinks
+`stage` before placing pieces so that `d.dimensions` reflects the new size. The starter patch keeps its dimensions.
+After growing the grid, resize the patch by hand or add ground to the new area. If you supply the entire floor,
+use `d.starter_ground(remove=True)` and set `ground` to `False` in `stage` when changing the grid. This example shrinks
 the play area without clearing it and adds Terror. For Terror alone omit the first entry.
 
 <!-- api -->

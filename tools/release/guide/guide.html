@@ -1065,7 +1065,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 
 <h3 id="new-map">New map</h3>
 <p>Press <kbd>M</kbd> and choose <b class="ui">New map…</b> beside <b class="ui">Import…</b>.
-  The editor makes a flat floor, a sky and an editable landing zone from your local game files. It includes
+  The editor makes one untextured ground patch, a sky and an editable landing zone from your local game files. It includes
   six soldier starts, an evacuation area and one Abduction mission. The map has its own family.
   Use <b class="ui">Additional</b> to put it in campaign rotation. Keep the installed package
   and its name available to reload battles saved on this map.</p>
@@ -1078,6 +1078,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li>Check the proposed family and mission name. <b class="ui">Back</b> returns to your filtered list.
     <b class="ui">Create map</b> saves the new project and opens it. If you have unsaved changes on the
     current map, you can save, discard or cancel before creating anything.</li>
+  <li>Select the flat patch. Choose its <b class="ui">Look</b>, then open <a href="#ground-paint">Paint</a>
+    to brush on textures. The patch covers the starting grid. It appears grey until you choose a look.
+    If you build it as drawn, the Build warns you and uses asphalt in the game.</li>
   <li>Pick the zone in <a href="#landingzones">Landing zones</a>. Keep the Skyranger or choose
     <a href="#rope-intro">Rope</a>. With several zones, use <b class="ui">Land here</b> to test one.</li>
   <li>Open <a href="#missions">Missions…</a> under Map to add Terror, Data recovery, Covert
@@ -1089,7 +1092,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     For Council bomb check the bomb and power node positions. The editor supplies the required
     ship names and bomb marker in the mission records.</li>
   <li>Use <a href="#mapgrid">Map grid</a> to grow or shrink the play area later. You can do this
-    on existing New map projects, too. The editor keeps the floor and your placements.</li>
+    on existing New map projects, too. The patch keeps its size and paint. Select it and drag its
+    handles to cover more ground, or add other floor pieces.</li>
   <li>Build on the existing floor. Leave room around the soldier starts and check the walkable area before
     a Quick Build. Reopen the saved project through <b class="ui">Project</b>. The editor can recreate its
     starting package from matching game files on another computer.</li>
@@ -1959,7 +1963,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   Each region normally covers up to eight tiles per axis at 512 × 512 pixels. Large pieces
   use up to 256 regions, with wider sample spacing beyond that size. Check fine marks at game distance.</p>
 <h5>Paint a dirt path with the game's own layers</h5>
-<p>On a flat <b>New map</b> for Long War Rebalance, select an original ground plane.
+<p><b>Older projects with the original grass planes.</b> On these Long War Rebalance maps, select an original ground plane.
   You can keep the original grass. <b class="ui">Quick build</b> corrects joins where the original
   planes have matching lighting. Choose <b class="ui">Bake lighting</b> to see a new prop’s shadow across a join.
   To paint a path, in <b class="ui">Starter ground</b> choose
@@ -3265,8 +3269,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>The camera is free over the new area.</b> Many maps place invisible boxes just outside their play area
     that turn the battle's camera to look straight down while it stands in one. The Build takes out those the
     grown grid reaches into; the ones inside the map's own play area stay.</li>
-  <li><b>On a New map or a cleared map</b> you can also make the grid smaller or lower. New maps
-    keep their ground and placements when you resize. Pieces beyond the edge remain in the project.
+  <li><b>On a New map or a cleared map</b> you can also make the grid smaller or lower.
+    Changing the grid leaves the ground patch and its paint in place. Resize the patch separately.
+    New tiles need a walkable floor. Pieces beyond the edge remain in the project.
     Check the landing and evacuation areas and move anything that needs to be inside the new bounds.
     On an existing game map, shrinking below its original size requires clearing its pieces.</li>
   <li>Every drag is one undo step. The panel gives the size against the map's own and warns about landing zones the
@@ -5452,7 +5457,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <tr><td><a href="#model-breaking">Breakable props</a></td><td>Set hit points, line up a wreck and
     compare the cover soldiers get before and after the break.</td></tr>
   <tr><td><a href="#ground-paint">Paint the ground</a></td><td>Brush paths across patches, blocks and gentle ramps.
-    On flat Long War Rebalance starters, one stroke can cross several original ground planes.</td></tr>
+    New maps start with one untextured patch. Choose a Look, then paint across it.</td></tr>
   <tr><td><a href="#asset-share">Share assets</a></td><td>Send another map maker the models, wrecks and
     materials your project needs. Players need only the <a href="#map-packs">map pack</a>.</td></tr>
   <tr><td><a href="#map-sound">Sound and weather</a></td><td>Choose a background sound or try

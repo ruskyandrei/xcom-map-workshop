@@ -28,7 +28,7 @@ import { handFromSaved, savedDiagonal } from './diagonal_marks.js';
 import { cloneBlasts, isStream, optionsOf, recordOf, sourceKey } from './piece_records.js';
 import { offered } from './prop_breaking.js';
 import { deletedPart } from './project_open.js';
-import { memberKey, pruneGroups, sizeOrNull, sortState, targetKey, tidyArea, tidyLandingZone, tidyPatches, validArea, validBuilding, validLandingZone,
+import { isOriginalPlane, memberKey, PATCH_ID, pruneGroups, sizeOrNull, sortState, targetKey, tidyArea, tidyLandingZone, tidyPatches, validArea, validBuilding, validLandingZone,
          validPicture, validPrefabMark, validStage, stateKey } from './project.js';
 import { areaKey } from './patch_rules.js';
 import { NEW_VOLUME, SPAWN_COPY_KINDS, copyEntryOf, levelOf, spawnEntryOf, spawnKey } from './spawns_view.js';
@@ -397,12 +397,17 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
   // Unsaved changes by kind. A deleted original counts as deleted only; an added piece as added only. A grid of the
   // project's size (stage) and the project's own landing zones count once each.
   function changes() {
-    let moved = 0, added = 0, deleted = 0, lights = 0;
+    let moved = 0, added = 0, deleted = 0, lights = 0, patch = false, plates = 0;
     const flagged = new Set(), broken = new Set(), durability = new Set();
     for (const root of roots.values()) {
-      if (root.userData.source.added) added++;
-      else if (root.userData.deleted) deleted++;
-      else if (root.userData.edit) moved++;
+      const o = root.userData.source;
+      if (o.added) {
+        added++;
+        if (o.added.entity === PATCH_ID) patch = true;
+      } else if (root.userData.deleted) {
+        deleted++;
+        if (isOriginalPlane(data, o)) plates++;
+      } else if (root.userData.edit) moved++;
       if (!root.userData.source.added && !root.userData.deleted && root.userData.flags) flagged.add(sourceKey(root.userData.source));
       if (!root.userData.source.added && !root.userData.deleted && root.userData.durability != null) durability.add(sourceKey(root.userData.source));
       // (and the map's props built broken where they stand: the broken props plan)
@@ -436,7 +441,8 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     const identity = projectIdentity || projectLoadoutArea != null ? 1 : 0;
     const patches = patchAreas.size + Object.values(projectPatches ?? {})
       .reduce((n, r) => n + (r.off ? 1 : 0) + (r.script === false ? 1 : 0) + (r.skip?.length ?? 0), 0);
-    return { moved, added, deleted, lights, effects, grid, starter, zones, buildings: built, missions, spawns, sound, info, atmosphere, sun, skyranger, diagonal, patches, cleanup,
+    // The replaced planes are the initial floor, not dozens of deletions by the map maker.
+    return { moved, added: added - Number(patch), deleted: patch ? deleted - plates : deleted, patch, lights, effects, grid, starter, zones, buildings: built, missions, spawns, sound, info, atmosphere, sun, skyranger, diagonal, patches, cleanup,
              identity, rain, flags: flagged.size, broken: broken.size, durability: durability.size,
              total: moved + added + deleted + lights + effects + areaBindings.size + grid + starter + zones + built + missions + spawns + sound + info + atmosphere + sun + skyranger + diagonal
                + patches + cleanup + identity + rain + flagged.size + broken.size + durability.size };

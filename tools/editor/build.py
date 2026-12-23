@@ -169,6 +169,7 @@ import map_sources  # noqa: E402
 import maplist  # noqa: E402
 import mapsini  # noqa: E402
 import missions as mission_kinds  # noqa: E402
+import new_map_ground  # noqa: E402
 import council_pairs  # noqa: E402
 import outputnames  # noqa: E402
 from outputnames import intro_kind  # noqa: E402
@@ -1832,7 +1833,8 @@ class Build:
         or [nx, ny, nz] with the levels, from its own bottom): the same tool lays ground over the new area and writes
         the map's tile data for it (prefab plan 5.11, 5.6b)."""
         # (a size the compiler left out is not read: the map keeps its own)
-        stage = (self.doc.get('stage') if self.stage_kept else None) or {}
+        stage = new_map_ground.stage_for(self.doc, self.doc.get('stage')) if self.stage_kept else None
+        stage = stage or {}
         grid = stage.get('grid')    # the compiler has checked it against the map's own
         # (the map's pieces cleared: its own cursor volumes go, and no ground is laid; the other parts change neither)
         cleared = 'pieces' in ((self.cleared or {}).get('parts') or {})

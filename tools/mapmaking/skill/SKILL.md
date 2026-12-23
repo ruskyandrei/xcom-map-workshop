@@ -86,9 +86,9 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
    (`mapmaker looks material --scan`, about a minute). A made wall, floor or ground takes a look, and can name a
    game material by its path on a zone of it (a face, its band, the trim, a top): `mapmaker looks material brick
    --on wall` lists those the Build puts there ([materials by name](references/pieces.md#game-materials-by-name)).
-   For a dirt track across the original ground of an LWR New map, inspect
-   [starter ground](references/ground.md#paint-the-original-new-map-ground) with
-   `mapmaker paint inspect <key> starter:ground --json`. To [paint patches, blocks or slopes](references/ground.md#paint-a-ground-patch),
+   On a New map, inspect its editable floor with `mapmaker paint inspect <key> added:starter-ground --json`.
+   For the original planes of an older LWR map, see [starter ground](references/ground.md#paint-the-original-new-map-ground).
+   To [paint patches, blocks or slopes](references/ground.md#paint-a-ground-patch),
    use `mapmaker looks ground paint` and `mapmaker api paint` or a change list.
    Keep the selected ground material. Pick a brush from `mapmaker looks material --on paint`
    or `mapmaker looks material --mine` and give its reference in the stroke's `source`.

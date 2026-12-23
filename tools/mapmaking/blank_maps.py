@@ -47,6 +47,26 @@ def starter_notes(result, plan):
         result.warn('blank-grid', warning)
 
 
+def note_ground(result, document, scene=None):
+    """Discover an editable starter patch or an older LWR starter's original field."""
+    import new_map_ground
+    if patch := new_map_ground.find(document):
+        target = 'added:%s' % patch['id']
+        result.data['starterGround'] = dict(target=target, actor=patch['actor'])
+        result.note('starter-ground', 'Edit the starter patch as ordinary ground. Inspect its local XY with '
+                    'mapmaker paint inspect %s %s.' % (result.target, target))
+    elif scene is not None and document['blankBase']['game'] == 'lwr':
+        import starter_surface
+        try:
+            if not starter_surface.layout(document, scene.s)['blocks']:
+                return
+        except ValueError:
+            return
+        result.data['starterGround'] = dict(target='starter:ground', assigned='starterSurface' in document)
+        result.note('starter-ground', 'Inspect the original starter ground in world XY with '
+                    'mapmaker paint inspect %s starter:ground.' % result.target)
+
+
 def run_blank(args):
     ws = workspace.current(args)
     key = args.key or ''.join(c for c in args.name.lower().replace(' ', '-') if (c.isascii() and c.isalnum()) or c in '-_')[:40]
@@ -100,6 +120,7 @@ def run_blank(args):
     result.keep(folder.base_file, 'starter layout for generation')
     result.summary = 'Created %s in this workspace with an independent Abduction record.' % saved['name']
     starter_notes(result, plan)
+    note_ground(result, saved)
     result.next = 'mapmaker settings show %s, then mapmaker inspect %s' % (key, key)
     return result
 
@@ -153,7 +174,8 @@ def add_command(commands):
                       'The editor generates mission names automatically. For LWR loadout text see settings identity --help. '
                       'The flat layout includes one editable landing zone with six soldier starts. '
                       'New maps use the Bar map\'s blue fog of war. Check lighting and fog with settings show. '
-                      'On LWR, inspect the original ground with mapmaker paint inspect <key> starter:ground. '
+                      'The floor is an editable patch. Use mapmaker paint inspect <key> added:starter-ground '
+                      'to find its local paint bounds. To lay your own floor, delete this patch first. '
                       'Choose Skyranger or Rope in Landing zones. Change missions and resize the grid later '
                       'in the editor or set missions and stage in a generator. '
                       'Use an unused key. The saved starter is kept for generation. Repeat the same command '

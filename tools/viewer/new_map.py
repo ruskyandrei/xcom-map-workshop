@@ -17,6 +17,7 @@ import export
 import map_sources
 import mapsini
 import missions
+import new_map_ground
 import paths
 import projects as documents
 from projects import ProjectError
@@ -434,6 +435,10 @@ def handle(imports, request):
                buildings=[], missions=[dict(record=0)], blankBase=plan['blankBase'], mapIdentity=plan['mapIdentity'],
                atmosphere=dict(postProcess=dict(XComFogOfWarColor=unseen)),
                landingZones=[dict(zone, id='start', ew=True)])
+    try:
+        new_map_ground.initialize(doc, scene)
+    except ValueError as error:
+        raise ProjectError(409, f'Cannot replace the original ground. {error}', code='blank-ground') from error
     store.save(project_id, doc, 0)
     ready = dict(plan['requirements'], package=True, exported=True, ready=True, sha256=entry['sha256'])
     return dict(plan, id=project_id, project=store.load(project_id), preview=False, source=source, requirements=ready)

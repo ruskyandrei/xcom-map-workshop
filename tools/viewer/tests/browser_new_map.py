@@ -156,7 +156,15 @@ def create(page, preview):
     doc = result['project']
     wait_opened(page, doc['id'])
     assert doc['blankBase']['grid'] == SIZE
-    assert doc['missions'] == [{'record': 0}] and doc['overrides'] == [] and doc['added'] == []
+    assert doc['missions'] == [{'record': 0}]
+    assert len(doc['overrides']) == 36 and all(r['deleted'] for r in doc['overrides'])
+    patch, = doc['added']
+    assert patch['id'] == 'starter-ground'
+    assert patch['generated']['ground'] == dict(plain=True, free=1, shape='patch', x0=0, y0=0,
+                                              x1=SIZE[0] * 96, y1=SIZE[1] * 96, z0=-6, z1=0)
+    assert page.evaluate("viewer.editState().added[0].generated.ground.plain")
+    label = page.locator('#editCount').inner_text()
+    assert 'ground patch' in label and 'deleted' not in label and 'added' not in label, label
     assert doc['mapIdentity'] == dict(mode='independent')
     assert page.evaluate('viewer.project().doc') == doc and not page.evaluate('viewer.project().dirty')
     assert result['identityPreview']['rows'][0]['display'] in preview
@@ -211,6 +219,12 @@ def edit_missions(page, lwr):
 
 def shrink_grid(page):
     open_grid(page)
+    patch = page.evaluate('viewer.editState().added')
+    assert drag_grid(page, 0, 50)[0] > SIZE[0]
+    assert page.evaluate('viewer.stage().ground') is False
+    assert page.locator('#gridGroundRow').is_hidden()
+    assert page.evaluate('viewer.editState().added') == patch
+    page.keyboard.press('Control+z')
     assert drag_grid(page, 0, -500)[0] < SIZE[0] // 2
     assert 'outside' in page.locator('#gridNotes').inner_text()
     page.keyboard.press('Control+z')
@@ -222,6 +236,7 @@ def shrink_grid(page):
     assert page.evaluate('viewer.stage()') is None
     page.keyboard.press('Control+z')
     assert page.evaluate('viewer.stage()') == dict(grid=dims)
+    assert page.evaluate('viewer.editState().added') == patch
     page.locator('#gridDone').click()
     return dims
 
@@ -300,6 +315,12 @@ def verify_copy(page, starter):
     page.wait_for_function("document.querySelector('#identityRecords').textContent.includes('East Quay, Abduction')")
     done(page)
     page.locator('#editResetAll').click()
+    page.wait_for_function("!document.body.inert && viewer.editState().backgroundSound == null")
+    reset = page.evaluate('viewer.editState()')
+    assert len(reset['overrides']) == 36
+    assert len(reset['added']) == 1
+    for key in ('id', 'generated', 'location', 'from', 'components'):
+        assert reset['added'][0][key] == starter['added'][0][key], (key, reset['added'][0], starter['added'][0])
     assert identity(page) == starter['mapIdentity']
     assert page.evaluate('viewer.editState().missions') == [{'record': 0}]
     page.keyboard.press('Control+z')

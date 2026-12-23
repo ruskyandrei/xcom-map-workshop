@@ -47,8 +47,9 @@ nothing.
 ## 2. Write the change list
 
 The [paint operation](ground.md#paint-a-ground-patch) appends a stroke to a supported added
-piece or resets its paint. Use world XY for [starter ground](ground.md#paint-the-original-new-map-ground)
-on a New map, local XY for an added piece. On ramps X measures distance uphill. With `targets`
+piece or resets its paint. Use local XY for an added piece, including the editable New map patch
+`added:starter-ground`. Use world XY for the [original LWR starter planes](ground.md#paint-the-original-new-map-ground).
+On ramps X measures distance uphill. With `targets`
 use the first top's frame. Check the bounds and read a point before and after.
 For [floor wear](ground.md#floor-wear) choose the layer that fits the original floor.
 For [scripted high ground](ground.md#scripted-high-ground) choose a `chart` from inspection.

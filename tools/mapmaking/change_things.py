@@ -543,7 +543,18 @@ class ThingChanges:
                 raise PatchError('%s is not a made piece\'s number (they are %s)' % (key, ', '.join(MADE_NUMBERS)), 'bad-made')
             if value is None: changed.pop(key, None)
             else: changed[key] = copy.deepcopy(value)
+        part = None
+        if g['kind'] == 'ground' and 'look' in c['set'] and changed.get('look'):
+            changed.pop('plain', None)
+            if isinstance(changed['look'], str) and changed['look'] not in made_edits.GROUND_LOOKS:
+                d = self.editing_doc()
+                look = self.look_of(d, 'ground', changed['look'])
+                changed['look'] = dict(mesh=look['mesh'], material=look['material'], measure=1)
+                part = look['parts'][0]
         self.set_made(entry, g, changed)
+        if part is not None:
+            entry.record['from'] = dict(package=part['package'], level='base', actor=part['actor'])
+            entry.record['components'] = [part['component']]
         self.say('%s numbers %s set' % (entry.target, ', '.join(sorted(c['set']))))
 
     def set_made(self, entry, g, changed):

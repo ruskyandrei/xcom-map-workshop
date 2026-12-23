@@ -24,7 +24,7 @@ import { activeMapId, buildings, builderMode, cleared, data, gridDrag, gridTool,
          setOwnGrid, setStageValue, stage } from './editor_state.js';
 import { cursorAreas, cursorStoreys } from './floors.js';
 import { isShellDeck } from './made_shells.js';
-import { STAGE_MAPS, stageMax, stageMin, tidyStage, validStage } from './project.js';
+import { PATCH_ID, STAGE_MAPS, stageMax, stageMin, tidyStage, validStage } from './project.js';
 import { recall, remember } from './storage.js';
 
 export const gridOrigin = () => data?.tileGrid?.origin?.slice(0, 2) ?? null;
@@ -92,6 +92,14 @@ export function createMapGrid({ $, alongLine, boxOf, controls, flashHint, gizmo,
   // The catalogue identifies a generated source even during open, before applyState sets the project.
   const generated = () => Boolean(mapCatalogue?.maps.find(m => m.id === activeMapId)?.blankBase);
   const bareMap = () => STAGE_MAPS.includes(activeMapId) || generated();
+  function mapPatch() {
+    if (!generated() || cleared) return null;
+    for (const root of roots.values()) {
+      const added = root.userData.source.added;
+      if (!root.userData.deleted && added?.entity === PATCH_ID && added.generated?.kind === 'ground') return root;
+    }
+    return null;
+  }
   // The grid a stage asks for, as [nx, ny, nz], when this map can take it; else null (the map's own size)
   function stageDims(next, own = ownSize()) {
     if (!own || !next || !validStage(next, own.dims)) return null;
@@ -122,7 +130,7 @@ export function createMapGrid({ $, alongLine, boxOf, controls, flashHint, gizmo,
     showGrid(dims);
     // a map grown as it is: the new area as a faint sheet, green where the Build lays the map's ground (where it is laid
     // as planes), grey where the project asked for none
-    if (!dims || cleared) return;
+    if (!dims || cleared || mapPatch()) return;
     const [nx, ny] = dims, [ox, oy, oz] = data.tileGrid.origin, [sx, sy] = data.tileGrid.size ?? [TILE, TILE];
     const x1 = ox + own.dims[0] * sx, x2 = ox + nx * sx, y1 = oy + own.dims[1] * sy, y2 = oy + ny * sy;
     for (const [ax, ay, bx, by] of [[x1, oy, x2, y2], [ox, y1, Math.min(x1, x2), y2]]) {
@@ -175,7 +183,9 @@ export function createMapGrid({ $, alongLine, boxOf, controls, flashHint, gizmo,
     const own = ownSize();
     if (dims.every((v, k) => v === own.dims[k])) return null;
     if (cleared) return { grid: [...dims] };
-    return { grid: dims[2] === own.dims[2] ? [dims[0], dims[1]] : [...dims], ...(stage?.ground === false ? { ground: false } : {}) };
+    const grows = dims[0] > own.dims[0] || dims[1] > own.dims[1];
+    const bare = mapPatch() ? grows : stage?.ground === false;
+    return { grid: dims[2] === own.dims[2] ? dims.slice(0, 2) : [...dims], ...(bare ? { ground: false } : {}) };
   }
   // Where a handle stands (the view's basis): the middle of its side of the play area's box
   function gridHandleAt(axis) {
@@ -220,10 +230,12 @@ export function createMapGrid({ $, alongLine, boxOf, controls, flashHint, gizmo,
       ? 'Drag red for X, blue for Y or green for height. Resize in whole tiles and levels. The near corner stays fixed. Your placements don’t move.'
       : 'Drag a handle to make the map larger: red along X and blue along Y by whole tiles, green higher by whole levels. It can\'t be smaller or lower than the map\'s own: clear the map for that.';
     const grows = !cleared && (nx > own.dims[0] || ny > own.dims[1]);
-    $('gridGroundRow').hidden = cleared;
+    const patch = mapPatch();
+    $('gridGroundRow').hidden = Boolean(cleared || patch);
     $('gridGround').checked = stage?.ground !== false; $('gridGround').disabled = !grows;
     $('gridOwn').disabled = !stage;
     const notes = sizeNotes(dims);
+    if (patch) notes.push('Grid changes leave the ground patch as drawn. Select the patch to resize it.');
     if (generated() && !same) {
       const [ox, oy, oz] = data.tileGrid.origin, [sx, sy, sz] = data.tileGrid.size ?? [TILE, TILE, LEVEL];
       for (const root of roots.values()) {

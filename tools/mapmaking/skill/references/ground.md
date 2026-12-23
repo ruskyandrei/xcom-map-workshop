@@ -22,9 +22,11 @@ the game shows.
     lists afterwards and is fine: a sloped surface crossing a flat one, a container's floor underside on the ground,
     faces inside a ship's own kit.
 - **On a New map, choose which surface units stand on.** To replace the starter floor, leave Floor on for
-  `d.ground` and cover the area where you remove plates. The build stores links for the new floor before
-  Long War checks routes to the landing. Rebuild older projects to get those links.
-  - For a decorative skin, keep the plates and set `flags={'floor': False}` on `d.ground`. Place the skin's
+  `d.ground` and cover the area where you remove the starter patch. Find it with `mapmaker inspect <key>`.
+  In a generator, use `d.starter_ground(remove=True)` before drawing a replacement. On an older project with
+  original plates, delete those actors individually. The build stores links for the new floor before Long War
+  checks routes to the landing. Rebuild older projects to get those links.
+  - For a decorative skin over original starter plates, keep the plates and set `flags={'floor': False}` on `d.ground`. Place the skin's
     top at least 2 units above the plates' drawn top (2 units) so they don't show through at a distance.
   - Run `mapmaker build <key> --quick` and `mapmaker check build <key> --only start`. Investigate
     `start-cut-off` along the replacement's edges. Quick and baked builds reconnect isolated stops on intact
@@ -76,7 +78,7 @@ matching light on the same textures. Without a match the plane keeps its origina
 Use a full bake to check a new prop's shadow. Look across the join and under the prop when the
 game camera fades it out.
 
-An LWR New map has one map-wide target, `starter:ground`. Use
+Older LWR maps with their original planes have one map-wide target, `starter:ground`. Use
 `mapmaker paint inspect <key> starter:ground --json` to see the world XY bounds, active
 blocks, skipped locations and the cost of assigning the palette. Use `earth`, `grass` or `leaves` on this surface.
 The brush crosses the original floor planes without adding a piece. A new assignment
@@ -126,6 +128,20 @@ Keep the selected ground look or named top material. Use a drawn patch, block or
 or `mapmaker looks material --mine --json`. Use its returned game path or asset id and revision
 as the stroke's `source`. Check the chosen material exists in that library first.
 Each new source or mapping creates a layer on the same top. Erase reveals the base.
+
+The editable New map floor is already a patch. Its default plain surface accepts picture strokes directly.
+Use `mapmaker paint inspect <key> added:starter-ground --json` to read its local bounds. A generator can
+pass `d.starter_ground()` to `d.paint`. For a saved map, target `added:starter-ground` in a `paint` change.
+To choose a base Look, use the editor's Look row or a `made` change with `set` containing `look`
+and a name from `mapmaker looks ground <words>`. If the workspace piece library has yet to be scanned,
+run `mapmaker prepare` before applying the Look. A `material` change on `top` sets a specific material.
+
+```api
+d = ctx.doc
+patch = d.starter_ground()
+d.paint(patch, dict(op='paint', source={'game': 'TexLibrary_Floor.Materials.FloorWood_ADark'},
+                    paths=[[[96, 192], [576, 192]]], size=[96, 96]))
+```
 
 For example, on an existing plot with a Workshop sand material and a game wood material,
 use the following two stroke objects in successive paint changes. Substitute the actual

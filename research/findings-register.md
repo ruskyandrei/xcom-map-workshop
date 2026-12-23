@@ -12722,6 +12722,15 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
 
 ## Toolchain
 
+### F-1051 · A single editable patch can replace the original starter planes
+
+**Battle verified** (22–23 December 2026, [EXP-240](experiments/EXP-240-plain-map-ground.md)).
+With all twelve plates removed on a 26 × 34 starter, LWR 3.00.01 deployed six
+soldiers and let one walk across a former join on a painted patch. A new project
+from the updated 1.0.0 package kept the untextured patch at its initial size after
+a grid edit. Manually extending the patch to 29 × 37, choosing a Look and painting
+it gave 1,073 reachable destinations in both build modes and a playable landing.
+
 ### F-1050 · The installed editor's map pack survived a tactical reload
 
 **Battle verified** (22 December 2026, [EXP-239](experiments/EXP-239-installed-map-pack.md)).

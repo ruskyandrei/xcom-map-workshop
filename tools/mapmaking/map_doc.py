@@ -247,6 +247,21 @@ class Doc:
         generated = ground_record(look, box, shape, mapping, extra, materials, tag)
         return self._made(look, generated, x, y, z, deg, tag, flags=flags, box=box)
 
+    def starter_ground(self, *, remove=False):
+        """Find the New map's editable starter patch actor, or None on other projects.
+
+        Pass the actor to d.paint for local picture strokes. Use remove=True before adding a replacement
+        floor. This returns the removed actor, or None if no starter patch is present. A legacy starter's
+        original plates are still base pieces, which d.delete_base takes by their original actor names.
+        """
+        import new_map_ground
+        patch = new_map_ground.find(dict(self.d, added=self.added))
+        if patch is None:
+            return None
+        if remove:
+            self._apply_change(dict(op='delete', target='added:%s' % patch['id']))
+        return patch['actor']
+
     def paint(self, actor, stroke, *, snap='off', dry_run=False, assign=False, chart=None, palette=None):
         """Paint over the selected texture on one ground patch, block or ramp.
         Use {'op':'paint','source':{'asset':'sand','revision':1},'paths':[[[120,96]]]} for a Workshop picture.
@@ -254,7 +269,8 @@ class Doc:
         mapmaker looks material --on paint or --mine. Optional mapping={'mode':'size','u':192,'v':192,'turn':0}.
         New sources add layers. Reuse a saved layer id from paint inspect. Erase reveals the original base.
         A brush takes the opaque picture. Animation, transparency and glow are omitted.
-        On a New map use d.paint('starter', {'op':'assign'}) to give the original ground a grass base.
+        On a New map use d.starter_ground() to find the editable patch for a local picture stroke.
+        On a legacy LWR map use d.paint('starter', {'op':'assign'}) to give the original plates a grass base.
         Alternatively give the first stroke assign=True. All original planes share this field.
         Reset keeps the assigned base. Use {'op':'reset', 'restore':True} for the stock ground.
         For joined original GroundForest_Dirt tops pass [first, second, ...] with matching world size mapping.
@@ -555,13 +571,15 @@ class Doc:
         Use the fields in mapmaker patch apply --help. Find pieces with mapmaker inspect <key> and mission targets
         with mapmaker features <key> --json. For durability, value is 'default', 'indestructible' or an integer HP.
         Tile choices are explicit. World values use Snap off. Returns the change descriptions."""
+        if op not in ('diagonal', 'exalt', 'exalt-copy', 'exalt-cleanup', 'patch-level', 'patch-part', 'durability', 'damage'):
+            raise ValueError('Unknown feature operation %r' % op)
+        return self._apply_change(dict(fields, op=op))
+
+    def _apply_change(self, item):
         import change_lists
         import change_ops
         import patch_ops
         from types import SimpleNamespace
-        if op not in ('diagonal', 'exalt', 'exalt-copy', 'exalt-cleanup', 'patch-level', 'patch-part', 'durability', 'damage'):
-            raise ValueError('Unknown feature operation %r' % op)
-        item = dict(fields, op=op)
         try:
             change_lists.check_change('feature', item)
             options = SimpleNamespace(changes=[item], operation='generator-feature', snap_name='off', snap=change_lists.SNAP_STEPS['off'])
@@ -571,6 +589,7 @@ class Doc:
         self.d.update({k: v for k, v in edit.doc.items() if k in ('overrides', 'diagonalCover', 'patches', 'exaltCleanup')})
         self.serial = edit.doc['nextSerial']
         self.added[:] = edit.doc['added']
+        self.groups[:] = edit.doc['groups']
         return edit.done
 
     def _dimensions(self, stage):
@@ -582,6 +601,8 @@ class Doc:
         On a New map set rain to True for continuous rain with sound, thunder and lightning flashes in game
         (experimental), False to turn it off.
         Setting stage with a grid of [width, depth, levels] also updates dimensions for further placements.
+        The New map's starter patch keeps its authored size. Lay ground in the new area yourself.
+        Use stage ground=False when you replace the patch with your own ground.
         mapIdentity takes a complete independent setting, or None for an ordinary map's variant.
         Leave it unset to keep the starter's choice. Only New map creates a blankBase recipe.
         loadoutArea takes an LWR description number 0 to 9 or None for each mission's default.
@@ -598,6 +619,8 @@ class Doc:
             if issue := projects.rain_problem(dict(self.d, rain=value)):
                 raise ValueError(issue)
         if key == 'stage':
+            import new_map_ground
+            value = new_map_ground.stage_for(dict(self.d, added=self.added), value)
             self.dimensions = self._dimensions(value)
         if key == 'loadoutArea':
             import map_identity

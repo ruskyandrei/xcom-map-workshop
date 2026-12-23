@@ -235,14 +235,15 @@ def run_apply(args, result):
 def add_commands(commands):
     commands.group('paint', 'Inspect ground textures and floor strokes. Use mapmaker patch apply for saved maps '
                    'and mapmaker api paint for generators. Use paint apply --prefab for saved prefabs.')
-    p = commands.leaf('inspect', run_inspect, 'Inspect ground, a floor, a shell top or New map starter ground',
+    p = commands.leaf('inspect', run_inspect, 'Inspect ground, a floor, a shell top or original LWR starter ground',
                       group='paint', description='Show the bounds, layers, protected channels, cost and saved controls. '
                       'Use mapmaker looks material --on paint or --mine for brush pictures. '
+                      'The editable New map patch is added:starter-ground. Use starter:ground only for original LWR planes. '
                       'Use mapmaker patch apply to edit a workspace map. Use paint apply --prefab for a workspace prefab.')
     p.add_argument('key', help='workspace map key, or exact workspace prefab name or id with --prefab')
     p.add_argument('target', nargs='?', help='starter:ground or added:<id> on a map, piece:<actor> in a prefab. Omit to list prefab targets.')
     p.add_argument('--at', type=float, nargs=2, metavar=('X', 'Y'),
-                   help='world XY for starter ground, otherwise local XY with X by distance uphill on ramps')
+                   help='world XY for original LWR starter planes, otherwise local XY with X by distance uphill on ramps')
     p.add_argument('--prefab', action='store_true', help='read the saved workspace prefab')
     p.add_argument('--chart', help='choose a ground shell top from data.charts, such as part:0:skin:0:top')
     p = commands.leaf('apply', run_apply, 'Apply a paint list to a saved workspace prefab', group='paint',

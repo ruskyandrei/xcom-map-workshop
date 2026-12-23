@@ -199,9 +199,8 @@ def run_inspect(args):
     copy_now = copy_record(folder, owner, document, digest)
     result.data['copy'] = copy_now
     if 'blankBase' in document:
-        result.data['starterGround'] = dict(target='starter:ground', assigned='starterSurface' in document)
-        result.note('starter-ground', 'Inspect the original starter ground in world XY with mapmaker paint inspect %s starter:ground.'
-                    % args.key)
+        import blank_maps
+        blank_maps.note_ground(result, document, scene)
     if 'mapIdentity' in document or 'blankBase' in document or 'loadoutArea' in document:
         import identity_settings
         identity_settings.show(result, ws, document)

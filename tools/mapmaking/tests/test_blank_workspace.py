@@ -40,6 +40,7 @@ class BlankCommand(fx.Computer):
         self.assertIn('5 to 256 tiles', ' '.join(out.getvalue().split()))
         self.assertIn('144,480 cells', ' '.join(out.getvalue().split()))
         self.assertIn('blue fog of war', ' '.join(out.getvalue().split()))
+        self.assertIn('added:starter-ground', out.getvalue())
         self.assertNotIn('experimental', out.getvalue().lower())
         self.assertIn('generates mission names automatically', out.getvalue())
         self.assertNotIn('title', out.getvalue().lower())
@@ -121,6 +122,15 @@ class NewMap(unittest.TestCase):
         self.assertEqual(got, code, '%s\n%s\n%s' % (args, str(result)[:1700], err[-1200:]))
         return result.get('data', {})
 
+    def legacy_start(self, key):
+        """A revision-1 starter saved before the editable patch, on the same real source."""
+        folder = map_runs.map_of(self.ws, key)
+        saved = dict(folder.base(), added=[], overrides=[], nextSerial=1)
+        path = projects.ProjectStore(self.ws.projects).path(saved['id'])
+        map_runs.write_json(path, saved)
+        map_runs.write_json(folder.base_file, saved)
+        return folder
+
     def test_new_map_adds_only_the_selected_sound_and_can_return_to_silence(self):
         import background_sound
         from package import Package
@@ -179,9 +189,10 @@ class NewMap(unittest.TestCase):
         self.command('generate', 'dock')
         self.assertNotIn('postProcess.XComFogOfWarColor', colours())
 
-    def test_untouched_starter_stores_mutual_steps_before_the_rebuild(self):
+    def test_legacy_starter_stores_mutual_steps_before_the_rebuild(self):
         workspace_server.start(self.ws, ports=[8794])
         self.command('blank', 'Plain', '--key', 'plain', '--size', '45', '54', '12')
+        self.legacy_start('plain')
         self.command('compile', 'plain')
         name = self.command('build', 'plain', '--quick')['variant']
         start = self.command('check', 'build', 'plain', '--only', 'start')['coverage']['start']
@@ -191,6 +202,7 @@ class NewMap(unittest.TestCase):
             import starter_surface
             from package import Package
             self.assertEqual(start['storedLinks'], 18556 + 214)
+            self.assertEqual(self.command('inspect', 'plain')['starterGround']['target'], 'starter:ground')
             self.assertFalse(self.command('paint', 'inspect', 'plain', 'starter:ground')['assigned'])
             built = self.ws.builds / name
             charts = json.loads((built / 'manifest.json').read_bytes())['starterCharts']
@@ -208,10 +220,10 @@ class NewMap(unittest.TestCase):
                 self.assertEqual(a[2][0], b[2][0])
                 self.assertEqual(a != b, 4 <= i <= 7)
 
-    def test_new_map_ground_keeps_startup_routes(self):
+    def test_legacy_ground_replacement_keeps_startup_routes(self):
         workspace_server.start(self.ws, ports=[8794])
         self.command('blank', 'Field', '--key', 'field', '--size', '26', '34', '8')
-        folder = map_runs.map_of(self.ws, 'field')
+        folder = self.legacy_start('field')
         for top in (0, 1):
             with self.subTest(top=top):
                 folder.generator.write_text(
@@ -235,6 +247,92 @@ class NewMap(unittest.TestCase):
                 self.assertEqual(start['reachedStored'], 26 * 34, start)
                 self.assertEqual(start['cutOff'], 0, start)
                 self.assertEqual((start['goneActors'], start['noFloor']), (0, 0), start)
+                if top == 0:
+                    self.assertNotIn('starterGround', self.command('inspect', 'field'))
+
+    def test_editable_starter_builds_walkable_ground_and_survives_generation(self):
+        workspace_server.start(self.ws, ports=[8794])
+        made = self.command('blank', 'Meadow', '--key', 'meadow', '--size', '26', '34', '8')
+        folder = map_runs.map_of(self.ws, 'meadow')
+        base = folder.base()
+        scene = game_scene.scene_of(self.ws, base)
+        patch, = base['added']
+        target = 'added:starter-ground'
+        self.assertEqual(made['starterGround'], dict(target=target, actor=patch['actor']))
+        self.assertEqual(self.command('inspect', 'meadow')['starterGround'], made['starterGround'])
+        self.assertEqual({game_scene.short(r['target']['actor']) for r in base['overrides'] if r['deleted']},
+                         {a for a, o in scene.by.items() if scene.mesh(o).endswith('CFloor_864')})
+        shape = patch['generated']['ground']
+        self.assertEqual((shape['x0'], shape['y0'], shape['x1'], shape['y1'], shape['z0'], shape['z1']),
+                         (0, 0, 26 * 96, 34 * 96, -6, 0))
+        self.assertTrue(shape['plain'])
+        self.assertNotIn('look', shape)
+        paint = self.command('paint', 'inspect', 'meadow', target)
+        self.assertIn('patch-local', paint['frame'])
+        self.assertEqual(paint['bounds'], [0, 0, 26 * 96, 34 * 96])
+        self.command('build', 'meadow', '--quick')
+        start = self.command('check', 'build', 'meadow', '--only', 'start')['coverage']['start']
+        self.assertEqual((start['differ'], start['cutOff'], start['reachedStored']), (0, 0, 26 * 34))
+
+        folder.generator.write_text(
+            "def generate(ctx):\n"
+            "    d = ctx.doc\n"
+            "    d.paint(d.starter_ground(), dict(op='paint', paths=[[[96, 96]]],\n"
+            "        source={'game': 'TexLibrary_Floor.Materials.FloorWood_ADark'}))\n"
+            "    d.set('stage', {'grid': [27, 35, 8]})\n", encoding='utf-8', newline='\n')
+        self.command('generate', 'meadow')
+        client = workspace_server.client_of(self.ws)
+        saved = client.project(base['id'])
+        updated, = saved['added']
+        self.assertEqual((updated['id'], updated['actor']), (patch['id'], patch['actor']))
+        self.assertFalse(saved['stage']['ground'])
+        self.assertEqual(saved['overrides'], base['overrides'])
+        painted = self.command('paint', 'inspect', 'meadow', target)
+        self.assertEqual(painted['bounds'], paint['bounds'])
+        self.assertEqual(painted['cost']['strokes'], 1)
+        self.assertEqual(folder.base(), base)
+
+        folder.generator.write_text(
+            "def generate(ctx):\n"
+            "    d = ctx.doc\n"
+            "    assert d.starter_ground(remove=True)\n"
+            "    assert d.starter_ground() is None\n"
+            "    look = ctx.sources.look('ground', 'Ground Farm Outskirts Dirt')\n"
+            "    d.ground(look, 'patch', d.x(0), d.y(0), 0, 26*96, 34*96, z0=-6, z1=0)\n",
+            encoding='utf-8', newline='\n')
+        self.command('generate', 'meadow')
+        replaced, = client.project(base['id'])['added']
+        self.assertNotEqual((replaced['id'], replaced['actor']), (patch['id'], patch['actor']))
+        self.assertNotIn('starterGround', self.command('inspect', 'meadow'))
+
+    def test_patch_can_assign_a_look_and_size_the_plain_starter(self):
+        import library
+        game, _ = settings.game_install(settings.load_settings())
+        # Match a prepared workspace with the one donor this test uses.
+        library.scan(game, self.ws.cache, only=['LAbductor_FarmOutskirts'], imported=self.ws.imported)
+        workspace_server.start(self.ws, ports=[8794])
+        made = self.command('blank', 'Meadow', '--key', 'meadow', '--size', '26', '34', '8')
+        target = made['starterGround']['target']
+        inspected = self.command('inspect', 'meadow', '--target', target)
+        copy = inspected['copy']
+        edits = self.ws.root / 'choose-look.json'
+        stroke = dict(op='paint', paths=[[[96, 96]]], source={'game': 'TexLibrary_Floor.Materials.FloorWood_ADark'})
+        changes = [dict(op='paint', target=target, stroke=stroke),
+                   dict(op='paint', target=target, stroke=dict(op='reset')),
+                   dict(op='made', target=target, set=dict(look='Ground Farm Outskirts Dirt', x1=27 * 96, y1=35 * 96))]
+        map_runs.write_json(edits, dict(format='mapmaker-changes', version=1, operation='change-floor', snap='off',
+                                        project=copy['project'], copy=dict(sha256=copy['sha256'], revision=copy['revision']),
+                                        changes=changes))
+        result = self.command('patch', 'apply', 'meadow', edits)
+        self.assertEqual([p['cost']['strokes'] for p in result['paint']], [1, 0])
+        client = workspace_server.client_of(self.ws)
+        saved, = client.project(made['id'])['added']
+        self.assertEqual(saved['id'], 'starter-ground')
+        self.assertEqual(saved['from']['package'], 'LAbductor_FarmOutskirts')
+        ground = saved['generated']['ground']
+        self.assertNotIn('plain', ground)
+        self.assertEqual(ground['look']['material'], 'GroundForest.Materials.GroundFarmOutskirts_Dirt')
+        self.assertEqual((ground['x1'], ground['y1'], ground['z0'], ground['z1']), (27 * 96, 35 * 96, -6, 0))
 
     def test_two_scratch_editors(self):
         if workspace_server.port_taken(8795):
@@ -299,6 +397,7 @@ class NewMap(unittest.TestCase):
         edited = client.project(map_runs.map_of(self.ws, 'sister').record()['id'])
         self.assertEqual(edited['stage']['grid'], [39, 49, 11])
         self.assertEqual(edited['blankBase']['grid'], [47, 53, 14])
+        self.assertEqual(edited['added'], project['added'])
         # Tile counts alone can hide a level volume that stops short of the far edges.
         import scene_metadata
         from package import Package
@@ -331,6 +430,8 @@ class NewMap(unittest.TestCase):
         self.command(*send, '--apply', '--proposal', proposal['proposal'])
         saved = editor.project(project['id'])
         self.assertEqual(saved['blankBase'], project['blankBase'])
+        self.assertEqual(saved['added'], project['added'])
+        self.assertEqual(saved['overrides'], project['overrides'])
         self.assertEqual(saved.get('loadoutArea'), project.get('loadoutArea'))
         self.assertEqual(game_scene.scene_of(dest, saved).sha256, project['source']['sha256'])
         # A cold agent workspace rebuilds the source from the original recipe after fetch.
@@ -344,6 +445,7 @@ class NewMap(unittest.TestCase):
         self.assertIsNone(map_sources.library_entry(self.ws.imported, name))
         self.command('prepare', '--blank', 'copy', '--no-library')
         self.assertTrue(self.command('needs', 'copy')['settled'])
+        self.assertEqual(self.command('inspect', 'copy')['starterGround']['target'], 'added:starter-ground')
         result = self.command('settings', 'identity', 'copy', '--independent', '--title', 'Pier 9')
         self.assertEqual((result['owner'], result['keptInBase']), ('user', []))
         send = ('put', 'copy', '--editor', editor.base)

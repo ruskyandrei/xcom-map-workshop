@@ -40,7 +40,7 @@ import { fromOf, isStream, MADE_KINDS, optionsOf, stateOfRoot } from './piece_re
 import { paintFits } from './surface_paint.js';
 import { PATCH_HINTS } from './patch_rules.js';
 import { collectPieces } from './pieces.js';
-import { buildingKey, groupKey, memberKey, pruneGroups, targetKey, uuid } from './project.js';
+import { buildingKey, groupKey, memberKey, PATCH_ID, pruneGroups, targetKey, uuid } from './project.js';
 import { droppedAcross, stepped, stepsOf } from './snap_steps.js';
 import { tileMiddle } from './ladder_path.js';
 import { tileCorner } from './map_grid.js';
@@ -155,8 +155,14 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
     const keyOf = e => e.key ?? memberOf(e.source);
     const lightEntries = clip.entries.filter(e => e.source.isLight), effectEntries = clip.entries.filter(e => e.source.isEffect);
     clip = { ...clip, entries: clip.entries.filter(e => !e.source.isLight && !e.source.isEffect) };
-    for (const e of clip.entries)
-      if (!copies.has(unitOf(e))) copies.set(unitOf(e), { name: `${fromOf(e.source).actor}_copy${nextCopySerial()}`, entity: uuid() });
+    for (const [index, e] of clip.entries.entries()) {
+      if (copies.has(unitOf(e))) continue;
+      // Choosing a Look remakes a ground piece on a new donor. Only a replacement
+      // keeps the original map patch's identity. Duplicates get their own IDs.
+      const prior = replace[index]?.userData.source.added?.entity;
+      const entity = prior === PATCH_ID && stateOfEntry(e).generated?.kind === 'ground' ? prior : uuid();
+      copies.set(unitOf(e), { name: `${fromOf(e.source).actor}_copy${nextCopySerial()}`, entity });
+    }
     const tags = new Map(), tagged = new Set();
     const linkTag = e => {
       const was = linkOf(e);
