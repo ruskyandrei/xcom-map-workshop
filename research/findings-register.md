@@ -649,6 +649,14 @@ The same module's prefab import already checks a proposal reference.
 
 ## Rendering
 
+### F-1056 · The space above and below a working Data Recovery array
+
+**Partial** (23 December 2026, [EXP-243](experiments/EXP-243-radar-deck-clearance.md),
+KB-226). Moving a radar from under a deck into open air restored five diagonal
+crossings and the two affected cover words above it. Looking down a floor at
+another site, the mission's radar remained drawn over the cutaway despite the
+lower grid matching the base map there. This last view used disabled fog.
+
 ### F-1055 · A building floor can show a pod effect hidden by Data Recovery
 
 **Open** (23 December 2026, [EXP-242](experiments/EXP-242-pod-effects-on-upper-floors.md), KB-225).

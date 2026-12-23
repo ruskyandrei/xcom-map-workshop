@@ -9,6 +9,18 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-226 · An elevated EXALT array can remain visible after its deck cuts away
+
+- **What happens.** The radar can look suspended above the service level when
+  the camera hides the floor it occupies. Seen with fog disabled for inspection.
+- **Since.** Observed on 23 December 2026 in an LWR 3 Data Recovery battle.
+- **Workaround.** Change the view angle or return to the objective level. When
+  laying out a map, keep tall arrays out of the view over busy lower routes.
+- **Cause.** The mission stream supplies the radar separately from the deck.
+  The precise visibility rule for the active mesh is still open.
+- **Finding.** [F-1056](research/findings-register.md#rendering) and
+  [EXP-243](research/experiments/EXP-243-radar-deck-clearance.md).
+
 ### KB-225 · Alien vapour can appear above empty tiles in Data Recovery
 
 - **What happens.** After a pod or body disappears, green vapour or webbing can show

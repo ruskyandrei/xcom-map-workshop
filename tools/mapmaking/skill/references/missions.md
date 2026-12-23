@@ -78,7 +78,9 @@ For a rotating EXALT array, check the deck above as well as the nearby stops.
 A visible, reachable base can leave the antenna sticking through a higher walkway
 and interrupt diagonal movement on it. Prefer open sky with space to turn.
 Check the same position from both storeys in Data Recovery and walk through
-the nearest entrance with the array present.
+the nearest entrance with the array present. Look up from below as well.
+The radar can remain visible when the deck cuts away. Keep it clear of the
+view over a busy route on the level below and check that route separately.
 
 ## Fog pods, bodies and Meld
 
