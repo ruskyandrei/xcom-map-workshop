@@ -39,6 +39,22 @@ of the top relative to the nearest 64-unit level boundary before changing the su
 In one case raising only the top by six units placed the floor just inside the next level
 and allowed landing. Rebuild and check both levels for a single stop at the new height.
 
+### Walkable roofs the mouse skips
+
+Check **Floor** and **Mouse picks it** separately. A slab can inherit a roof piece's mouse exclusion.
+Soldiers then have paths across the roof, but clicking a destination can select the room below.
+
+1. Use `mapmaker inspect <key> --target <target> --json` to read the slab's source and any explicit
+   flags. For its donor, use `mapmaker scene pieces <map> <mesh> --each --json`. Match the actor in
+   `data.groups[].placings` and check for both `floor` and `mouse` in its `roles`.
+2. On an accessible roof missing the mouse role, enable **Mouse picks it** on the slab. For an
+   existing project the [flags change](editing-a-project.md) can set just `{"mouse": true}`.
+   Check other roofs using that source. Leave purely decorative surfaces alone.
+3. Rebuild. Check the upper landing and the room underneath with
+   `mapmaker tactical tile <key> <i> <j> <level> --explain --json` at both levels. In battle,
+   point over the building before scrolling up. Verify the selected height and order a soldier
+   up the ladder. Scroll back down and check that the same horizontal position still selects the room.
+
 ## How the cutaway works
 
 - **A floor hides the pieces its list names while the cursor is below it. A piece two floors both list never
