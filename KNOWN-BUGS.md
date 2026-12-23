@@ -9,6 +9,19 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-225 · Alien vapour can appear above empty tiles in Data Recovery
+
+- **What happens.** After a pod or body disappears, green vapour or webbing can show
+  on an upper deck. Its tile is open for movement.
+- **Since.** Observed on 23 December 2026 in a lit multi-storey map on LWR 3.
+- **Workaround.** On shared upper decks keep the glowing pods, bodies and unlit
+  impact marks. Omit the separate jets and web effects there. Inspect both missions
+  with the deck shown and cut away.
+- **Cause.** Showing a floor can unhide emitters shut down by the EXALT mission.
+  Removing their floor listing instead leaves them suspended in Abduction cutaways.
+- **Finding.** [F-1055](research/findings-register.md#rendering) and
+  [EXP-242](research/experiments/EXP-242-pod-effects-on-upper-floors.md).
+
 ### KB-224 · A fetched New map can need its original starter package
 
 - **What happens.** Preparing the starter in a fresh workspace stops because rebuilding

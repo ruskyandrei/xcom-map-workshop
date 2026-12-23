@@ -65,6 +65,11 @@ of them are checked in the compile report first and confirmed in the game.
 - **Inspect the impact sites in both missions.** EXALT's rules take the abduction's pods and vapour, but loose floor
   marks stay: glowing ember rubble (`Fire_Rubble_Big`) left bright red embers on empty pavement. Where two missions
   share a floor, use a blast mark and non-glowing concrete chips.
+- **Check upper floors again after changing levels.** In Data Recovery, showing a
+  deck can bring back the green jets and webs after the pod and body disappear.
+  If this happens, keep the pod, body, light and scorch mark on the shared map
+  and omit the separate vapour and webbing on that floor. Check the view from
+  below in Abduction as well. An effect excluded from the cutaway can hang in midair.
 - **Put the data recovery's escape route on the direct approach.** A hacker below a bridge repeatedly chose a climb
   of three levels at one wall although the whole map was connected. Put the stair or ladder out of a hold area on the
   direct approach, and the drop in line with its foot; the game check confirms it (see [in the game](in-the-game.md)).

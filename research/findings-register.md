@@ -649,6 +649,16 @@ The same module's prefab import already checks a proposal reference.
 
 ## Rendering
 
+### F-1055 · A building floor can show a pod effect hidden by Data Recovery
+
+**Open** (23 December 2026, [EXP-242](experiments/EXP-242-pod-effects-on-upper-floors.md), KB-225).
+Data Recovery removed the pods but left some vapour and webbing visible. Of 24
+effects on the same elevated deck, every one of the 12 in `m_aCachedEmitters` was
+unhidden and all 12 kept out of that list were hidden. In Abduction, cutting away
+the deck hid the listed effects but left the other 12 hanging in the air. The
+earlier ground-level case in F-381 had no such floor assignment. A shared map
+can avoid the conflict by omitting the loose particles on affected upper floors.
+
 ### F-1022 · The v16 Slaughterhouse abduction unloads its shared dropship intro
 
 **Verified** (21 December 2026, [EXP-227](experiments/EXP-227-slaughterhouse-dropship.md)).
