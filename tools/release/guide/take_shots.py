@@ -468,6 +468,7 @@ class Shots:
         page.locator('#floor button[data-value="1"]').click()
         steps = page.evaluate('viewer.gizmo.undoDepth()')
         self.made_corner()
+        page.locator('#wallFaceRows [data-face="B"]').click()
         page.locator('#wallFaceB .facechoose').click()
         page.locator('.lookpicker button[data-side="materials"]').click()
         page.locator('.lookpicker .matchips button[data-chip="mine"]').click()
@@ -1673,9 +1674,9 @@ class Shots:
 
     def made_walls(self):
         """Two walls drawn from the Build menu under fine snap (made_corner), meeting in a mitred corner, the first
-        picked with its white size handles on their stems, its window's five blue handles (the doorway showing its
-        middle alone), and its panel (a row for each face: the wall faces from any look plan). Then the look picker in
-        face mode, opened from face 2's Choose… Undone after."""
+        picked with its white size handles on their stems, its doorway's five blue handles (the window showing its
+        middle alone), and its panel (the material button and the face tabs). Then the look picker in
+        face mode, opened from face 2's Surface… Undone after."""
         page = self.page
         steps = page.evaluate('viewer.gizmo.undoDepth()')
         (x, y, z), wall, second = self.made_corner()
@@ -1709,11 +1710,12 @@ class Shots:
                  dict(n=6, rect=at(others[0]), side='bottom', gap=60, inset=3),
                  dict(n=7, rect=[meet[0] - 6, meet[1] - 6, 12, 12], side='top', gap=40, inset=3)]
         if page.locator('#wallFaceRows').is_hidden(): raise SystemExit('the wall in the Bar\'s look shows no face rows')
-        marks += self.panel_rows('#inspector', [(8, '#wallFaceA'), (9, '#wallFaceB'), (10, '#texFold > summary'),
+        marks += self.panel_rows('#inspector', [(8, '#wallMaterial'), (9, '#wallFaceRows .facepicker'), (10, '#texFold > summary'),
                                                 (11, '#wallOpenings'), (12, '#wallGap'), (13, '#wallBreak')])
         self.shot('made-walls', marks, resize=0.75)
         page.set_viewport_size(dict(width=WIDTH, height=HEIGHT))
-        # the look picker in face mode, from face 2's Choose… (the wall faces from any look plan)
+        # the look picker in face mode, from face 2's Surface… (the wall faces from any look plan)
+        page.locator('#wallFaceRows [data-face="B"]').click()
         page.locator('#wallFaceB .facechoose').click()
         page.wait_for_function("document.querySelectorAll('.lookpicker .lookcard').length > 8", timeout=60000)
         page.wait_for_function("[...document.querySelectorAll('.lookpicker .lookcard')].slice(0, 12).every(c => !c.querySelector('.lookwait'))", timeout=600000)
@@ -1721,15 +1723,17 @@ class Shots:
         page.wait_for_function("!document.querySelector('.lookpicker .lookstatus').textContent.includes('Drawing pictures')", timeout=3600000)
         page.mouse.move(8, 8)
         page.wait_for_timeout(800)
+        page.locator('.lookpicker .lookfilters > summary').click()
+        page.mouse.move(8, 8)
         head = '.lookpicker .lookhead '
         marks = [dict(n=1, sel=head + 'input[type=search]', side='bottom', gap=22, at=0.75),
-                 dict(n=2, sel=head + 'select', side='bottom', gap=22),
-                 dict(n=3, sel=head + 'label.check input', side='left', gap=32),
-                 dict(n=4, sel=head + 'button[title^="Take the look"]', side='right', gap=30),
+                 dict(n=2, sel=head + 'select', side='left', gap=24),
+                 dict(n=3, sel=head + 'label.check input', side='bottom', gap=24),
+                 dict(n=4, sel=head + 'button[title^="Take the look"]', side='bottom', gap=24),
                  dict(n=5, sel='.lookpicker .lookcard', side='on', at=0.08, aty=0.1),
                  dict(n=6, sel='.lookpicker .lookcard:nth-child(2) .lookstar', side='top', gap=20),
                  dict(n=7, sel=head + 'button[data-side="materials"]', side='top', gap=24),
-                 dict(n=8, sel=head + '.lookchips', side='bottom', gap=22, at=0.5)]
+                 dict(n=8, sel=head + '.lookchips [data-chip="mine"]', side='bottom', gap=22)]
         self.shot('look-picker', marks, clip=self.around('.lookpicker .lookpanel', pad=(34, 34, 8, 8)), resize=0.75)
         page.evaluate('viewer.closeLookPicker()')
         self.made_done(steps)
@@ -1794,7 +1798,7 @@ class Shots:
         at = lambda p: [p[0] - 6, p[1] - 6, 12, 12]
         marks = [dict(n=1, rect=at(page.evaluate(middle, block)), side='top', gap=40, inset=3),
                  dict(n=2, rect=at(page.evaluate(middle.replace('b[5]]', '(b[4] + b[5]) / 2]'), ramp)), side='top', gap=40, inset=3),
-                 dict(n=3, rect=at(page.evaluate(middle, rock)), side='top', gap=60, inset=3),
+                 dict(n=3, rect=at(page.evaluate(middle, rock)), side='top', gap=60, dx=-46, inset=3),
                  dict(n=4, rect=at(h[side]), side='bottom', gap=34, inset=3),
                  dict(n=4, rect=at(h['end:bottom']), side='bottom', gap=34, inset=3)]
         marks += self.panel_rows('#inspector', [(5, '#groundLookChange'), (6, '#groundAnother')])

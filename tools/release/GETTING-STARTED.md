@@ -4,7 +4,8 @@ A map editor for XCOM: Enemy Within. Open a game map in your browser or press **
 to start from scratch. Move and copy pieces, add buildings and landing zones, and bake the lighting.
 Build a variant of a game map or give your project its own campaign identity with **Independent map**.
 
-**Back up projects and prefabs before saving them in 1.0.** Version 0.11.1 cannot open the new files.
+**Upgrading from 1.0.0?** You can reuse prepared maps, projects and prefabs.
+If you're coming from 0.11.1, back up projects and prefabs before saving. Version 0.11.1 cannot open the new files.
 For the edits you can take into the game, see [What builds](#what-builds).
 
 **The user guide** is `User Guide.html`, beside this file: every control explained with pictures, typical tasks,
@@ -67,6 +68,19 @@ Pick a folder or use **Browse…**, then select **Use this install**. Expand **C
 ## New in this version
 
 Each of these has its own section in the user guide, most with pictures.
+
+New in 1.0.1:
+- **Rebuild affected maps** to restore red boundary stripes, walkable canopy floors and the
+  correct UFO building flags. In **Spawns**, check that each **Commander's place** marker
+  sits on a walkable tile inside the ship. Replace installed copies and export fresh packs.
+- **Material…** previews a finish on a wall, floor, roof or ground shape in a map or prefab.
+  Choose one wall face or both. For rooms, try **Wall material… → Inside** or **Outside**.
+  Check the piece count, then click **Apply**. One undo restores the selection.
+- **Tactical Preview** shows a ladder descent where it replaces a drop. Imported foliage
+  keeps the gaps between leaves in the editor.
+- **Map review** is available on request. In an existing agent workspace, run
+  `mapmaker skill update` to preview the changes and `mapmaker skill update --apply` to install them.
+  Use `mapmaker check cover <key>` to find unevenly resized props that could lose collision in battle.
 
 New in 1.0.0:
 - **Upgrade from 0.11.1.** Back up projects and prefabs before saving. Workshop prepares each map again

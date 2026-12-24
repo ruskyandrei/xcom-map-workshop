@@ -116,7 +116,8 @@ table.wrapfirst td:first-child { white-space: normal; }
 .task { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 4px 20px 12px; margin: 16px 0; max-width: 50em; }
 .task h3 { margin-top: 16px; }
 footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
-#lightbox { position: fixed; inset: 0; z-index: 10; background: #06090cee; display: grid; place-items: center; padding: 16px; cursor: zoom-out; }
+#lightbox { position: fixed; inset: 0; z-index: 10; background: #06090cee; display: grid; place-items: center;
+  padding: 16px; cursor: zoom-out; overflow: auto; overscroll-behavior: contain; }
 #lightbox[hidden] { display: none; }
 #lightbox img { max-width: 100%; max-height: 100%; border-radius: 6px; }
 @media print { nav.toc, #lightbox { display: none !important; } .page { display: block; } h2 { break-after: avoid; } figure, .task, .limits section { break-inside: avoid; } }
@@ -471,8 +472,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li>Rest the pointer on <b class="ui">Add</b> in the tool strip and choose <b class="ui">Room with a roof</b>.</li>
   <li>Press on the ground at one corner of the house, drag to the opposite corner, and let go. You get four walls with a
     doorway in the side nearest you, a roof, and the building that lets the game open it up.</li>
-  <li>Click the room. In the panel's <b class="ui">Room</b> section, <b class="ui">Choose…</b> a look for its walls and
-    one for its roof.</li>
+  <li>Click the room. In the <b class="ui">Room</b> section, use <b class="ui">Wall material…</b>
+    and <b class="ui">Roof material…</b> to <a href="#wall-materials">preview and apply finishes</a>.</li>
   <li>For windows, <b class="ui">Ungroup</b> the room, click a wall, choose <b class="ui">Add gap</b>, and drag the
     gap's middle handle up.</li>
   <li>Put a door in the doorway from the piece list (<kbd>P</kbd>), and furniture inside.</li>
@@ -517,7 +518,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     its slope still gives cover.</li>
   <li>For cover, choose <b class="ui">Rock</b> and drag a rectangle. Click a blue point and drag its arrows to shape
     the rock; <b class="ui">Another rock</b> tries a different one.</li>
-  <li>Give each a look with <b class="ui">Choose…</b> in its panel.</li>
+  <li>Choose <b class="ui">Material…</b> to try a finish or <b class="ui">Ground look…</b> for a preset.</li>
 </ol>
 <p>More: <a href="#made-ground">Ground: patch, block, ramp and rock</a> and
   <a href="#ground-paint">Paint ground textures</a>.</p>
@@ -1078,8 +1079,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li>Check the proposed family and mission name. <b class="ui">Back</b> returns to your filtered list.
     <b class="ui">Create map</b> saves the new project and opens it. If you have unsaved changes on the
     current map, you can save, discard or cancel before creating anything.</li>
-  <li>Select the flat patch. Choose its <b class="ui">Look</b>, then open <a href="#ground-paint">Paint</a>
-    to brush on textures. The patch covers the starting grid. It appears grey until you choose a look.
+  <li>Select the flat patch. Use <a href="#wall-materials">Material…</a> for a single finish or
+    <b class="ui">Ground look…</b> then <a href="#ground-paint">Paint</a> to brush on textures.
+    The patch covers the starting grid and appears grey until you choose a finish.
     If you build it as drawn, the Build warns you and uses asphalt in the game.</li>
   <li>Pick the zone in <a href="#landingzones">Landing zones</a>. Keep the Skyranger or choose
     <a href="#rope-intro">Rope</a>. With several zones, use <b class="ui">Land here</b> to test one.</li>
@@ -1227,7 +1229,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     60 over the bottom of its level (a hedge, a kerb) stops no one even so: the row and the Build say so.</td></tr>
   <tr><td>Gives cover</td><td>A unit beside it can take cover behind it.</td></tr>
   <tr><td>Blocks sight</td><td>Units can't see through it.</td></tr>
-  <tr><td>Floor</td><td>Units can stand on it. Off, the game finds no floor on it: they walk under or through it.</td></tr>
+  <tr><td>Floor</td><td>The game checks for a place to stand on the piece. On a canopy, turn this on
+    and rebuild to make the game check the roof. Check <b>Mouse picks it</b> separately.</td></tr>
   <tr><td>Mouse picks it</td><td>The cursor stops on it, as on a roof. Off, it looks through to what is behind: handy
     for a canopy or a sign over a street.</td></tr>
 </table>
@@ -1506,8 +1509,11 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
         the tile beyond is too far from it for cover. Ending within 32 units of a tile line, or 56 or more into the
         tile, keeps the cover on that side.</li>
       <li>Some pieces' collision is a simple box, sphere or capsule, and the game can't size those differently on
-        each axis. Sized unevenly, such a piece collides with nothing in the battle: units walk through it, it gives
-        no cover and shots pass through it. The same factor on all three axes keeps its collision.</li>
+        each axis. An unevenly scaled prop can lose cover and let units and shots through in battle.
+        Use the same factor on all three axes to keep its collision. In an agent workspace,
+        <code>mapmaker check cover &lt;key&gt;</code> flags pieces at risk. On slopes,
+        <code>mapmaker cover why &lt;key&gt; &lt;i&gt; &lt;j&gt; &lt;level&gt;</code> shows the floor point and the
+        soldier’s cover position together.</li>
     </ul></li>
 </ul>
 
@@ -1628,6 +1634,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   (<b class="ui">Read the game's maps</b>: about half a minute, once; nothing in the game is changed). After that
   each piece is read from the game the first time you use it, and its picture drawn the first time it is shown;
   <b class="ui">Cache everything…</b>, under <a href="#settings">Settings</a>, reads and draws them all at once instead.</p>
+<p>Imported foliage keeps the gaps between leaves and petals in the map and prefab previews.
+  Baked shadows still use the solid triangles that carry the leaf textures.</p>
 <div class="split">
   <figure><img src="shots/add-all.webp" width="436" height="812" alt="The piece list showing the pieces of all maps"></figure>
   <ol class="legend">
@@ -1709,9 +1717,10 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <tr><td>Rock</td><td>A rock in the rectangle: it stands in the way and gives cover by its height.</td></tr>
 </table>
 <ul>
-  <li><b>Everything is drawn plain</b>, in light grey, and its look is chosen afterwards: the panel's Look row reads
-    <i>none chosen</i> until then. A plain piece builds all the same, in its kind's usual look (the Bar's inside wall,
-    floor or roof, or asphalt), and the build's notes say so.</li>
+  <li><b>Everything starts plain</b>, in light grey. Pick a piece and use
+    <a href="#wall-materials">Material…</a> to preview a finish or choose a complete <a href="#looks">look</a>.
+    A piece left plain builds with its default look (the Bar's inside wall, floor or roof, or asphalt).
+    The build's notes list those pieces.</li>
   <li><b>They are real pieces to the game.</b> Walls break a fragment at a time and damage can spread between
     touching pieces. Floors and roofs hold by default. Ground doesn't break.</li>
   <li><b>Each kind has a section of its own</b> at the top of the <a href="#piece">piece panel</a>: Wall, Floor, Ground
@@ -1763,13 +1772,11 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     wall and up or down, its sides, top and bottom size it), and every other gap's middle alone, which picks it.</li>
   <li data-n="7"><b>The mitred corner</b> where the second wall, drawn from the first's end, meets it.
     <a href="#made-joins">Corners</a></li>
-  <li data-n="8"><b>Face 1:</b> the look and side it shows, a swatch of its materials. Its look is the wall's own
-    (its ends, top and broken edges). <b class="ui">Choose…</b> opens the <a href="#looks">look picker</a> with a
-    card for each side of each look; <b class="ui">Match</b> gives it the other side of face 2's look.
-    <b class="ui">Plain</b>, under the faces, goes back to no look. You can also
-    <a href="#wall-materials">change a surface</a> or <a href="#saved-looks">save the finish</a>.</li>
-  <li data-n="9"><b>Face 2:</b> the same for the other face; its <b class="ui">Match</b> makes the wall look as the
-    game's own wall again.</li>
+  <li data-n="8"><a href="#wall-materials">Material…</a> previews a finish on one or both faces.
+    <b class="ui">Wall look…</b> changes the whole wall. <b class="ui">Reset to plain</b> clears its
+    look and materials. You can also <a href="#saved-looks">save the finish</a>.</li>
+  <li data-n="9"><b>Face 1</b> and <b>Face 2</b> open the details for each side once the wall has a finish.
+    Use <b class="ui">Surface…</b> for that face’s <a href="#looks">look or material</a>.</li>
   <li data-n="10"><b>Texture mapping</b>, folded: how its faces take their pattern. <a href="#texture">More</a></li>
   <li data-n="11"><b>The gaps,</b> one line each: its size, a warning mark where it plays oddly (point at it to read
     why), and × to remove it.</li>
@@ -1873,10 +1880,11 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <p>A room is four walls drawn in one drag, joined at their corners, with one doorway. It arrives as one locked
   <a href="#groups">group</a>: a click on any of it picks the room, and it moves, turns and copies whole.</p>
 <ul>
-  <li><b>The Room section</b> of the panel has a Look row for all its walls and, for a room with a roof, one for the
-    roof. Once its walls have a look, the Look row gives way to an <b class="ui">Inside</b> and an
-    <b class="ui">Outside</b> row, each setting that <a href="#wall-faces">face</a> of every wall at once (a room's
-    walls go round it so that face 1 is always inside). <b class="ui">Lower</b> and <b class="ui">Taller</b> change
+  <li>In <b class="ui">Room</b>, choose <b class="ui">Wall material…</b> to preview a finish on the
+    <b class="ui">Inside</b>, <b class="ui">Outside</b> or <b class="ui">Both faces</b> of all four walls.
+    Face 1 is always inside. Use <b class="ui">Roof material…</b> for the roof.
+    <b class="ui">Wall look…</b> and <b class="ui">Roof look…</b> apply complete looks.
+    <b class="ui">Lower</b> and <b class="ui">Taller</b> change
     all its walls by a storey (a room with a roof keeps its height).</li>
   <li><b>Room with a roof</b> also brings the roof and its building's floor boxes, in the same group, so the roof
     hides when the cursor or a soldier is inside.</li>
@@ -1926,8 +1934,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li data-n="3"><b>The picked rock,</b> with a blue point on each of its corners.</li>
   <li data-n="4"><b>Its white handles:</b> those on the sides size the shape, the one on top raises or lowers it (a
     patch has none on top), and the one under it moves its bottom, in the snap setting's steps.</li>
-  <li data-n="5"><b>Look:</b> any of the game's ground and rock materials. In the look picker each card shows this
-    shape made in it. Under it, its <a href="#texture">Texture mapping</a>, folded.</li>
+  <li data-n="5"><b>Ground look…</b> shows a sample of this shape in each look.
+    <a href="#wall-materials">Material…</a> previews a finish on its top and sides.</li>
   <li data-n="6"><b>Another rock</b> gives a different rock in the same footprint and height; <b>Reset points</b>
     puts its corners back. A ramp has <b>Turn</b> here: a quarter turn on its footprint. <b>Pivot to corner:</b>
     <a href="#made-handles">sizing</a>.</li>
@@ -1972,7 +1980,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   Moved or deleted planes are skipped. <b class="ui">Reset paint</b> leaves the grass in place.
   <b class="ui">Restore original</b> returns the whole ground to its starting material.</p>
 <p>For the game's built-in Dirt and Grass buttons on a drawn piece, open
-  <b class="ui">Look</b> and search for <i>Ground Forest Dirt</i>. Two looks share the name.
+  <b class="ui">Ground look…</b> and search for <i>Ground Forest Dirt</i>. Two looks share the name.
   Leave <b class="ui">Top and sides</b> at <i>as the look</i>.</p>
 <p>Open <b class="ui">Paint</b> below <a href="#texture">Texture mapping</a>, choose <b class="ui">Dirt</b>
   and drag across the top. Click once for a dab. This also works in the
@@ -1993,7 +2001,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <figcaption>One stroke with a two-tile brush. The dotted circle shows where the brush begins to fade.</figcaption>
 </figure>
 <ol class="legend">
-  <li data-n="1"><b>Look</b> gives the patch its dirt and grass. Reset paint before changing the look.</li>
+  <li data-n="1"><b>Ground look…</b> gives the patch its dirt and grass. Reset paint before changing the look.</li>
   <li data-n="2"><b>Paint</b> adds the chosen layer. <b>Erase</b> brings back the original surface, even after a fill.</li>
   <li data-n="3"><b>Dirt</b> and <b>Grass</b> switch the brush back to painting. Ground also offers <b>Leaves</b>.</li>
   <li data-n="4"><b>Size</b> is the diameter in game units. Drag the white dot in the view or enter a number.
@@ -2047,7 +2055,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <h4 id="looks">Looks: the look picker</h4>
 <p>A <b>look</b> gives a drawn piece its shape and finish. A <b>material</b> changes a surface while keeping
   the shape. For example, to paint a brick wall without losing the projecting trim, choose a material for
-  the face. To borrow a different wall's profile as well, choose a look.</p>
+  the face. To borrow a different wall's profile as well, choose a look.
+  A game look keeps materials you applied. A saved wall look replaces them.</p>
 <figure class="zoom">
   <img src="shots/look-picker.webp" width="1024" height="626" alt="The look picker for a wall's face: a find box, filters, and cards each with a picture of a wall seen from one side of a look">
   <figcaption>The look picker, opened from a wall's face 2: a card for each side of each look.</figcaption>
@@ -2055,11 +2064,10 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <ol class="legend">
   <li data-n="1"><b>Find</b> a look by its name, its setting or a map (for a wall's face, also by its materials:
     "tiles", "brick").</li>
-  <li data-n="2"><b>Setting:</b> only the looks of one setting (a bar's interior, a UFO's walls).</li>
-  <li data-n="3"><b>Favourites only</b>, and beside it <b>Full only</b>, which hides the looks tagged
-    <i>Simpler</i>.</li>
-  <li data-n="4"><b>Pick from the view</b> (<kbd>I</kbd>): then click a piece in the view to take its look. To its
-    left, the size of the pictures.</li>
+  <li data-n="2">Open <b>Filters</b> to narrow the list by <b>Setting</b> or change the picture size.
+    <b>Full only</b> hides looks tagged <i>Simpler</i>.</li>
+  <li data-n="3"><b>Favourites only</b> shows the looks you starred.</li>
+  <li data-n="4"><b>Pick from the view</b> (<kbd>I</kbd>) lets you click a piece in the view to take its look.</li>
   <li data-n="5"><b>A card:</b> a sample made in the look (a wall three tiles long, a floor three by three, or the
     ground shape being changed), its name, its setting and the map it comes from; for a wall's face, the sample seen
     from one side of the look, with that side's materials. Click it to choose it. A picture is
@@ -2083,10 +2091,18 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 </ul>
 
 <h4 id="wall-materials">Change a surface</h4>
-<p>To keep the brickwork on one side of a wall and paint the other side, select a drawn wall.
-  Select <b class="ui">Face 2</b>, then choose <b class="ui">Surface…</b> and <b class="ui">Materials</b>.
-  Choose a material from the game or <a href="#picture-material">make your own</a>. Check the surface
-  in the view and read any warning under the row. Some parts share a material slot and change together.</p>
+<p>In a map or prefab, select a drawn wall, floor, roof or ground shape. You can start with a plain piece.</p>
+<ol>
+  <li>Click <b class="ui">Material…</b>. On a wall, choose <b class="ui">Face 1</b>,
+    <b class="ui">Face 2</b> or <b class="ui">Both faces</b>. For a <a href="#made-rooms">room</a>,
+    use <b class="ui">Wall material…</b> or <b class="ui">Roof material…</b>.</li>
+  <li>Click a sample to preview it on the pieces. Choose <b class="ui">Mine</b> for
+    <a href="#picture-material">your own materials</a>. Use <b class="ui">Move panel</b> if it covers the view.</li>
+  <li>Check the count, especially on joined walls. Click <b class="ui">Apply</b> to keep the change or
+    <b class="ui">Cancel</b> to discard the preview. <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes the whole edit.</li>
+</ol>
+<p>On a plain piece the remaining parts use its default look. After applying a finish, open the details to
+  adjust individual parts. Some parts share a material slot and change together.</p>
 <ul>
   <li>Use <b class="ui">Band</b> to give the strip at the foot a separate finish. Each face's
     <b class="ui">Trims</b> row keeps the look's profile, removes it for a flat face or takes the
@@ -2711,8 +2727,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     The choices show the cost of each.</li>
   <li data-n="6"><b>Green</b> on a normal map. If bumps look like dents, check the source convention.
     Choose OpenGL for a Blender normal map or DirectX for one in the game's convention.</li>
-  <li data-n="7"><b>Save</b> keeps the material in your library. Use a made piece's
-    <a href="#looks">Choose…</a> and select <b class="ui">Materials</b>, then <b class="ui">Mine</b>.</li>
+  <li data-n="7"><b>Save</b> keeps the material in your library. On a drawn piece, choose
+    <a href="#wall-materials">Material…</a>, then <b class="ui">Mine</b> to preview it.</li>
 </ol>
 <p>A material from pictures is opaque. For shine, glow and metal, supply separate greyscale pictures
   or one packed picture with shine in red, glow in green and metal in blue. A roughness picture is
@@ -2721,24 +2737,25 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 
 <h3 id="saved-looks">Save a wall finish for later</h3>
 <p>Select a <a href="#made-walls">wall you drew</a>. To try the red brick on just one side, use
-  <b class="ui">Choose…</b> on the Face 2 row, switch to <b class="ui">Materials</b>, then
-  <b class="ui">Mine</b> and pick Red brick. Check the result on both faces and any connected walls.
-  Choose <b class="ui">Save as look…</b> below the two faces.</p>
+  <b class="ui">Material…</b>, select <b class="ui">Face 2</b>, open <b class="ui">Mine</b>
+  and pick Red brick. Check the preview on both faces and any connected walls.
+  Click <b class="ui">Apply</b> and choose <b class="ui">Save as look…</b>.</p>
 <div class="split">
-  <figure><img src="shots/save-look.webp" width="528" height="572" alt="Save as look with the two faces of a drawn wall, the red brick material on Face 2 and the settings the look will keep"></figure>
+  <figure><img src="shots/save-look.webp" width="528" height="453" alt="Save as look with the original Face 1, a red brick swatch on Face 2 and the folded trim, body and mapping settings"></figure>
   <ol class="legend">
     <li data-n="1"><b>Name</b> the look so you will recognise it in the picker.</li>
     <li data-n="2"><b>Setting</b> lets you find it with other looks for the same sort of building.</li>
-    <li data-n="3"><b>What it keeps.</b> The finish applies to the whole wall, including both faces,
-      trims, body and mapping. Each wall keeps its size, place, openings and break pattern.
+    <li data-n="3"><b>Check both faces.</b> Red brick should appear on Face 2 only.
+      Expand <b class="ui">Trims, body and mapping</b> to check what else the look keeps.
+      Each wall keeps its size, place, openings and break pattern.
       A look can change the trim material on a joined cap. It cannot add, remove or resize the cap.</li>
     <li data-n="4"><b>Materials</b> from your library travel with the look when you export it.
       Restore any that are missing.</li>
     <li data-n="5"><b>Save look</b> adds a card under Yours in the <a href="#looks">look picker</a>.</li>
   </ol>
 </div>
-<p>On another drawn wall choose a face, click <b class="ui">Surface…</b> and select <b class="ui">Looks</b>,
-  then <b class="ui">Mine</b>. Pick the card to apply both faces together. Undo restores the previous finish.</p>
+<p>On another drawn wall, click <b class="ui">Wall look…</b> and select <b class="ui">Mine</b>.
+  Pick the card to apply both faces together. Undo restores the previous finish.</p>
 <p>The wall keeps a copy of the choices. Removing the look leaves finished walls as they are.
   Keep the materials they use in the library. To make a variation, edit a wall and save another look.</p>
 
@@ -3068,8 +3085,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   shop, and also a ship-shaped structure you only want as scenery.</p>
 <p>What you see is the same for both kinds. A UFO's hull hides its roof and upper decks and cuts its walls down
   exactly as a house does, with the same boxes and the same rule.</p>
-<p><b class="ui">UFO</b> sets one mark on the building, the one the game's own crashed and landed ships carry. The
-  only part of the game that reads it is the placing of the aliens at the start of a battle:</p>
+<p><b class="ui">UFO</b> gives the building the same mark as a crashed or landed ship. Long War Rebalance
+  uses it for ship roof rules and to place aliens at the start of a battle.</p>
 <ul>
   <li>the building's footprint is taken as where the ship is (for three of the ship types, a smaller area in its
     middle);</li>
@@ -3078,9 +3095,14 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <p>So choose UFO only for the building that is the alien ship of a UFO mission, where the aliens should gather in
   and around it. On any other building the mark does no good, and it may put a mission's aliens around the wrong
   building.</p>
-<p>A UFO building is also what lets <a href="#missions">Missions…</a> give the map a crashed or landed UFO
-  mission: under Long War Rebalance, the commander's pod is put in it. A UFO prefab brings the ship's own pieces
-  with it; a building you draw yourself is only the boxes.</p>
+<p>A UFO building lets <a href="#missions">Missions…</a> give the map a crashed or landed UFO mission.
+  A UFO prefab brings the ship's own pieces. Drawing a building gives you only the boxes.</p>
+<p>Rebuild older variants to clear any UFO marks that ordinary buildings inherited from a ship.
+  In <a href="#spawns">Spawns</a>, check each pod marked <b class="ui">Commander's place</b>.
+  Keep its marker on a reachable tile inside the hull. Long War Rebalance can use that point if it fails
+  to find a new one. A rebuild leaves the marker in place. In an agent workspace,
+  <code>mapmaker check build &lt;key&gt; --json</code> warns about extra UFO buildings and markers
+  outside all ship boxes. Check the actual hull on each variant.</p>
 
 <h4>Where a floor's box goes</h4>
 <p>Each floor's box starts at that storey's walking level and runs up to where the next storey's walking level
@@ -3260,6 +3282,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     In LWR, 86 × 80 × 20 and 128 × 128 × 8 reached battle. Both failed one level higher.
     Large grids can run out of memory at startup. The exact limit is unknown. On either game,
     play a Quick Build before adding detail.</li>
+  <li><b>Red stripes in battle</b> mark the playable boundary. Rebuild older maps with missing
+    stripes and replace installed copies. Resizing the grid moves the boundary to its new edges.</li>
   <li><b>The map's scenery in the new area is made walkable.</b> The ground and pavements a map is seen against
     beyond its play area are saved so the game ignores them: no floor. The Build turns that on for the low ones the
     grown grid takes in, so units walk on them as on the map's own ground, at whatever height they stand (the
@@ -3852,7 +3876,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   internal stat before applying LWR’s 2.4 multiplier and dropping the fraction. Obstacles,
   special moves and abilities can change the result.</p>
 <p>On a built map or prefab stage, the preview predicts which tiles connect after your edits.
-  For example, a shorter car can leave room to walk behind it. An untouched map uses its original connections.</p>
+  For example, a shorter car can leave room to walk behind it. At the top of a ladder, the route
+  shows the climb down where it replaces a drop. A separate drop on another side stays available.
+  An untouched map uses its original connections.</p>
 <p>In an agent workspace use <code>mapmaker tactical --help</code> for the same queries.
   For <code>range</code> and <code>route</code>, add <code>--basis predicted</code> to match a built map
   or prefab stage. These commands use the stored connections by default.
@@ -5082,9 +5108,11 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     to use it only with your permission.</p>
 </details>
 
-<h4>An optional map review</h4>
+<h4 id="optional-review">An optional map review</h4>
 <p>The agent can offer <code>map-review</code> when the map is complete. Accept the offer or ask for one on
   an existing map. You get findings first. Ask for edits too if you want the agent to fix problems.</p>
+<p>In an existing workspace, run <code>mapmaker skill update</code> to preview the changes and
+  <code>mapmaker skill update --apply</code> to install the updated skills.</p>
 <div class="prompt"><p>Use map-review on Freight Yard. Check the route through the workshop, the exposed lane
   outside and the first move from each landing. Does the furniture leave sight lines open? Report only.</p></div>
 
@@ -5452,8 +5480,31 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 </ul>
 
 <h2 id="new">New in this version</h2>
-<p>The first full release adds custom models, ground painting and asset packs.
-  For changes since version 0.4.1, follow the links below.</p>
+<p>Preview a finish on the pieces you drew, check a ladder descent or ask for a map review.
+  Rebuild affected maps to pick up the boundary, canopy and UFO fixes.</p>
+<table class="wrapfirst">
+  <tr><th>New in 1.0.1</th><th>What it is</th></tr>
+  <tr><td><a href="#files">Upgrading from 1.0.0</a></td><td>Keep your prepared maps, projects and prefabs.
+    After rebuilding, replace installed copies and export fresh packs.</td></tr>
+  <tr><td><a href="#wall-materials">Preview a material</a></td><td>Choose Material… on a plain wall, floor,
+    roof or ground shape in a map or prefab. Check the count and click Apply. One undo restores all the pieces.</td></tr>
+  <tr><td><a href="#made-rooms">Room finishes</a></td><td>Change the inside or outside of all four walls
+    together. Give the roof its own material.</td></tr>
+  <tr><td><a href="#mapgrid">Playable boundary</a></td><td>Rebuilt maps keep the red stripes along
+    the edge of the playable area, including after a grid resize.</td></tr>
+  <tr><td><a href="#flags">Canopy floors</a></td><td>With Floor on, the game checks colliding structures
+    for places to stand even if their original scenery skipped the check.</td></tr>
+  <tr><td><a href="#building-kind">UFO commanders</a></td><td>Ordinary buildings no longer inherit
+    the ship's UFO mark. Check each fallback marker inside the hull.</td></tr>
+  <tr><td><a href="#tactical">Ladders</a></td><td>Tactical Preview shows the climb down where
+    it replaces a drop.</td></tr>
+  <tr><td><a href="#add-all">Imported foliage</a></td><td>Leaves and flowers keep their cutout shapes
+    in the map editor and prefab builder.</td></tr>
+  <tr><td><a href="#size">Cover checks</a></td><td>Find props at risk of losing collision after
+    uneven resizing. Compare floor and cover positions on slopes.</td></tr>
+  <tr><td><a href="#optional-review">Map review</a></td><td>Ask an agent for a separate review
+    of routes, cover, sight lines and objectives.</td></tr>
+</table>
 <table class="wrapfirst">
   <tr><th>New in 1.0.0</th><th>What it is</th></tr>
   <tr><td><a href="#files">Upgrading from 0.11.1</a></td><td>Back up projects and prefabs before saving.
@@ -5866,14 +5917,20 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 </footer>
 </main>
 </div>
-<div id="lightbox" hidden><img alt=""></div>
+<div id="lightbox" tabindex="-1" hidden><img alt=""></div>
 <script>
 // Click a large picture to see it at full size; click again, or Esc, to close.
 (() => {
   const box = document.getElementById('lightbox'), big = box.querySelector('img');
   const close = () => { box.hidden = true; };
   for (const img of document.querySelectorAll('figure.zoom img'))
-    img.addEventListener('click', () => { big.src = img.src; big.alt = img.alt; box.hidden = false; });
+    img.addEventListener('click', () => {
+      big.src = img.src;
+      big.alt = img.alt;
+      box.hidden = false;
+      box.scrollTop = 0;
+      box.focus({ preventScroll: true });
+    });
   box.addEventListener('click', close);
   addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
   // Keep prompts readable in the offline file and selectable when clipboard access is unavailable.

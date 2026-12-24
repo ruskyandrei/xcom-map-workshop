@@ -5,7 +5,8 @@ browser, lets you change it, and builds the result into a new map, a *variant*, 
 The editor builds into a separate folder and leaves the game's files alone until you choose a game action.
 
 - **New map…** starts with one untextured ground patch spanning the grid you choose.
-  Select it, choose a **Look** and open **Paint**. If you change **Map grid** later, resize the patch
+  Select it and choose **Material…** for a single finish or **Ground look…** then **Paint** to
+  brush on textures. If you change **Map grid** later, resize the patch
   separately. You start with six soldier positions and an Abduction mission. Use **Missions…** to
   add Terror, Data recovery, Covert extraction, Crashed UFO, Landed UFO or Council bomb (LWR only).
   You can remove Abduction once another mission is selected. In **Landing zones** choose
@@ -31,14 +32,19 @@ The editor builds into a separate folder and leaves the game's files alone until
 - **Build** bakes the lighting for where things now stand. **Play in game** starts a battle on your variant straight
   away, with no campaign to start.
 
-## New in 1.0.0
+## New in 1.0.1
 
-Import static models, give a prop a wreck and paint paths across the ground. Exchange
-models and materials with another map maker in an asset pack. Players only need the built map pack.
+Preview materials on walls, floors, roofs and ground in maps and prefabs. Choose one wall face
+or finish a whole room at once. Tactical Preview shows ladder descents more accurately, and
+imported foliage keeps its cutouts in the editor.
+
+**Upgrading from 1.0.0?** Keep your prepared maps, projects and prefabs. Rebuild affected maps
+to restore red boundary stripes, walkable canopy floors and the correct UFO building flags.
+Check commander markers inside each ship, then replace installed copies and export fresh packs.
 
 **Upgrading from 0.11.1?** Back up projects and prefabs before saving them in 1.0.
 Version 0.11.1 cannot open the new files. Workshop prepares each map again on first use.
-See the [release notes](tools/release/notes/1.0.0.md) for the full list of changes and known limits.
+See the [release notes](tools/release/notes/1.0.1.md) for the full list of changes and known limits.
 
 ## Download
 
