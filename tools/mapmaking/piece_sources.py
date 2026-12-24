@@ -97,7 +97,7 @@ def durability_field(value, part=None):
 def zoned(generated, materials, tag='piece'):
     """Shared by map and prefab generators: a made piece's request with the game materials `materials` names on its
     zones ({zone: material}), by the record's one rule (tools/viewer/made_materials.py set_zone, which the compiler
-    reads). A zone is 'A.surface', 'A.band', 'B.surface' or 'B.band' (a wall's faces: 'A' and 'B' say their surface),
+    reads). A zone is 'A.surface', 'A.band', 'B.surface' or 'B.band' ('A' and 'B' abbreviate a surface, 'both' sets both),
     'trim' or 'inside' (a wall: its crown, the faces a break shows), 'top' or 'underside' (a floor or roof), 'top' (a
     ground shape: its sides too); a material is its path ('Package.Group.Name', mapmaker looks material --on
     wall|floor|ground finds one), a dict {game: path, mapping?}, a material made from pictures {asset: id, revision: n,
@@ -110,12 +110,12 @@ def zoned(generated, materials, tag='piece'):
     if not isinstance(materials, dict):
         raise ValueError('%s: materials is {zone: material path} (its zones: %s)' % (
             tag, ', '.join(made_materials.zone_keys(generated.get('kind')))))
+    if 'both' in materials and materials.keys() & {'A', 'B', 'A.surface', 'B.surface'}:
+        raise ValueError('%s: choose both or individual wall faces in one materials record' % tag)
     out = generated
     for zone, value in materials.items():
         key = '%s.surface' % zone if zone in ('A', 'B') else zone
-        if value is None or isinstance(value, str):
-            entry = None if value is None else made_materials.game_zone(value)
-        elif isinstance(value, dict) and 'game' in value and set(value) <= {'game', 'mapping'}:
+        if isinstance(value, dict) and 'game' in value and set(value) <= {'game', 'mapping'}:
             entry = made_materials.game_zone(value['game'], value.get('mapping'))
         elif isinstance(value, dict) and 'asset' in value and set(value) <= {'asset', 'revision', 'mapping'}:
             if not isinstance(value.get('revision'), int) or isinstance(value.get('revision'), bool):
@@ -126,7 +126,13 @@ def zoned(generated, materials, tag='piece'):
         else:
             entry = value
         try:
-            out = made_materials.set_zone(out, key, entry)
+            for part in (('A.surface', 'B.surface') if key == 'both' and out['kind'] == 'fracWall' else (key,)):
+                if isinstance(value, str):
+                    # As in zone_rows.js withZoneMaterial, each face keeps its own explicit mapping
+                    # when choosing another game material. Picture materials have their own repeat.
+                    previous = made_materials.zone_of(out, part) or {}
+                    entry = made_materials.game_zone(value, previous.get('mapping'))
+                out = made_materials.set_zone(out, part, entry)
         except made_materials.ZoneError as error:
             raise ValueError('%s: its %s: %s' % (tag, key, error)) from None
     return out

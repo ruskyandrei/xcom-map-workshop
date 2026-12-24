@@ -151,6 +151,15 @@ export function pointsValid(g) {
  *  its corner moves, in its frame, as resizedGround's). */
 export function movedPoint(g, points, index, to) {
   const pts = points.map(p => [...p]);
+  if (g.free === 1) {
+    // A material can promote a tile-drawn rock to free extents. Keep its pivot and
+    // bottom, extending the box only as far as the moved point needs.
+    const [x, y, z] = to.map(tidy);
+    pts[index] = [x, y, index < ROCK.ring ? g.z0 : Math.max(g.z0, z)];
+    const ground = { ...g, points: pts, x0: Math.min(g.x0, x), x1: Math.max(g.x1, x),
+      y0: Math.min(g.y0, y), y1: Math.max(g.y1, y), z1: Math.max(g.z1, pts[index][2]) };
+    return { ground, shift: [0, 0] };
+  }
   pts[index] = [to[0], to[1], index < ROCK.ring ? 0 : Math.max(0, Math.min(GROUND.maxHeight, to[2]))];
   const out = { ...g }, shift = [0, 0];
   for (const k of [0, 1]) {
@@ -185,11 +194,12 @@ export function drawnGroundAt(start, end, { origin, z, shape, look = GROUND_LOOK
               ...(look.donor ? { look: { ...look.donor } } : look.id !== GROUND_LOOKS[0].id ? { look: look.id } : {}) };
   return { location: [tidy(at[0]), tidy(at[1]), tidy(z)], rotation, ground: g, tiles: [(x1 - x0) / TILE, (y1 - y0) / TILE] };
 }
-/** A made ground piece's request with the version its numbers need: POINTS_VERSION while a rock has moved points (its
+/** An older ground piece's request with the version its numbers need: POINTS_VERSION while a rock has moved points (its
  *  look then written out: none for a plain one, the first look's id rather than left out), and back to its look's
  *  (a look id 1, a donor look DONOR_GROUND, none: plain) once they are cleared. Other requests as they are. */
 export function versionedGround(generated) {
-  if (generated?.kind !== 'ground' || !generated.ground) return generated;
+  // Free-form rocks keep their points, extents and named materials together in their own version.
+  if (generated?.kind !== 'ground' || !generated.ground || generated.ground.free === 1) return generated;
   const g = generated.ground, look = g.look;
   if (g.points) {
     if (generated.version === POINTS_VERSION) return generated;
@@ -215,7 +225,8 @@ export function turnedGround(g, location, rotation) {
   return { ground: { ...g, x1: nw, y1: nh, ...(points ? { points } : {}) }, location: at.map(tidy), rotation: turned };
 }
 /** A ramp's slope in degrees (0 for a patch or block). */
-export const slopeOf = g => (g.shape === 'ramp' ? Math.atan2(g.height, g.x1 - g.x0) * 180 / Math.PI : 0);
+const rise = g => g.free === 1 ? g.z1 - g.z0 : g.height;
+export const slopeOf = g => (g.shape === 'ramp' ? Math.atan2(rise(g), g.x1 - g.x0) * 180 / Math.PI : 0);
 /** What the game does on its top, in words (ground.slope_words is the twin). */
 export function slopeWords(g) {
   const s = slopeOf(g);
@@ -229,13 +240,14 @@ export function groundWords(g) {
   const [a, b] = groundTiles(g);
   const size = `${a} by ${b} tile${a * b === 1 ? '' : 's'}`;
   if (g.shape === 'patch') return `${SHAPE_WORDS.patch}, ${size}`;
-  if (g.shape === 'block' || g.shape === 'rock') return `${SHAPE_WORDS[g.shape]}, ${size}, ${Math.round(g.height)} high`;
-  return `${SHAPE_WORDS.ramp}, ${plural(a, 'tile')} long and ${plural(b, 'tile')} wide, rising ${Math.round(g.height)}`;
+  if (g.shape === 'block' || g.shape === 'rock') return `${SHAPE_WORDS[g.shape]}, ${size}, ${Math.round(rise(g))} high`;
+  return `${SHAPE_WORDS.ramp}, ${plural(a, 'tile')} long and ${plural(b, 'tile')} wide, rising ${Math.round(rise(g))}`;
 }
 
 // ---- a ground shape's mesh (custom geometry plan, M6): drawn from /generated/ground.glb by the editor's server
 // (generated.py), its one section on its template's material; the mesh record goes into the scene's meshes.
-export const madeGroundNumbers = g => ({ shape: g.shape, x0: g.x0, x1: g.x1, y0: g.y0, y1: g.y1, ...(g.shape === 'patch' ? {} : { height: g.height }),
+export const madeGroundNumbers = g => ({ shape: g.shape, x0: g.x0, x1: g.x1, y0: g.y0, y1: g.y1,
+                                         ...(g.free === 1 ? { free: 1, z0: g.z0, z1: g.z1 } : g.shape === 'patch' ? {} : { height: g.height }),
                                          ...(g.shape === 'rock' ? { seed: g.seed } : {}), ...(g.shape === 'rock' && g.points ? { points: g.points } : {}),
                                          ...(g.look && g.look !== GROUND_LOOKS[0].id ? { look: spelledLook(g.look) } : {}) });
 export function groundBounds(g) {

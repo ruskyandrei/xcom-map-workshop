@@ -60,7 +60,7 @@ export function showsLook(numbers, left, choices) {
 /** The picker's Looks side's chips (as the Materials side's: All, Game, Mine). */
 export const LOOK_CHIPS = [['all', 'All'], ['game', 'Game'], ['mine', 'Mine']];
 /** What Mine shows while the library holds no saved look. */
-export const MINE_LOOKS_EMPTY = 'None of your looks yet: pick a made wall, then Save as look… in its Wall section. The game\'s are under Game.';
+export const MINE_LOOKS_EMPTY = 'You haven’t saved any wall looks yet. Use Save as look… on a wall to keep its faces, trims and body together.';
 /** The saved looks that show for the find box's `words` (lowercase) and the setting: their name, tags, base and setting. */
 export function shownLooks(rows, words = [], setting = '') {
   return (rows ?? []).filter(r => r.state === 'ok' && (!setting || (r.setting ?? r.base?.setting ?? '') === setting)

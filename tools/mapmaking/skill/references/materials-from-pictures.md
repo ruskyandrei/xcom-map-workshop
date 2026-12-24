@@ -84,7 +84,10 @@ band's slot take the band's mapping too, so the dado turns the corner at the ban
 
 The user can make one without you: pictures dropped on the editor's view open a draft in its material view at once
 (each picture's reading, the normal's green, its repeat, Save). The Open window's Assets side lists them under
-Materials, and a made piece's zone row or a model's slot (Choose..., then Mine) takes one. A zone keeps the revision it
+Materials. Select a made piece, even a plain one, and choose **Material...** then **Mine**. A model's slot
+uses **Choose...** then **Mine**. For both wall faces use `both` in a material change or
+`materials={'both': {'asset': 'limewash', 'revision': 1}}` in a generator.
+A zone keeps the revision it
 named when the material is saved again; its row offers "Update to revision n", and a Build takes the workspace's
 revision either way.
 

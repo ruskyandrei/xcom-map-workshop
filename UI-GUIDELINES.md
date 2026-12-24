@@ -201,6 +201,11 @@ for controls, a new style) writes the pattern here in the same commit.
   focus, including shortcuts. Let Escape dismiss custom tips. Leave space between targets and keep a text
   label where the icon could be ambiguous.
 
+- A made piece offers **Material…** and its **Look…** action together, even while plain. Explain what each
+  covers. Keep the named material and its swatch visible when details are folded. The direct material picker
+  leaves the selected pieces in view and shows how many will change. Choosing a card previews the result.
+  Apply commits the whole choice in one undo step. Cancel and Escape leave the pieces and camera as they were.
+
 ## 4. Before a larger change: mock designs
 
 A larger change is a new window, dialog, panel or view, a window or panel laid out anew, a new place for controls, or

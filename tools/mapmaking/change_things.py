@@ -63,6 +63,65 @@ def finite(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 
 
+def material_request(g):
+    """Keep the piece's look and dimensions on its first material assignment. Match made_free.js freeRequest
+    for tile-drawn pieces, using the compiler's extents and leaving the saved look unresolved."""
+    import compiler_tables
+    import frac_slab
+    import ground
+    import looks
+    kind = g['kind']
+    key, version = MADE_KINDS[kind], made_edits.FREE_VERSION[kind]
+    n = dict(g[key])
+    if g.get('version') != version:
+        if (type(g.get('version')) is not int or g['version'] not in made_edits.GENERATED_VERSIONS[kind]
+                or {'free', 'z0', 'z1'} & n.keys()):
+            raise ValueError('Unrecognised made piece version or dimensions.')
+        resolved = looks.resolved(g)[key]
+        if kind == 'fracWall':
+            storeys = n.get('storeys', 1)
+            if type(storeys) is not int or not 1 <= storeys <= made_edits.MADE_MAX_STOREYS:
+                raise ValueError('Invalid wall storey count.')
+            z0, z1 = compiler_tables.stacked_heights(n)
+            half = compiler_tables.wall_heights(n)[3]
+            n.update(y0=-half, y1=half, tall='repeat')
+        elif kind == 'fracSlab':
+            recipe = frac_slab.look_of(resolved)
+            z0, z1 = recipe['bottom'], recipe['top']
+        elif n.get('shape') == 'patch':
+            z1 = ground.PATCH_LIFT
+            z0 = z1 - ground.look_of(resolved)['thickness']
+        else:
+            z0, z1 = 0, n.get('height')
+        n.update(free=1, z0=z0, z1=z1)
+        n.pop('storeys', None)
+        n.pop('height', None)
+    if n.get('plain') is True:
+        del n['plain']
+    return dict(g, version=version, **{key: n})
+
+
+def material_change(piece, change):
+    """A validated material operation on one saved map or prefab piece. Return the complete proposed request."""
+    import piece_sources
+    g = piece.get('generated') or {}
+    key = MADE_KINDS.get(g.get('kind'))
+    if not key or not isinstance(g.get(key), dict):
+        raise ValueError('Choose a made wall, floor, roof or ground shape.')
+    m, zone = change['material'], change['zone']
+    if m is None and 'mapping' in change:
+        raise ValueError('Clearing a material removes its mapping too.')
+    if m is not None:
+        g = material_request(g)
+        if 'mapping' in change:
+            m = dict(m if isinstance(m, dict) else {'game': m}, mapping=change['mapping'])
+    out = piece_sources.zoned(g, {zone: m}, change['target'])
+    problem = made_problem(out)
+    if problem:
+        raise ValueError(problem)
+    return out
+
+
 def light_problem(values, kind):
     """Why light values are not ones an edit may write, or None: the compiler's keys, value rules and ranges (a value
     out of range is refused here, where the Build would clamp it), cones a spot's only and the inner one inside the
@@ -615,27 +674,17 @@ class ThingChanges:
                  (target, update['op'], update['cost']['strokes'], update['bounds']))
 
     def op_material(self, c):
-        """A zone of a made wall, floor, roof or ground shape names a game material by its path, or none (the record's
-        rule: made_materials.set_zone)."""
+        """Set a material or restore the look's own on one zone or both wall faces."""
         entry = self.target(c['target'], c.get('was'))
-        g, _ = self.made_numbers(entry)
+        if entry.part != 'added':
+            raise PatchError('%s is not an added piece' % entry.target, 'not-made')
         zone = '%s.surface' % c['zone'] if c['zone'] in ('A', 'B') else c['zone']
-        m = c.get('material')
-        mine = isinstance(m, dict) and set(m) == {'asset', 'revision'}
-        if m is not None and not isinstance(m, str) and not mine:
-            raise PatchError('material is a game material\'s path, Package.Group.Name (mapmaker looks material --on %s), a '
-                             'material from pictures {asset, revision} (mapmaker looks material --mine), or null'
-                             % {'fracWall': 'wall', 'fracSlab': 'floor', 'ground': 'ground'}[g['kind']], 'bad-material')
-        if c.get('mapping') is not None and m is None:
-            raise PatchError('a mapping goes with a material: clearing a zone takes its mapping out too', 'bad-material')
+        m = c['material']
         try:
-            out = made_materials.set_zone(g, zone, None if m is None else (
-                made_materials.asset_zone(m['asset'], m['revision'], c.get('mapping')) if mine
-                else made_materials.game_zone(m, c.get('mapping'))))
-        except made_materials.ZoneError as error:
-            raise PatchError('%s: its %s: %s' % (entry.target, zone, error), 'bad-material') from None
-        self.set_made(entry, g, out[MADE_KINDS[g['kind']]])
-        what = ('the material %s (revision %d)' % (m['asset'], m['revision']) if mine else m)
+            entry.record['generated'] = material_change(entry.record, c)
+        except ValueError as error:
+            raise PatchError(str(error), 'bad-material') from None
+        what = ('the material %s (revision %d)' % (m['asset'], m['revision']) if isinstance(m, dict) else m)
         self.say('%s %s %s' % (entry.target, zone, 'names %s' % what if m else 'names no material'))
 
     def op_apply_look(self, c):

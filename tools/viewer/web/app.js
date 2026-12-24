@@ -65,6 +65,7 @@ import { createMadeHandles } from './made_handles.js';
 import { createMadeMapping } from './made_mapping_wiring.js';
 import { createGroundPaint } from './ground_paint_wiring.js';
 import { createMadePanel } from './made_panel.js';
+import { createMaterialAction } from './material_preview.js';
 import { createMadeBreaking } from './made_breaking.js';
 import { createMapGrid, gridOrigin, tileCorner } from './map_grid.js';
 import { createMapFamilies } from './map_families.js';
@@ -1026,13 +1027,13 @@ const materialView = createMaterialView({
 // handles and drags; the modules below are given its functions.
 const { applyWall, applyWallSoon, cancelPointDrag, changeWall, dropQueuedWall, endWallDrag, handleWall, hoverWallHandle,
         isMade, isMadeGround, isMadeSlab, isMadeWall, lookWall, madeRoot, madeWallRoot, moveWallDrag, placePointGizmo,
-        pointGizmo, preparePaint, releaseRockPoint, rockCorners, seedPointsOf, setWall, slabStepsOf, slabTilesOf, startWallDrag, updateWallHandles,
+        pointGizmo, preparePaint, previewMade, releaseRockPoint, rockCorners, seedPointsOf, setWall, slabStepsOf, slabTilesOf, startWallDrag, updateWallHandles,
         wallHandleNear, wallHandlePoint, wallHandlesNow, wallLookOf, wallPiecesWords, wallState, wallTemplate } = createMadeHandles({
-  actorPose, alongLine, assetUrl, camera, controls, editChanged, flashHint, gizmo, gltfLoader, HANDLE_PICK,
+  actorPose, alongLine, assetUrl, camera, controls, drawLook, editChanged, flashHint, gizmo, gltfLoader, HANDLE_PICK,
   libraryTemplate, material, materialCache, materialKey, preparePaintMaterials, releasePaintMaterials, movedMatrix, partsOf, pickables, projector, rayAt, refreshHighlight, renderer, restingHint,
   sceneChanged, select, showPop, track, volumeHint, world,
   // (made further down: called through, since they are not made yet while this runs)
-  groundPanel: root => groundPanel(root), painting: root => paint.active(root),
+  groundPanel: root => groundPanel(root), painting: root => paint.active(root), refreshMadePanel: root => refreshMadePanel(root),
   slabPanel: root => slabPanel(root), startWallDraw: e => startWallDraw(e),
   wallPanel: root => wallPanel(root), zoneAnswer: g => zones.zoneAnswer(g) });
 // The game materials made pieces name on their zones (made_zone_wiring.js): asked of the server as they are drawn.
@@ -1053,7 +1054,7 @@ const { changeWallFaces, closeLookPicker, faceTemplate, loadFaceTemplates, lookP
 // A made piece's game materials by zone, picked (zone_rows_wiring.js): the panel's zone rows, the look picker's
 // Materials side for a zone, Reset, the row picked and the eyedropper's material (I).
 const zoneRows = createZoneRows({ $, changeWallFaces, flashHint, gizmo, lookTargets, madeRoot, material, materialCache, materialKey,
-                                  mineSample: materialCards.prepare, openLookPicker, select, setMadeLook, setWall, setWallFace, startLookPick, track,
+                                  mineSample: materialCards.prepare, openLookPicker, previewMade, select, setMadeLook, setWall, setWallFace, startLookPick, track,
                                   wallState, zones });
 // Saved looks (saved_look_wiring.js, look_window.js; stage M6): a made wall's look kept as the user's own, its samples,
 // the look given to walls in one undo step, the picker's Yours, and the Save as look window (its Wall section's Save as
@@ -1104,8 +1105,9 @@ const { cancelSizeDrag, endSizeDrag, hoverSizeHandle, moveSizeDrag, resetSize, s
 const paint = createGroundPaint({ $, applyWall, assetUrl, camera, controls, flashHint, gizmo, handleWall, paintVisible, preparePaint, zoneRows,
                                   drawLook, editState, gltfLoader, libraryTemplate, projectChanged, wakeView, touchShadows, refreshBaked,
                                   projector, rayAt, renderer, setWall, wallState, world });
-const { addWallOpening, deleteWallOpening, groundPanel, roomOfSelection, slabPanel,
+const { addWallOpening, deleteWallOpening, groundPanel, refreshMadePanel, roomOfSelection, slabPanel,
         wallPanel } = createMadePanel({
+  openMaterial: createMaterialAction({ zoneRows, getPicker: () => lookPicker, showFace, sourceBounds, projector, wakeView, camera, viewport }),
   $, boxOf, changeWall, flashHint, gizmo, handleWall, isMadeGround, isMadeSlab, isMadeWall, isPlain, liveKeys,
   liveMembers, lookRow, madeRoot, madeWallRoot, matchFace, openLookPicker, originalOf, plainLook, selectionGroup, setMadeLook,
   setWall, setWallFace, showFace, slabTilesOf, texturePanel, paintPanel: paint.panel, paintSelect: paint.select, wallLookOf, wallPiecesWords, wallState, zones: zoneRows,

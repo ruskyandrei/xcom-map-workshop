@@ -226,6 +226,89 @@ def look_to(page, section):
     section['at'] = page.evaluate('p => viewer.screenOf(p)', section['c'])
 
 
+def check_direct(browser, url, open_viewer_=open_viewer):
+    """Draw with each tool in an empty prefab. The first material preview is disposable,
+    and committing it promotes just the intended surfaces, including both wall faces at once."""
+    import browser_walls as bw
+    errors = []
+    page = open_viewer_(browser, url.split('?')[0] + '?prefab=new', errors)
+    results = {}
+    for tool in ('wall', 'floor', 'roof', 'patch', 'block', 'ramp', 'rock'):
+        group = 'wall' if tool == 'wall' else 'slab' if tool in ('floor', 'roof') else 'ground'
+        kind = {'wall': 'fracWall', 'slab': 'fracSlab', 'ground': 'ground'}[group]
+        bw.start_build(page, tool)
+        a, b = [-192, 0, 0], [192, 0 if group == 'wall' else 384, 0]
+        bw.look_at(page, a)
+        bw.drag(page, bw.ground_point(page, a), bw.ground_point(page, b))
+        page.wait_for_function('k => viewer.wallState(viewer.gizmo.active)?.generated?.kind === k', arg=kind, timeout=60000)
+        if page.evaluate('viewer.wallDrawing()'):
+            page.keyboard.press('Escape')
+        piece, = bw.made_ids(page, kind)
+        page.evaluate('id => viewer.select(id)', piece)
+        bw.mesh_ready(page, piece)
+        results[tool] = direct_choice(page, piece, group, tool)
+        page.evaluate('viewer.gizmo.undo()')
+        assert not bw.made_ids(page, kind), tool
+        page.evaluate('viewer.select(null)')
+    page.close()
+    assert not errors, errors
+    return results
+
+
+def direct_choice(page, piece, group, tool):
+    before = page.evaluate("id => viewer.wallState(id).generated", piece)
+    depth = page.evaluate('viewer.gizmo.undoDepth()')
+    assert page.evaluate('id => viewer.isPlain(id)', piece)
+    opener = page.locator(f'#{group}Material')
+    if group == 'wall':
+        page.locator('#wallLookChange').click()
+        page.locator('.lookchips [data-chip=mine]').click()
+        page.locator('.lookpicker input[type=search]').fill('brick')
+        page.locator('.lookempty button').click()
+        assert page.locator('.lookpicker input[type=search]').input_value() == 'brick'
+        assert page.locator('.matchips [data-chip=mine]').get_attribute('aria-pressed') == 'true'
+        page.keyboard.press('Escape')
+    picker = page.locator('.directmaterial:not([hidden])')
+    apply = picker.locator('.mapfoot .primary')
+    choice = picker.locator('.matcard:enabled').first
+    opener.click()
+    picker.locator('input[type=search]').fill('Brick_BluePaint')
+    choice.wait_for(timeout=60000)
+    path = choice.get_attribute('data-path')
+    choice.click()
+    page.wait_for_selector('.directmaterial .mapfoot .primary:enabled', timeout=60000)
+    if group == 'wall':
+        assert picker.locator('[data-zone=both]').get_attribute('aria-pressed') == 'true'
+        for zone in ('B.surface', 'A.surface'):
+            picker.locator(f'[data-zone="{zone}"]').click()
+        page.wait_for_selector('.directmaterial .mapfoot .primary:enabled', timeout=60000)
+    assert page.evaluate('id => !!viewer.roots.get(id).userData.wholeLook', piece)
+    assert page.evaluate('id => viewer.wallState(id).generated', piece) == before
+    assert page.evaluate('viewer.gizmo.undoDepth()') == depth
+    page.keyboard.press('Escape')
+    assert page.evaluate('id => !viewer.roots.get(id).userData.wholeLook && viewer.isPlain(id)', piece)
+    assert page.evaluate('viewer.gizmo.undoDepth()') == depth
+    opener.click()
+    picker.locator('input[type=search]').fill('Brick_BluePaint')
+    choice.wait_for()
+    picker.locator('input[type=search]').press('Enter')
+    apply.click(timeout=60000)
+    assert page.evaluate('viewer.gizmo.undoDepth()') == depth + 1
+    for zone in (['A.surface', 'B.surface'] if group == 'wall' else ['top']):
+        assert page.evaluate(ENTRY, [piece, zone]) == path
+    page.wait_for_selector(f'#{group}Finish .finishsample', timeout=30000)
+    if tool == 'floor':
+        assert page.evaluate("id => viewer.wallState(id).generated.slab.look", piece) == 'floor'
+    if tool == 'ramp':
+        assert '14 degrees' in page.locator('#groundSlope').inner_text()
+    if tool == 'rock':
+        page.wait_for_function("Object.keys(viewer.wallHandles()).some(k => k.startsWith('point:'))", timeout=30000)
+    key(page, 'Control+z')
+    page.wait_for_function('id => viewer.isPlain(id)', arg=piece)
+    assert page.evaluate('id => viewer.wallState(id).generated', piece) == before
+    return path
+
+
 def check_material_builder(browser, url, open_viewer_=open_viewer):
     """A made wall in the prefab builder: its face 1's Materials side, a card chosen, the record names it."""
     import browser_walls as bw

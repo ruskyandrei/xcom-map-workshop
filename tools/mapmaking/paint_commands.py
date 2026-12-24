@@ -52,7 +52,18 @@ def run_inspect(args, result):
             if not args.target:
                 result.revision = doc['revision']
                 result.data['targets'] = ['piece:' + p['actor'] for p in doc['pieces']]
-                result.summary = 'Prefab targets\n' + '\n'.join(result.data['targets'])
+                lines = []
+                result.data['materials'] = {}
+                for target, piece in zip(result.data['targets'], doc['pieces']):
+                    g = piece.get('generated') or {}
+                    kind = g.get('kind')
+                    if kind in ('fracWall', 'fracSlab', 'ground'):
+                        named = project_view.zone_paths(g) or {}
+                        result.data['materials'][target] = dict(kind=kind, zones=named)
+                        lines.append('%s %s %s' % (target, kind, ', '.join('%s %s' % item for item in named.items())))
+                    else:
+                        lines.append(target)
+                result.summary = 'Prefab targets\n' + '\n'.join(lines)
                 return
             piece = _prefab_piece(doc, args.target)
             target = 'piece:' + piece['actor']
@@ -126,19 +137,24 @@ def run_inspect(args, result):
 
 
 def _candidate(doc, changes, result, assets=None):
+    from change_things import material_change
     import prefabs
     from projects import ProjectError
     candidate = copy.deepcopy(doc)
     edits = []
     for i, c in enumerate(changes.changes):
         targets = [c['target']] if 'target' in c else c.get('targets', [])
-        if c['op'] != 'paint' or not all(t.startswith('piece:') for t in targets) or 'assign' in c:
-            raise Stop(USAGE, 'changes[%d] must be a paint operation on piece:<actor>.' % i, code='usage')
+        if c['op'] not in ('paint', 'material') or not all(t.startswith('piece:') for t in targets) or 'assign' in c:
+            raise Stop(USAGE, 'changes[%d] must apply paint or material to piece:<actor>.' % i, code='usage')
         try:
             pieces = [_prefab_piece(candidate, t) for t in targets]
             for piece, target in zip(pieces, targets):
                 if any(piece.get(k) != v for k, v in c.get('was', {}).items()):
                     raise Stop(CONFLICT, '%s changed since inspection.' % target, code='target-changed')
+            if c['op'] == 'material':
+                pieces[0]['generated'] = material_change(pieces[0], c)
+                result.note('material', '%s %s uses %s.' % (c['target'], c['zone'], c['material'] or 'its base look'))
+                continue
             if 'targets' in c:
                 if 'chart' in c or 'palette' in c:
                     raise ValueError('Choose one piece for a chart or palette.')
@@ -147,7 +163,7 @@ def _candidate(doc, changes, result, assets=None):
                 updates = [paint_ops.apply(pieces[0], c['stroke'], changes.snap_name, chart=c.get('chart'),
                                            palette=c.get('palette'), assets=assets)]
         except ValueError as error:
-            raise Stop(FAILED, 'changes[%d] %s. %s' % (i, ', '.join(targets), error), code='bad-paint') from None
+            raise Stop(FAILED, 'changes[%d] %s. %s' % (i, ', '.join(targets), error), code='bad-' + c['op']) from None
         for target, update in zip(targets, updates):
             edits.append(dict(update, target=target, dryRun=result.data['dryRun']))
             if update['upgrade']:
@@ -228,12 +244,12 @@ def run_apply(args, result):
                 raise Stop(CONFLICT, 'The saved prefab differs from the candidate. Check its latest revision.', code='copy-moved')
             result.revision, result.data['saved'] = revision, True
         map_runs.write_json(path, dict(record, state='done', revision=result.revision))
-    result.summary = ('Paint saved on the workspace prefab at revision %d.' % result.revision
+    result.summary = ('Surface changes saved on the workspace prefab at revision %d.' % result.revision
                       if result.data['saved'] else 'No change to the workspace prefab.')
 
 
 def add_commands(commands):
-    commands.group('paint', 'Inspect ground textures and floor strokes. Use mapmaker patch apply for saved maps '
+    commands.group('paint', 'Inspect paint and assign materials. Use mapmaker patch apply for saved maps '
                    'and mapmaker api paint for generators. Use paint apply --prefab for saved prefabs.')
     p = commands.leaf('inspect', run_inspect, 'Inspect ground, a floor, a shell top or original LWR starter ground',
                       group='paint', description='Show the bounds, layers, protected channels, cost and saved controls. '
@@ -241,16 +257,19 @@ def add_commands(commands):
                       'The editable New map patch is added:starter-ground. Use starter:ground only for original LWR planes. '
                       'Use mapmaker patch apply to edit a workspace map. Use paint apply --prefab for a workspace prefab.')
     p.add_argument('key', help='workspace map key, or exact workspace prefab name or id with --prefab')
-    p.add_argument('target', nargs='?', help='starter:ground or added:<id> on a map, piece:<actor> in a prefab. Omit to list prefab targets.')
+    p.add_argument('target', nargs='?', help='starter:ground or added:<id> on a map, piece:<actor> in a prefab. Omit to list prefab targets and their materials.')
     p.add_argument('--at', type=float, nargs=2, metavar=('X', 'Y'),
                    help='world XY for original LWR starter planes, otherwise local XY with X by distance uphill on ramps')
     p.add_argument('--prefab', action='store_true', help='read the saved workspace prefab')
     p.add_argument('--chart', help='choose a ground shell top from data.charts, such as part:0:skin:0:top')
-    p = commands.leaf('apply', run_apply, 'Apply a paint list to a saved workspace prefab', group='paint',
-                      description='Use a mapmaker-changes v1 list as in mapmaker patch apply --help. Only paint operations '
-                      'are allowed. Use the project, SHA-256 and revision from paint inspect --prefab, with piece:<actor> '
+    p = commands.leaf('apply', run_apply, 'Apply paint or materials to a saved workspace prefab', group='paint',
+                      description='Use a mapmaker-changes v1 list as in mapmaker patch apply --help. Choose paint or '
+                      'material operations. Use the project, SHA-256 and revision from paint inspect --prefab, with piece:<actor> '
                       'targets. A new operation name starts a new edit. Reuse it only to retry the identical request.\n'
-                      'Use a change {"op":"paint","target":"piece:<actor>","stroke":{...}}. For joined pieces '
+                      'For a material use {"op":"material","target":"piece:<actor>","zone":"both","material":'
+                      '{"asset":"limewash","revision":1}}. Use both for wall faces, top for a floor, roof or ground. '
+                      'A plain piece takes its default look. For paint use {"op":"paint","target":"piece:<actor>",'
+                      '"stroke":{...}}. For joined pieces '
                       'replace target with targets [piece:<first>, piece:<second>] in the first local frame. On one piece '
                       'give a palette for tiled or baked modes, or a chart to address a shell top. Example stroke '
                       + change_lists.STROKE_HELP)

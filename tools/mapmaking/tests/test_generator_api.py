@@ -71,10 +71,12 @@ class Listing(unittest.TestCase):
         self.assertEqual(len(self.rows('sources')['data']['methods']), len(generator_api.names('ctx.sources')))
 
     def test_wall_and_slab_finishes_are_explained_for_maps_and_prefabs(self):
-        for name, phrase in [('wall', 'stripes aligned'), ('slab', 'Restaurant wood starts clean')]:
+        for name, phrase in [('wall', 'stripes aligned'), ('slab', 'Restaurant wood starts clean'), ('ground', 'including sides')]:
             docs = {r['owner']: r['doc'] for r in self.rows(name)['data']['methods'] if r['name'] == name}
             for owner in ('ctx.doc', 'p'):
                 self.assertIn(phrase, docs[owner])
+                self.assertIn("{'asset': id, 'revision': n}", docs[owner])
+                self.assertIn("'both'" if name == 'wall' else "'top'", docs[owner])
 
     def test_a_word_that_answers_nothing_names_them_all(self):
         answer = self.rows('nothing_of_the_kind')

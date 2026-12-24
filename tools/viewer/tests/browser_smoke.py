@@ -338,6 +338,8 @@ CHECKS = (
           "the material picker and the zone rows: a wall face's Materials side, a card chosen and drawn, undo, redo, Reset; a band, "
           "the trims, a floor's and a ground shape's top; the eyedropper on an offered and a refused game piece; Mirror keeps them",
           when=ON_MAP, full=False),
+    Check('material-direct', lambda c: __import__('browser_material_pick').check_direct(c.browser, c.page.url, open_viewer),
+          "preview materials on plain pieces, change face scope, cancel, apply and undo", needs=('projects',), full=False),
     Check('material-builder', lambda c: __import__('browser_material_pick').check_material_builder(c.browser, c.page.url, open_viewer),
           "the zone rows in the prefab builder: a made wall's face given a game material", needs=('projects',), full=False),
     Check('wall-body', lambda c: __import__('browser_wall_body').check_wall_body(c.browser, c.page.url, open_viewer),
@@ -613,7 +615,7 @@ ALL_RUNS = (
                                                                      'mirror-tiles,size-tool']),
     # (the asset library's stage M4: its server given the settings' game install, read only, so made pieces' zones are
     # lowered and drawn; the scratch cache holds the game's material index, scratch_cache)
-    dict(name='materials', map='URB_Bar', smoke=['--projects', '--only', 'material-pick,material-builder,wall-body'], install=True),
+    dict(name='materials', map='URB_Bar', smoke=['--projects', '--only', 'material-pick,material-direct,material-builder,wall-body'], install=True),
     # The flat stage hosts the patch. Stonewall supplies the GroundForest dirt look selected in the picker.
     dict(name='ground-paint', map='CB2_MP_Blank', donors=('CLrgScout_Stonewall',), smoke=['--only', 'ground-paint']),
     # (they import a copy of the install's Bar into the server's library of imported maps, kept beside its scratch

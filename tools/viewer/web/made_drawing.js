@@ -213,7 +213,7 @@ export function createMadeDrawing({ $, addVolumes, askLineCollision, busyStart, 
     if (!d?.start) return;
     try { renderer.domElement.releasePointerCapture(d.pointerId); } catch { /* released */ }
     const made = d.last, template = d.template, look = d.look, room = d.room, roofTemplate = d.roofTemplate, floor = d.floor, plain = d.plain;
-    const chooseWords = plain ? ' · choose its look in the piece panel' : '';
+    const chooseWords = plain ? ' · choose a material or look in the piece panel' : '';
     d.start = null; d.pointerId = null; wallGhost.visible = false;
     if (!keep) stopWallDrawing(); else wallHint();
     if (made.ground) {

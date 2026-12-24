@@ -650,6 +650,19 @@
       <div id="wallBox" class="lightbox" hidden>
         <div class="posehead"><span id="wallHead" class="headname">Wall</span> <button class="howbutton" type="button" aria-label="About this section" title="What this does"><svg class="i"><use href="#i-info"/></svg></button></div>
         <div id="wallState" class="lightnote"></div>
+        <div class="row finishrow">
+          <button id="wallMaterial" class="primary" type="button" title="Choose a game material or one of yours for one or both faces" aria-describedby="wallFinish">Material…</button>
+          <span class="finishvalue" id="wallFinish"></span>
+        </div>
+        <div class="row finishrow">
+          <button id="wallLookChange" type="button" title="Choose a complete wall look for the selected walls or a joined run. Pick from the view with I." aria-describedby="wallScope">Wall look…</button>
+          <span id="wallScope"></span>
+        </div>
+        <div class="row lookrow"><span id="wallLookName" class="lookname"></span>
+          <button id="wallLookPlain" type="button" title="Clear the wall look, face choices and materials. Build will use the default wall.">Reset to plain</button>
+          <button id="wallLookSave" type="button" title="Save the faces, trims, body and mapping as a whole wall look under Mine. Each wall keeps its own size, gaps and break pattern.">Save as look…</button></div>
+        <details class="fold" id="wallSurfaceDetails" data-fold="wallfaces" open hidden>
+          <summary class="posehead"><span class="headname">Face details</span><span class="foldval">Surfaces, bands and trims</span></summary>
         <div id="wallFaceRows" class="facerows" hidden>
           <div class="facepicker" role="group" aria-label="Wall face">
             <button type="button" data-face="A" aria-controls="wallFaceA wallBandsA" aria-pressed="true"><span class="facechip" aria-hidden="true"></span>Face 1</button>
@@ -660,10 +673,7 @@
           <div id="wallFaceB" class="facerow"><span class="facewho"><span class="zonelabel">Face 2</span><span class="chip zonechip" hidden title="A game material on its surface: the look's trims stay">surface changed</span></span><div class="faceline"><span class="facechip"></span><span class="facetext"><strong class="facename"></strong><small class="facewords"></small></span><button type="button" class="facematch" title="Match face 1: the other side of face 1's look, as the game's own wall is" aria-label="Match face 1"><svg class="i"><use href="#i-link"/></svg></button><button type="button" class="facechoose" title="Face 2: a look (any side of any of the game's walls), or on the Materials side a game material for its surface alone, for this wall and the walls joined to it; Ctrl+Z puts it back">Surface…</button><button type="button" class="icon facereset" hidden><svg class="i"><use href="#i-reset"/></svg></button></div><div class="zonewarn" hidden></div></div>
           <div id="wallBandsB" class="zoneslot" data-after="B"></div>
         </div>
-        <div class="row lookrow"><span id="wallLookName" class="lookname"></span>
-          <button id="wallLookChange" type="button" title="A look: any of the game's walls, from the list of every map's or picked in the view (I). The wall is made again in it where it stands, and so are the walls joined to it (a room's four), or every wall picked; Ctrl+Z puts the old ones back">Wall look…</button>
-          <button id="wallLookPlain" type="button" title="Back to no look: drawn plain, and the Build makes it in its kind's default look (and says so) until a look is chosen">Plain</button>
-          <button id="wallLookSave" type="button" title="Save this wall's look as a look of your own: its faces, trims, body and mapping, not its size, place, gaps or break pattern. It is one card under Yours in a wall's look picker, and on the Open window's Assets side">Save as look…</button></div>
+        </details>
         <details class="fold zonefold" data-fold="wallbody" hidden>
           <summary class="posehead"><span class="headname">Body</span><span class="foldval"></span></summary>
           <div class="zoneslot"></div>
@@ -713,10 +723,20 @@
         <div class="posehead"><span id="slabHead" class="headname">Floor</span> <button class="howbutton" type="button" aria-label="About this section" title="What this does"><svg class="i"><use href="#i-info"/></svg></button></div>
         <div id="slabState" class="lightnote"></div>
         <div id="slabCoverage" hidden aria-hidden="true"><span></span></div>
-        <div class="zoneslot" data-after="top"></div>
+        <div class="row finishrow">
+          <button id="slabMaterial" class="primary" type="button" title="Choose a game material or one of yours for the top and edges" aria-describedby="slabFinish">Material…</button>
+          <span class="finishvalue" id="slabFinish"></span>
+        </div>
+        <div class="row finishrow">
+          <button id="slabLookChange" type="button" title="Choose a floor or roof look, or pick one from the view with I" aria-describedby="slabScope">Floor look…</button>
+          <span id="slabScope"></span>
+        </div>
         <div class="row lookrow"><span id="slabLookName" class="lookname"></span>
-          <button id="slabLookChange" type="button" title="A look: any of the game's floors and roofs, from the list of every map's or picked in the view (I). It is made again in it where it stands; Ctrl+Z puts the old one back">Choose…</button>
-          <button id="slabLookPlain" type="button" title="Back to no look: drawn plain, and the Build makes it in its kind's default look (and says so) until a look is chosen">Plain</button></div>
+          <button id="slabLookPlain" type="button" title="Clear the look and materials. Build will use the default floor or roof.">Reset to plain</button></div>
+        <details class="fold" id="slabSurfaceDetails" data-fold="slabtop" open hidden>
+          <summary class="posehead"><span class="headname">Surface details</span><span class="foldval">Top and edges</span></summary>
+          <div class="zoneslot" data-after="top"></div>
+        </details>
         <details class="fold zonefold" data-fold="slabunder" hidden>
           <summary class="posehead"><span class="headname">Underside and inside</span><span class="foldval"></span></summary>
           <div class="zoneslot"></div>
@@ -749,10 +769,20 @@
       <div id="groundBox" class="lightbox" hidden>
         <div class="posehead"><span id="groundHead" class="headname">Ground</span> <button class="howbutton" type="button" aria-label="About this section" title="What this does"><svg class="i"><use href="#i-info"/></svg></button></div>
         <div id="groundState" class="lightnote"></div>
-        <div class="zoneslot" data-after="top"></div>
+        <div class="row finishrow">
+          <button id="groundMaterial" class="primary" type="button" title="Choose a game material or one of yours for the top and sides" aria-describedby="groundFinish">Material…</button>
+          <span class="finishvalue" id="groundFinish"></span>
+        </div>
+        <div class="row finishrow">
+          <button id="groundLookChange" type="button" title="Choose a ground look, or pick one from the view with I" aria-describedby="groundScope">Ground look…</button>
+          <span id="groundScope"></span>
+        </div>
         <div class="row lookrow"><span id="groundLookName" class="lookname"></span>
-          <button id="groundLookChange" type="button" title="A look: any of the game's ground and rock materials, from the list of every map's (each card shows this shape made in it) or picked in the view (I). It is made again in it where it stands; Ctrl+Z puts the old one back">Choose…</button>
-          <button id="groundLookPlain" type="button" title="Back to no look: drawn plain, and the Build makes it in its kind's default look (and says so) until a look is chosen">Plain</button></div>
+          <button id="groundLookPlain" type="button" title="Clear the look and material. Build will use the default ground.">Reset to plain</button></div>
+        <details class="fold" id="groundSurfaceDetails" data-fold="groundtop" open hidden>
+          <summary class="posehead"><span class="headname">Surface details</span><span class="foldval">Top and sides</span></summary>
+          <div class="zoneslot" data-after="top"></div>
+        </details>
         <details id="paintFold" class="fold">
           <summary class="posehead"><span class="headname">Paint</span><span id="paintSummary" class="foldval">Top</span></summary>
           <label class="paintchoice" id="paintScopeRow" hidden>Apply to<select id="paintScope">
@@ -852,16 +882,24 @@
         <div class="posehead"><span id="roomHead" class="headname">Room</span> <button class="howbutton" type="button" aria-label="About this section" title="What this does"><svg class="i"><use href="#i-info"/></svg></button></div>
         <div id="roomState" class="lightnote"></div>
         <div id="roomSize" class="lightnote how"></div>
+        <div class="row finishrow">
+          <button id="roomWallsMaterial" class="primary" type="button" title="Choose a material for the inside, the outside or both faces of every wall" aria-describedby="roomWallsFinish">Wall material…</button>
+          <span class="finishvalue" id="roomWallsFinish"></span>
+        </div>
+        <div class="row lookrow"><span id="roomWallsLook" class="lookname"></span>
+          <button id="roomWallsChoose" type="button" title="Choose a look for all walls of the room">Wall look…</button>
+          <button id="roomWallsPlain" type="button" title="Clear all wall looks and materials. Build will use the default wall.">Plain</button></div>
         <div id="roomFaceRows" class="facerows" hidden>
           <div id="roomFaceA" class="facerow"><span class="facewho"><span class="zonelabel">Inside</span><span class="chip zonechip" hidden title="A game material on its surface: the look's trims stay">surface changed</span></span><div class="faceline"><span class="facechip"></span><span class="facetext"><strong class="facename"></strong><small class="facewords"></small></span><button type="button" class="facematch" title="Match the outside: each wall's inside the other side of its outside's look, as the game's own walls are">Match</button><button type="button" class="facechoose" title="The inside of all its walls: any side of any of the game's walls. The inside's look is each wall's own (its ends, top and broken edges), so each is made again in it; Ctrl+Z puts the old ones back">Choose…</button><button type="button" class="icon facereset" hidden><svg class="i"><use href="#i-reset"/></svg></button></div><div class="zonewarn" hidden></div></div>
           <div id="roomFaceB" class="facerow"><span class="facewho"><span class="zonelabel">Outside</span><span class="chip zonechip" hidden title="A game material on its surface: the look's trims stay">surface changed</span></span><div class="faceline"><span class="facechip"></span><span class="facetext"><strong class="facename"></strong><small class="facewords"></small></span><button type="button" class="facematch" title="Match the inside: each wall's outside the other side of its inside's look, as the game's own walls are">Match</button><button type="button" class="facechoose" title="The outside of all its walls: any side of any of the game's walls; Ctrl+Z puts it back">Choose…</button><button type="button" class="icon facereset" hidden><svg class="i"><use href="#i-reset"/></svg></button></div><div class="zonewarn" hidden></div></div>
         </div>
-        <div class="row lookrow"><span id="roomWallsLook" class="lookname"></span>
-          <button id="roomWallsChoose" type="button" title="A look for all its walls: any of the game's walls, from the list of every map's or picked in the view (I). Each is made again in it where it stands; Ctrl+Z puts the old ones back">Choose…</button>
-          <button id="roomWallsPlain" type="button" title="Its walls back to no look: drawn plain, and the Build makes them in the Bar's inside wall (and says so) until a look is chosen">Plain</button></div>
+        <div class="row finishrow" id="roomRoofMaterialRow">
+          <button id="roomRoofMaterial" class="primary" type="button" title="Choose a material for the top and edges of the room’s roof" aria-describedby="roomRoofFinish">Roof material…</button>
+          <span class="finishvalue" id="roomRoofFinish"></span>
+        </div>
         <div class="row lookrow" id="roomRoofRow"><span id="roomRoofLook" class="lookname"></span>
-          <button id="roomRoofChoose" type="button" title="A look for its roof: any of the game's floors and roofs, from the list of every map's or picked in the view (I)">Choose…</button>
-          <button id="roomRoofPlain" type="button" title="Its roof back to no look: drawn plain, and the Build makes it in the Bar's roof (and says so) until a look is chosen">Plain</button></div>
+          <button id="roomRoofChoose" type="button" title="Choose a look for the roof">Roof look…</button>
+          <button id="roomRoofPlain" type="button" title="Clear the look and materials. Build will use the default roof.">Plain</button></div>
         <div class="row" id="roomStoreysRow">
           <button id="roomShorter" type="button" title="All its walls a storey lower">Lower</button>
           <button id="roomStoreys" type="button" title="All its walls a storey taller">Taller</button>

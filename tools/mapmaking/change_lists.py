@@ -301,18 +301,16 @@ OPERATIONS = {
                          'palette on painted ground use stroke {"op":"palette"}.'),
                         ('assign', 'bool', 'assign the starter palette and apply the first stroke together')],
                        required=('stroke',), one_of=[('target', 'targets')]),
-    'material': Operation('7b', 'Name a game material on a zone of a made wall, floor, roof or ground shape, by its path, a '
-                          'material made from pictures by {asset, revision} (mapmaker looks material --mine), or '
-                          'none (null: the look\'s own again). A wall\'s zones: A and B (a face\'s surface, its band too '
-                          'unless the band is named), A.band, B.band, A.trim, B.trim (a face\'s trims alone, whichever look '
-                          'they come from: the trims operation), trim (its top and the trims no face names), inside (the '
-                          'faces a break shows, at the material\'s own repeat); a floor\'s '
-                          'or roof\'s: top (with its edges), '
-                          'underside; a ground shape\'s: top (with its sides). The Build puts it on the look\'s slots of '
-                          'that zone; one it does not offer there, or the install lacks, is a warning of mapmaker check '
-                          'project and the zone keeps its look\'s own.',
-                          [TARGET_FIELD, ('zone', 'text', 'the zone'), ('material', 'material', 'its path, Package.Group.Name '
-                                                                            '(mapmaker looks material --on wall|floor|ground), or null'),
+    'material': Operation('7b', 'Apply a material directly to a made wall, floor, roof or ground shape. '
+                          'A plain piece uses its default look. Use both for both wall faces, A or B for one. '
+                          'Each face includes its band unless you set A.band or B.band separately. '
+                          'A.trim and B.trim cover individual trims. Use trim for the top and remaining trims, '
+                          'inside for the faces a break shows. A floor or roof takes top (including edges) '
+                          'and underside. Ground takes top (including sides). Use mapmaker check project to '
+                          'find unavailable game materials. Those zones keep the original material.',
+                          [TARGET_FIELD, ('zone', 'text', 'both, A or B on a wall, top on other pieces, or a detail zone'),
+                           ('material', 'material', 'game path (mapmaker looks material --on wall|floor|ground), '
+                            '{asset, revision} (mapmaker looks material --mine), or null to restore the original'),
                            ('mapping', 'object', 'its own texture mapping (as a made piece\'s surface: mode size, fit or count, '
                                                  'modeV, u, v, world...): by default a tiling one is laid at its repeat, '
                                                  'aligned to the world'), WAS],

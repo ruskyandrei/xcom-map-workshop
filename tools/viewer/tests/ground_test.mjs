@@ -3,7 +3,7 @@
 // against tools/bake/ground_looks.json. Run: node tools/viewer/tests/ground_test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { GROUND, GROUND_LOOKS, ROCK_SEEDS, anotherRock, drawnGround, groundBox, groundWords, raisedGround, resizedGround, slopeOf,
+import { GROUND, GROUND_LOOKS, ROCK_SEEDS, anotherRock, drawnGround, groundBox, groundWords, madeGroundNumbers, raisedGround, resizedGround, slopeOf,
          slopeWords, toolGround, turnedGround, ROCK, POINTS_VERSION, pointsValid, movedPoint, versionedGround, resetRock } from '../web/ground.js';
 import { wallDirection } from '../web/walls.js';
 
@@ -79,6 +79,7 @@ assert.match(slopeWords({ shape: 'ramp', x0: 0, x1: 960, y0: 0, y1: 96, height: 
 assert.match(slopeWords({ shape: 'ramp', x0: 0, x1: 384, y0: 0, y1: 96, height: 96 }), /no cover/);
 assert.match(slopeWords({ shape: 'ramp', x0: 0, x1: 96, y0: 0, y1: 96, height: 192 }), /no floor/);
 assert.equal(Math.round(slopeOf({ shape: 'ramp', x0: 0, x1: 96, y0: 0, y1: 96, height: 96 })), 45);
+assert.match(slopeWords({ shape: 'ramp', free: 1, x0: 0, x1: 384, z0: -3, z1: 93 }), /14 degrees.*no cover/);
 assert.equal(groundWords({ shape: 'ramp', x0: 0, x1: 384, y0: 0, y1: 96, height: 96 }), 'Ramp, 4 tiles long and 1 tile wide, rising 96');
 // ---- a rock's moved points (look picker and rock points plan, R1)
 {
@@ -89,6 +90,11 @@ assert.equal(groundWords({ shape: 'ramp', x0: 0, x1: 384, y0: 0, y1: 96, height:
     return [96 + r * Math.cos(t), 96 + r * Math.sin(t), z];
   });
   const rock = { shape: 'rock', x0: 0, x1: 192, y0: 0, y1: 192, height: 120, seed: 4, points: ring };
+  const free = { shape: 'rock', free: 1, x0: -20, x1: 192, y0: 0, y1: 192, z0: -5, z1: 115, seed: 4 };
+  assert.deepEqual(madeGroundNumbers({ ...free, materials: { top: {} } }), free);
+  const raised = movedPoint(free, ring, 12, [-20.75, 90, 120.25]).ground;
+  assert.deepEqual([raised.x0, raised.z1, raised.height], [-20.75, 120.25, undefined]);
+  assert.equal(movedPoint(free, ring, 1, [12, 90, 50]).ground.points[1][2], -5);
   assert.ok(pointsValid(rock) && toolGround(rock));
   for (const bad of [ring.slice(1), [[300, 10, 0], ...ring.slice(1)], [[100, 100, 10], ...ring.slice(1)],
                      [...ring.slice(0, 9), [100, 100, 130], ...ring.slice(10)], [...ring.slice(0, 9), [100, 100, -4], ...ring.slice(10)]])
@@ -136,6 +142,8 @@ assert.equal(groundWords({ shape: 'ramp', x0: 0, x1: 384, y0: 0, y1: 96, height:
   const { points: _, ...seeded } = rock;
   assert.deepEqual(versionedGround(req(1, rock)), req(POINTS_VERSION, { ...rock, look: GROUND_LOOKS[0].id }));
   assert.deepEqual(versionedGround(req(3, rock)), req(POINTS_VERSION, rock));
+  const freeRock = req(5, { ...rock, free: 1, z0: 0, z1: 120, materials: { top: { material: { game: 'Stone.Cliff' } } } });
+  assert.equal(versionedGround(freeRock), freeRock);
   const donor = { ...rock, look: { mesh: 'A.B', material: 'A.M', measure: 1 } };
   assert.deepEqual(versionedGround(req(2, donor)), req(POINTS_VERSION, donor));
   assert.deepEqual(versionedGround(req(POINTS_VERSION, seeded)), req(3, seeded));

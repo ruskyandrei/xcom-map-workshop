@@ -34,14 +34,55 @@ import { flippedWall, gridCrossings, holeWords, joinedEnds, joinWords, openingPl
          withoutHole, withoutOpening } from './walls.js';
 import { FACES, faceLooks, faceOf, faceWords, matchedFace, ownMesh } from './wall_faces.js';
 import { cardKey } from './look_picker.js';
-import { plural, segmented, short } from './dom_words.js';
+import { plural, segmented, short, text } from './dom_words.js';
 import { slabBreaks } from './piece_records.js';
 
 export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, gizmo, handleWall, isMadeGround,
                                   isMadeSlab, isMadeWall, isPlain, liveKeys, liveMembers, lookRow, madeRoot,
-                                  madeWallRoot, matchFace, openLookPicker, originalOf, plainLook, removeCap, selectionGroup,
+                                  madeWallRoot, matchFace, openLookPicker, openMaterial, originalOf, plainLook, removeCap, selectionGroup,
                                   setMadeLook, setWall, setWallFace, showFace, slabTilesOf, texturePanel, paintPanel, paintSelect, wallLookOf,
                                   wallPiecesWords, wallState, zones, savedSide = () => null }) {
+  // The first action and the empty Mine list both use the same picker. Keep the current materials in view
+  // even if the surface details are folded. A room reports mixed faces instead of naming just its first wall's.
+  const materialWords = { wall: 'Cover one or both faces', slab: 'Cover the top and edges', ground: 'Cover the top and sides',
+                          roomWalls: 'Inside, outside or both', roomRoof: 'Cover the top and edges' };
+  function materialAction(id, root, tool, room = null) {
+    const button = $(`${id}Material`), summary = $(`${id}Finish`), walls = id === 'wall' || Boolean(room);
+    button.disabled = !tool;
+    const swatch = zone => {
+      const samples = (room ?? [root]).map(r => zones.namedSwatch(r, zone));
+      return samples.every(s => s?.key === samples[0]?.key) ? samples[0] : { name: 'Mixed materials' };
+    };
+    const a = swatch(walls ? 'A.surface' : 'top'), b = walls && swatch('B.surface');
+    const both = a?.key && a.key === b?.key;
+    summary.replaceChildren();
+    function line(sample, where) {
+      if (!sample) return;
+      const entry = text(summary, 'span', '', 'finishsample');
+      if (sample.url) text(entry, 'span', '', 'facechip').style.backgroundImage = `url("${sample.url}")`;
+      const words = text(entry, 'span', '', 'facetext');
+      text(words, 'strong', sample.name);
+      text(words, 'small', where);
+      entry.title = `${sample.name} · ${where}`;
+    }
+    if (!a && !b) summary.textContent = materialWords[id];
+    else if (!walls) line(a, id === 'ground' ? 'Top and sides' : 'Top and edges');
+    else if (both) line(a, room ? 'Inside and outside' : 'Both faces');
+    else { line(a, room ? 'Inside' : 'Face 1'); line(b, room ? 'Outside' : 'Face 2'); }
+    const choose = (mine, search) => {
+      const plain = (room ?? [root]).every(r => isPlain(r.userData.source.added.generated));
+      const face = !walls || plain || both ? null : room ? 'A' : $('wallFaceRows').dataset.side;
+      openMaterial(root, { room, face, mine, search });
+    };
+    button.onclick = () => choose(false, '');
+    return search => choose(true, search);
+  }
+  function appearance(kind, root, name, tool) {
+    const g = root.userData.source.added.generated;
+    lookRow(kind, g, name, tool, materialAction(kind, root, tool));
+    $(`${kind}SurfaceDetails`).hidden = isPlain(g);
+  }
+
   // ---- the piece panel's Wall section
   // A made wall's look name, for its Wall section and its room: its look's, its catalogue entry's or its donor's mesh
   const wallLookName = o => madeLookName(wallLookOf(o), catalogued('wall', o.added.generated.wall?.look),
@@ -69,7 +110,7 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
     const tool = free ? toolFree('fracWall', w) : toolWall(w);
     const lookName = wallLookName(o);
     $('wallHead').textContent = `Wall · ${isPlain(g) ? 'plain' : lookName}`;
-    lookRow('wall', g, lookName, tool);
+    appearance('wall', root, lookName, tool);
     faceRows('wall', isPlain(g) ? null : freeRequest(g).wall, o.materials ?? [], { tool, lookName });
     zones.zoneSection(root);
     const rows = $('wallFaceRows');
@@ -179,7 +220,6 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
   // materials by slot; `mixed` {A, B}: a room whose walls show different things on that face.
   function faceRows(kind, w, materials, { tool = true, lookName = '', mixed = {} } = {}) {
     $(`${kind}FaceRows`).hidden = !w;
-    $(`${kind}Box`).querySelector('.lookrow').classList.toggle('faced', Boolean(w));
     if (!w) return;
     for (const X of FACES) {
       const row = $(`${kind}Face${X}`), info = faceInfo(w, X);
@@ -209,7 +249,8 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
     openLookPicker('wall', { face: { wall: w, X, ownEntry: ownEntryOf(w) }, current: cardKey('wall', { mesh: f.look?.mesh ?? ownMesh(w), side: f.side }),
                              title: `A look for ${where}: every side of every look`, onChoose: (look, side) => setWallFace(root, X, look, side, { dropZones: true }),
                              ...(w.plain ? {} : { materials: zones.faceMaterials(root, X, kind === 'room' ? roomShown?.walls ?? null : null) }),
-                             saved: savedSide(root) });
+                             saved: savedSide(root),
+                             onMaterials: search => openMaterial(root, { mine: true, search, face: X, room: kind === 'room' ? roomShown?.walls : null }) });
   }
   for (const kind of ['wall', 'room'])
     for (const X of FACES) {
@@ -247,7 +288,8 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
     const o = root.userData.source, s = o.added.generated.slab, look = slabLookOf(s), free = s.free === 1;
     const tool = free ? toolFree('fracSlab', s) : toolSlab(s);
     $('slabHead').textContent = `${look?.role === 'roof' ? 'Roof' : 'Floor'} · ${isPlain(o.added.generated) ? 'plain' : madeLookName(look)}`;
-    lookRow('slab', o.added.generated, madeLookName(look), tool);
+    $('slabLookChange').textContent = look?.role === 'roof' ? 'Roof look…' : 'Floor look…';
+    appearance('slab', root, madeLookName(look), tool);
     zones.zoneSection(root);
     texturePanel(root, tool);
     paintPanel(root);
@@ -307,7 +349,7 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
     const tool = free ? toolFree('ground', g) : toolGround(g);
     const plain = isPlain(o.added.generated);
     $('groundHead').textContent = `Ground · ${plain ? 'plain' : madeLookName(look)}`;
-    lookRow('ground', o.added.generated, madeLookName(look), tool);
+    appearance('ground', root, madeLookName(look), tool);
     zones.zoneSection(root);
     texturePanel(root, tool);
     paintPanel(root);
@@ -369,7 +411,10 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
     for (const r of room.walls) box.expandByObject(r);
     const tiles = [Math.round((box.max.x - box.min.x) / TILE), Math.round((box.max.z - box.min.z) / TILE)];
     const w = room.walls[0].userData.source.added.generated.wall, names = new Set(room.walls.map(rootLookName));
-    const tool = room.walls.every(r => toolWall(r.userData.source.added.generated.wall));
+    const tool = room.walls.every(r => {
+      const wall = r.userData.source.added.generated.wall;
+      return wall.free === 1 ? toolFree('fracWall', wall) : toolWall(wall);
+    });
     const storeys = storeyWords(wallHeightOf(w).storeys);
     $('roomHead').textContent = `Room · ${tiles[0]} by ${tiles[1]} tiles`;
     $('roomState').textContent = `${plural(room.walls.length, 'wall')}, ${storeys}${room.roof ? ', a roof' : ''} · picked as one`;
@@ -378,6 +423,9 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
     $('roomWallsLook').textContent = wallWord;
     $('roomWallsLook').classList.toggle('warn', names.has(null));
     $('roomWallsChoose').disabled = !tool;
+    const onMaterials = materialAction('roomWalls', room.walls[0], tool, room.walls);
+    $('roomWallsChoose').onclick = () => openLookPicker('wall', { onChoose: look => setMadeLook(room.walls[0], 'wall', look),
+                                                                  saved: savedSide(room.walls[0]), onMaterials });
     $('roomWallsPlain').disabled = !tool || (names.size === 1 && names.has(null));
     // (its walls' inside and outside, where none is plain: as its first wall shows them, "mixed" where they differ)
     const walls = room.walls.map(r => freeRequest(r.userData.source.added.generated).wall);
@@ -385,8 +433,11 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
     const mixed = Object.fromEntries(FACES.map(X => [X, new Set(walls.map(x => shows(x, X))).size > 1]));
     faceRows('room', names.has(null) ? null : walls[0], room.walls[0].userData.source.materials ?? [], { tool, lookName: [...names][0] ?? '', mixed });
     if (!names.has(null)) zones.zoneRoom(room.walls);
-    $('roomRoofRow').hidden = !room.roof;
+    $('roomRoofRow').hidden = $('roomRoofMaterialRow').hidden = !room.roof;
     if (room.roof) {
+      const slab = room.roof.userData.source.added.generated.slab, canEdit = slab.free === 1 ? toolFree('fracSlab', slab) : toolSlab(slab);
+      const browse = materialAction('roomRoof', room.roof, canEdit);
+      $('roomRoofChoose').onclick = () => openLookPicker('slab', { onChoose: look => setMadeLook(room.roof, 'slab', look), onMaterials: browse });
       const name = rootLookName(room.roof);
       $('roomRoofLook').textContent = name ? `Roof: ${name}` : 'Roof: no look chosen';
       $('roomRoofLook').classList.toggle('warn', !name);
@@ -396,9 +447,7 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
     $('roomStoreysRow').hidden = Boolean(room.roof);
     storeyButtons('room', tool && !room.roof ? w : null);
   }
-  $('roomWallsChoose').onclick = () => { const r = roomShown; if (r) openLookPicker('wall', { onChoose: look => setMadeLook(r.walls[0], 'wall', look) }); };
   $('roomWallsPlain').onclick = () => { const r = roomShown; if (r) setMadeLook(r.walls[0], 'wall', plainLook('wall')); };
-  $('roomRoofChoose').onclick = () => { const r = roomShown; if (r?.roof) openLookPicker('slab', { onChoose: look => setMadeLook(r.roof, 'slab', look) }); };
   $('roomRoofPlain').onclick = () => { const r = roomShown; if (r?.roof) setMadeLook(r.roof, 'slab', plainLook('slab', r.roof.userData.source.added.generated.slab)); };
   // (a room with no roof: its walls a storey lower or taller, in one undo step; each wall stepped as its numbers take it,
   // a free-form wall's top a storey of its look higher or lower: steppedStoreys)
@@ -540,6 +589,13 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
     return true;
   }
 
+  // A material can finish loading after the edit. Refresh the room's swatches together, keeping its inside
+  // and outside controls pointed at all the walls, even when just one wall's drawing changed.
+  function refreshMadePanel(root) {
+    if (roomShown && (roomShown.walls.includes(root) || roomShown.roof === root)) { roomPanel(); return; }
+    const o = root.userData.source;
+    if (selected === o.id) (isMadeGround(o) ? groundPanel : isMadeSlab(o) ? slabPanel : wallPanel)(root);
+  }
   // After an edit (the edit hub, edit_hub.js).
   onHub('edit', 'room', () => { roomPanel(); });
   // As something is picked (the edit hub's select runs): a made piece's sections shown for it, and filled.
@@ -564,5 +620,5 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
     $('shellHow').textContent = words.how;
   }
 
-  return { addWallOpening, deleteWallOpening, groundPanel, roomOfSelection, slabPanel, wallPanel };
+  return { addWallOpening, deleteWallOpening, groundPanel, refreshMadePanel, roomOfSelection, slabPanel, wallPanel };
 }

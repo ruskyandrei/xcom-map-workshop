@@ -350,6 +350,15 @@ class Placing(unittest.TestCase):
         with self.assertRaises(ValueError):
             d.wall(brick, d.x(7), d.y(4), d.z(0), 0, 384, cap=dict(height=-1))
 
+    def test_both_material_keeps_the_other_look_and_rejects_overlapping_instructions(self):
+        d = self.doc
+        brick, sand = d.sources.get('look:wall:Warehouse Brick'), dict(asset='sand', revision=1)
+        actor = d.wall(brick, 0, 0, 0, 0, 384, sides={'B': 'A'}, materials={'both': sand})
+        sides = next(a for a in d.added if a['actor'] == actor)['generated']['wall']['sides']
+        self.assertEqual(sides, {'A': {'surface': {'material': sand}}, 'B': {'base': 'A', 'surface': {'material': sand}}})
+        with self.assertRaisesRegex(ValueError, 'individual wall faces'):
+            d.wall(brick, 0, 0, 0, 0, 384, materials={'both': sand, 'B': 'Other.Kit'})
+
     def test_a_walls_trims_and_fragments(self):
         """trims= and fragments= on a wall (stage M3b): the record's form (made_materials.set_trims), a side of its own
         look written as its letter and another look's as {look, side}, fragments in its numbers; a prefab takes it, the

@@ -24,6 +24,7 @@
 import { lookKey, paintLook } from './looks.js';
 import { ask, hex16, sendPng } from './api.js';
 import { createMaterialSide } from './material_picker.js';
+import { createMaterialPreview } from './material_preview.js';
 import { pickerStar } from './library_controls.js';
 import { starLook } from './asset_api.js';
 import { LOOK_CHIPS, lookLines, MINE_LOOKS_EMPTY, savedTitle, shownLooks } from './look_words.js';
@@ -107,7 +108,7 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
   sides.setAttribute('role', 'group'); sides.setAttribute('aria-label', 'Looks or materials');
   const sideButtons = {}, sideCounts = {};
   for (const [key, words, icon, why] of [['looks', 'Looks', 'i-look', "Whole looks: a game piece's shape and its materials together"],
-                                         ['materials', 'Materials', 'i-material', "The game's materials alone, for this part of the piece"]]) {
+                                         ['materials', 'Materials', 'i-material', "Game and custom materials for this part of the piece"]]) {
     const b = el('button', { type: 'button', title: why });
     b.innerHTML = `<svg class="i"><use href="#${icon}"/></svg>`;
     sideCounts[key] = el('small');
@@ -150,10 +151,12 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
     el('summary', {}, el('strong', { className: 'headname', textContent: 'Filters' }), filterValue),
     el('div', { className: 'lookhead' }, setting, fullLabel, materials.controls[1], sizePick));
   const cancel = el('button', { type: 'button', textContent: 'Cancel', title: 'Cancel (Esc)', onclick: () => close() });
+  const footText = el('span', { textContent: 'Select to apply' });
+  const heading = el('div', { className: 'lookhead' }, el('div', { className: 'lookheading' }, title, scope), sides, closeButton);
   const panel = el('div', { className: 'panel lookpanel', role: 'dialog' },
-    el('div', { className: 'lookhead' }, el('div', { className: 'lookheading' }, title, scope), sides, closeButton),
+    heading,
     el('div', { className: 'lookhead' }, find, materials.controls[0], lookChips, favLabel, pickButton),
-    status, grid, filters, el('div', { className: 'mapfoot' }, el('span', { textContent: 'Select to apply' }), cancel));
+    status, grid, filters, el('div', { className: 'mapfoot' }, footText, cancel));
   const summarize = () => {
     const check = [...filters.querySelectorAll('label:not([hidden])')].filter(l => l.querySelector('input')?.checked);
     filterValue.textContent = [setting.value || 'Every setting', ...check.map(l => l.textContent.trim()), sizePick.selectedOptions[0].textContent].join(' · ');
@@ -162,11 +165,12 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
   new MutationObserver(summarize).observe(setting, { childList: true });
   panel.setAttribute('aria-modal', 'true');
   const box = el('div', { className: 'modal lookpicker', hidden: true }, panel);
+  const preview = createMaterialPreview({ panel, box, heading, scope, footText, cancel, pickButton, close });
   document.body.append(box);
   box.addEventListener('pointerdown', e => { if (e.target === box) close(); });
   closeButton.onclick = () => close();
   pickButton.onclick = () => {
-    const s = spec, onPick = side === 'materials' ? s?.materials?.onPick : s?.onPick;
+    const s = spec, onPick = side === 'materials' ? (s?.materials?.direct ? preview.onPick() : s?.materials?.onPick) : s?.onPick;
     close(); onPick?.();
   };
   for (const control of [setting, favOnly, fullOnly]) control.addEventListener('change', () => render());
@@ -183,7 +187,7 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
     sides.hidden = !(spec.items && spec.materials);
     title.textContent = looks ? spec.title : spec.materials.title;
     const trims = spec.materials?.scope?.endsWith('.trim');
-    scope.textContent = trims ? 'Trims only' : looks ? spec.faces ? 'Selected face only' : spec.kind === 'wall'
+    scope.textContent = looks && spec.lookScope ? spec.lookScope : trims ? 'Trims only' : looks ? spec.faces ? 'Selected face only' : spec.kind === 'wall'
       ? spec.saved ? 'Whole wall · Both faces, trims, body and mapping' : 'Whole wall · Both faces' : 'Whole piece'
       : spec.materials.on === 'paint' ? 'Paint brush' : spec.kind === 'slot' ? 'Material slot'
         : spec.materials.scope?.endsWith('.surface') ? 'Surface only · Trims stay in place' : spec.materials.zoneWords;
@@ -305,8 +309,16 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
     grid.replaceChildren();
     if (savedCards.length) grid.append(groupHead('Yours', savedCards.length), ...savedCards.map(c => c.button), groupHead("The game's", list.length));
     grid.append(...cards.slice(savedCards.length).map(c => c.button));
-    if (spec.saved && lookChip === 'mine' && !savedCards.length)
-      grid.append(el('div', { className: 'lookempty', textContent: savedRows?.length ? 'None of your looks matches: clear the find box or a filter.' : savedRows ? MINE_LOOKS_EMPTY : 'Reading your looks…' }));
+    if (spec.saved && lookChip === 'mine' && !savedCards.length) {
+      const empty = el('div', { className: 'lookempty', textContent: savedRows?.length ? 'None of your looks match these filters.' : savedRows ? MINE_LOOKS_EMPTY : 'Reading your looks…' });
+      if (spec.onMaterials && savedRows) empty.append(el('button', { type: 'button', className: 'textbutton',
+        textContent: 'Browse my materials', onclick: () => {
+          const next = spec.onMaterials, search = find.value;
+          close();
+          next(search);
+        } }));
+      grid.append(empty);
+    }
     else if (!cards.length) grid.append(el('div', { className: 'lookempty', textContent: spec.faces ? 'No face of a look matches.' : 'No look of this kind matches.' }));
     for (const c of cards) {
       if (c.state === 'none' && kept?.has(c.pk)) showPicture(c, `/library/pictures/${c.pk}.png`);
@@ -317,7 +329,7 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
   }
 
   function progress() {
-    if (!spec) return;
+    if (!spec?.items) return;
     const all = spec.items.length, missing = all - spec.items.filter(e => {
       const pk = pictureKey(spec.kind, e, spec.sample);
       return kept?.has(pk) || failed.has(pk);
@@ -354,12 +366,14 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
     if (c.state !== 'none' || kept?.has(c.pk)) { work(); return; }
     working = true;
     c.picture.firstChild?.classList?.add('busy');
-    const kind = spec.kind, sample = spec.sample;
+    const request = spec, kind = spec.kind, sample = spec.sample;
     try {
       const job = await (c.entry.saved ? spec.saved.prepare(c.entry.saved) : prepare(kind, c.entry, sampleOf(c.entry, sample)));
+      if (request !== spec) { job?.dispose?.(); return; }
       if (!job) throw Error('no sample');
       toPaint.push({ c, job });
     } catch {
+      if (request !== spec) return;
       failed.add(c.pk); c.state = 'failed';
       c.picture.replaceChildren(el('span', { className: 'lookwait', textContent: 'No picture: its donor could not be read' }));
       working = false; progress(); work();
@@ -405,7 +419,7 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
     if (!spec) return;
     const inFind = e.target === find;
     if (e.key === 'Escape') {
-      if (inFind && find.value) { find.value = ''; render(); } else close();
+      if (!spec.materials?.direct && inFind && find.value) { find.value = ''; render(); } else close();
       e.preventDefault(); e.stopPropagation(); return;
     }
     if (e.target.matches('select')) return;
@@ -428,16 +442,18 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
         e.preventDefault(); return;
       }
     }
-    if ((e.key === 'i' || e.key === 'I') && !inFind && !e.ctrlKey && !e.metaKey && !e.altKey) { pickButton.click(); e.preventDefault(); }
+    if (!pickButton.hidden && (e.key === 'i' || e.key === 'I') && !inFind && !e.ctrlKey && !e.metaKey && !e.altKey) { pickButton.click(); e.preventDefault(); }
   });
 
   // `next.materials` (the Materials side, material_picker.js: { title, on, list, prepare, project, current, here,
   // zoneWords, does, noun, onChoose, onPick }); `next.entries` left out: the Materials side alone; `next.side`: the
   // side to open on (else the last used)
   function open(next) {
+    if (spec) close();
     const items = next.entries ? (next.faces ? faceItems(next.entries) : next.entries) : null;
     spec = { ...next, used: next.used ?? new Set(), items, materials: next.materials ?? null };
-    find.value = ''; favOnly.checked = false; fullOnly.checked = false;
+    find.value = next.search ?? ''; favOnly.checked = false; fullOnly.checked = false;
+    setting.value = '';
     cards = []; queue.length = 0; toPaint.length = 0; seen.clear(); working = false; focusIndex = -1;
     sideCounts.looks.textContent = items ? items.length.toLocaleString() : '';
     sideCounts.materials.textContent = '';
@@ -453,16 +469,20 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
     }
     if (spec.materials) {
       materials.open({ ...spec.materials, close: () => close(),
+                       ...(spec.materials.direct ? { onSelect: preview.preview, mark: preview.mark } : {}),
                        onCount: count => { sideCounts.materials.textContent = count.toLocaleString(); } });
     }
     side = next.side ?? sideOf(Boolean(items), Boolean(spec.materials), recall(SIDE));
     box.hidden = false;
     showSide(side);
+    preview.start(spec.materials);
     if (items) loadKept().then(() => { if (side === 'looks') render(); });
     setTimeout(() => find.focus(), 0);
   }
   function close() {
     if (!spec) return;
+    preview.stop();
+    for (const { job } of toPaint) job.dispose?.();
     for (const c of cards) observer.unobserve(c.button);
     if (spec.materials) materials.close();
     spec = null; cards = []; queue.length = 0; toPaint.length = 0; seen.clear(); working = false;

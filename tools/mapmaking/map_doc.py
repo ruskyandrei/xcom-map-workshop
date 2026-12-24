@@ -207,7 +207,8 @@ class Doc:
         `cap` adds a coping that breaks with the wall. Give height and optional overhang on each face,
         start and end extensions in game units, for example {'height': 12, 'overhang': 5, 'end': 6}.
         `durability` is 'default', 'indestructible' or 1 to 2147483647 HP per fragment. `materials`: game materials
-        on its zones by path, {'A': path, 'B.band': path, 'A.trim': path, 'trim': path, 'inside': path}
+        on its zones by path, {'A': path, 'B.band': path, 'A.trim': path, 'trim': path, 'inside': path}.
+        Use {'both': path} or {'both': {'asset': id, 'revision': n}} for both faces. Named bands and trims stay
         (piece_sources.zoned: a face's surface and band, a face's trims alone, the wall's top and the trims no face
         names, the faces a break shows; the look's own stays where none is named). `trims`: each face's trims apart
         from what it shows, {'A': 'none'} (none: the face flat from foot to top), a side of its own look ('A', 'B') or
@@ -230,8 +231,8 @@ class Doc:
              materials=None):
         """A floor or roof made from numbers in a slab look: sx by sy from its corner (x, y), from z + z0 to z + z1.
         `holes`: [{x0, x1, y0, y1}] in it. `durability` is 'default', 'indestructible' or 1 to 2147483647 HP
-        per fragment. Custom HP lets a held slab break in battle. `materials`: game materials on its 'top' (with its
-        edges) and 'underside' by path (piece_sources.zoned).
+        per fragment. Custom HP lets a held slab break in battle. Use `materials` on 'top' (with its edges)
+        or 'underside' with a game path or {'asset': id, 'revision': n} (piece_sources.zoned).
         Restaurant wood starts clean even on a
         single large slab. Copy an original piece with `piece` to keep its painted scorch marks."""
         box = [0, sx, 0, sy, z0, z1]
@@ -242,7 +243,7 @@ class Doc:
     def ground(self, look, shape, x, y, z, sx, sy, z0=-5, z1=3, tag='ground', mapping=None, deg=0, extra=None, flags=None,
                materials=None):
         """Ground made from numbers in a ground look: a `shape` ('patch' is a flat one) sx by sy from its corner.
-        `materials`: a game material on its 'top' (its sides too) by path (piece_sources.zoned)."""
+        Use `materials` on 'top' (including sides) with a game path or {'asset': id, 'revision': n}."""
         box = [0, sx, 0, sy, z0, z1]
         generated = ground_record(look, box, shape, mapping, extra, materials, tag)
         return self._made(look, generated, x, y, z, deg, tag, flags=flags, box=box)

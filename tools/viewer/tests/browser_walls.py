@@ -875,6 +875,16 @@ def check_free_floor_tiles(page):
     assert sorted(grid['edges']) == sorted('%d,%d' % (i, j) for i, j, _ in want['part']), (grid, want)
     note = page.locator('#tileNote').inner_text()
     assert note.startswith('%d floor tile' % n) and ('%d in part: no floor' % m) in note, note
+    # Reset to plain keeps a free floor's role and exact extents. A slab without its floor identifier is a roof.
+    assert page.locator('#slabMaterial').is_enabled()
+    page.locator('#slabLookPlain').click()
+    page.wait_for_function('old => viewer.gizmo.active && viewer.gizmo.active !== old && viewer.isPlain(viewer.gizmo.active)',
+                           arg=slab, timeout=60000)
+    reset = page.evaluate('viewer.wallState(viewer.gizmo.active).generated.slab')
+    assert reset == dict(state['generated']['slab'], plain=True), reset
+    assert page.locator('#slabLookChange').inner_text().startswith('Floor')
+    page.evaluate('viewer.gizmo.undo()')
+    page.wait_for_function('id => !viewer.roots.get(id)?.userData.deleted && viewer.wallMeshReady(id)', arg=slab, timeout=30000)
     # turned 20 degrees about the vertical (EXP-90's E), a storey and a half lower so that its floor's break is one of
     # its own: its cursor floors stand in steps (made_cursors.steps), each floor of them over the steps' area, not
     # over the box round it

@@ -21,6 +21,7 @@ import { data, faceTemplates, geometryCache, groupIndex, lookPicker, lookPicking
 import { GROUND_LOOKS, groundLookOf } from './ground.js';
 import { catalogued, donorLook, entryForPiece, loadLooks, lookFromEntry, lookKey } from './looks.js';
 import { freeRequest, isFree } from './made_free.js';
+import { namedZones } from './made_materials.js';
 import { fromOf, stateOfRoot } from './piece_records.js';
 import { PAINT_CHANGE, paintTarget, floorPalette } from './surface_paint.js';
 import { recall, remember } from './storage.js';
@@ -123,7 +124,8 @@ export function createMadeLooksWiring({ $, applyWall, assetUrl, boundsOf, camera
   //  `materials` (zone_rows_wiring.js materialsFor: a zone of a made piece) gives it its Materials side too.
   //  (`side`: the side it opens on, 'looks' or 'materials'; else the one last used)
   //  `saved` (saved_look_wiring.js pickerSide: a made wall's whole look) gives its Looks side the user's saved looks.
-  async function openLookPicker(kind, { onChoose, title = null, sample = null, current = null, face = null, materials = null, side = null, saved = null, verb = null }) {
+  async function openLookPicker(kind, { onChoose, title = null, sample = null, current = null, face = null, materials = null,
+                                       side = null, saved = null, verb = null, onMaterials = null, lookScope = null }) {
     const list = await loadLooks(kind);
     if (list.error) { flashHint(`${list.error}: the editor asks again when the looks are opened again`); return; }
     stopWallDrawing(); stopPlacing();
@@ -136,7 +138,7 @@ export function createMadeLooksWiring({ $, applyWall, assetUrl, boundsOf, camera
       return need > thick + 1e-6 ? `Needs the wall ${units(need)} thick (it is ${units(thick)})` : null;
     });
     lookPicker.open({
-      kind, title: title ?? LOOK_TITLES[kind], entries: list.looks, used, current,
+      kind, title: title ?? LOOK_TITLES[kind], entries: list.looks, used, current, onMaterials, lookScope,
       sample: kind === 'ground' ? (sample ?? 'patch') : kind,
       verb: verb ?? (face ? `click to show it on face ${face.X === 'A' ? 1 : 2}` : 'click to give the piece this look'),
       ...(face ? { faces: true, faceWords, disabled: thin } : {}),
@@ -292,7 +294,8 @@ export function createMadeLooksWiring({ $, applyWall, assetUrl, boundsOf, camera
         // (a free-form piece keeps its extents and its form: its look and `plain` change, nothing else; plain, a wall
         // shows no other look on its faces either)
         delete numbers.plain;
-        if (look.plain) { numbers.plain = true; delete numbers.look; delete numbers.sides; }
+        // A plain upper floor keeps its floor identifier above. Without it a slab defaults to a roof.
+        if (look.plain) { numbers.plain = true; delete numbers.sides; delete numbers.materials; }
         const was = stateOfRoot(r.userData), broken = { ...(gen.blasts ? { blasts: gen.blasts, ...(gen.breaksFurther ? { breaksFurther: true } : {}) } : {}),
                                                      ...(gen.breaksInBattle === true ? { breaksInBattle: true } : {}),
                                                      ...(gen.posts === false ? { posts: false } : {}) };
@@ -435,25 +438,28 @@ export function createMadeLooksWiring({ $, applyWall, assetUrl, boundsOf, camera
     gizmo.joinLast(targets.length);
     flashHint(`${words}${targets.length > 1 ? ` (${targets.length} walls)` : ''} · Ctrl+Z puts it back`);
   }
-  // A made piece's Look row (B2): the look it is in, or none chosen (drawn plain; the Build makes it in its kind's default
-  // look and says so), Choose… and Plain.
-  function lookRow(kind, g, name, tool) {
+  // A game look supplies the base under any materials already applied. A saved look supplies its own materials too.
+  const lookWords = { wall: 'Set faces, trims and body together', slab: 'Set top, edges and underside', ground: 'Use a game terrain preset' };
+  function lookRow(kind, g, name, tool, onMaterials) {
     const plain = isPlain(g), el = $(`${kind}LookName`);
     el.textContent = plain ? 'Look: none chosen' : `Look: ${name}`;
-    el.title = plain ? `Drawn plain until a look is chosen; the Build makes it in ${name}, its kind's default look, and says so` : name;
-    el.classList.toggle('warn', plain);
-    if ($(`${kind}LookChange`)) $(`${kind}LookChange`).disabled = !tool;
+    el.title = name;
+    el.closest('.lookrow').hidden = plain;
+    const button = $(`${kind}LookChange`), custom = !plain && namedZones(g).length > 0;
+    $(`${kind}Scope`).textContent = custom ? 'Game looks keep your materials' : lookWords[kind];
+    button.disabled = !tool;
+    button.onclick = () => {
+      const root = madeRoot(selected);
+      if (!root) return;
+      const wall = kind === 'wall';
+      const lookScope = custom ? (wall ? 'Game looks keep your materials. Saved looks replace them.' : 'Keeps your applied materials') : null;
+      openLookPicker(kind, { onChoose: look => setMadeLook(root, kind, look), current: madeLookKey(root, kind), onMaterials, lookScope,
+                             saved: wall ? savedSide(root) : null, sample: g.ground?.shape ?? null });
+    };
     $(`${kind}LookPlain`).disabled = !tool || plain;
   }
   for (const kind of ['wall', 'slab', 'ground'])
     $(`${kind}LookPlain`).onclick = () => { const root = madeRoot(selected); if (root) setMadeLook(root, kind, plainLook(kind, root.userData.source.added.generated[kind])); };
-  $('wallLookChange').onclick = () => { const root = madeRoot(selected); if (root) openLookPicker('wall', { onChoose: look => setMadeLook(root, 'wall', look), current: madeLookKey(root, 'wall'), saved: savedSide(root) }); };
-  $('slabLookChange').onclick = () => { const root = madeRoot(selected); if (root) openLookPicker('slab', { onChoose: look => setMadeLook(root, 'slab', look), current: madeLookKey(root, 'slab') }); };
-  $('groundLookChange').onclick = () => {
-    const root = madeRoot(selected);
-    if (root) openLookPicker('ground', { onChoose: look => setMadeLook(root, 'ground', look), current: madeLookKey(root, 'ground'),
-                                         sample: root.userData.source.added.generated.ground?.shape ?? 'patch' });
-  };
 
   return { changeWallFaces: changeFaces, closeLookPicker, faceTemplate, loadFaceTemplates, lookPickAt, lookRow, lookTargets, matchFace,
            openLookPicker, prepareSample, samplePainter, setMadeLook, setWallFace, startLookPick, stopLookPick, storedLook, wantFaceTemplate };

@@ -83,9 +83,9 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
    finds the looks of made walls, floors and ground. `mapmaker looks material brick --tiles` searches every
    material of the game's maps by its path, with its repeat and whether the game draws it on a plain or a
    fracturing piece (`--on fracturing`, `--setting <words>`), from an index the workspace's server makes once
-   (`mapmaker looks material --scan`, about a minute). A made wall, floor or ground takes a look, and can name a
-   game material by its path on a zone of it (a face, its band, the trim, a top): `mapmaker looks material brick
-   --on wall` lists those the Build puts there ([materials by name](references/pieces.md#game-materials-by-name)).
+   (`mapmaker looks material --scan`, about a minute). Use the [material change](references/pieces.md#game-materials-by-name)
+   directly on a plain piece. Choose `both` for both wall faces, `A` or `B` for one, or `top` for a floor,
+   roof or ground shape. `mapmaker looks material brick --on wall` lists compatible game materials.
    On a New map, inspect its editable floor with `mapmaker paint inspect <key> added:starter-ground --json`.
    For the original planes of an older LWR map, see [starter ground](references/ground.md#paint-the-original-new-map-ground).
    To [paint patches, blocks or slopes](references/ground.md#paint-a-ground-patch),

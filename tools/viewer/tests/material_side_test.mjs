@@ -5,9 +5,10 @@
 // Python side, so no case file is shared.
 // Run: node tools/viewer/tests/material_side_test.mjs
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { cardWords, CHIPS, groupsOf, MINE_EMPTY, mineRows, OPEN_UNDER, pointerWords, samplePictureKey, sampleUvs, settingsOf, shownRows,
          statusWords } from '../web/material_side.js';
-import { lowered, pieceZones, settable, later, warnOf, withZoneMapping, withZoneMaterial, ZONE_ROWS, zoneHeights, zoneRows } from '../web/zone_rows.js';
+import { lowered, pieceZones, settable, later, warnOf, withPieceMaterial, withZoneMapping, withZoneMaterial, ZONE_ROWS, zoneHeights, zoneRows } from '../web/zone_rows.js';
 import { assetZone, setTrims, setZone, strippedRequest, zoneOf } from '../web/made_materials.js';
 
 const row = (path, kind, more = {}) => ({ path, name: path.split('.').at(-1), kind, tags: ['City'], tiling: 'tiles', repeat: [192, 192],
@@ -202,6 +203,44 @@ const slab = { kind: 'fracSlab', version: 4, slab: { free: 1, x0: 0, x1: 192, y0
 let slabNamed = withZoneMaterial(slab, 'top', 'P.Stone_A').generated;
 slabNamed = withZoneMaterial(slabNamed, 'underside', 'P.Brick_A').generated;
 assert.deepEqual(strippedRequest(slabNamed), slab);
+// Direct application is safe to preview without editing the caller's numbers. Older tile-sized
+// pieces gain explicit dimensions, while free pieces keep their exact shape and base look.
+const sand = { asset: 'sand', revision: 2 };
+for (const { request, key, zone, z } of JSON.parse(readFileSync(new URL('./material_apply_cases.json', import.meta.url)))) {
+  const { generated } = withPieceMaterial(request, zone, sand);
+  const n = generated[key];
+  assert.deepEqual([n.z0, n.z1], z);
+  assert.equal(n.plain, undefined);
+  assert.deepEqual(n.look, request[key].look);
+  if (key === 'wall') assert.deepEqual([n.y0, n.y1], [-8, 8]);
+  for (const part of zone === 'both' ? ['A.surface', 'B.surface'] : [zone])
+    assert.deepEqual(zoneOf(generated, part).material, sand);
+}
+const bare = { kind: 'fracWall', version: 4, wall: { x0: 0, x1: 192, seed: 4, openings: [] }, posts: false };
+const twoFaces = withPieceMaterial(bare, 'both', sand).generated;
+assert.equal(twoFaces.version, 5);
+assert.equal(twoFaces.wall.plain, undefined);
+assert.equal(twoFaces.posts, false);
+assert.equal(bare.wall.sides, undefined);
+for (const face of ['A.surface', 'B.surface']) assert.deepEqual(zoneOf(twoFaces, face).material, sand);
+const single = withPieceMaterial(twoFaces, 'B.surface', 'P.Brick_A').generated;
+assert.deepEqual(zoneOf(single, 'A.surface').material, sand);
+assert.equal(zoneOf(single, 'B.surface').material.game, 'P.Brick_A');
+assert.deepEqual(strippedRequest(withPieceMaterial(mine, 'both', sand).generated), wall());
+assert.deepEqual(zoneOf(withPieceMaterial(mine, 'both', sand).generated, 'A.band'), zoneOf(mine, 'A.band'));
+for (const look of ['floor', 'roof']) {
+  const original = { ...slab, slab: { ...slab.slab, look, x1: 111.11, z1: 1.234 } };
+  const plain = { ...original, slab: { ...original.slab, plain: true } };
+  assert.deepEqual(strippedRequest(withPieceMaterial(plain, 'top', sand).generated), original);
+  assert.equal(plain.slab.plain, true);
+}
+const ground = { kind: 'ground', version: 3, ground: { shape: 'block', x0: 0, y0: 0, x1: 96, y1: 96, height: 64 } };
+const block = withPieceMaterial(ground, 'top', 'P.Sand').generated;
+assert.equal(block.ground.plain, undefined);
+assert.equal(block.version, 5);
+assert.equal(block.ground.z1 - block.ground.z0, 64);
+assert.equal(zoneOf(block, 'top').material.game, 'P.Sand');
+assert.equal(withPieceMaterial(ground, 'both', sand).problem.code, 'zone-unknown');
 // a look id's zones: its kind's table (every slab and ground look id shares one)
 assert.ok(pieceZones('fracSlab', slab.slab, null)?.top?.length);
 assert.equal(pieceZones('fracWall', wall().wall, null), null);      // (a donor look not read yet)

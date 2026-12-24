@@ -32,6 +32,7 @@ import { slabFloorTiles, slabOutline, slabSteps, slabTurned } from './floors.js'
 import { scaleMarker } from './lights_view.js';
 import { tileCorner } from './map_grid.js';
 import { freeBox, freeMesh, freeRequest, freeSizeWords, isFree, movedFreeHole, resizedFace, toolFree, zoneKey, zoneMaterials } from './made_free.js';
+import { isPlain } from './made_requests.js';
 import { moveWords, stepped, stepsOf, stepWords } from './snap_steps.js';
 import { targetKey } from './project.js';
 import { blastQuery, facedMaterials, madeBounds, madeSlabNumbers, madeWallNumbers, movedOpening, OPENING as GAP, openingParts,
@@ -46,10 +47,10 @@ import { texturePaint } from './texture_paint.js';
 import { pagesFor } from './paint_palette.js';
 import { madeShellShape } from './made_shells.js';
 
-export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, controls, editChanged, flashHint, gizmo, painting,
+export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, controls, drawLook, editChanged, flashHint, gizmo, painting,
                                     gltfLoader, groundPanel, HANDLE_PICK, libraryTemplate, material, materialCache,
                                     materialKey, preparePaintMaterials, releasePaintMaterials, movedMatrix, partsOf,
-                                    pickables, projector, rayAt, refreshHighlight, renderer, restingHint, sceneChanged,
+                                    pickables, projector, rayAt, refreshHighlight, refreshMadePanel, renderer, restingHint, sceneChanged,
                                     select, showPop, slabPanel, startWallDraw, track, volumeHint, wallPanel, world, zoneAnswer }) {
   // ---- made walls (custom geometry plan, stage M1; walls.js is the pure part). The Build menu's Wall draws a wall
   // (made_drawing.js): press on the ground at one end, drag along a tile line, release (Shift keeps drawing, Esc
@@ -180,7 +181,8 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
   // A piece naming game materials on its zones takes them in their slots (zoneAnswers, made_zone_wiring.js), its look's
   // own kept beside (o.lookMaterials) for a zone that names none any more.
   function facedKeys(o, generated) {
-    if (!isFree(generated) || generated.wall?.plain) return null;
+    if (isPlain(generated)) return o.plainMaterials !== o.materials ? o.plainMaterials : null;
+    if (!isFree(generated)) return o.lookMaterials !== o.materials ? o.lookMaterials : null;
     const look = o.lookMaterials ?? o.materials, zones = zoneAnswers.get(zoneKey(generated)) ?? null;
     let keys = look;
     if (generated.kind === 'fracWall') {
@@ -192,10 +194,22 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
     keys = zoneMaterials(keys, zones);
     return JSON.stringify(keys) === JSON.stringify(o.materials) ? null : keys;
   }
+  // Preview the Build's mesh and slot choices, including joins and UVs, without writing the
+  // piece or its history. drawLook keeps the previous drawing and invalidates late loads when
+  // the preview ends. A shallow copy keeps facedKeys' lookMaterials out of the document too.
+  function previewMade(root, state) {
+    if (!state) return drawLook(root, { draw: 'whole' }, true);
+    const o = { ...root.userData.source }, g = state.generated;
+    const mesh = madeMesh(o, g, root.userData.joins?.ends, state, root.userData.joins?.posts);
+    // A painted piece can only keep its existing base. Its extra slots carry the paint pages.
+    const materials = state.surfacePaint ? o.materials : facedKeys(o, g) ?? o.materials;
+    return drawLook(root, { draw: 'look', look: { look: 'mesh', mesh, materials } }, true);
+  }
   // Resolve the very same mesh as applyWall before accepting an expensive brush edit. A limit
   // refusal leaves the last valid state and undo history intact.
   const prepared = new Map();
-  const groundKeys = (o, g) => zoneMaterials(o.lookMaterials ??= o.materials, zoneAnswers.get(zoneKey(g)));
+  const groundKeys = (o, g) => isPlain(g) ? o.plainMaterials ?? o.materials
+    : zoneMaterials(o.lookMaterials ??= o.materials, zoneAnswers.get(zoneKey(g)));
   async function preparePaint(root, state) {
     const o = root.userData.source;
     const zones = zoneKey(state.generated);
@@ -280,7 +294,10 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
     if (root.userData.wallToken !== token) return;
     if (keys) o.materials = keys;
     root.userData.failedMesh = null;
-    const old = root.userData.parts, materials = fresher ?? old.map(p => p.userData.baseMaterial);
+    // A previous committed edit can finish loading while its next preview is on screen.
+    // Update the drawing behind the preview so cancelling reveals the committed state.
+    const covered = root.userData.wholeLook;
+    const old = covered?.parts ?? root.userData.parts, materials = fresher ?? old.map(p => p.userData.baseMaterial);
     const fresh = base.scene.clone(true), parts = [];
     fresh.traverse(child => { if (child.isMesh) parts.push(child); });
     parts.forEach((part, i) => {
@@ -288,21 +305,26 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
       Object.assign(part.userData, { baseMaterial: part.material, objectId: o.id });
       part.castShadow = !part.material.transparent; part.receiveShadow = true;
     });
-    root.clear();
-    for (const child of [...fresh.children]) root.add(child);
-    root.userData.parts = parts;
+    if (covered) {
+      covered.children = [...fresh.children];
+      covered.parts = parts;
+    } else {
+      root.clear();
+      for (const child of [...fresh.children]) root.add(child);
+      root.userData.parts = parts;
+      const gone = new Set(old);
+      pickables.splice(0, pickables.length, ...pickables.filter(p => !gone.has(p)), ...(roots.get(o.id) === root ? parts : []));
+    }
     // (the made mesh it drew before leaves the cache when no piece draws it: a drag passes through many, each a whole
     // wall's; undo asks the server again, which keeps its recent answers)
     root.userData.drawnMesh = key;
     if (was !== key) releasePaint(was, data.meshes);
     if (was && was !== key && was.startsWith('made:') && ![...roots.values()].some(r => r.userData.source.mesh === was || r.userData.drawnMesh === was))
       geometryCache.delete(was);
-    const gone = new Set(old);
-    pickables.splice(0, pickables.length, ...pickables.filter(p => !gone.has(p)), ...(roots.get(o.id) === root ? parts : []));
     root.updateMatrixWorld(true);
     sceneChanged();
-    if (selected === o.id && state.generated.kind === 'shell') { refreshHighlight(root); return; }
-    if (selected === o.id) { refreshHighlight(root); (isMadeGround(o) ? groundPanel : isMadeSlab(o) ? slabPanel : wallPanel)(root); }
+    if (selected === o.id) refreshHighlight(root);
+    if (isMade(o)) refreshMadePanel(root);
   }
   // One undo step from `before` to `after` (states), the piece picked again each way.
   function setWall(root, after, before) {
@@ -866,7 +888,7 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
 
   return { applyWall, applyWallSoon, cancelPointDrag, changeWall, dropQueuedWall, endWallDrag, handleWall,
            hoverWallHandle, isMade, isMadeGround, isMadeSlab, isMadeWall, lookWall, madeRoot, madeWallRoot,
-           moveWallDrag, placePointGizmo, pointGizmo, preparePaint, refreshJoins, releaseRockPoint, rockCorners, seedPointsOf, setWall,
+           moveWallDrag, placePointGizmo, pointGizmo, preparePaint, previewMade, refreshJoins, releaseRockPoint, rockCorners, seedPointsOf, setWall,
            slabStepsOf, slabTilesOf, startWallDrag, updateWallHandles, wallHandleNear, wallHandlePoint,
            wallHandlesNow, wallLookOf, wallPiecesWords, wallState, wallTemplate };
 }

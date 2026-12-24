@@ -366,23 +366,33 @@ export function createMadeMapping({ $, applyWall, applyWallSoon, camera, changeW
   faceFill.renderOrder = 7; faceFill.raycast = () => {}; faceFill.frustumCulled = false;
   const faceLayer = new THREE.Group(); faceLayer.visible = false; faceLayer.add(faceLine, faceFill); world.add(faceLayer);
   let faceShown = null;       // { roots, X }
-  function showFace(list, X) {
-    faceShown = list?.length && X ? { roots: list.slice(0, FACE_WALLS), X } : null;
+  function showFace(list, X, { material = false, previewing = false } = {}) {
+    faceShown = list?.length && X ? { roots: list, sides: X === 'both' ? ['A', 'B'] : [X], material } : null;
+    faceFill.visible = !previewing;
+    if (faceShown) {
+      const count = list.length * faceShown.sides.length;
+      for (const [mesh, size] of [[faceLine, 8], [faceFill, 6]]) {
+        if (mesh.geometry.attributes.position.count >= count * size) continue;
+        mesh.geometry.dispose();
+        mesh.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * size * 3), 3));
+      }
+    }
     updateFaceOutline();
   }
   function updateFaceOutline() {
-    faceLayer.visible = Boolean(faceShown) && !texturePicked && !textureDrag;
+    faceLayer.visible = Boolean(faceShown) && (!texturePicked || faceShown.material) && !textureDrag;
     if (!faceLayer.visible) return;
     const at = faceLine.geometry.attributes.position, fill = faceFill.geometry.attributes.position;
     let k = 0, f = 0;
-    for (const root of faceShown.roots) {
+    for (const root of faceShown.roots) for (const X of faceShown.sides) {
       if (root.userData.deleted) continue;
-      const g = freeRequest(root.userData.source.added.generated), n = g.wall, picked = { role: 'faces', side: faceShown.X === 'A' ? 'y1' : 'y0' };
-      const plane = surfacePlane('fracWall', n, picked);
+      const g = freeRequest(root.userData.source.added.generated), n = g.wall ?? g.slab ?? g.ground;
+      const picked = X === 'top' ? { role: 'top' } : { role: 'faces', side: X === 'A' ? 'y1' : 'y0' };
+      const plane = surfacePlane(g.kind, n, picked);
       if (!plane) continue;
       root.updateMatrixWorld(true);
       const corners = [];
-      for (const [p, q] of rectangle(plane, surfaceExtent('fracWall', n, 'faces'))) {
+      for (const [p, q] of rectangle(plane, surfaceExtent(g.kind, n, picked.role))) {
         const a = new THREE.Vector3(p[0], p[2], p[1]).applyMatrix4(root.matrixWorld), b = new THREE.Vector3(q[0], q[2], q[1]).applyMatrix4(root.matrixWorld);
         at.setXYZ(k++, a.x, a.y, a.z); at.setXYZ(k++, b.x, b.y, b.z);
         corners.push(a);
@@ -396,7 +406,7 @@ export function createMadeMapping({ $, applyWall, applyWallSoon, camera, changeW
   function updateTextureHandles() {
     updateFaceOutline();
     const root = textureDrag?.root ?? syncPicked();
-    layer.visible = Boolean(root && (textureDrag || texturePicked)) && !gizmo.controls.dragging;
+    layer.visible = Boolean(root && (textureDrag || texturePicked)) && !gizmo.controls.dragging && !faceShown?.material;
     if (!layer.visible) { if (hover) hoverTextureHandle(null); return; }
     const h = handlesNow(root), at = outline.geometry.attributes.position;
     for (let i = 0; i < 12; i++) {

@@ -2206,6 +2206,31 @@ body:has(.builder-size .warn) .builder-problems { bottom: 110px; }
 .lookpanel .lookfilters select { min-width: 0; max-width: 45%; }
 .lookpanel .lookstatus { font-size: 12px; }
 .lookpanel .mapfoot { border-top: 1px solid var(--line); padding-top: 7px; }
+.lookempty:has(button) { grid-column: 1 / -1; max-width: 440px; display: grid; gap: 12px; justify-items: start; }
+.lookempty button.textbutton { background: var(--accent-bg); border-color: #5aa69f; color: var(--accent-text); padding: 7px 10px; font-size: 13px; }
+/* The direct material chooser leaves the actual piece visible. Move the panel across
+   the view without dismissing the preview or losing the current search. */
+.lookpicker.directmaterial { justify-content: flex-end; padding: 10px; background: none; }
+.lookpicker.directmaterial.dockleft { justify-content: flex-start; }
+body:has(.directmaterial:not([hidden])) [data-inspector] { visibility: hidden; }
+.directmaterial .lookpanel { width: clamp(362px, 38vw, 560px); max-width: 100%; height: 100%; overflow-y: auto; }
+.directmaterial .lookhead .icon { margin: 0; }
+.directmaterial .lookhead input[type=search] { flex: 1 1 145px; min-width: 130px; }
+.directmaterial .lookstatus { flex: none; line-height: 1.45; }
+.directmaterial .lookempty { grid-column: 1 / -1; padding: 12px 4px; }
+.directmaterial .materialtarget { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.directmaterial .lookgrid { min-height: 106px; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--lookw) * .57)), 1fr)); gap: 8px; }
+.directmaterial .matcard .lookpic { height: min(16vh, calc(var(--lookh) * .6)); aspect-ratio: auto; }
+.directmaterial .matcard > :is(.lookline, small) { max-width: 100%; width: 100%; }
+.directmaterial .matcard.pendingmaterial { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--accent-bg); }
+.directmaterial .mapfoot { position: sticky; bottom: -14px; background: #19262e; padding: 9px 0; z-index: 1; }
+.directmaterial .mapfoot span { min-width: 0; overflow-wrap: anywhere; max-height: 5em; overflow: auto; }
+.directmaterial .mapfoot span.problem { color: var(--warn); }
+.directmaterial .mapfoot button.primary { color: #10282b; background: var(--accent); border-color: var(--accent); font-weight: 650; }
+@media (max-height: 610px) {
+  .directmaterial .lookpanel { padding: 8px; gap: 5px; }
+  .directmaterial .mapfoot { bottom: -8px; }
+}
 #lookKeeps .check img { width: 36px; height: 36px; border-radius: 4px; }
 #lookKeeps .fold { padding-inline: 8px; }
 #lookRefs:not(:empty) { background: var(--accent-bg); color: var(--accent-text); padding: 9px; border-radius: 6px; }
@@ -2795,3 +2820,18 @@ button.weightrank:hover { background: #31434d; }
 #patchBody .patch-split { background: var(--warn); }
 #patchBody .patch-key { display: flex; justify-content: space-between; font-size: 12px; color: var(--accent-text); }
 #patchBody .patch-key span + span { color: var(--warn); }
+
+/* Made pieces offer a surface material and a whole look before the detailed controls, including while plain. */
+#inspector .finishrow { align-items: center; gap: 10px; color: #c0d0d9; font-size: 12px; line-height: 1.35; }
+#inspector .finishrow > button { min-height: 32px; min-width: 108px; padding-inline: 8px; }
+#inspector .finishrow > button.primary:hover:enabled { background: #9de2db; color: #10282b; }
+#inspector .finishvalue { flex: 1; min-width: 0; display: grid; gap: 5px; }
+#inspector .finishsample { display: flex; min-width: 0; align-items: center; gap: 7px; }
+#inspector .finishsample .facechip { width: 32px; height: 30px; background-size: cover; border-radius: 4px; }
+#inspector .finishsample .facetext strong { white-space: normal; overflow-wrap: anywhere; }
+#inspector .finishsample .facetext small { color: var(--muted); }
+#inspector .lightbox > .lookrow { flex-wrap: wrap; }
+#inspector .lightbox > .lookrow .lookname { flex-basis: 80px; }
+#inspector .lightbox > .lookrow .lookname.warn { color: var(--muted); }
+#inspector .lightbox .fold:has(.zonewarn.warn:not([hidden])) > summary .foldval { color: var(--warn); }
+#inspector .lightbox .fold:has(.zonewarn.warn:not([hidden])) > summary .foldval::before { content: '! '; }

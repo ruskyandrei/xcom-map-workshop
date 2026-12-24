@@ -88,7 +88,7 @@ export function createMaterialSide({ grid, find, setting, favOnly, picture: PICT
       el('span', { className: 'lookline' }, el('strong', { textContent: row.name }), star),
       el('small', { textContent: words.line }), ...(words.reason ? [el('small', { className: 'why', textContent: words.reason })] : []), tags);
     b.disabled = words.disabled;
-    b.title = words.title;
+    b.title = spec.onSelect && !words.disabled ? words.title.replace(/[^\n]+$/, 'Select to preview') : words.title;
     b.dataset.path = row.path;
     b.addEventListener('click', () => choose(row));
     b.addEventListener('mouseenter', () => { hovered = row; progress(); });
@@ -136,13 +136,21 @@ export function createMaterialSide({ grid, find, setting, favOnly, picture: PICT
       }
     }
     if (!groups.length) grid.append(el('div', { className: 'lookempty', textContent: favOnly.checked ? 'No favourite matches: star a card to keep it here.' : 'No material matches: clear the find box or a filter.' }));
+    spec.mark?.();
     progress();
   }
   function progress() {
     if (!spec) return;
-    if (hovered) { statusText.textContent = pointerWords(hovered, spec.here); showThem.hidden = true; return; }
-    if (!answer) { statusText.textContent = error ?? 'Reading the game\'s materials…'; showThem.hidden = true; return; }
+    if (hovered && !spec.direct) { statusText.textContent = pointerWords(hovered, spec.here); showThem.hidden = true; return; }
+    if (!answer) { statusText.textContent = spec.direct ? '' : error ?? 'Reading the game\'s materials…'; showThem.hidden = true; return; }
     const { offered, refused } = answer;
+    if (spec.direct) {
+      statusText.textContent = `${countShown().toLocaleString()} of ${offered.toLocaleString()} available`;
+      showThem.hidden = !refused;
+      showThem.textContent = refusedShown ? 'Hide unavailable' : `Show ${refused.toLocaleString()} unavailable`;
+      showThem.title = 'Unavailable materials are listed last with the reason for each.';
+      return;
+    }
     const drawable = shownCards.filter(c => c.row.status === 'offered');
     const done = drawable.filter(c => c.state === 'shown' || c.state === 'swatch' || kept?.has(c.pk) || failed.has(c.pk)).length;
     statusText.textContent = statusWords({ offered, refused, on: spec.on, shown: countShown(), refusedShown,
@@ -178,13 +186,16 @@ export function createMaterialSide({ grid, find, setting, favOnly, picture: PICT
     const c = queue.shift();
     if (!c) return;
     if (c.state !== 'none' || kept?.has(c.pk) || !shownCards.includes(c)) { seen.delete(c.pk); work(); return; }
+    const request = spec;
     working = true;
     c.picture.classList.add('busy');
     try {
       const job = await spec.prepare(c.row);
+      if (request !== spec) { job?.dispose?.(); return; }
       if (!job) throw Error('no sample');
       toPaint.push({ c, job });
     } catch {
+      if (request !== spec) return;
       failed.add(c.pk); c.picture.classList.remove('busy');
       working = false; progress(); work();
     }
@@ -213,6 +224,7 @@ export function createMaterialSide({ grid, find, setting, favOnly, picture: PICT
   // -- choosing
   function choose(row) {
     if (!spec || row.status !== 'offered') return;
+    if (spec.onSelect) { spec.onSelect(row); return; }
     const s = spec;
     s.close();
     s.onChoose(row);
@@ -258,6 +270,7 @@ export function createMaterialSide({ grid, find, setting, favOnly, picture: PICT
     render,
     close() {
       for (const c of shownCards) observer.unobserve(c.button);
+      for (const { job } of toPaint) job.dispose?.();
       spec = null; visible = false; shownCards = []; queue.length = 0; toPaint.length = 0; seen.clear(); working = false; cards.clear();
       if (drawnNow) hint(`${drawnNow} material picture${drawnNow === 1 ? '' : 's'} drawn and kept: next time they show at once`);
       drawnNow = 0;

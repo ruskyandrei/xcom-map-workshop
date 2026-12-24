@@ -806,11 +806,13 @@ gl_Position.z = gl_Position.w * 0.999999;`);
   // where it stands, when known ({ location, rotation }: a free-form piece's surface aligned to the world is drawn from
   // there; without it, made_handles.js asks for it again once the piece stands in the scene).
   function madeShape(template, generated, pose = null, surfacePaint = null) {
-    const shape = madeShapeOf(template, generated, pose, surfacePaint);
+    // A copied made piece already has materials by slot. Keep the donor's materials apart
+    // from the grey preview and named overrides so a later change can restore those slots.
+    const source = template.lookMaterials ? { ...template, materials: template.lookMaterials } : template;
+    const shape = madeShapeOf(source, generated, pose, surfacePaint);
     if (!isPlain(generated) || !shape.materials) return shape;
     const materials = shape.materials.map(m => (data.materials[m]?.render?.family === 'hidden' ? m : PLAIN_MATERIAL));
-    // The top gets its own page slots. Reset and Undo must still find the plain donor on the sides.
-    return { ...shape, materials, ...(generated.kind === 'ground' && { lookMaterials: materials }) };
+    return { ...shape, materials, plainMaterials: materials, lookMaterials: shape.lookMaterials ?? shape.materials };
   }
   // A made piece's mesh and materials from its numbers (walls.js madeWallShape and madeSlabShape, ground.js
   // madeGroundShape: the mesh record goes into the scene's meshes), or {} when the server can't draw them.

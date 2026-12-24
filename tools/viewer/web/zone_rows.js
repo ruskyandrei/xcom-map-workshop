@@ -13,7 +13,8 @@
 //
 // Here too: a piece's zones' slots from its look's zone table (pieceZones), a zone's mapping read and written
 // (zoneMapping, withZoneMapping) and the mapping the Build gives a zone that names none (lowered: the server's
-// answer's slotMapping or surfaces). Pure: it imports made_materials.js and made_zones.js.
+// answer's slotMapping or surfaces).
+import { freeRequest } from './made_free.js';
 import { assetOf, assetZone, bases, faceBase, faceTrims, gameZone, isEntry, LATER, MAPPING_ROLE, pathOf, setZone, STATUS_WORDS, trimsOf, ZONES,
          zoneOf } from './made_materials.js';
 import { ID_LOOK_ZONES, pieceSlots } from './made_zones.js';
@@ -142,6 +143,24 @@ export function withZoneMaterial(g, zone, path) {
   const was = zoneOf(g, zone);
   if (path && typeof path === 'object') return setZone(g, zone, assetZone(path.asset, path.revision));
   return setZone(g, zone, path === null ? null : gameZone(path, was?.mapping ?? null));
+}
+/** The direct picker and the individual rows make the same edit. A plain piece already has its
+ *  default donor. Keep that donor and all dimensions, and stop displaying it as plain as soon
+ *  as a material is assigned. A pair of faces is one new request, never two visible edits. */
+export const materialZones = scope => scope === 'both' ? ['A.surface', 'B.surface'] : [scope];
+export function withPieceMaterial(g, scope, path) {
+  let generated = freeRequest(g);
+  const key = { fracWall: 'wall', fracSlab: 'slab', ground: 'ground' }[g.kind];
+  if (path !== null && generated[key]?.plain) {
+    const { plain, ...numbers } = generated[key];
+    generated = { ...generated, [key]: numbers };
+  }
+  for (const zone of materialZones(scope)) {
+    const next = withZoneMaterial(generated, zone, path);
+    if (next.problem) return next;
+    generated = next.generated;
+  }
+  return { generated };
 }
 /** A zone's own mapping (uv_mapping's surface), or null. */
 export const zoneMapping = (g, zone) => zoneOf(g, zone)?.mapping ?? null;

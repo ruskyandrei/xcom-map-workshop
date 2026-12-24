@@ -106,12 +106,13 @@ The same `palette` option takes [custom ground pictures](ground.md#custom-ground
 Use `chart` for [scripted high ground](ground.md#scripted-high-ground).
 For a saved workspace prefab inspect its existing pieces so unrelated work survives.
 
-1. List actors with `mapmaker paint inspect "<name>" --prefab`. Then use
+1. List actors with `mapmaker paint inspect "<name>" --prefab --json`. Read their material zones in
+   `data.materials`. To inspect a painted patch use
    `mapmaker paint inspect "<name>" piece:<actor> --prefab --at 384 384 --json`.
-2. Use the same paint change list as for a map. Take `project`, revision and SHA-256 from this
-   prefab's `data.copy`, and use the exact `piece:<actor>` target. Only paint operations are allowed.
+2. Use the same `paint` or [`material`](pieces.md#game-materials-by-name) operations as for a map. Take
+   `project`, revision and SHA-256 from this prefab's `data.copy`, and use the exact `piece:<actor>` target.
 3. Review `mapmaker paint apply "<name>" <changes.json> --prefab --dry-run --json`.
-   Then run `mapmaker paint apply "<name>" <changes.json> --prefab` and inspect the saved patch again.
+   Then run `mapmaker paint apply "<name>" <changes.json> --prefab` and inspect the saved pieces again.
    An unsaved edit or a different revision blocks the write. Retry with the same operation name and
    contents after a lost answer. The change stays in the workspace library.
 

@@ -312,6 +312,27 @@ class SavedPrefab(Workspace):
             req['document'], req['clash'], req['expectedRevision'], req['require'])
         self.target = 'piece:' + self.doc['pieces'][0]['actor']
 
+    def test_material_on_a_saved_prefab_checks_scope_and_keeps_the_adjacent_piece(self):
+        row = self.mm('paint', 'inspect', self.id, '--prefab')['copy']
+        material = dict(asset='limewash', revision=1)
+        change = dict(op='material', target=self.target, zone='top', material=material)
+        changes = dict(format='mapmaker-changes', version=1, project=row['project'], operation='surface',
+                       copy=dict(sha256=row['sha256'], revision=row['revision']), changes=[change])
+        cmd = ('paint', 'apply', self.id, ef.write_list(self.home, changes), '--prefab')
+        self.assertTrue(self.mm(*cmd, '--dry-run')['changed'])
+        self.assertEqual(self.stand.prefabs.load(self.id), self.doc)
+        ef.write_list(self.home, dict(changes, changes=[change, dict(change, zone='both')]))
+        self.assertEqual(self.mm(*cmd, status=1)['code'], 'bad-material')
+        self.assertEqual(self.stand.prefabs.load(self.id), self.doc)
+        ef.write_list(self.home, changes)
+        self.assertTrue(self.mm(*cmd)['saved'])
+        self.assertTrue(self.mm(*cmd)['retried'])
+        expected = copy.deepcopy(self.doc['pieces'])
+        expected[0]['generated']['ground']['materials'] = dict(top=dict(material=material))
+        self.assertEqual(self.stand.prefabs.load(self.id)['pieces'], expected)
+        listing = self.mm('paint', 'inspect', self.id, '--prefab')
+        self.assertEqual(listing['materials'][self.target], dict(kind='ground', zones=dict(top='asset:limewash')))
+
     def test_saved_prefab_paint_join(self):
         metadata = self.mm('paint', 'inspect', self.id, '--prefab')
         row = metadata['copy']

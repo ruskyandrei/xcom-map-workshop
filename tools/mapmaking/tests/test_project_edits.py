@@ -809,6 +809,64 @@ class NamedMaterials(Editing):
     list names one on a wall's face and its band and clears one, inspect names them, the record is the compiler's
     form, a zone the piece has not is refused with nothing written, and a generator's wall takes materials=."""
 
+    def test_plain_pieces_take_a_material_without_an_intermediate_look(self):
+        doc = self.now()[0]
+        wall = next(r for r in doc['added'] if r['id'] == WALL)
+        n = wall['generated']['wall']
+        n.pop('look')
+        n.update(plain=True, x1=411.36, z0=-23.125)
+        fixture = Path(__file__).resolve().parents[2] / 'viewer' / 'tests' / 'material_apply_cases.json'
+        cases = json.loads(fixture.read_bytes())
+        others = [ef.crate(10 + i, [0, 3000 + i * 96, -32], generated=c['request']) for i, c in enumerate(cases)]
+        doc['added'].extend(others)
+        self.stand.projects.store.save(self.id, project_edits.body_of(doc), doc['revision'])
+        before = self.now()[1]
+        sand = dict(asset='dune-sand', revision=1)
+        changes = [dict(op='material', target='added:' + WALL, material=sand, zone='both')]
+        changes.extend(dict(op='material', target='added:' + r['id'], material=sand, zone=c['zone'])
+                       for r, c in zip(others, cases))
+        path = ef.write_list(self.home, ef.change_list(self.ws, self.id, 'surfaces', changes))
+        code, answer = self.mm('patch', 'apply', 'depot', path, '--dry-run')
+        self.assertEqual(code, 0, answer)
+        self.assertTrue(answer['data']['changed'])
+        self.assertEqual(self.now()[1], before)
+        code, answer = self.mm('patch', 'apply', 'depot', path)
+        self.assertEqual(code, 0, answer)
+        records = {r['id']: r['generated'] for r in self.now()[0]['added'] if r.get('generated')}
+        sides = {x: dict(surface=dict(material=sand)) for x in 'AB'}
+        n.pop('plain')
+        self.assertEqual(records[WALL], dict(kind='fracWall', version=5, wall=dict(n, sides=sides)))
+        for r, case in zip(others, cases):
+            key = case['key']
+            saved = records[r['id']][key]
+            self.assertEqual([saved['z0'], saved['z1']], case['z'])
+            self.assertNotIn('plain', saved)
+            self.assertEqual(saved.get('look'), r['generated'][key].get('look'))
+            if key == 'wall':
+                self.assertEqual((saved['sides'], saved['y0'], saved['y1']), (sides, -8, 8))
+            else:
+                self.assertEqual(saved['materials'], dict(top=dict(material=sand)))
+        self.assertIn('both wall faces', change_lists.help_text())
+
+    def test_both_changes_only_the_surfaces_and_clears_them_together(self):
+        target, path = 'added:' + WALL, 'Brick.Materials.Brick_Brown'
+        band = dict(op='material', target=target, zone='A.band', material=path)
+        mapped = dict(band, zone='A', mapping=dict(mode='size', modeV='fit', u=192, v=192, world=True))
+        faces = dict(band, zone='both', material='Brick.Materials.Tan')
+        original = next(r['generated']['wall'] for r in self.now()[0]['added'] if r['id'] == WALL)
+        code, answer = self.apply([band, mapped, faces], 'two-faces')
+        self.assertEqual(code, 0, answer)
+        _, read = self.mm('inspect', 'depot', '--target', target)
+        self.assertEqual(read['data']['entries'][0]['materials'],
+                         {'A.surface': faces['material'], 'B.surface': faces['material'], 'A.band': path})
+        sides = read['data']['records'][0]['generated']['wall']['sides']
+        self.assertEqual(sides['A']['surface']['mapping'], mapped['mapping'])
+        self.assertNotIn('mapping', sides['B']['surface'])
+        code, answer = self.apply([dict(faces, material=None)], 'restore-faces')
+        self.assertEqual(code, 0, answer)
+        saved = next(r['generated']['wall'] for r in self.now()[0]['added'] if r['id'] == WALL)
+        self.assertEqual(saved, dict(original, sides=dict(A=dict(band=dict(material=dict(game=path))))))
+
     def test_a_zone_set_cleared_and_refused(self):
         brick, dado = 'Brick.Materials.Brick_Brown', 'TexLibrary_Surfaces.Materials.WallBrickD_Tan'
         code, answer = self.apply([dict(op='material', target='added:' + WALL, zone='A', material=brick),

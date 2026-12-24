@@ -202,13 +202,15 @@ Two traps, both reported by the Build:
 For a winding dirt path, [paint a ground patch](ground.md#paint-a-ground-patch) using
 its original look. A material assignment on the same zone prevents this paint operation.
 
-A made wall, floor, roof or ground shape takes its look's materials. It can also name any game material by its path
-(`Package.Group.Name`) on a zone, and the Build brings that material into the map from a map that holds it:
+A material covers part of a made piece. A wall look sets both faces, trims, body and mapping together.
+Apply a material directly to a plain wall, floor, roof or ground shape. Its other parts use the default look.
+On a styled piece the existing look stays in place. The Build brings a game material named by path
+(`Package.Group.Name`) from a map that holds it. A [picture material](materials-from-pictures.md) uses the same zones.
 
-- **A wall:** each face's surface (`A`, `B`), the band at its foot apart (`A.band`, `B.band`: naming the surface alone
-  takes the band too), each face's trims alone (`A.trim`, `B.trim`: its strips and the crown on its side, whichever
-  look they come from), the wall's top and the trims no face names (`trim`), and the inside faces a break shows
-  (`inside`, including jambs and sills around a hole). A baked build lights a break through the wall and
+- **Walls** take `both` for the two face surfaces or `A` and `B` for individual faces. Each face includes the
+  band at its foot unless you set `A.band` or `B.band` separately. Use `A.trim` and `B.trim` for the strips
+  and crown on each side, `trim` for the top and remaining trims, and `inside` for the faces a break shows
+  (including jambs and sills around a hole). A baked build lights a break through the wall and
   gives shaded cuts a little reflected light from that wall's exterior. The material uses its own repeat
   on each face. See [lighting](light-weather.md).
 - **A floor or roof:** its `top` (with its edges) and its `underside`.
@@ -223,27 +225,31 @@ of piece, and prefer one that tiles (its repeat shown):
 <!-- api -->
 ```python
 d = ctx.doc
-w = d.wall(look, x, y, z, 0, 384, materials={'A': 'Stucco.Materials.Stucco_DarkCream',
+w = d.wall(look, x, y, z, 0, 384, materials={'both': 'Stucco.Materials.Stucco_DarkCream',
                                              'A.band': {'game': 'Brick.Materials.Brick_Brown',
                                                         'mapping': {'mode': 'size', 'modeV': 'fit', 'u': 192, 'v': 192, 'world': True}},
                                              'trim': 'Brick.Materials.Brick_Brown'})
 f = d.slab(floor_look, x, y, z + 192, 384, 384, materials={'top': 'GroundCemetery.Materials.Grass_GreenYellow'})
 ```
 
-In a project, the change list's `material` operation sets one zone (`null` gives the look's own back):
+For an existing piece use a `material` operation. Preview it with
+`mapmaker patch apply <key> <changes.json> --dry-run` or the [saved prefab workflow](prefabs.md#paint-a-prefab).
+Set `material` to `null` to restore the underlying look on the selected zones.
 
 <!-- changes -->
 ```json
 {"format": "mapmaker-changes", "version": 1,
  "project": "6f2b8c1e-4d7a-4e3b-9c5f-2a1d8e7b6c40",
  "copy": {"sha256": "4f55762b22365320fe97efb22ec755804f365d1e23dc339dbe9a517de5c3abc5", "revision": 9},
- "operation": "plaster-front", "snap": "off",
+ "operation": "plaster-both", "snap": "off",
  "changes": [
-   {"op": "material", "target": "added:00000000-0000-4000-8000-000000000010", "zone": "A",
+   {"op": "material", "target": "added:00000000-0000-4000-8000-000000000010", "zone": "both",
     "material": "Stucco.Materials.Stucco_DarkCream"}]}
 ```
 
 - **A tiling material is laid at its repeat, aligned to the world**, so it runs on across a row of walls or floors.
+  Replacing a game material with another game path keeps each zone's explicit mapping. A picture material
+  uses its own repeat unless you supply a mapping with it.
   A zone's own `mapping` overrides it: `{'mode': 'size', 'modeV': 'fit', ...}` repeats along the wall and fits the
   zone's height once (a band's picture with its foot at the wall's foot).
 - **What a break shows:** a wall's or floor's named zone breaks into the material's own damaged twin where the game
@@ -258,9 +264,9 @@ In a project, the change list's `material` operation sets one zone (`null` gives
 - **Take the material a piece of the map shows:** `mapmaker inspect <key> --target base:<actor>` names its sections'
   materials slot by slot (`data.entries[].slots` with `--json`), the same a user's eyedropper takes from a section
   clicked in the editor. `mapmaker looks material <its path> --on wall` says whether a made wall's face takes it.
-- **The user's editor shows the same zones:** the Wall, Floor and Ground sections have a row a zone, with the material
-  it names, a line where the Build does otherwise and Choose... for the picker's Materials side. A zone an agent names
-  shows there; nothing more needs doing for the user to see or change it.
+- **In the editor** choose **Material...** on the selected wall, floor, roof or ground shape.
+  Wall Face 1 is `A` and Face 2 is `B`. The preview shows the affected surface before applying.
+  Use the detailed controls for bands, trims or the underside.
 
 ## A cap that breaks with its wall
 
