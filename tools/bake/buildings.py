@@ -337,6 +337,14 @@ def check(buildings):
                                  % (b.get('name') or b.get('id')))
 
 
+def set_ufo(walker, g, p, actor, data, start, kind):
+    """Use the authored kind even when the volume was cloned from a ship."""
+    ufo = kind == 'ufo'
+    if ufo or p.effective(actor, 'IsUfo', False):
+        return native_lights.set_property(walker, g, data, start, 'IsUfo', 'BoolProperty', None, b'\x01' if ufo else b'\x00')
+    return data
+
+
 def make(g, p, buildings, pieces):
     """The buildings made in the map `g` grows. Returns (the new actors for the level's list, the report: [dict(id,
     name, kind, building, box, floors: [dict(volumes, boxes, members: [dict(actor, cutdown)])], unread)])."""
@@ -378,9 +386,7 @@ def make(g, p, buildings, pieces):
                 _, tag, at, size = vis
                 data = bytearray(data[:at]) + struct.pack('<i', 0) + bytes(data[at + size:])
                 struct.pack_into('<i', data, tag + 16, 4)
-            if kind == 'ufo':
-                data = native_lights.set_property(walker, g, data, start, 'IsUfo', 'BoolProperty', None, b'\x01')
-            return data
+            return set_ufo(walker, g, p, bt['actor'], data, start, kind)
         building = clone_volume(g, p, walker, bt['actor'], union, 'XComBuildingVolume', edit, brush=bb)
         actors += [building] + [v for made in volumes for v in made]
         report.append(dict(id=b.get('id'), name=b.get('name'), kind=b.get('kind', 'building'), building=building,
@@ -676,9 +682,7 @@ def edit(g, p, edits, pieces, gone=(), copies=None):
                 if v in copies:
                     struct.pack_into('<i', data, at, copies[v])
                     groups['repointed'].append(p.name(v).split('.')[-1])
-        ufo = ed.get('kind') == 'ufo'
-        if ufo or p.own(i, 'IsUfo') is not None:
-            data = native_lights.set_property(w, g, data, start, 'IsUfo', 'BoolProperty', None, b'\x01' if ufo else b'\x00')
+        data = set_ufo(w, g, p, i, data, start, ed.get('kind'))
         g.relocate(i, bytes(data))
         report.append(dict(id=ed['id'], actor=ed['actor'], deleted=False, moved=bool(ed.get('moved')), box=union,
                            volumes=record, floors=[dict(volumes=volumes[j], pieces=len(lists[j])) for j in range(len(new_floors))],
@@ -742,7 +746,7 @@ def survey(p, only=None):
                                     listed=ref in live))
             floors.append(dict(volumes=volumes, members=members))
         out.append(dict(name=name, box=flat(scene_metadata.volume_bounds(p, i)), tag=str(p.effective(i, 'Tag')),
-                        flags={k: p.own(i, k) for k in ('IsUfo', 'm_bIsInternalBuilding') if p.own(i, k) is not None},
+                        flags={k: v for k in ('IsUfo', 'm_bIsInternalBuilding') if (v := p.effective(i, k)) is not None},
                         groups=[k for k in ('ExternalMeshGroups', 'VisGroupIdxToHideWhenOccluding')
                                 if p.own(i, k) not in (None, b'', bytes(4))],
                         floors=floors))

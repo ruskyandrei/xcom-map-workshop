@@ -11630,9 +11630,10 @@ and `0x78AEB0`, and checked against the maps; EXP-44 and EXP-45 are to show list
 
 ### F-88: What a building's and a cursor volume's flags do
 **Open** (11 November 2026: read from the decompiled scripts; none tried in a run).
-- **`IsUfo`** (29 buildings) is read only by the aliens' layout (`XGLayout`): the building's rectangle is marked as
+- **`IsUfo`** (29 buildings) is read by the aliens' layout (`XGLayout`): the building's rectangle is marked as
   the UFO's, shrunk to 70% for three UFO types, and pods can be asked whether they are behind the UFO. It plays no
-  part in the cutaway. A UFO hull cuts away as any building does.
+  part in the cutaway. A UFO hull cuts away as any building does. LWR also uses the flag for commander
+  placement and the UFO roof rule (F-1059, [EXP-246](experiments/EXP-246-ufo-commander.md)).
 - **`m_bIsInternalBuilding`** (2 buildings) marks a building inside another: a unit in both counts as in the inner
   one (`XComPawnIndoorOutdoorInfo.CheckForFloorVolumeEvents`).
 - **`IsDropShip`** (2) marks the extraction volume; **`IsInside`** tells a spawn point it is indoors
@@ -11805,6 +11806,22 @@ played in run 4 at 14:32, confirmed). A fault of the editor.
   Chryssalid are listed outside the pods and weren't seen (every play's battle lists one Chryssalid: units the game
   keeps aside [inferred]). Long War's save and reload went through and the battle played.
 
+### F-1059 · Ordinary buildings cloned from a ship could redirect the UFO command pod
+
+**Verified** on 24 December 2026 in LWR 3.00.01.
+[EXP-246](experiments/EXP-246-ufo-commander.md) compared turn-one commander
+markers and live Outsider positions with the active building volumes.
+The [building writer](../tools/bake/buildings.py) used to keep the template's
+true `IsUfo` on ordinary clones. The commander search continues through all
+flagged buildings. On a landed scout it chose a shed after finding a valid
+ship location. On a crashed scout the search finished on the ship while
+the roof rule used a farmhouse. Rebuilding with the authored kind on every
+clone put both crews inside their ships and directed both roof rules there.
+Check the [built volume flags](../tools/mapmaking/build_checks.py) and any
+fallback commander markers separately. Forcing the search to fail on
+the crashed scout placed both Outsiders outside at the original marker.
+Moving that marker inside placed both inside under the same test.
+
 ### F-110: A test battle has no mission commander: no Outsider in a UFO, no Sectoid Commander in an alien base
 **Accepted** (15 November 2026: EXP-53 runs 5 and 7, plays by hand of `CSmallScout_Quagmire`'s crashed UFO and
 `AlienBase01`; the cause read from the game's and LWR's scripts). A limit of the test's aliens (the mission types plan,
@@ -11819,6 +11836,9 @@ decision 2), not a fault of the editor.
 - **So** a UFO building made in the editor can't be checked for its commander pod with Play in game (EXP-54's crashed
   UFO run looks at the spawn point in the log instead). The play window says no commander comes (`COMMANDER_NOTE`).
   Giving a test battle a commander (`set XGBattleDesc m_kAlienInfo ...`, as O-3's lines) is untried.
+- **Lab exception, 24 December 2026.** The ordinary Play setup still has no commander. On LWR 3.00.01
+  [EXP-246](experiments/EXP-246-ufo-commander.md) supplied a command pod in `m_kAlienSquad`
+  before the battle opened and verified two live Outsiders on crashed and landed missions.
 
 ### F-109: EXALT missions started from the editor stop at "Mission Briefing: Please Wait" under Long War
 **Fixed: data recovery played** ([EXP-57](experiments/EXP-57-enable-saving.md) run 2, 15 November 12:43: with saving

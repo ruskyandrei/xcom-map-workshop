@@ -138,7 +138,7 @@ class Places(unittest.TestCase):
         result = Result('check build')
         bc.report_buildings(result, built)
         self.assertEqual(result.data['buildings'], [dict(name="the building 'Shed'", volume='XComBuildingVolume_1', floors=2,
-                                                         pieces=0, box=SHED.get('box'))])
+                                                         ufo=False, pieces=0, box=SHED.get('box'))])
         self.assertEqual(result.data['baseBuildingsGone'], ['XComBuildingVolume_4'])
         self.assertIn("the building 'Shed' (XComBuildingVolume_1: 2 floors, 0 pieces listed)", result.findings[0]['message'])
         self.assertIn('The base map\'s buildings it does not have: XComBuildingVolume_4', result.findings[0]['message'])
@@ -379,6 +379,45 @@ class FloorLists(unittest.TestCase):
 
 
 class Command(fx.Computer):
+    def test_ufo_flags_and_commander_markers_come_from_the_build(self):
+        ws = self.workspace()
+        project = dict(buildings=[dict(name='Shed', kind='building', floors=[dict(boxes=[SHED['box']])])])
+        run = SimpleNamespace(document=project, scene=None, upk=ws.root / 'Scout.upk',
+                              run=SimpleNamespace(name='test', folder=ws.root),
+                              label=lambda result: None, finish=lambda result, *args: result)
+        ship = fx.building('XComBuildingVolume_0', [[672, 192, 0, 960, 576, 448]])
+        ship['flags'] = dict(IsUfo=True)
+        shed = dict(SHED, flags=dict(IsUfo=True))
+        pods = {1: dict(bCommanderPod=True, Location=[300, 300, 8]),
+                2: dict(bCommanderPod=True, Location=[800, 300, 8]),
+                3: dict(bCommanderPod=True, Location=[0, 0, 8], bUse=False),
+                4: dict(Location=[0, 0, 8])}
+        package = SimpleNamespace(cls=lambda i: 'XComAlienPod', name=lambda i: 'XComAlienPod_%d' % i,
+                                  effective=lambda i, k, default=None: pods[i].get(k, default))
+        built = SimpleNamespace(run=run, p=package, tiles=fx.tiles(GROUND), notes=[], buildings=[ship, shed],
+                                areas=[], starts=GROUND[:1], landing=[], live=set(pods), names={}, order={}, reach=set())
+
+        def check():
+            stdout = io.StringIO()
+            with patch.object(bc.project_checks, 'BuiltRun', return_value=contextlib.nullcontext(run)), \
+                    patch.object(bc, 'BuiltMap', return_value=built), contextlib.redirect_stdout(stdout):
+                self.assertEqual(mapmaker.main(['check', 'build', 'yard', '--only', 'start',
+                                                '--workspace', str(ws.root), '--json']), 0)
+            answer = json.loads(stdout.getvalue())
+            return answer['data'], [r['code'] for r in answer['findings'] if r['level'] == 'warning']
+
+        data, warnings = check()
+        self.assertEqual([r['ufo'] for r in data['buildings']], [True, True])
+        self.assertIn('building-ufo', warnings)
+        self.assertEqual(data['commanderPods'][0]['volumes'], [SHED['name']])
+        shed['flags']['IsUfo'] = False
+        data, warnings = check()
+        self.assertEqual([r['ufo'] for r in data['buildings']], [True, False])
+        self.assertEqual(warnings, ['commander-outside-ufo'])
+        self.assertEqual([r['volumes'] for r in data['commanderPods']], [[], [ship['name']]])
+        pods[1]['Location'] = [704, 288, 8]
+        self.assertEqual(check()[1], [])
+
     def test_startup_count_is_the_distinct_queue_even_when_more_tiles_are_in_reach(self):
         ws = self.workspace()
         run = SimpleNamespace(document={}, scene=None, upk=ws.root / 'Terrain.upk',
@@ -599,6 +638,8 @@ class Command(fx.Computer):
         help_text = parser._subparsers._group_actions[0].choices['check']._subparsers._group_actions[0].choices['build'].format_help()
         self.assertIn('rebuildQueued', help_text)
         self.assertIn('coverage.tiles.border', help_text)
+        self.assertIn('data.buildings[].ufo', help_text)
+        self.assertIn('commander-outside-ufo', help_text)
         for part in bc.PARTS:
             self.assertIn(part, help_text)
 

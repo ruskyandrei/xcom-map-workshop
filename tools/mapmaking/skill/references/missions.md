@@ -16,6 +16,12 @@ of them are checked in the compile report first and confirmed in the game.
   New map supplies the required ship words and the bomb marker. Check the records with
   `mapmaker settings show <key> --json` and install as Additional. On an ordinary game source keep
   Variant for these missions. Scripted story missions still need their original maps.
+- **Reserve the UFO flag for the ship.** Set `kind` to `ufo` only on the actual ship's building
+  volumes. Keep other buildings set to `building`, even when copied from a UFO map.
+  Long War can replace a valid commander point inside the ship with one in a later flagged
+  building. Check the [built volumes](checklist.md) on each variant. Older builds could copy
+  the template's flag even when the project was correct. If the map has a commander pod
+  marker, keep it on a reachable interior tile in case the random search fails.
 
 - **`missions` lists what the variant serves:** `{record: i}` for the base map's own record `i`, or `{kind: ...}`
   for a kind the editor adds: `Abduction`, `TerrorSite`, `Special/Bomb`, `CaptureAndHold`, `CovertOpsExtraction`,

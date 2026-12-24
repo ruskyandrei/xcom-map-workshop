@@ -1,6 +1,6 @@
 """Buildings made from nothing (buildings.py; private/plans/done/prefab-library-plan.md 5.1 and 5.2, EXP-44).
 
-The checks read URB_ResearchOutpost and URB_Bar of the configured install (tools/viewer/settings.py, or the folder
+The checks read maps of the configured install (tools/viewer/settings.py, or the folder
 XCOM_COOKED names) and skip without it. The outpost's shed is the building of EXP-44: here a second building is made
 over the shed's own two floors, in the outpost itself, and its lists are compared with the ones the map saves."""
 from pathlib import Path
@@ -22,6 +22,7 @@ import lighting_records as lighting  # noqa: E402
 
 OUTPOST, NO_OUTPOST = labpaths.install_map('URB_ResearchOutpost')
 BAR, NO_BAR = labpaths.install_map('URB_Bar')
+FARM, NO_FARM = labpaths.install_map('LAbductor_FarmOutskirts')
 # the shed's two floor volumes (XComFloorVolume_51 and _45 of XComBuildingVolume_2)
 FLOORS = [[-192.0, -1536.0, 0.0, 384.0, -960.0, 176.0], [-192.0, -1536.0, 176.0, 384.0, -960.0, 384.0]]
 HUT = dict(id='hut', name='Hut', kind='building', floors=[dict(boxes=[box]) for box in FLOORS])
@@ -53,6 +54,25 @@ class Templates(unittest.TestCase):
         self.assertTrue(buildings.box_brush(p, ft), p.name(ft))
         self.assertTrue(buildings.box_brush(p, bt['actor']), p.name(bt['actor']))
         self.assertEqual(buildings.box_source(p, ft), ft)
+
+
+@unittest.skipUnless(FARM and FARM.exists(), NO_FARM)
+class UfoTemplate(unittest.TestCase):
+    def test_only_the_ship_inherits_the_ufo_flag(self):
+        p = lighting.Package(FARM)
+        template = buildings.templates(p)[0]['actor']
+        self.assertTrue(p.own(template, 'IsUfo'))
+        g = package_grow.Grower(str(FARM))
+        ship = dict(HUT, id='ship', name='Ship', kind='ufo')
+        plain = dict(id='plain', floors=HUT['floors'])
+        actors, report = buildings.make(g, p, [HUT, ship, plain], [])
+        native_copy.add_to_level(g, p, actors)
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder) / Path(FARM).name
+            g.write(str(out))
+            q = lighting.Package(out)
+            self.assertTrue(q.own(template, 'IsUfo'))
+            self.assertEqual([q.effective(b['building'], 'IsUfo', False) for b in report], [False, True, False])
 
 
 class MadeShapes:

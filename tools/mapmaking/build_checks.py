@@ -12,6 +12,13 @@ compares the expected perimeter perLayer with keptByLayer after that queue,
 starting at the bottom. queued counts perimeter tiles due for a rebuild.
 interior counts surviving border marks inside the playable area.
 
+In the building list, (UFO) marks each live volume with IsUfo set in the package.
+Check data.buildings[].ufo and box against the actual ship. Long War can use
+any flagged building for the command pod. Review multiple flags (building-ufo).
+On maps with a flagged volume, data.commanderPods lists the enabled fallback
+markers and their containing UFO boxes. Check commander-outside-ufo warnings.
+An enclosing box alone cannot prove an interior tile is walkable.
+
 The package is the newest build attempt's, of the project as it is saved now (a build of an earlier save is refused;
 --build-run reads a named attempt, one of an earlier save as historical, while its package is still in place),
 copied under its guard and proven to be that attempt's build (project_checks.BuiltRun: a build a later one replaced is
@@ -811,11 +818,12 @@ class PrefabBuild:
 
 
 def building_rows(built):
-    """The build's buildings by name: [dict(name (as the project or the map names it), volume, floors, pieces, box)],
+    """The build's buildings by name: [dict(name (as the project or the map names it), volume, ufo, floors, pieces, box)],
     and the base map's buildings the build does not have (deleted or cleared), by their volume's name."""
     rows = []
     for b in built.buildings:
-        rows.append(dict(name=building_name(b, built.run.document.get('buildings')), volume=b['name'], floors=len(b['floors']),
+        rows.append(dict(name=building_name(b, built.run.document.get('buildings')), volume=b['name'],
+                         ufo=bool(b.get('flags', {}).get('IsUfo')), floors=len(b['floors']),
                          pieces=sum(len(f.get('members') or []) for f in b['floors']), box=b.get('box')))
     scene = getattr(built.run, 'scene', None)
     base = [project_checks.short(b.get('actor') or b.get('name')) for b in ((scene.s.get('buildings') if scene else None) or [])]
@@ -823,15 +831,45 @@ def building_rows(built):
     return rows, [name for name in base if name not in have]
 
 
+def report_commander_points(result, built, ships):
+    """Long War can keep the map's own commander point when it finds no replacement."""
+    import native_spawns
+    p = built.p
+    points = result.data['commanderPods'] = []
+    for i in sorted(built.live):
+        if native_spawns.spawn_kind(p.cls(i)) != 'pod' or not p.effective(i, 'bCommanderPod', False):
+            continue
+        if not p.effective(i, 'bUse', True):
+            continue
+        name = project_checks.short(p.name(i))
+        at = p.effective(i, 'Location')
+        volumes = [r['volume'] for r in ships if at and r['box'] and inside(at, r['box'], below=0)]
+        points.append(dict(actor=name, location=at, volumes=volumes))
+        if not at or any(not r['box'] for r in ships):
+            result.skip('commander-location', 'Cannot compare %s with every UFO volume. Check its position.' % name)
+        elif not volumes:
+            result.warn('commander-outside-ufo', '%s at %s is outside every UFO box. Long War can use this fallback '
+                        'when the spawn search fails. Check for a reachable tile inside the ship.' % (name, at),
+                        actor=name, location=at)
+
+
 def report_buildings(result, built):
     rows, gone = building_rows(built)
     result.data['buildings'] = rows
     result.data['baseBuildingsGone'] = gone
-    words = '; '.join('%s (%s%d floor%s, %d piece%s listed)' % (
+    words = '; '.join('%s (%s%d floor%s, %d piece%s listed)%s' % (
         r['name'], '' if r['volume'] in r['name'] else r['volume'] + ': ', r['floors'], '' if r['floors'] == 1 else 's',
-        r['pieces'], '' if r['pieces'] == 1 else 's') for r in rows)
+        r['pieces'], '' if r['pieces'] == 1 else 's', ' (UFO)' if r['ufo'] else '') for r in rows)
     result.note('buildings', 'the build has %d building(s): %s%s' % (
         len(rows), words or 'none', '. The base map\'s buildings it does not have: %s' % ', '.join(gone) if gone else ''))
+    ships = [r for r in rows if r['ufo']]
+    if len(ships) > 1:
+        volumes = [r['volume'] for r in ships]
+        result.warn('building-ufo', 'Multiple building volumes carry the UFO flag. Long War can place the command pod '
+                    'in any of them. Check that each belongs to the ship and rebuild older packages. '
+                    'Flagged volumes include ' + ', '.join(volumes), volumes=volumes)
+    if ships:
+        report_commander_points(result, built, ships)
 
 
 def finish(result, built, parts, where, key):

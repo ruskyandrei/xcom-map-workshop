@@ -242,6 +242,18 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
   after each one (F-492).
 - **Aliens**: `aim <out> <x> <y> "console DropSectoid"` (also DropMuton, DropThinMan, DropFloater and the rest of
   the cheat manager's Drop list). `console ToggleInvincibility` and `console killaliens 1` exist too.
+- **UFO commander placement** on LWR 3.00.01 ([EXP-246](../../../research/experiments/EXP-246-ufo-commander.md)).
+  Ordinary Play in game has no commander. In a private copy of the UFO mission's play file, keep the
+  Sectoid profile and add this line before `open` to include two Outsiders in a command pod.
+
+  ```text
+  set XGBattleDesc m_kAlienSquad (arrPods=((eType=ePodType_Commander,eMain=eChar_Outsider,eSupport1=eChar_Outsider)))
+  ```
+
+  Check for five pods. Before moving, match `getall XGPod m_kSpawnInfo` to `getall XComAlienPod bCommanderPod`
+  and `getall XComAlienPod Location`. Read the actual pawns with `getall XComOutsider Location` in the
+  persistent level. Ignore the archetype. Compare all logged search origins, the final point and
+  `LWRROOF` with the ship. A global object query can also see volumes removed from the level.
 - **Shoot**: `key 1` (the shot view), `shot`, `key RETURN`.
 - **Grenade**: its ability key (see the bar in a shot), then, while the view is open, set the camera by hand so the
   aim falls on the target: `console SetOverheadCameraParameters <fov> 1256 -89 | SetCameraYaw <yaw>` with the values

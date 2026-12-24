@@ -20,6 +20,13 @@ or the picture that shows it. The pages beside this one say why each matters ([b
 - **Floors and lists** on a quick build (`mapmaker check build <key>`): no large piece on two floors' lists, no piece
   inside a building's box that no floor lists, flat pieces with `hidesWithFloor`; the shape checks on the quick build
   (P1, P5, and G1, G2, G5 on made buildings); every must-be-none fixed or answered.
+- **UFO command pod.** On every quick and baked variant, run `mapmaker check build <key> --json`.
+  In `data.buildings`, compare each `volume` and `box` with the ship. Only the actual UFO's building
+  volumes should have `ufo` set to `true`. Keep every other building, including sheds and containers,
+  set to `building`. On crashed and landed missions, confirm the ship is flagged and check each
+  fallback in `data.commanderPods` against a reachable interior tile. A bounding box can extend
+  beyond the hull. Review `building-ufo` and `commander-outside-ufo` warnings. Rebuild older
+  packages and check again before packing. See [UFO missions](missions.md#the-mission-list).
 - **Overlaps:** every placed piece's box against the others, the walls, the kept base pieces and the free tiles at
   doors; every lamp and car against every piece.
 - **Facing and axes:** every seat, sofa, desk, appliance and car in a top-down picture.
