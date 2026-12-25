@@ -9,6 +9,17 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-229 · Overwatch can briefly lose sight of the squad on Red Cut Quarry
+
+- **What happens.** Before a reaction shot the overhead view can dive toward
+  the north ramp and leave the shooter at the edge of the picture.
+- **Since.** Observed in December 2026 on the landed Small Scout map in LWR 3.
+- **Workaround.** The view recovers as the shot starts. No confirmed way
+  to prevent the dip.
+- **Cause.** The aiming camera may use a temporary floor height of zero
+  on high ground. The exact overhead transition is still unconfirmed.
+- **Finding.** [F-1060](research/findings-register.md#rendering).
+
 ### KB-227 · A green figure can linger over a lower deck in Abduction
 
 - **What happens.** A second figure stayed visible in a room after the floor

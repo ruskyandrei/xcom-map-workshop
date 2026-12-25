@@ -649,6 +649,16 @@ The same module's prefab import already checks a proposal reference.
 
 ## Rendering
 
+### F-1060 · Overwatch can lose the quarry's elevated camera floor
+
+**Open** (25 December 2026, [EXP-247](experiments/EXP-247-quarry-overwatch-camera.md),
+KB-229). Two overhead reaction shots on the north ramp of Red Cut Quarry
+briefly put the camera close to the ledge. In a separate LWR 3 battle the
+logical camera floor remained at 768 through an ordinary turn change and
+fell to zero as a Sectoid triggered Overwatch. The overhead aiming view
+can use that height. The sampled shot used third-person aim, so the exact
+overhead transition and the effect of lowering the terrain remain unverified.
+
 ### F-1057 · A separate figure remained after a raised floor cut away
 
 **Open** (23 December 2026, KB-227). A follow-up Abduction on the shared
