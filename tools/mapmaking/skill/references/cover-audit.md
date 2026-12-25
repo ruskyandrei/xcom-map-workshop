@@ -221,6 +221,14 @@ check can run before the battle restores a ladder link.
 
 ## The game's cover rule
 
+- **Check the first walkable tile beyond each face.** A one-tile-wide obstacle centred on a grid line
+  can fill two rows. The side check skips fully occupied positions, so the obstacle can go unreported even
+  when the next row has no shield. Use `mapmaker tactical tile <key> 26 29 9 --explain --json` on the
+  blocked row and `mapmaker cover why <key> 26 30 9 --hits --json` on the approach, substituting
+  the actual tiles. If the face is too far away, check whether a soldier can step closer and get the
+  intended shield. When that step is blocked, compare the collision with a correctly aligned copy of the same
+  piece. Try centring the narrow dimension in one row. Rebuild and test both ends, both long sides
+  and the route past each corner. For shelves against a wall, check the free space behind them first.
 - **Check the floor under the soldier first.** A ramp can be a destination but gets no cover. In
   `mapmaker cover why <key> <i> <j> <level>`, check the stored flags for the ramp bit (`0x4000`).
   A directional sweep can hit a face even when the game skips cover on that tile. Follow the
