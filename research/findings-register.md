@@ -5080,6 +5080,18 @@ What was read afterwards:
 
 ## Tiles, cover and placement
 
+### F-1061 · A low rooftop sign can leave only the end shots open
+
+On Red Cut Quarry, all four positions along the dispatch sign gave
+half cover with both leans. Against the lower bench the end positions
+could lean past the sign. Neither middle position could get a shot.
+Switching off Blocks sight on the sign alone opened the two middle
+shots in both builds without changing a shield, lean or soldier link.
+Check the middle of a run of low cover against a fixed lower target,
+including the return shot and a control under the roof.
+See [EXP-248](experiments/EXP-248-quarry-roof-sight.md) and the
+[cover audit](../tools/mapmaking/skill/references/cover-audit.md#low-cover-along-a-roof-edge).
+
 ### F-1058 · The movement preview needs the tile edge flags lost during a rebuild
 
 **Verified** (23 December 2026, [EXP-244](experiments/EXP-244-playable-boundary.md)

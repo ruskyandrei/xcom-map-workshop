@@ -25,6 +25,20 @@ faces -X,+Y. Its left lean looks from the tile at +Y. Check the reverse shot too
 An intent can add `"pairs":[{"from":[3,8,0],"to":[4,3,0],"los":"clear","effectiveCover":"low"}]`.
 This uses the package. The existing sight assertions still trace collision. Unknown evidence is skipped.
 
+## Low cover along a roof edge
+
+Test each position behind a long sign or railing against the same exposed target below.
+Use `mapmaker tactical pair <key> --from 12 8 3 --to 4 8 0 --both-directions --json`
+with the actual tiles. Compare `standingVisible`, `shooterLean` and the first `blocker` across
+the row. A soldier at either end can lean around a sign that blocks every shot from the middle.
+All four positions can show the same half shield.
+
+If the sign itself blocks a shot that should clear it, try switching off only **Blocks sight**
+on that piece in a working copy. Rebuild and repeat the pairs. Check low cover on the return
+shot, the movement links along the roof and a target that should stay hidden under the roof.
+Keep sight blocking on solid parts that need it. In a battle, check the selected soldier's
+Standard Shot against the same target from the middle and an end.
+
 ## A low barrier soldiers should vault
 
 Align the visible barrier along the shared edge of two tiles. Keep a legal stop on each side.
