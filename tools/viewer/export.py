@@ -14,7 +14,7 @@ import tempfile
 import zlib
 from package import Package, FormatError
 import atomic_files
-from mesh import glb_bytes, read_mesh, tree_preview
+from mesh import fragment_mask, fragment_visibility, glb_bytes, read_mesh, tree_preview
 import material_programs
 import atmosphere as atmosphere_records
 import baked_light
@@ -192,10 +192,11 @@ import settings
 # 65: sprite axis locks in particle draw data (draw version 9).
 # 66: complete trees for the view with their own materials and baked light, and translucent mesh shaders
 #     including the opacity of scorch planes (F-221). The original mesh still determines floor listings.
+# 67: retain the full mesh for components that prevent chunk removal, including Portent's roofs.
 # The library's pieces are not kept by this version (since 24 November 2026: library.piece_folder): a change here to
 # what a piece of another map carries (its meshes, materials or textures as written, or a field of its record) raises
 # library.PIECE_VERSION as well, and tests/test_piece_version.py's fingerprints are written again.
-EXPORT_VERSION = 66
+EXPORT_VERSION = 67
 LIGHT_METADATA_VERSION = 1
 # What reading one piece, texture, record or streamed package of a damaged or modded package can raise, caught alike by
 # every per-piece guard of the export so one unreadable actor never ends the whole map's (review finding 50): the
@@ -774,13 +775,8 @@ class Exporter:
         if p.cls(mi) not in ("StaticMesh", "FracturedStaticMesh", "SkeletalMesh"):
             self.warn(p.name(component), f"Unsupported mesh class {p.cls(mi)}")
             return None
-        visible = p.effective(component, "EditorPaintedVisibleFragments")
-        mask = None
-        if visible:
-            n = struct.unpack_from("<i", visible)[0]
-            if len(visible) == 4 + n * 4: mask = [bool(x) for x in struct.unpack_from(f"<{n}i", visible, 4)]
-            elif len(visible) == 4 + n: mask = [bool(x) for x in visible[4:]]
-            else: raise FormatError("Invalid visible-fragment mask")
+        keeps, visible = fragment_visibility(p, component)
+        mask = fragment_mask(visible) if visible else None
         mesh_key = self.prefix+str(mi) + ("-" + hashlib.sha256(visible).hexdigest()[:12] if visible else "")
         original = None
         if mesh_key not in self.meshes:
@@ -866,8 +862,7 @@ class Exporter:
                     environment=p.name(mi).startswith("Skybox."),
                     cutout=bool(p.effective(component,"bCutoutMask",False)),
                     # a fracturing piece the game keeps whole (export 36)
-                    **({'keepsPieces': True} if p.cls(component) == "FracturedStaticMeshComponent"
-                       and p.effective(component, "bPreventChunkRemoval", False) else {}),
+                    **({'keepsPieces': True} if keeps else {}),
                     hidden=bool(p.effective(actor,"bHidden",False) or p.effective(component,"HiddenGame",False)),
                     **({'paint': paint} if paint else {}),
                     # its baked light as the game stores it (export 44): its lightmap, and its shadow map of the sun

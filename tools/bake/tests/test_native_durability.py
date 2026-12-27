@@ -16,6 +16,7 @@ import scene_metadata  # noqa: E402
 
 BAR, NO_BAR = labpaths.test_file('XCOM_BAR_UPK', labpaths.lwr_cooked('URB_Bar.upk'), 'URB_Bar.upk')
 POLICE, NO_POLICE = labpaths.install_map('URB_PoliceStation')
+PORTENT, NO_PORTENT = labpaths.install_map('DLC2_1_Portent')
 PL = native_copy.PL
 PROP, DOOR = 'XComDestructibleActor_34', 'XComInteractiveLevelActor_7'
 WALL, OTHER = 'XComDecoFracLevelActor_17', 'XComDecoFracLevelActor_16'
@@ -71,6 +72,44 @@ def edit():
     return dict(copies=copies, pieceDurability=[dict(name=n, durability=d) for n, d in pieces],
                 pieceBlasts=[dict(name=ROOF, blasts=blast)], pieceFlags=[dict(name=PROP, flags=dict(mouse=False))],
                 pieceStates=[dict(name=window, state='damaged')])
+
+
+@unittest.skipUnless(PORTENT and PORTENT.exists(), NO_PORTENT)
+class PortentRoof(unittest.TestCase):
+    def test_releasing_or_cutting_a_roof_starts_from_the_visible_surface(self):
+        import gen_mesh
+        import made_blasts
+        p = lighting.Package(PORTENT)
+        comp = p.own(p.by_name[PL + ROOF], 'FracturedStaticMeshComponent')
+        mesh = gen_mesh.read(p, p.effective(comp, 'StaticMesh'))
+        centres = made_blasts.fragment_centres(mesh['lods'][0], 120)
+        shown = made_blasts.shown_of(p.effective(comp, 'EditorPaintedVisibleFragments'), 120)
+        self.assertEqual(shown.count(False), 37)
+        self.assertFalse(shown[91])
+        blasts = [dict(at=centres[91], radius=24)]
+        self.assertEqual(made_blasts.hidden_at(centres, blasts), [91])
+        copies = [dict(actor=ROOF, label='Intact', location=[-2016, 1920, 464], durability=40),
+                  dict(actor=ROOF, label='Broken', location=[-2016, 1920, 912], durability=40, blasts=blasts)]
+        with tempfile.TemporaryDirectory() as folder:
+            edit = dict(copies=copies, pieceBlasts=[dict(name=ROOF, blasts=blasts)])
+            st = native_copy.edit_state(PORTENT, Path(folder), 'RoofDamage', edit, tiles=False)
+            result = native_copy.build(st)['nativeCopies']
+            q = lighting.Package(st.dst)
+        # The protected original has one actual hole in its mesh. The other painted fragments stay.
+        cut = result['pieceBlasts']['inPlace'][0]
+        self.assertEqual((cut['knocked'], cut['hidden']), (1, 1))
+        self.assertTrue(cut['keptWhole'])
+        cut_mesh = gen_mesh.read(q, q.effective(comp, 'StaticMesh'))
+        remaining = made_blasts.fragment_centres(cut_mesh['lods'][0], 120)
+        self.assertEqual([i for i, c in enumerate(remaining) if c is None], [91])
+        # Custom health releases both copies. Only the one with an authored blast starts broken.
+        for copy in result['copies']:
+            c = q.own(copy['export'], 'FracturedStaticMeshComponent')
+            self.assertFalse(q.effective(c, 'bPreventChunkRemoval', False))
+            mask = made_blasts.shown_of(q.effective(c, 'EditorPaintedVisibleFragments'), 120)
+            gone = [91] if copy['label'] == 'Broken' else []
+            self.assertEqual([i for i, on in enumerate(mask) if not on], gone)
+            self.assertEqual(struct.unpack_from('<i', q.effective(c, 'DestroyedChunks'))[0], len(gone))
 
 
 @unittest.skipUnless(BAR and BAR.exists(), NO_BAR)

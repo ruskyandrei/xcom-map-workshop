@@ -19,7 +19,7 @@ A piece the Build cuts into several (made_split) gives each its blasts moved int
 
 The map's own fracturing pieces take blasts too (E6, decision D-5): there a fragment goes when the middle of its
 vertices' box (fragment_centres) is within a blast's radius, which the editor works out the same way from the mesh it
-draws; the fragments the map already paints out stay out (shown_of), and DestroyedChunks takes each hidden fragment's
+draws. Existing visible holes stay open (shown_of), and DestroyedChunks takes each hidden fragment's
 bounds from the mesh (chunks_of_bounds).
 
 A piece whose component keeps its fragments (`bPreventChunkRemoval`, most of the game's roofs and floors) draws every

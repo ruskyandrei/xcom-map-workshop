@@ -649,6 +649,16 @@ The same module's prefab import already checks a proposal reference.
 
 ## Rendering
 
+### F-1063 · Portent's protected roofs lost visible and selectable surfaces in the editor
+
+**Verified** on the original map in LWR 3.00.02 (27 December 2026,
+[EXP-250](experiments/EXP-250-portent-roofs.md)). The game keeps both roofs
+continuous across painted holes when `bPreventChunkRemoval` is set (F-138).
+The editor removed triangles under 59 saved floor positions, so a paste could
+land in the room below. Export 67 matches all 318 roof positions. Ordinary wall
+damage and actual cuts in a protected mesh (F-139) remain open. The beam
+undersides could not be checked separately in battle.
+
 ### F-1060 · Overwatch can lose the quarry's elevated camera floor
 
 **Open** (25 December 2026, [EXP-247](experiments/EXP-247-quarry-overwatch-camera.md),

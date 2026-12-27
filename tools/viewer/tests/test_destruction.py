@@ -182,6 +182,30 @@ class PropLooksTests(unittest.TestCase):
 
 
 class PropLooksOnMaps(unittest.TestCase):
+    @unittest.skipUnless(PORTENT and PORTENT.exists(), NO_PORTENT)
+    def test_portent_roofs_keep_their_triangles_and_the_shop_wall_keeps_its_hole(self):
+        from export import Exporter
+        from mesh import glb_bytes, read_mesh
+        from package import Package
+        p = Package(PORTENT)
+        with tempfile.TemporaryDirectory() as folder:
+            ex = Exporter(p, Path(folder))
+            for n in (3, 8, 10):
+                actor = p.by_name[PL + f'XComFracLevelActor_{n}']
+                comp = p.own(actor, 'FracturedStaticMeshComponent')
+                original = read_mesh(p, p.effective(comp, 'StaticMesh'))
+                record = ex.component(actor, comp)
+                mesh = ex.meshes[record['mesh']]
+                self.assertTrue(record['keepsPieces'])
+                self.assertIsNone(mesh['fragmentMask'])
+                self.assertEqual((Path(folder) / mesh['url']).read_bytes(), glb_bytes(original))
+            wall = p.by_name[PL + 'XComDecoFracLevelActor_40']
+            record = ex.component(wall, p.own(wall, 'FracturedStaticMeshComponent'))
+            self.assertNotIn('keepsPieces', record)
+            mesh = ex.meshes[record['mesh']]
+            self.assertEqual(mesh['fragmentMask'].count(False), 12)
+            self.assertEqual(mesh['triangles'], 1424)
+
     @unittest.skipUnless(BAR and BAR.exists(), NO_BAR)
     def test_the_bars_window_van_car_and_trash_can(self):
         from package import Package

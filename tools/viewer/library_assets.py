@@ -13,7 +13,7 @@ from library_donors import LEVEL, NAME, _missing, _open, digest_of, donor_path, 
 from library_records import describe, describe_assembly, grouped, level_assemblies
 
 
-PIECE_VERSION = 18      # 8: recipe identity for each member of a piece or assembly; 9: each member's own piece flags
+PIECE_VERSION = 19      # 8: recipe identity for each member of a piece or assembly; 9: each member's own piece flags
                         # (export 27's pieceFlags) and its meshes' collision facts; 10: those flags really written (the
                         # exporter had left them out of every prefixed export, the library's too, 19 November 2026);
                         # 11: the diagonal cover marks the piece gives in its home map (`diagonal`: mark_walls.marks);
@@ -24,6 +24,7 @@ PIECE_VERSION = 18      # 8: recipe identity for each member of a piece or assem
                         # materials' programs' normal the material's own (program version 2, export 64; F-632)
                         # 17: whole trees and translucent mesh programs, including scorch masks (export 66)
                         # 18: shader programs and their textures for pieces from imported maps
+                        # 19: complete meshes on pieces that keep their fragments (export 67)
 # A donor's pieces folder is named by PIECE_VERSION (piece_folder), not by the exporter's version (24 November
 # 2026: most exporter changes are about maps, and each had every piece read again). So raise PIECE_VERSION for any
 # change to what a piece carries: its record's fields, or the meshes, materials or textures the exporter writes for it

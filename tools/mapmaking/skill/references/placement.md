@@ -48,6 +48,9 @@ cover on some sides and can close tiles it only touches.
 - **Drop to Surface (End)** lowers a floating selection until any part touches a visible mesh. It keeps the
   tilt and horizontal position even with Snap on. The editor measures drawn triangles, so game collision and
   cover can differ. Already touching or crossing a surface, or nothing below, leaves the selection in place.
+  - A roof the game keeps whole supports a drop even where the original map marked fragments for removal.
+    A cut in the mesh or a hole made with Break stays open. Check the landing height with a dry run
+    before placing a prop near a damaged edge. Rubble can catch it above the roof.
   - Take an `added:<id>` or `base:<actor>` target from `mapmaker inspect <key>`. Preview with
     `mapmaker drop <key> <piece> --dry-run --json`. Read `data.selection` and `data.distance` (game units).
     Several targets, linked pieces and locked groups travel together. Drop unrelated props one at a time.

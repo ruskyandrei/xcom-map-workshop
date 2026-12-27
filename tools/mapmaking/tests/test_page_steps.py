@@ -694,6 +694,25 @@ def generate(ctx):
             self.assertFalse(self.command('drop', *target, piece)['data']['saved'])
             self.assertEqual(read(), after)
 
+    def test_drop_on_portent_shop_roof(self):
+        # This patch of the lower roof is painted out in the source but drawn at Z 274 in battle.
+        # Copy just the roof and a small AC unit, so no debris or room below can catch the drop.
+        self.command('prepare', 'DLC2_1_Portent')
+        self.command('new', 'DLC2_1_Portent', 'Portent roof', '--key', 'portent')
+        folder = map_runs.map_of(self.ws, 'portent')
+        folder.generator.write_text('''\
+def generate(ctx):
+    ctx.doc.like('DLC2_1_Portent:XComFracLevelActor_3')
+    ctx.doc.piece('DLC2_1_Portent:XComDestructibleActor_103', -1488, 1392, 400)
+''', encoding='utf-8', newline='\n')
+        self.command('generate', 'portent')
+        pid = folder.record()['id']
+        before = self.client.project(pid)
+        unit = next(p for p in before['added'] if p['location'] == [-1488, 1392, 400])
+        preview = self.command('drop', 'portent', 'added:' + unit['id'], '--dry-run')
+        self.assertAlmostEqual(preview['data']['distance'], 126, delta=0.1, msg=preview)
+        self.assertEqual(self.client.project(pid), before)
+
     def test_the_spine(self):
         ws, client = self.ws, self.client
         self.command('prepare', BASE_MAP)

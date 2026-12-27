@@ -7,8 +7,8 @@ the game shows, whatever it does with shadows. A component hidden in game (Hidde
 out though it may cast a hidden shadow; a piece with shadows off is kept though the bake's casters
 (shadows.is_caster) leave it out. Static and fracturing meshes go through shadows.caster_triangles with that list;
 a fracturing mesh's interior section (the faces the game draws only where a fragment has broken off) and fragments
-its component paints out are dropped. Skeletal meshes (the doors) are read in their reference pose, which is a door
-shut. Debris components are left out: they show only after a piece breaks.
+hidden by the game's visibility mask are dropped. Skeletal meshes (the doors) are read in their reference pose,
+which is a door shut. Debris components are left out: they show only after a piece breaks.
 
   read_scene(p, include=None)     a level's drawn pieces as a Scene (include: a predicate on the actor's export)
   Scene                           triangles (front: cross(v1 - v0, v2 - v0), caster_triangles' winding), owners,
@@ -451,10 +451,12 @@ def material_flags(p, mat, cache=None):
 
 def _static_masks(p, components):
     """For each static component, a mask of its mesh's triangles the game draws: a fracturing mesh's interior
-    section out, and the fragments its component paints out (EditorPaintedVisibleFragments)."""
+    section out, and painted holes only on components that allow chunk removal."""
     import gen_mesh
     import lightmap_texels
     import struct
+    from mesh import fragment_mask, fragment_visibility
+    from package import FormatError
     meshes, out = {}, []
     for c in components:
         mi = p.effective(c, 'StaticMesh', 0)
@@ -473,14 +475,11 @@ def _static_masks(p, components):
         for k, s in enumerate(m['sections']):
             if k == interior:
                 keep[s['first'] // 3:(s['first'] + s['count']) // 3] = False
-        visible = p.effective(c, 'EditorPaintedVisibleFragments')
+        _, visible = fragment_visibility(p, c)
         if visible:
-            count = struct.unpack_from('<i', visible)[0]
-            if len(visible) == 4 + count * 4:
-                mask = struct.unpack_from('<%di' % count, visible, 4)
-            elif len(visible) == 4 + count:
-                mask = visible[4:]
-            else:
+            try:
+                mask = fragment_mask(visible)
+            except FormatError:
                 mask = None
             if mask is not None:
                 for s in m['sections']:

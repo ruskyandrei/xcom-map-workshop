@@ -3204,7 +3204,7 @@ def flag_tiles(g, p, boxes, volumes=True, max_regions=FLAG_REGIONS):
 def break_component(g, p, actor, mapping, blasts, label=None, breaks_further=False):
     """The fracturing piece `actor` of the map (its component cloned as `mapping` says, or itself) broken by `blasts`
     (custom geometry editing plan, E6; made_blasts): the fragments they reach saved painted out on its component with
-    those its map paints out. A piece whose component keeps its fragments (bPreventChunkRemoval: most roofs and
+    any holes the game already shows. A piece whose component keeps its fragments (bPreventChunkRemoval: most roofs and
     floors) draws them all whatever is painted out (F-138): it stays whole in battle, as the game keeps it, its
     component drawing a copy of its mesh with every fragment out cut away (frac_walls.cut_copy, F-139); with
     `breaks_further` the setting is turned off instead and it breaks further, as a wall does. Returns its record:
@@ -3212,12 +3212,14 @@ def break_component(g, p, actor, mapping, blasts, label=None, breaks_further=Fal
     import frac_walls
     import gen_mesh
     import made_blasts
+    from mesh import fragment_visibility
     comp = p.own(actor, 'FracturedStaticMeshComponent')
     if not comp:
         raise ValueError('%s is no fracturing piece: only one breaks' % (label or p.name(actor)))
     mesh = gen_mesh.read(p, p.effective(comp, 'StaticMesh'))
     frags = mesh['fractured']['fragments']
-    shown = made_blasts.shown_of(p.effective(comp, 'EditorPaintedVisibleFragments'), len(frags))
+    protected, visible = fragment_visibility(p, comp)
+    shown = made_blasts.shown_of(visible, len(frags))
     hit = made_blasts.hidden_at(made_blasts.fragment_centres(mesh['lods'][0], len(frags)), blasts)
     before = {i for i, s in enumerate(shown) if not s}
     out = sorted(before | set(hit))
@@ -3229,7 +3231,7 @@ def break_component(g, p, actor, mapping, blasts, label=None, breaks_further=Fal
                                      made_blasts.chunks_of_bounds(frags, out))
     # a piece that keeps its fragments: kept whole, its hole cut into its own mesh (F-139), or, asked to break further,
     # let go of them (F-138)
-    keeps = frac_walls.keeps_chunks(p, comp) and bool(out)
+    keeps = protected and bool(out)
     whole = None
     if keeps and not breaks_further:
         whole = frac_walls.cut_copy(g, p, p.effective(comp, 'StaticMesh'), out)
@@ -4818,7 +4820,7 @@ def build(st):
     Broken pieces (custom geometry editing plan, E6): a copy's `blasts` (a moved piece of the map's) are written on its
     clone, and `piece_blasts` (the compiler's `pieceBlasts`: the map's own fracturing pieces broken where they stand) on
     the map's components after every copy is made (blasts_in_place), their tiles worked out again: the fragments each
-    blast reaches saved painted out with those the map paints out. A piece the game keeps whole (most roofs and floors)
+    blast reaches saved painted out with any existing visible holes. A piece the game keeps whole (most roofs and floors)
     draws a copy of its mesh with those fragments cut away and stays whole in battle, unless its `breaksFurther` asks
     it to break further (break_component). The manifest's `pieceBlasts` section lists them.
 

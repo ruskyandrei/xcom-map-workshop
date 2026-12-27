@@ -43,6 +43,24 @@ class DrawnRule(unittest.TestCase):
         self.assertNotIn('hidden actor', names)
         self.assertNotIn('volume', names)
 
+    def test_only_breakable_components_apply_painted_holes_to_the_same_mesh(self):
+        import gen_mesh
+        import lightmap_texels
+        import struct
+        mask = struct.pack('<3i', 2, 1, 0)
+        p = fx.StandIn({'pieces': ('XComFracLevelActor', {}, [
+            (name, 'FracturedStaticMeshComponent', 7, dict(EditorPaintedVisibleFragments=mask, bPreventChunkRemoval=keep))
+            for name, keep in [('roof', True), ('wall', False)]])})
+        p.classes[7] = 'FracturedStaticMesh'
+        mesh = dict(triangles=[0, 1, 2], sections=[
+            dict(first=0, count=6, fragments=[(0, 1), (3, 1)]),
+            dict(first=6, count=3, fragments=[(6, 1), (0, 0)])])
+        with mock.patch.object(lightmap_texels, 'component_mesh', return_value=mesh), \
+                mock.patch.object(gen_mesh, 'read', return_value=dict(fractured=dict(interior=1))):
+            roof, wall = geometry._static_masks(p, p.children[1])
+        self.assertEqual(roof.tolist(), [True, True, False])
+        self.assertEqual(wall.tolist(), [True, False, False])
+
     def test_a_door_is_drawn_by_its_skeletal_mesh_and_debris_is_not(self):
         got = self.drawn()
         self.assertIn(('door', 'door.leaf', 'skeletal'), got)

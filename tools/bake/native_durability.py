@@ -28,6 +28,24 @@ def toughness(source, value):
     return value, flags
 
 
+def release_fragments(g, p, walker, comp, target):
+    """Let custom HP break a protected piece without opening holes the game ignored on its donor."""
+    import frac_walls
+    import made_blasts
+    from mesh import fragment_mask
+    before = g.export_data(target)
+    start = native_lights.props_start(p, comp)
+    after = frac_walls.allow_chunk_removal(g, walker, before, start)
+    if after == before:
+        # A copy with authored damage was already released by break_component. Keep its new mask.
+        return
+    # In-place blasts run later. Override even an inherited mask and its matching boxes.
+    raw = p.effective(comp, 'EditorPaintedVisibleFragments')
+    if raw and not all(mask := fragment_mask(raw)):
+        after = frac_walls.painted_arrays(g, walker, after, start, made_blasts.visible_value(len(mask), []), bytes(4))
+    g.relocate(target, after)
+
+
 def write(g, p, original, actor, value, label, mapping=None, made=None):
     """Write on the actor, never its archetype. The original's layout and flags are still in the pristine map."""
     import frac_walls
@@ -59,11 +77,7 @@ def write(g, p, original, actor, value, label, mapping=None, made=None):
             # even when the donor had that setting and there were no authored blasts.
             comp = p.own(original, 'FracturedStaticMeshComponent')
             if not made and comp and frac_walls.keeps_chunks(p, comp):
-                target = mapping[comp] if mapping else comp
-                before = g.export_data(target)
-                after = frac_walls.allow_chunk_removal(g, walker, before, native_lights.props_start(p, comp))
-                if after != before:
-                    g.relocate(target, after)
+                release_fragments(g, p, walker, comp, mapping[comp] if mapping else comp)
     g.relocate(actor, bytes(data))
     return record
 

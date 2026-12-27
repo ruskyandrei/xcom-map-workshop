@@ -4,6 +4,27 @@ import struct
 from package import FormatError
 
 
+def fragment_visibility(p, component):
+    """Whether the game keeps the fragments, and the raw visibility mask it applies to the mesh.
+
+    A protected component draws every triangle still in its mesh, even when the map paints some
+    fragments out (Portent's roofs, F-138). A hole cut into the mesh itself stays open (F-139).
+    """
+    if p.cls(component) == 'FracturedStaticMeshComponent' and p.effective(component, 'bPreventChunkRemoval', False):
+        return True, None
+    return False, p.effective(component, 'EditorPaintedVisibleFragments')
+
+
+def fragment_mask(raw):
+    """Decode EditorPaintedVisibleFragments, which stores one int or one byte per fragment."""
+    count = struct.unpack_from('<i', raw)[0]
+    if len(raw) == 4 + 4 * count:
+        return [bool(v) for v in struct.unpack_from(f'<{count}i', raw, 4)]
+    if len(raw) == 4 + count:
+        return [bool(v) for v in raw[4:]]
+    raise FormatError('Invalid visible-fragment mask')
+
+
 def bulk(r):
     flags, count, size, offset = r.unpack("4i")
     if size < 0 and not flags & 32:

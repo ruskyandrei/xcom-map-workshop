@@ -187,6 +187,7 @@ def add_commands(commands):
                       description='Run Align > Drop to Surface (End) in the workspace editor with a headless browser.\n'
                       'Lower the selection as one, including linked pieces and locked groups, without turning or snapping.\n'
                       'The first visible mesh contact stops it. A selection already touching or with nothing below stays put.\n'
+                      'A roof the game keeps whole supports a drop. Open holes let the selection pass through.\n'
                       'Only the saved workspace copy changes. Check --dry-run first. A later generation can replace this edit.')
     p.add_argument('key', help='workspace map key, or with --prefab the exact prefab name or id')
     p.add_argument('pieces', nargs='*', help='actor names or mapmaker inspect targets (added:<id>, base:<actor>). '

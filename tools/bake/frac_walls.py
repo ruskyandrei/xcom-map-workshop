@@ -1119,7 +1119,8 @@ def component_data(g, walker, p, old, new, mesh_index, built, paint, matrix, lig
 def keeps_chunks(p, comp):
     """Whether a fracturing component keeps its fragments (`bPreventChunkRemoval`, its own or its archetype's: the
     bar's roof, most of the game's floors and roofs)."""
-    return bool(p.effective(comp, 'bPreventChunkRemoval', False))
+    from mesh import fragment_visibility
+    return fragment_visibility(p, comp)[0]
 
 
 def allow_chunk_removal(g, walker, data, start, keep=False):
