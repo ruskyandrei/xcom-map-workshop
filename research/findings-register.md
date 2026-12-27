@@ -5080,6 +5080,17 @@ What was read afterwards:
 
 ## Tiles, cover and placement
 
+### F-1062 · The barrel pallet beside the Farm Complete road blocks several angles
+
+**Verified** in [EXP-249](experiments/EXP-249-farm-road-drone.md).
+From the corner at (54, 19) and the field at (59, 18), the same
+barrel pallet blocked sight to a drone at (49, 20). The short bale
+at (61, 25) and the road at (55, 20) both gave a Standard Shot.
+At (67, 23) the world trace was clear, but the target tile was
+outside normal sight even though the units were 17.9 tiles apart.
+The intact map did not reproduce a loss of sight from every
+reported position. The original turn remains unverified.
+
 ### F-1061 · A low rooftop sign can leave only the end shots open
 
 On Red Cut Quarry, all four positions along the dispatch sign gave
