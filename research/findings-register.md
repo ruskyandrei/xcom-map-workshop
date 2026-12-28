@@ -12879,6 +12879,16 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
 
 ## Toolchain
 
+### T-58 · Play.cmd keeps saves and settings in the selected game folder
+
+**Verified** (28 December 2026, [EXP-254](experiments/EXP-254-play-cmd.md), LWR 3.00.02).
+The [packaged launcher](../tools/lab/Play.cmd) started the parked copy with
+`-FROMLAUNCHER -nohomedir` without the hidden driver's usual game arguments.
+The copy generated local settings, wrote a new quicksave and reloaded it on
+`URB_Bar`. The saves and configuration in Documents and a second lab copy kept
+the same files, contents and write times. Use the launcher on every start of
+that copy, as in the [short guide](../tools/lab/SEPARATE-SAVES.md).
+
 ### F-1054 · A fetched starter did not reproduce its original digest
 
 **Open** (23 December 2026, KB-224, preparing [EXP-241](experiments/EXP-241-slope-cover-and-canopy.md)).
