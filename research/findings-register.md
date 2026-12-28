@@ -5090,6 +5090,32 @@ What was read afterwards:
 
 ## Tiles, cover and placement
 
+### F-1068 · A tiny edge can deny a legal-looking lean on TruckstopPlus
+
+**Verified** in EW with LWR 3.00.02 (28 December 2026,
+[EXP-255](experiments/EXP-255-runtime-sight-snapshot.md#a-separate-blocked-lean-on-truckstopplus)).
+The sidewalk by the air conditioner and the van both use layer 0.
+One fitting extends 0.169 units into the forward clearance probe.
+The right step-out is missing from the tile. A temporary check found
+this one position in 224 single-face cover records. Restoring the
+right lean gave a shot with full target cover while all center rays
+remained blocked. A wider tolerance needs separate validation.
+
+### F-1067 · A running battle can supply and refresh sight collision
+
+**Verified** in EW with LWR 3.00.02 (28 December 2026,
+[EXP-255](experiments/EXP-255-runtime-sight-snapshot.md)). A diagnostic
+DLL built an immutable collision index from loaded actors without
+a per-map export. After a bus shelter panel broke, 509 component
+trees were reused. The update took 0.802 ms. Recomputing at the same
+post-blast positions with the original solver still gave neither
+unit sight. The updated index gave mutual sight and a 20% shot.
+Removing a tree in Snow also opened the line, with 736 trees reused.
+A partial barrier break also opened just the damaged section.
+This is a periodic lab refresh. Frame pacing, exact geometry
+parity, callbacks during a pending job and complete fog history remain
+open. Existing grading and stair controls are still useful.
+
 ### F-1066 · A viewer job can correct uneven sight before the merge
 
 **Verified** on EW with LWR 3.00.02 (28 December 2026,
