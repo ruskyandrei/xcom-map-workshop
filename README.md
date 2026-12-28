@@ -84,6 +84,8 @@ can't do yet.
 - Its source is [tools/release/guide/guide.html](tools/release/guide/guide.html).
 - [GETTING-STARTED.md](tools/release/GETTING-STARTED.md) covers setting up, building, playing and the known limits.
   A release carries it as its `README.md`.
+- [Run multiple copies of Enemy Within on one PC](tools/lab/MULTIPLE-COPIES.md) explains how to keep separate
+  campaigns for different mod versions and launch two copies at once.
 
 ## Maps made by an AI agent
 
