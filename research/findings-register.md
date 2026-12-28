@@ -5090,6 +5090,19 @@ What was read afterwards:
 
 ## Tiles, cover and placement
 
+### F-1064 · A reverse sight check can remove a valid street flank
+
+**Verified** in LWR 3.00.02 (28 December 2026,
+[EXP-251](experiments/EXP-251-native-sight.md)). Between the natural
+Commercial Alley road and the sidewalk, 16 units of rise put the sampled
+eyes 64 units apart. The soldier saw a Sectoid and passed the angle test.
+The target's reverse sight ran into a planter. Changing two local sight
+edges kept the cover intact and restored the flank, from 26% hit and 0%
+crit to 76% and 50%. Four sight bits on the original Snow Outpost stairs
+restored mutual sight and kept the under-landing position hidden. A single
+roof edge that closed a shot through trim also lost unrelated clear lines
+in an offline replay. The changes were temporary lab inputs.
+
 ### F-1062 · The barrel pallet beside the Farm Complete road blocks several angles
 
 **Verified** in [EXP-249](experiments/EXP-249-farm-road-drone.md).
