@@ -5090,6 +5090,23 @@ What was read afterwards:
 
 ## Tiles, cover and placement
 
+### F-1066 · A viewer job can correct uneven sight before the merge
+
+**Verified** on EW with LWR 3.00.02 (28 December 2026,
+[EXP-253](experiments/EXP-253-automatic-worker-sight.md)). A diagnostic
+DLL changed the default source bit in completed octants during normal
+sight calculation, using support heights and collision without test
+positions. It restored the curb flank and the uphill stair shot, closed
+a roof shot, kept the nearby oblique and produced a real reaction hit.
+The live game-thread version cost 7.70–38.98 ms extra across the sampled
+viewer medians. An immutable geometry export reduced the median extra on
+Snow and the Alley to 0.115 ms across 288 matched refreshes. A missing Farm peek led to a new
+one-way line in the default-only version. Testing the job's own
+legal origins restored the right peek. A separate lean repeat had
+different cover and cannot establish parity. Automatic updates
+after streaming, destruction, registration changes and complete fog
+history remain open. Keep existing grading and stair controls.
+
 ### F-1065 · One reverse viewer bit can change a flank with both units stationary
 
 **Verified** in LWR 3.00.02 (28 December 2026,
