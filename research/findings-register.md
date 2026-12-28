@@ -5090,6 +5090,19 @@ What was read afterwards:
 
 ## Tiles, cover and placement
 
+### F-1069 · Terrain rebuilds can refresh sight before the viewer queue
+
+**Verified** in EW with LWR 3.00.02 (28 December 2026,
+[EXP-256](experiments/EXP-256-rebuild-sight.md)). A callback in stage 6
+replaced periodic collision checks. Breaking a panel or tree restored
+sight in both directions with the units stationary. The tree changed
+the actual team fog at the enemy from unexplored to visible. At the
+Snow stair a normal end turn and movement produced a real overwatch
+shot. A separate distance test retained explored terrain and last-seen
+information. Actor updates also occurred earlier in stage 2. A complete
+implementation must coordinate those with occupied cover changes, queued
+jobs and fog. The diagnostic remains a single-battle experiment.
+
 ### F-1068 · A tiny edge can deny a legal-looking lean on TruckstopPlus
 
 **Verified** in EW with LWR 3.00.02 (28 December 2026,
