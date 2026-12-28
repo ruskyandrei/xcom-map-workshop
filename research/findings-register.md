@@ -5090,6 +5090,19 @@ What was read afterwards:
 
 ## Tiles, cover and placement
 
+### F-1065 · One reverse viewer bit can change a flank with both units stationary
+
+**Verified** in LWR 3.00.02 (28 December 2026,
+[EXP-252](experiments/EXP-252-live-viewer-sight.md)). Changing only
+the Sectoid's 0xFF00 entry for the soldier's eye to 0xFF01 and updating
+visibility restored the Commercial Alley flank from F-1064. Recomputing
+from the same terrain removed it again. On Snow Outpost both directions
+started at 0xFF00 despite clear physical traces. Changing the loaded
+stair sight edges allowed an ordinary enemy turn to see the soldier
+and a confirmed move to draw one real overwatch shot. These are
+controlled interventions at specific locations. Full fog history,
+activation and automatic correction across levels remain open.
+
 ### F-1064 · A reverse sight check can remove a valid street flank
 
 **Verified** in LWR 3.00.02 (28 December 2026,
