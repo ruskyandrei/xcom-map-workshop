@@ -11931,6 +11931,19 @@ played in run 4 at 14:32, confirmed). A fault of the editor.
   Chryssalid are listed outside the pods and weren't seen (every play's battle lists one Chryssalid: units the game
   keeps aside [inferred]). Long War's save and reload went through and the battle played.
 
+### F-1071 · An empty storey above a UFO can put its fog reveal above the ship
+
+**Verified** on 29 December 2026 in LWR 3.00.02.
+[EXP-257](experiments/EXP-257-ufo-fog.md) found that LWR takes the first
+active UFO building and uses its last floor to locate the roof. When no
+column qualifies, the viewers go near the building's top. On Farm Complete
+that meant 49 viewers in empty air and no visible Scout. Removing the
+empty third floor in a test copy put 32 viewers over the actual roof.
+The hull appeared through the fog without showing enemies. Check the
+flagged building, the last floor and the viewer heights separately.
+Scroll up before judging the roof on turn one. The ground-floor cutaway
+can show only a faint rim even when the reveal works.
+
 ### F-1059 · Ordinary buildings cloned from a ship could redirect the UFO command pod
 
 **Verified** on 24 December 2026 in LWR 3.00.01.

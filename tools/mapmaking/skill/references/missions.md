@@ -22,6 +22,13 @@ of them are checked in the compile report first and confirmed in the game.
   building. Check the [built volumes](checklist.md) on each variant. Older builds could copy
   the template's flag even when the project was correct. If the map has a commander pod
   marker, keep it on a reachable interior tile in case the random search fails.
+- **Keep the roof on the UFO's last floor.** LWR 3.00.02 uses the first active UFO building
+  and the bottom of its last floor to find the roof for the turn-one fog reveal.
+  Find the ship with `mapmaker inspect <key> --kind building`. Compare its floor boxes
+  from `mapmaker inspect <key> --target <target>` with the donor's in
+  `mapmaker scene buildings <map> --boxes`. An empty storey above the hull
+  can put the reveal entirely in midair. Check which pieces use that storey before
+  removing it. Rebuild and check the cutaway and [turn-one view](in-the-game.md#what-only-the-game-can-tell).
 
 - **`missions` lists what the variant serves:** `{record: i}` for the base map's own record `i`, or `{kind: ...}`
   for a kind the editor adds: `Abduction`, `TerrorSite`, `Special/Bomb`, `CaptureAndHold`, `CovertOpsExtraction`,

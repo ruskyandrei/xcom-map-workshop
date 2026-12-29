@@ -50,7 +50,13 @@ dedicated lab copy of the game. Never count an offline validation as a battle or
 - **Moving effects:** animated water, falling snow over cut-away rooms, smoke and fire placement.
 - **Fog of war:** snow drifts and clumps that stay bright in explored fog (see
   [pieces](pieces.md#what-a-piece-does-in-battle)): have a soldier stand beside them and then twenty tiles away, and
-  compare. The far fog of turn one is the never-seen kind and shows nothing, so look after moving away.
+  compare. Use ground the squad has explored for this check.
+- **UFOs in LWR.** Before moving on turn one, look at the distant ship with fog on.
+  Scroll up to see the roof. The lowest floor can show just a faint outline.
+  In LWR 3.00.02 check `LWRUFOFOG` in the battle log. If it reports `no UFO volume`,
+  check the built UFO flag. For `no roof column found`, compare the fallback viewer
+  height with the [ship's roof](missions.md#the-mission-list). A count of active
+  viewers alone cannot tell you whether the hull shows through the fog.
 - **Made roofs and impacts:** that a made roof is drawn at all, and that a pod's impact (pod, vapour, marks) hides
   with its roof.
 - **Mission behaviour:** EXALT objectives and the data recovery handoff (an operative in the first area, the blocked
