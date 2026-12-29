@@ -603,6 +603,19 @@ Statuses:
 
 ## Map making
 
+### F-1075 · Ambient Matinee motion in an Alien Base battle
+
+**Verified** in LWR 3.00.02 (29 December 2026,
+[EXP-261](experiments/EXP-261-ambient-marine-motion.md)). In a private
+copy of an Alien Base variant, the level's Loaded and Visible event
+started looping movement tracks without taking the camera. Separate
+rigid meshes following synchronized world-space keys gave a whale
+a vertical fluke stroke and twelve fish moving tails. All 27 parts
+kept moving after a tactical reload. A soldier moved and debug
+eliminations reached the mission summary. Exact playback phase on
+reload and campaign behaviour were not tested. This requires extra
+package edits outside the editor's model import and build commands.
+
 ### F-1073 · Two command positions and the end of an Alien Base variant
 
 **Verified** in LWR 3.00.02 (29 December 2026,
