@@ -2198,8 +2198,8 @@ def clear_level(g, p, gone=(), keep=(), parts=None, talk=None):
     """The parts of the map a project clears (the clear-by-parts plan, section 4): every actor of each part's classes
     (CLEAR_PARTS) in the persistent level's actor list taken out (empty_slots, as a delete is made), a trigger volume's
     touch events switched off with it (switch_off_events), but for the landing's prefabs' actors and those already gone
-    (`gone`: export indices the edit takes out itself) and those the edit keeps on purpose (`keep`: the volumes of the
-    map's buildings it edits in place, a moved piece's effects). `parts`: {part: [x0, y0, x1, y1] or None}, the parts
+    (`gone`: export indices the edit takes out itself) and those the edit keeps on purpose (`keep`: edited buildings'
+    volumes, moved effects and lights edited in place). `parts`: {part: [x0, y0, x1, y1] or None}, the parts
     cleared, each with the play area its clear keeps the scenery outside of (an actor of KEEP_OUTSIDE's classes whose
     Location is outside that box stays), or None for every part, none keeping the outside. With the Pieces part, one
     rebuild volume over the whole tile grid, all its levels, in place of one for each delete: the tiles the old pieces
@@ -4319,6 +4319,10 @@ def edits_in_place(st):
         keep = {p.by_name[PL + n] for e in building_edits if not e.get('deleted')
                 for n in [e['actor']] + [v for f in e.get('floors') or [] for v in f.get('volumes') or [] if v]
                 if PL + n in p.by_name} | effect_moved      # a moved piece's effects stay with it
+        # A glowing piece moves its generated light in place before a Pieces clear.
+        # Likewise a placed light changed in place must survive a Lights clear.
+        if light_result:
+            keep.update(r['exports']['actor'] for r in light_result['records'] if r['op'] in ('area-move', 'change'))
         parts = {k: (v or {}).get('keepOutside') for k, v in (cleared.get('parts') or {}).items()}
         for name in cleared.get('keepVolumes') or []:
             actor = p.by_name.get(PL + name)

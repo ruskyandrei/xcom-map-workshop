@@ -641,6 +641,30 @@ class BarLights(unittest.TestCase):
             # never registered, even in a baked build
             self.assertEqual(native_lights.registering(state), [])
 
+    def test_clear_keeps_lights_edited_in_place(self):
+        area = self.reg['GeneratedMeshAreaLight_370']
+        point = self.reg['PointLight_0']
+        location = [area['raw']['location'][0] + 96] + area['raw']['location'][1:]
+        move = dict(op='move', name=area['id'], light=area['id'], owner='XComLevelActor_1',
+                    ownerEntity='XComLevelActor_1', location=location, rotation=area['raw']['rotation'])
+        for part, lights, light, other in (
+                ('pieces', dict(area=[move]), area, 'GeneratedMeshAreaLight_371'),
+                ('lights', dict(changes=[change(point, set=dict(brightness=3.0))]), point, 'SpotLight_53')):
+            with self.subTest(part=part), tempfile.TemporaryDirectory() as d:
+                st = native_copy.BuildState(BAR, d, 'URB_BarLit', [], lights=lights, cleared=dict(parts={part: {}}))
+                native_copy.build(st)
+                q = lighting.Package(Path(d) / 'URB_BarLit.upk')
+                listed = level_slots(q)
+                self.assertEqual(listed.count(light['actorIndex']), 1)
+                self.assertNotIn(light['id'], st.cleared_record['taken'])
+                self.assertNotIn(self.reg[other]['actorIndex'], listed)
+                self.assertIn(other, st.cleared_record['taken'])
+                actual = light_record(q, light['actorIndex'])
+                if part == 'pieces':
+                    np.testing.assert_allclose(actual['location'], location, atol=0.001)
+                else:
+                    self.assertEqual(actual['brightness'], 3.0)
+
     def build_baked(self, d, copies, lights, name='URB_BarLit'):
         calls = []
         with mock.patch.object(native_copy.subprocess, 'run', fake_relight(calls)):
