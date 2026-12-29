@@ -649,6 +649,17 @@ The same module's prefab import already checks a proposal reference.
 
 ## Rendering
 
+### F-1072 · Zero falloff can make enabled height fog disappear
+
+**Open** (29 December 2026, [EXP-259](experiments/EXP-259-harbor-height-fog.md),
+KB-231). At density 0.325 and height 1100, a map with falloff 0 looked
+clear in the lab. Changing only the falloff to 0.5 restored a visible
+violet haze in the same views. The editor previews zero as a small
+positive value. The game shader divides by a product that includes
+falloff. The reported loss of all terrain behind fog did not occur
+in the zero-falloff tests. Use a positive value for haze or disable
+height fog explicitly.
+
 ### F-1063 · Portent's protected roofs lost visible and selectable surfaces in the editor
 
 **Verified** on the original map in LWR 3.00.02 (27 December 2026,
