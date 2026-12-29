@@ -11944,6 +11944,13 @@ flagged building, the last floor and the viewer heights separately.
 Scroll up before judging the roof on turn one. The ground-floor cutaway
 can show only a faint rim even when the reveal works.
 
+[EXP-258](experiments/EXP-258-extended-ufo-reveals.md) matched the full
+Farm rebuild to the tested files and checked the other six variants.
+On The Crossing the ship all but disappeared on the starting camera
+floor despite 32 working roof viewers. On Red Cut Quarry the higher
+landing let the player see the roof immediately. Check the same ship
+again with the camera raised before diagnosing a failed fog reveal.
+
 ### F-1059 · Ordinary buildings cloned from a ship could redirect the UFO command pod
 
 **Verified** on 24 December 2026 in LWR 3.00.01.
