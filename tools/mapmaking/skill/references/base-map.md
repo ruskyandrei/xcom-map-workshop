@@ -128,9 +128,10 @@ So pick the base for those things first, and for the layout second:
   afternoon sun under a thick dark blue fog (density 0.05). Look at the base scene's atmosphere before choosing,
   and plan the fog you will set (a thin pale haze of about 0.012 turned that map into day).
 - **Mind story maps.** The alien base, the hive, the Temple Ship and the Meld tutorial run scripts of their own.
-  Clearing the triggers part takes their sight points and touch volumes, but other events can remain. Prefer a base
-  with no story script; if you use one, clear its triggers and listen for voice lines and unexpected spawns in the
-  game check (see [in the game](in-the-game.md)).
+  To keep a story mission, begin with its layout intact and check each trigger against the new rooms.
+  See [Alien Base Assault](missions.md#alien-base-assault). For an unrelated mission prefer a base without
+  a story script. Clearing triggers takes sight points and touch volumes, but some events can remain.
+  Check for voice lines and unexpected spawns [in the game](in-the-game.md).
 - **Prepare the base and every donor map before working with them.** `mapmaker prepare <map>` makes sure the map
   has a current export and the piece library knows it. Opening a map whose export is out of date re-exports it
   first, one map at a time; pictures taken meanwhile show the export dialog instead of the map.

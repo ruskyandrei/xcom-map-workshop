@@ -52,6 +52,28 @@ of them are checked in the compile report first and confirmed in the game.
 - Long War is told the map's alien density and whether Hold the Line may happen in Map settings (Long War Rebalance
   section).
 
+## Alien Base Assault
+
+Start with `mapmaker new AlienBase01 "Base study" --key study --keep-layout` or use
+`AlienBase02`. Keep the original Alien base record and Variant identity. For a third
+choice in LWR use Additional with a distinct name. Check the record in
+`mapmaker settings show study --json`. A direct play skips campaign selection.
+
+- Preserve the rope landing and camera clearance. The entrance branches on the package
+  name. Check that the build streams its own renamed entrance and that control passes
+  to the squad. Leave room behind the six starts for extra soldiers.
+- Keep the Hyperwave collectible with its separate model, sight point, sound and flare.
+  Check the old and new sites of each moved room for dialogue, hologram triggers and
+  patch geometry. Clearing all triggers also silences the closing line.
+- In LWR 3.00.02 allow for two command groups. Base 01 has one explicit commander
+  marker and Base 02 has none. Keep two usable positions near the beacon and check
+  them in a battle with command groups present. Ordinary Play omits the campaign
+  commander. Confirm the objective clears after the last enemy dies.
+- If `mapmaker compile study` loses pod or Meld points under large decorative scenery,
+  compare with that piece omitted in a separate copy. The warning uses the whole
+  bounding box, even on a model without collision. Check actual landing and pod
+  positions before moving markers.
+
 ## EXALT missions
 
 - **Data recovery (`CaptureAndHold`) and covert extraction (`CovertOpsExtraction`) on any map** stream a donor level

@@ -9,6 +9,18 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-232 · A hollow backdrop can make every spawn look blocked
+
+- **What happens.** Adding scenery around a map can produce warnings that
+  no pod or Meld locations remain, even with collision set to None.
+- **Since.** Observed with Workshop 1.0.1 on 29 December 2026.
+- **Workaround.** Compare the compile report on a separate copy without
+  the backdrop. Check the points on the built floor and in the intended
+  mission. Smaller sections outside the points avoid enclosing them.
+- **Cause.** The spawn check treats the entire model box as solid
+  regardless of the model's collision settings.
+- **Finding.** [F-1074](research/findings-register.md#tiles-cover-and-placement).
+
 ### KB-231 · Height fog can look clear in battle at zero falloff
 
 - **What happens.** The editor previews haze but the game can show

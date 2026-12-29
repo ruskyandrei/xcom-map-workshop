@@ -603,6 +603,18 @@ Statuses:
 
 ## Map making
 
+### F-1073 · Two command positions and the end of an Alien Base variant
+
+**Verified** in LWR 3.00.02 (29 December 2026,
+[EXP-260](experiments/EXP-260-alien-base-variants.md)). Two edited
+`AlienBase01` variants kept the assault record, private entrance and
+mission script. With two command groups supplied in the battle description,
+both used the two marked positions by the beacon. The first battle reloaded
+with the same groups. The second reached the mission summary and played
+the base's closing conversation when all enemies died. The skirmish
+summary used an abduction label despite the active type 8 record.
+Campaign selection and the return to strategy remain untested.
+
 ### F-407 · A stored high cover word lacks a lean predicted on readback
 
 **Fixed** (formerly KB-97, [EXP-163](experiments/EXP-163-map-checks.md)). A pieces clear shared
@@ -5100,6 +5112,17 @@ What was read afterwards:
   so now.
 
 ## Tiles, cover and placement
+
+### F-1074 · The spawn warning treats a hollow model as a filled box
+
+**Open** (KB-232, [EXP-260](experiments/EXP-260-alien-base-variants.md)).
+One decorative shell with no collision changed the compiler's usable pod
+count from 13 to zero and cost a group all four Meld locations. Omitting
+that placement alone cleared both warnings. The shell build gave both
+command groups their marked positions and let a soldier walk.
+[MissionEdits.spawn_places](../tools/editor/mission_edits.py) filters by
+height and actor class before testing the full axis-aligned box. It does
+not check the model's collision mode. Actual Meld placement was not tested.
 
 ### F-1069 · Terrain rebuilds can refresh sight before the viewer queue
 
