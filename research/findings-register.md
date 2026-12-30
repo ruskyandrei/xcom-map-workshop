@@ -603,6 +603,17 @@ Statuses:
 
 ## Map making
 
+### F-1076 · Moving an Alien Base discovery with its helpers
+
+**Verified** for two discoveries and one damaged display in LWR 3.00.02
+(30 December 2026, [EXP-262](experiments/EXP-262-alien-base-discoveries.md)).
+Surgery and food cues played over comms from their new approaches when the
+linked sight points followed the assemblies. Destroying a moved console
+removed its projection and cover and opened three outgoing movement
+links. The wreck persisted after a tactical reload. Follow direct action
+targets as well as named events. Multiple senders can share a display.
+The experiment translated named base helpers in a private package step.
+
 ### F-1075 · Ambient Matinee motion in an Alien Base battle
 
 **Verified** in LWR 3.00.02 (29 December 2026,
