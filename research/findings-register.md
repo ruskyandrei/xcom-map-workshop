@@ -603,6 +603,19 @@ Statuses:
 
 ## Map making
 
+### F-1079 · A playing track can leave the actor stationary
+
+[EXP-265](experiments/EXP-265-ambient-skeletal-motion.md), 30 December 2026.
+A background `SkeletalMeshActor` and an `Emitter` on a pair of Matinee
+tracks kept their initial positions with `PHYS_None` even as the clocks
+advanced. Explicit `PHYS_Interpolating` moved both along their tracks.
+Record the actor's world position and the action position together,
+then inspect live frames. An active particle component reporting a recent
+render time still left no visible trail in this test. Three small meshes
+with separate movement and scale tracks did leave visible bubbles.
+The package work is experimental. When joining independently baked assets, check
+each forced package for overlapping object indices as well.
+
 ### F-1078 · Base script helpers keep their identity through a move
 
 [EXP-264](experiments/EXP-264-base-script-cues.md), 30 December 2026.
