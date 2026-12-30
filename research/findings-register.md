@@ -603,6 +603,16 @@ Statuses:
 
 ## Map making
 
+### F-1077 · Adjacent buildings could be read as floors of one building
+
+**Fixed** in offline shape checks (30 December 2026,
+[EXP-263](experiments/EXP-263-shared-building-floors.md)). The last floor list
+in a map could turn a neighbouring walkway into a roof for P1 and P5.
+An offline cutaway could hide the next building as well. Each building now
+keeps its own ground, storeys and roof, even when names repeat. P5 lists
+pieces shared by different buildings for review. A roof listed downstairs
+in the same building still fails under F-276.
+
 ### F-1076 · Moving an Alien Base discovery with its helpers
 
 **Verified** for two discoveries and one damaged display in LWR 3.00.02

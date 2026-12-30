@@ -302,14 +302,16 @@ def game_zoom(radius):
     return min(max(radius / t / GAME_DISTANCE, GAME_ZOOM[0]), GAME_ZOOM[1])
 
 
+def cut_levels(floors):
+    """Report indices of floors with another floor above them in the same building."""
+    return [k for stack in geometry.floor_stacks(floors) for k in stack[:-1]]
+
+
 def cutaway(floors, level):
-    """The pieces the cutaway hides with the cursor on floor `level` (0 the lowest): those listed on a floor above
-    it and on no floor at or under it (a piece two floors list never hides with the upper one, F-276)."""
-    hide = set()
-    below = set().union(*(floors[k]['pieces'] for k in range(level + 1))) if floors else set()
-    for k in range(level + 1, len(floors)):
-        hide |= floors[k]['pieces'] - below
-    return hide
+    """Pieces above the cursor in this building, excluding those it also lists at or below the cursor (F-276)."""
+    stack = next((ks for ks in geometry.floor_stacks(floors) if level in ks), ())
+    below = set().union(*(floors[k]['pieces'] for k in stack if k <= level))
+    return set().union(*(floors[k]['pieces'] for k in stack if k > level)) - below
 
 
 # ---------------------------------------------------------------- sheets
@@ -374,7 +376,7 @@ def game_views_sheet(target, size=(320, 180), look='shade'):
     centre, radius = bounds_of(scene)
     zoom = game_zoom(radius)
     pics, caps = [], []
-    levels = [None] + list(range(len(floors) - 1))
+    levels = [None] + cut_levels(floors)
     for level in levels:
         hide = cutaway(floors, level) if level is not None else set()
         look_at = centre.copy()

@@ -61,6 +61,10 @@ option), or the light checks look for lighting the quick build never made.
   anything. A prefab test takes under half a minute.
 - **P1 calls a walkable roof a roof top that is a floor** until you name it as a deck; **P2 lists tiles reading cover
   from invisible blocks**, which is meant where you placed a block.
+- **P1 and P5 check each building separately.** Floor numbers in the report run across the map. When P5 lists a
+  piece shared by different buildings, check its cutaway from both sides. A roof also listed on a lower floor in
+  its own building still needs a fix. The offline views cut away the upper floors of the selected building.
+  P1 can flag an exposed platform above the building's base. Use `--deck` only for pieces meant to be walked on.
 - **Judge G1 leaks only for enclosed rooms.** On a map of open stalls, arcades, gates and walkable roofs, G1 also
   lists views into open air, which are meant. Read the leaks of enclosed ground-floor rooms, with their real openings
   and deliberate roof holes counted as closed.

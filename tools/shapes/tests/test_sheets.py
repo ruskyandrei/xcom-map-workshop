@@ -83,6 +83,22 @@ class BattleCamera(unittest.TestCase):
         self.assertEqual(sheets.cutaway(floors, 1), {4})
         self.assertEqual(sheets.cutaway(floors, 2), set())
 
+    def test_the_cursor_cuts_only_the_building_it_is_in(self):
+        import check
+        from unittest.mock import patch
+        scene = geometry.Scene.made_up(fx.room())
+        lists = [(0, {0, 2}), (0, {1, 2}), (1, {0, 3}), (2, {4}), (2, {5})]
+        floors = [dict(boxes=[(fx.LO, fx.HI)], building='Hall', buildingIndex=n, pieces=pieces)
+                  for n, pieces in lists]
+        self.assertEqual([sheets.cutaway(floors, k) for k in range(5)], [{1}, set(), set(), {5}, set()])
+        target = geometry.Target(None, scene, range(6), floors)
+        expected = [set()]*8 + [{1}]*8 + [{5}]*8
+        _, views = check.views_for(target, scene)
+        self.assertEqual([hide for _, hide in views], expected)
+        with patch.object(sheets, 'render', return_value=(np.zeros((8, 8, 3), np.uint8), None)) as render:
+            sheets.game_views_sheet(target, size=(8, 8))
+        self.assertEqual([call.kwargs['hide'] for call in render.call_args_list], expected)
+
 
 class Rigs(unittest.TestCase):
     def test_the_turntable_goes_round_at_three_heights_and_frames_the_sphere(self):

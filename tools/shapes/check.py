@@ -1256,7 +1256,7 @@ def views_for(target, scene, size_turn=(200, 125), size_game=(256, 144), cut=Tru
     zoom = sheets.game_zoom(radius)
     game = [(c, set()) for c in sheets.game_cameras(centre, size=size_game, zoom=zoom)]
     if cut:
-        for level in range(len(floors) - 1):
+        for level in sheets.cut_levels(floors):
             hide = sheets.cutaway(floors, level)
             look_at = centre.copy()
             look_at[2] = min(lo[2] for lo, _ in floors[level]['boxes']) if floors[level]['boxes'] else centre[2]

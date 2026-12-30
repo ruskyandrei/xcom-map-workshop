@@ -790,10 +790,10 @@ def load(built, source=None, pieces=None, notes=None):
     floors = match_buildings((doc or {}).get('buildings') or [], built_buildings, by_actor,
                              shift if prefab_doc else None, notes)
     if doc is None:
-        for bb in built_buildings:
+        for index, bb in enumerate(built_buildings):
             if any(f['residents'] for f in bb['floors']):
                 floors += [dict(boxes=f['boxes'], pieces={by_actor[a] for a in f['residents'] if a in by_actor},
-                                building=bb['name']) for f in bb['floors']]
+                                building=bb['name'], buildingIndex=index) for f in bb['floors']]
     region = None
     if pieces:
         names = set(pieces)
@@ -853,10 +853,10 @@ def match_buildings(records, built, by_actor, shift=None, notes=None):
     (written_boxes), its floors with their lists as scene indices (`by_actor`: actor export to scene index); one with
     no match keeps its written boxes with no lists, said in `notes`. A deleted record has no floors to match; a built
     building is matched once (two records of the same boxes take two buildings, each its own list).
-    [dict(boxes, pieces, building)], lowest first a building."""
+    [dict(boxes, pieces, building, buildingIndex)], lowest first within each building. Names can repeat."""
     notes = [] if notes is None else notes
     floors, used = [], set()
-    for b in records:
+    for index, b in enumerate(records):
         if b.get('deleted'):
             continue
         name = b.get('name') or 'building'
@@ -869,11 +869,20 @@ def match_buildings(records, built, by_actor, shift=None, notes=None):
         if match is None:
             notes.append('building %s: no building of the built map has its floor boxes; its boxes are used with '
                          'no floor lists' % name)
-            floors += [dict(boxes=w, pieces=set(), building=name) for w in want]
+            floors += [dict(boxes=w, pieces=set(), building=name, buildingIndex=index) for w in want]
             continue
         floors += [dict(boxes=f['boxes'], pieces={by_actor[a] for a in f['residents'] if a in by_actor},
-                        building=name) for f in match['floors']]
+                        building=name, buildingIndex=index) for f in match['floors']]
     return floors
+
+
+def floor_stacks(floors):
+    """Each building's floors, lowest first, keeping the report's flat floor indices."""
+    stacks = {}
+    for k, floor in enumerate(floors):
+        key = floor.get('buildingIndex', floor.get('building'))
+        stacks.setdefault(key, []).append(k)
+    return list(stacks.values())
 
 
 def shell_mesh_names(shell):

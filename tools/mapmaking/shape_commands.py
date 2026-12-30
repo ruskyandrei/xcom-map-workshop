@@ -378,7 +378,9 @@ def add_commands(commands):
                       'belonging) on the newest build', group='shapes', description=(
                           'Run tools/shapes/check.py on the newest build of the map and the project it was built from: '
                           'G1-G8 (geometry), P1-P12 (play), T1-T5 (texture), L1-L4 (light, a full build), F1, F4-F6 '
-                          '(belonging). Its findings that must be none fail the command; those to judge are listed apart; '
+                          '(belonging). P1 checks roofs per building. P5 lists pieces shared by different buildings '
+                          'for review and checks each building for a roof also listed below. '
+                          'Its findings that must be none fail the command; those to judge are listed apart; '
                           'a check asked for that could not run is listed as skipped. The pictures and report.json/report.md '
                           'are kept in the run (shapes-check/). A quick build is enough for all but L1-L3. With --prefab, '
                           'the prefab\'s newest ready test build instead (mapmaker prefab test), its places given in the '

@@ -93,7 +93,9 @@ class Tiles:
     def __init__(self, target, margin=3, decks=()):
         import tile_links
         self.target = target
-        self.roofs = roof_actors(target, decks)
+        stacks = geometry.floor_stacks(target.floors)
+        self.stack = {k: levels for levels in stacks for k in levels}
+        self.roofs = {levels[0]: roof_actors(target, decks, levels) for levels in stacks}
         self.decks = deck_actors(target, decks)
         self.m = tile_links.Map(target.p)
         self.corner = self.m.corner
@@ -134,16 +136,19 @@ class Tiles:
     def on_roof(self, t):
         """Whether a floor tile is on a roof: its floor is a piece of the top floor's list, or nothing of the
         building stands over it and it is a level or more over the building's lowest floor."""
-        if self.m.floor[t].get('actor') in self.roofs:
-            return True
-        if self.m.floor[t].get('actor') in self.decks:
+        actor = self.m.floor[t].get('actor')
+        if actor in self.decks:
             return False            # (a top named as meant to be stood on: a deck, or a roof reached by a ladder)
-        return not self.ceiling(t) and self.floors[t][2] >= self.base() + LEVEL
+        floor = self.floor_box(self.floors[t])
+        if floor is not None and actor in self.roofs[self.stack[floor][0]]:
+            return True
+        return not self.ceiling(t) and self.floors[t][2] >= self.base(floor) + LEVEL
 
-    def base(self):
+    def base(self, floor=None):
         floors = self.target.floors
-        if floors and floors[0]['boxes']:
-            return min(lo[2] for lo, _ in floors[0]['boxes']) + 10.0
+        first = self.stack[floor][0] if floor is not None else 0
+        if floors and floors[first]['boxes']:
+            return min(lo[2] for lo, _ in floors[first]['boxes']) + 10.0
         return self.target.ground if self.target.ground is not None else float(self.target.region[0][2])
 
     def ceiling(self, t):
@@ -257,7 +262,7 @@ class Tiles:
             z0 = min(self.floors[t][2] for t in group)
             tops = [hi[2] for lo, hi in self.target.floors[k]['boxes']]
             z1 = max(tops) if tops else z0 + 3 * LEVEL
-            if k + 1 < len(self.target.floors) and self.target.floors[k + 1]['boxes']:
+            if k + 1 in self.stack[k] and self.target.floors[k + 1]['boxes']:
                 z1 = min(z1, min(lo[2] for lo, _ in self.target.floors[k + 1]['boxes']) + 2 * LEVEL)
             out.append(dict(name='room %d (floor %d, %d tiles)' % (len(out) + 1, k, len(group)), tiles=group, floor=k,
                             z0=float(z0), z1=float(z1), floors={t: float(self.floors[t][2]) for t in group},
@@ -282,12 +287,11 @@ class Tiles:
 
 # ---------------------------------------------------------------- P1 floors
 
-def roof_actors(target, decks=()):
+def roof_actors(target, decks=(), levels=None):
     """The actor exports whose tops are roofs: the pieces listed on the building's top floor (two floors or more),
     less those `decks` names."""
-    if len(target.floors) < 2:
-        return set()
-    top = target.floors[-1]['pieces']
+    stacks = geometry.floor_stacks(target.floors) if levels is None else [levels]
+    top = set().union(*(target.floors[ks[-1]]['pieces'] for ks in stacks if len(ks) >= 2))
     names = set(decks)
     return {target.scene.pieces[k].actor for k in top
             if target.scene.pieces[k].name not in names and target.scene.pieces[k].label not in names}
@@ -640,19 +644,26 @@ def p5_lists(scene, floors, pieces=None):
     for k, f in enumerate(floors):
         for pc in f['pieces']:
             on.setdefault(pc, []).append(k)
-    top = len(floors) - 1
-    top_base = min((lo[2] for lo, _ in floors[top]['boxes']), default=None)
+    stacks = geometry.floor_stacks(floors)
     for pc, ks in sorted(on.items()):
         if len(ks) < 2:
             continue
         p = scene.pieces[pc]
         place = (p.lo + p.hi) / 2 if p.lo is not None else None
-        # a roof: on the top floor's list and standing in the top storey (its middle at or over the top floor's
-        # lowest box); a piece that spans the storeys, on both lists, is to judge
-        roof = top > 0 and top in ks and (top_base is None or place is None or place[2] >= top_base)
-        out.append(Finding('P5', MUST if roof else JUDGE, '%s is on floors %s: it never hides with the upper one%s' % (
-            p.label, ks, ' (a roof that never cuts away)' if roof else ''), place=place, pieces=[p.label],
-            floors=ks))
+        memberships = [[k for k in ks if k in levels] for levels in stacks]
+        if sum(bool(group) for group in memberships) > 1:
+            out.append(Finding('P5', JUDGE, '%s is listed by different buildings on floors %s. Check each cutaway.' %
+                               (p.label, ks), place=place, pieces=[p.label], floors=ks))
+        for levels, local in zip(stacks, memberships):
+            if len(local) < 2:
+                continue
+            # A roof is listed on this building's top floor and stands in that storey.
+            top = levels[-1]
+            top_base = min((lo[2] for lo, _ in floors[top]['boxes']), default=None)
+            roof = top in local and (top_base is None or place is None or place[2] >= top_base)
+            out.append(Finding('P5', MUST if roof else JUDGE, '%s is on floors %s: it never hides with the upper one%s' % (
+                p.label, local, ' (a roof that never cuts away)' if roof else ''), place=place, pieces=[p.label],
+                floors=local))
     for pc in (range(len(scene.pieces)) if pieces is None else pieces):
         if pc in on:
             continue

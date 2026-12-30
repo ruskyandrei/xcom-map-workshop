@@ -161,6 +161,32 @@ class Reports(unittest.TestCase):
 
 
 class Commands(fx.Computer):
+    def test_a_floor_connecting_two_single_storey_halls_is_not_a_roof(self):
+        from unittest.mock import patch
+        import numpy as np
+        import geometry
+        import play_checks
+        ws = self.workspace()
+        plate = geometry.quad([96, 0, 0], [288, 0, 0], [288, 96, 0], [96, 96, 0])
+        scene = geometry.Scene.made_up({'walkway': plate})
+        scene.pieces[0].actor = 7
+        halls = [dict(name='Hall', floors=[dict(boxes=[[x, 0, -12, x+96, 96, 192]])]) for x in (96, 192)]
+        built = [dict(floors=[dict(boxes=geometry.written_boxes(h)[0], residents={7})]) for h in halls]
+        target = geometry.Target(None, scene, [0], geometry.match_buildings(halls, built, {7: 0}))
+        loc = {(x, 0, 0): dict(loc=[x*96+48, 48, 0], actor=7) for x in range(3)}
+        grid = fx.args(corner=np.zeros(3), at=lambda p: np.floor(p/[96, 96, 64]), floor=loc,
+                       flag=lambda t: play_checks.FLOOR)
+        args = mapmaker.parser().parse_args(['shapes', 'check', 'yard', '--quick', '--only', 'P1', 'P5'])
+        result = Result('shapes check', 'yard')
+        with patch.object(geometry, 'load', return_value=target), patch('tile_links.Map', return_value=grid), \
+                patch.object(play_checks.Tiles, 'links', return_value=fx.plain_links(loc)), \
+                contextlib.redirect_stderr(io.StringIO()):
+            sc.shapes_check(ws, args, result, 'yard.upk', None, ws.root/'shapes', 'quick')
+        self.assertEqual(result.count('error'), 0)
+        self.assertEqual(result.data['numbers']['P1']['roofTiles'], 0)
+        self.assertEqual(result.data['numbers']['P1']['reached'], 2)
+        self.assertEqual([f['level'] for f in result.findings if f['code'] == 'P5'], ['judge'])
+
     def test_kit_keeps_its_json_and_pictures_in_the_workspace(self):
         ws = self.workspace()
 

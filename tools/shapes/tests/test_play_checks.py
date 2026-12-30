@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import types
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
@@ -118,6 +119,72 @@ class Decks(unittest.TestCase):
         self.assertEqual(pc.deck_actors(target, ['Roof', 'Deck (Mesh)']), {10, 12})
         self.assertEqual(pc.roof_actors(target, ['Roof']), {12})
         self.assertEqual(pc.deck_actors(target), set())
+
+
+class AdjacentBuildings(unittest.TestCase):
+    """Floor lists on independent buildings may share pieces and display names."""
+
+    @staticmethod
+    def target(reverse=False):
+        scene = geometry.Scene.made_up(fx.room())
+        for i, piece in enumerate(scene.pieces):
+            piece.actor = 100 + i
+        low = dict(boxes=[(fx.LO, fx.HI)], residents={100, 101, 102})
+        top = dict(boxes=[(fx.HI * [0, 0, 1], fx.HI + [0, 0, 192])], residents={101})
+        raised = dict(boxes=[(np.array([480., 0, 176]), np.array([960., 480, 480]))], residents={101, 102, 103})
+        built = [dict(floors=[low, top]), dict(floors=[raised])]
+        records = [dict(name='Hall', floors=[dict(boxes=[[*lo, *hi] for lo, hi in f['boxes']]) for f in b['floors']])
+                   for b in built]
+        floors = geometry.match_buildings(records[::-1] if reverse else records, built, {100+i: i for i in range(4)})
+        return geometry.Target(None, scene, range(4), floors)
+
+    def test_same_named_halls_in_either_order_keep_their_own_roof_and_shared_wall(self):
+        for reverse in (False, True):
+            target = self.target(reverse)
+            self.assertEqual(pc.roof_actors(target), {101})
+            self.assertEqual(pc.roof_actors(target, ['roof']), set())
+            findings = pc.p5_lists(target.scene, target.floors, target.own)
+            bad = [f for f in findings if f.list == check.MUST]
+            self.assertEqual([(f.pieces, f.extra['floors']) for f in bad], [(['roof'], [1, 2] if reverse else [0, 1])])
+            shared = [f for f in findings if f.pieces == ['wall -x']]
+            self.assertEqual([f.list for f in shared], [check.JUDGE])
+            self.assertIn('different buildings', shared[0].what)
+            self.assertNotIn('upper', shared[0].what)
+
+    def test_local_ground_shared_floor_piece_and_a_higher_open_platform(self):
+        target = self.target()
+        spots = {(1, 1, 3): (144., 144., 192.), (5, 1, 3): (528., 144., 192.),
+                 (6, 1, 3): (624., 144., 192.), (7, 1, 4): (720., 144., 256.)}
+        records = {t: dict(actor=101 if t[0] in (1, 5) else 103, loc=loc) for t, loc in spots.items()}
+        grid = types.SimpleNamespace(corner=fx.LO, at=lambda point: np.floor(point/[96, 96, 64]),
+                                     floor=records, flag=lambda t: pc.FLOOR)
+        with patch('tile_links.Map', return_value=grid):
+            tiles = pc.Tiles(target)
+        tiles._ceilings = {t: None for t in spots}
+        self.assertEqual([tiles.on_roof(t) for t in spots], [True, False, False, True])
+
+    def test_the_next_building_does_not_lower_an_adjacent_rooms_ceiling(self):
+        target = self.target(reverse=True)
+        tile = (5, 1, 3)
+        grid = types.SimpleNamespace(corner=fx.LO, at=lambda p: np.floor(p/[96, 96, 64]),
+                                     floor={tile: dict(actor=103, loc=(528., 144., 192.))}, flag=lambda t: pc.FLOOR)
+        with patch('tile_links.Map', return_value=grid):
+            tiles = pc.Tiles(target)
+        tiles._ceilings = {tile: 450.}
+        room, = tiles.rooms()
+        self.assertEqual((room['z0'], room['z1']), (192., 480.))
+
+    def test_loading_a_package_without_a_project_also_keeps_halls_separate(self):
+        scene = geometry.Scene.made_up(fx.room())
+        scene.pieces[0].actor = 42
+        volume = dict(boxes=[(fx.LO, fx.HI)], residents={42})
+        buildings = [dict(name='Hall', floors=[volume]) for _ in range(2)]
+        with patch('package.Package'), patch.object(geometry, 'built_package', return_value=Path('test.upk')), \
+                patch.object(geometry, 'test_folder', return_value=None), patch.object(geometry, 'read_scene', return_value=scene), \
+                patch.object(geometry, 'buildings', return_value=buildings):
+            target = geometry.load('test.upk')
+        self.assertEqual(pc.roof_actors(target), set())
+        self.assertEqual(geometry.floor_stacks(target.floors), [[0], [1]])
 
 
 class FloorLists(unittest.TestCase):
