@@ -171,6 +171,8 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     }
     const streamMoves = new Map(), stated = [], areas = new Map();
     for (const record of state.overrides) {
+      // A base script cue can share a name with an exported helper. Only the Build applies its move.
+      if (record.cue !== undefined) { carried.overrides.push(record); continue; }
       if (record.target?.level === 'stream') {
         // a mission object moved in its stream (Part E), a hold area sized or valued, an array numbered or deleted (the
         // EXALT missions plan, Parts C and F: stream_records.js): one of this export's, else carried unchanged
@@ -203,7 +205,11 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
       const list = actors.get(targetKey(record.target));
       if (!list) { carried.overrides.push(record); continue; }
       // (a patch level's hidden block or ladder is deleted as any of its parts: the patch levels plan, Part D)
-      if (record.deleted) { for (const r of list) if (deletedPart(r.userData.source)) r.userData.deleted = true; }
+      if (record.deleted) {
+        const visible = list.filter(r => deletedPart(r.userData.source));
+        if (!visible.length) carried.overrides.push(record);
+        for (const r of visible) r.userData.deleted = true;
+      }
       else {
         // (its pose, its size or both: a size alone keeps the piece where the map has it; the size tool plan)
         if (record.location !== undefined || record.sizeBy !== undefined) {

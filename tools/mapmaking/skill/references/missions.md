@@ -5,6 +5,44 @@ bodies, place EXALT objectives, turn a landed UFO into a crash site, or choose t
 the parts of a map that only work when the game's scripts and Long War's spawn rules find what they expect, so most
 of them are checked in the compile report first and confirmed in the game.
 
+## Base script cues
+
+For a retained layout, inspect the base level before moving a scripted prop. Leave its triggers in place
+when clearing other parts. Keep the original package's hash with your source data.
+
+```
+mapmaker cues <key> --json
+mapmaker api move_cue
+```
+
+The list in `data.cues` gives each live TriggerVolume, XComSquadVisiblePoint and PointInSpace, its
+original pose, world brush bounds when present and the Kismet nodes that refer directly to it.
+An attachment or a turned brush can prevent translation. Read `blocked` for each row you plan to move.
+Use the complete original row for `cue` in the generator. The destination is absolute, in game units.
+
+```python api
+d.move_cue(cue, x, y, z)
+```
+
+Use the same displacement for the visible prop, its paired destructibles, sounds, lights, emitters
+and any linked cues. Establish the actual connection from the map and its script before moving a
+nearby actor. A trigger number alone cannot establish the relationship. Preserve the turn, the
+shape and the existing actions. The editor carries cue moves on save. Edit them in the generator.
+
+After generation, inspect `data.destinations` in the first command. Check the translated box
+against real floor heights and nearby triggers. After building, run the second command.
+
+```
+mapmaker cues <key> --json
+mapmaker cues <key> --built --json
+```
+
+Read `data.verified` for every requested move. Check the count and the retained source, actor numbers,
+rotations, bounds and direct references. A cleared mission, streamed actor or new objective needs
+different handling. Verify the mission's patch and entrance records separately. In battle, check
+the old location, approach the new one from each side, leave and return, test damage before and after
+discovery, reload and verify that control returns after the cue.
+
 ## The mission list
 
 - **New map** starts with Abduction (`{record: 0}`). Keep at least one mission. Add or switch to

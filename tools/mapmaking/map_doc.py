@@ -486,6 +486,27 @@ class Doc:
             floor['boxes'][index] = list(box)
         return list(floor['boxes'][index])
 
+    def move_cue(self, cue, x, y, z):
+        """Move an original script trigger, sight point or PointInSpace by translation alone.
+
+        Pass one complete row of data.cues from mapmaker cues <key> --json and an absolute destination
+        in game units. Keep the base triggers. The cue keeps its original name, turn, volume and links.
+        Move its props, effects and other members separately by the same offset. Preview the saved moves
+        with mapmaker cues and verify the packaged map with mapmaker cues <key> --built.
+        """
+        import base_cues
+        rec = base_cues.cue_record(cue, [x, y, z], self.d['source'])
+        overrides = self.d.setdefault('overrides', [])
+        mine = [i for i, item in enumerate(overrides) if item.get('target') == rec['target']]
+        if len(mine) > 1 or (mine and overrides[mine[0]].get('cue') != rec['cue']):
+            raise ValueError('A conflicting edit already names %s.' % cue['actor'])
+        if mine:
+            base_cues.wish(overrides[mine[0]], self.d['source'])
+            overrides[mine[0]] = rec
+        else:
+            overrides.append(rec)
+        return rec
+
     def move_base(self, actor, x, y, z, deg=None):
         """One of the base map's own things (an alien pod, a Meld point, a drop-in point, a piece, an effect) moved to
         (x, y, z) in game units, keeping its turn (or turned to `deg` about the vertical), instead of deleted or left

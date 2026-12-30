@@ -154,6 +154,7 @@ class MissionEdits:
         # values when the stage doesn't run (a document that stops earlier).
         self.parts = {}             # the parts the project cleared, {part: whether it keeps the outside} (cleared_mark)
         self.pieces_cleared = self.triggers_cleared = False
+        self.cues = {}
         self.drop_patches = False   # the records stream none of LWR's patch levels (cleared_mark: its pieces or they cleared)
         self.spawn_rules = None
         self.map_info = None        # what Long War Rebalance is told of the map (map_info_mark)
@@ -169,6 +170,23 @@ class MissionEdits:
         self.stream_clears = []
         # the map's own pieces that stand where a soldier would land (map_blockers), worked out the first time
         self._map_blockers = None
+
+    def cue_override(self, record, where):
+        """Validate a base-level script cue. The Build also compares the actual objects and links."""
+        import base_cues
+        try:
+            move = base_cues.wish(record, self.c.doc.get('source') or {})
+        except ValueError as error:
+            self.c.error('base-cue', str(error), **where)
+            return
+        name = move['actor']
+        if self.triggers_cleared or self.c.doc.get('blankBase'):
+            self.c.error('base-cue', 'Keep the original map and its triggers to move %s.' % name, **where)
+        elif name in self.cues or any(m['export'] == move['export'] for m in self.cues.values()):
+            self.c.error('base-cue', 'Only one translation can name %s or its export.' % name, **where)
+        else:
+            self.cues[name] = move
+            self.c.note('base-cue', 'Translate %s in place and check its script links in the package.' % name, **where)
 
     def stage(self):
         """The project's `stage` (optional): `grid` [nx, ny] or [nx, ny, nz], the map's tile grid made that many tiles

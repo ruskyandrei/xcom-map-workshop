@@ -603,6 +603,16 @@ Statuses:
 
 ## Map making
 
+### F-1078 · Base script helpers keep their identity through a move
+
+[EXP-264](experiments/EXP-264-base-script-cues.md), 30 December 2026.
+A retained map can translate a named trigger, sight point or PointInSpace
+through `mapmaker cues` and `d.move_cue`. The original brush, rotation,
+index and direct links survive the bake. A related save problem affected
+deletions with only hidden components. The page now preserves those
+records along with the scripted translations. Move the linked props
+separately and test the cues in the mission.
+
 ### F-1077 · Adjacent buildings could be read as floors of one building
 
 **Fixed** in offline shape checks (30 December 2026,

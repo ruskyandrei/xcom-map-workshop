@@ -207,9 +207,11 @@ export function createDocumentSession({ $, pendingPaint, applyState, bombHelperF
     touchRecent(id);
     // its last package, and a build still running (opened again, or the page reloaded mid-build): follow it
     projectApi.buildStatus(id).then(s => { if (!setLastBuild(id, s)) return; renderPlayItems(); if (s.state === 'running') followBuild(s, id); }, () => {});
-    const kept = carried.overrides.length + carried.added.length + carried.groups.length + carried.areaLightBindings.length
+    const cues = carried.overrides.filter(r => r?.cue !== undefined && r.target?.level === 'base').length;
+    if (cues) projectNote(`Build checks ${plural(cues, 'script cue record')}.`);
+    const kept = carried.overrides.length - cues + carried.added.length + carried.groups.length + carried.areaLightBindings.length
       + carried.buildings.filter(validBuilding).length;
-    if (kept) projectNote(`${doc.name}: ${plural(kept, 'edit')} name pieces this export does not have; they are kept and saved back unchanged.`);
+    if (kept) projectNote(`Saving preserves ${plural(kept, 'edit')} outside this view.`);
     if (doc.source.sha256 !== data.source.sha256) {
       projectNote(`${doc.name} was made on another ${doc.source.package} (SHA-256 ${doc.source.sha256.slice(0, 12)}…, this one ${data.source.sha256.slice(0, 12)}…).`);
       banner(`${doc.name} was made on a different ${doc.source.package}. Its edits are shown where their pieces match; check them before building.`);

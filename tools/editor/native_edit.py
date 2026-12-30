@@ -27,7 +27,7 @@ PASSTHROUGH = (
     'levelLandings', 'councilLanding', 'councilRope', 'retag', 'dropPatches', 'streamAreas',
     'streamScripts', 'dropStreams', 'streamClears', 'cleared', 'landingZones', 'skyranger',
     'spawnRules', 'carriedEffects', 'backgroundSound', 'breakAssets', 'diagonalCover',
-    'kismetCuts', 'atmosphere', 'sun',
+    'kismetCuts', 'atmosphere', 'sun', 'baseCues',
 )
 
 
@@ -46,7 +46,8 @@ def native_split(spec):
     (id, name, kind, floors of boxes), `buildingEdits` the map's own buildings changed or deleted (id, actor, name, kind,
     deleted, moved, floors of boxes and volumes, old: each floor's volumes and their boxes as exported); a ladder copy
     carries its `ladder` ends
-    ({foot, top} tiles), and `streamHides` ({stream: [actor]}) the streamed patches' pieces to take out of the
+    ({foot, top} tiles), `baseCues` (translations checked against the original script actors during packaging),
+    and `streamHides` ({stream: [actor]}) the streamed patches' pieces to take out of the
     variant's copies of them (a moved or deleted ladder's helpers, and Long War's hidden cover blocks
     whose pieces are all deleted or moved: cover_helpers.py, and the parts and rework areas of Long War's patch levels
     the project deletes), `dropPatches` (a cleared map, or its patch levels'

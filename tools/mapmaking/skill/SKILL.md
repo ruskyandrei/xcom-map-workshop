@@ -76,6 +76,8 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
    `mapmaker settings identity <key> --independent --preview` shows the proposed family and automatic mission names.
    For LWR loadout text use `mapmaker settings identity <key> --loadout-area railway --preview`.
    Check [mission requirements](references/missions.md) before adding a UFO, bomb or EXALT mission.
+   When moving a set piece in a retained mission, inspect its [script cues](references/missions.md#base-script-cues)
+   with `mapmaker cues <key> --json`. Keep the original triggers. Move each linked cue by the same offset.
 3. **Find the pieces** you will place: `mapmaker library <words>` finds them by name; `mapmaker sources resolve
    <key> <piece>...` shows what a name gives (the map and actor it is copied from) and its measured box, which is
    worth reading before you lay a piece out (`--prefer <map>` as a generator's `prefer`). A generator resolves a

@@ -1750,7 +1750,7 @@ class Build:
         return bool(self.natives or self.native['hides'] or self.hidden_pieces or self.has_patch or self.has_lights
                     or self.resizes or self.any_buildings or self.cleared or self.landing_zones is not None
                     or self.native.get('dropPatches') or self.native.get('dropStreams') or self.native.get('streamAreas')
-                    or self.native.get('streamScripts')
+                    or self.native.get('streamScripts') or self.native.get('baseCues')
                     or self.stream_moves or self.native.get('streamHides') or self.native.get('streamValues')
                     or self.native.get('streamAdds') or self.native.get('streamWaves') or self.native.get('streamRemoves')
                     or self.flags_edit or self.effects_edit
@@ -3038,6 +3038,26 @@ class Build:
                      if texel_report else ''))
         self.stage('compress', **{k: v for k, v in self.compressed.items() if k != 'seconds'})
 
+    def translate_cues(self, cooked_dir):
+        """Write a fresh package only after the scene, lighting and script edits are in place."""
+        moves = self.native.get('baseCues')
+        if not moves:
+            return None
+        paths.use('bake')
+        import base_cues
+        built = cooked_dir / (self.variant + '.upk')
+        out = self.work / 'cues' / built.name
+        try:
+            out.parent.mkdir(parents=True, exist_ok=True)
+            if sha256(self.install_base) != self.sha:
+                raise ValueError('The original package changed during the build.')
+            rows, wanted = base_cues.apply(self.install_base, built, out, self.sha, moves)
+            atomic_files.replace(out, built)
+        except Exception as error:
+            raise BuildError('Could not translate the base script cues (%s)' % error) from None
+        self.stage('baseCues', moved=len(rows))
+        return wanted
+
     def add_rain(self, cooked_dir):
         """Activate the game's weather after lighting and before compression and package hashes."""
         if 'rain' not in self.doc:
@@ -3109,7 +3129,15 @@ class Build:
             except (OSError, ValueError, KeyError, struct.error) as error:
                 raise BuildError('Could not check starter routes: %s' % error) from None
             self.stage('starterRoutes', **routes)
+        cues = self.translate_cues(cooked_dir)
         self.compress(cooked_dir)
+        if cues:
+            import base_cues
+            from package import Package
+            try:
+                base_cues.check(Package(cooked_dir / (self.variant + '.upk')), cues, self.sha)
+            except Exception as error:
+                raise BuildError('Could not verify the packaged script cues (%s)' % error) from None
         # what the user's assets add to the map, read from the final package (model_weight.py; the plan's 10.8)
         self.asset_weight = self.weigh_assets(cooked_dir / ('%s.upk' % self.variant))
         files = {'CookedPCConsole/%s' % f.name: sha256(f) for f in sorted(cooked_dir.iterdir())}
@@ -3178,6 +3206,7 @@ class Build:
                  variant=self.variant,
                  **({key: self.doc[key] for key in ('mapIdentity', 'blankBase', 'loadoutArea') if key in self.doc}),
                  **({'rain': rain} if rain else {}),
+                 **({'baseCues': list(cues.values())} if cues else {}),
                  **({'prefabTest': self.doc['prefabTest']} if 'prefabTest' in self.doc else {}),
                  **({'leftOut': self.left_out} if self.left_out else {}),
                  # the user's assets it was made from (asset_pins: by kind and id, the revision and content taken, the

@@ -131,6 +131,7 @@ ENVIRONMENT = (
     ('One package of the install each: the file at a path of its own, in place of the one in the folder XCOM_COOKED '
      "names or the configured install's (tools/lab/labpaths.py test_file). The tests that read it skip when the "
      'file is not there.', (
+        Package('XCOM_ALIENBASE01_UPK', 'AlienBase01.upk', 'test_base_cues.py'),
         Package('XCOM_BAR_UPK', 'URB_Bar.upk', 'most of the bake suite\'s tests of a map, test_package_edit.py, '
                 'test_package_grow.py, test_manager.py'),
         Package('XCOM_BARRENS_UPK', 'COverseer_TheBarrens.upk', 'test_material_programs.py'),

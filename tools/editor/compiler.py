@@ -1280,6 +1280,9 @@ class Compiler:
             target = rec.get('target')
             if isinstance(target, dict) and isinstance(target.get('actor'), str):
                 where['target'] = target['actor']
+            if 'cue' in rec:
+                self.mission_edits.cue_override(rec, where)
+                continue
             # a part of one of Long War's patch levels (the patch levels plan, Part D): its own family, before the lights'
             # (its working lights are none of the map's: D10); its effects and sounds stay the effects' (view only)
             if self.patch_edits.owns(target) and self.effect_edits.effect_of(target) is None:
@@ -2481,6 +2484,8 @@ class Compiler:
         extra = dict(streamHides={k: sorted(v) for k, v in sorted(self.stream_hides.items())}) if self.stream_hides else {}
         if drop:
             extra['dropPatches'] = True
+        if self.mission_edits.cues:
+            extra['baseCues'] = [self.mission_edits.cues[k] for k in sorted(self.mission_edits.cues)]
         # Long War's patch levels' areas placed and sized, the changes that go with a part, the levels switched off
         # (patch_edits.spec: streamAreas, streamScripts, dropStreams)
         extra.update(self.patch_edits.spec())

@@ -365,25 +365,42 @@ def check_projects(browser, url):
     page.goto(project_url(page, empty['id']))
     page.wait_for_function("window.viewer && document.querySelector('#loading').hidden", timeout=120000)
     assert page.evaluate('viewer.changes().total') == 0 and page.evaluate('viewer.project().name') == f'Smoke test empty {RUN}'
-    # Records naming pieces this export does not have are kept, noted, and saved back unchanged.
-    status = page.evaluate("""async id => {
+    # Carried edits, base cues and deletions with no visible component survive an unrelated save.
+    hidden = page.evaluate("""() => {
+      const all = [...viewer.roots.values()].map(r => r.userData.source).filter(o => o.layer === 'base');
+      return all.find(o => o.hidden && !o.added && o.sourcePackage === viewer.data.name
+        && all.every(x => x.actor !== o.actor || x.hidden))?.actor ?? null;
+    }""")
+    status = page.evaluate("""async ([id, hidden]) => {
       const doc = await (await fetch(`/projects/${id}/project.json`)).json();
+      if (hidden) doc.overrides.push({ target: { package: doc.source.map, level: 'base', actor: hidden }, deleted: true });
       doc.overrides.push({ target: { package: doc.source.map, level: 'base', actor: 'TheWorld.PersistentLevel.NotInThisExport_1' }, deleted: true });
+      doc.overrides.push({ target: { package: doc.source.map, level: 'base', actor: 'TheWorld.PersistentLevel.PointInSpace_9000' },
+        cue: { actorClass: 'PointInSpace', export: 9000, sha256: doc.source.sha256 },
+        location: [12.125, 0, -19.75], rotation: [0, 0, 0] });
       doc.added.push({ id: '00000000-0000-4000-8000-000000000001', actor: 'TheWorld.PersistentLevel.NotInThisExport_2_copy99',
         from: { package: doc.source.map, level: 'base', actor: 'TheWorld.PersistentLevel.NotInThisExport_2' }, components: ['C'],
         location: [0, 0, 0], rotation: [0, 0, 0], prefab: null, partner: null });
       return (await fetch(`/projects/${id}/project.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ expectedRevision: doc.revision, document: doc }) })).status;
-    }""", empty['id'])
+    }""", [empty['id'], hidden])
     assert status == 200
     page.reload(); page.wait_for_function("window.viewer && document.querySelector('#loading').hidden", timeout=120000)
     carried = page.evaluate('viewer.project().carried')
-    assert (len(carried['overrides']), len(carried['added'])) == (1, 1), carried
-    assert 'do not have' in page.locator('#diagnostics').inner_text().replace('does not have', 'do not have')
+    kept = 3 if hidden else 2
+    assert (len(carried['overrides']), len(carried['added'])) == (kept, 1), carried
+    notes = page.locator('#diagnostics').inner_text()
+    assert f'Saving preserves {kept} edits outside this view.' in notes and 'Build checks 1 script cue record.' in notes, notes
     page.evaluate('viewer.saveProject()')
     page.wait_for_function('viewer.project()?.revision === 3')
     saved = page.evaluate("id => fetch(`/projects/${id}/project.json`).then(r => r.json())", empty['id'])
-    assert [o['target']['actor'] for o in saved['overrides']] == ['TheWorld.PersistentLevel.NotInThisExport_1']
+    by_name = {o['target']['actor']: o for o in saved['overrides']}
+    assert len(by_name) == kept and by_name['TheWorld.PersistentLevel.NotInThisExport_1']['deleted']
+    if hidden:
+        assert by_name[hidden]['deleted']
+    cue = by_name['TheWorld.PersistentLevel.PointInSpace_9000']
+    assert cue['cue']['sha256'] == saved['source']['sha256']
+    assert cue['location'] == [12.125, 0, -19.75]
     assert [a['actor'] for a in saved['added']] == ['TheWorld.PersistentLevel.NotInThisExport_2_copy99'] and saved['nextSerial'] >= 99
     # A project that cannot be found is said so, and the map opens without it.
     missing = open_viewer(browser, project_url(page, '00000000-0000-4000-8000-00000000dead'), errors, expected=(404,))

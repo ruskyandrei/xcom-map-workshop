@@ -154,6 +154,15 @@ together in the editor and saved in the project (`groups`, section 4).
 explicit save. A page that still writes an earlier version gets a conflict and must reload. The older
 version notes below describe when each field first appeared.
 
+* An optional base-level script cue in `overrides` uses the existing target, location and rotation fields
+  plus `cue: {actorClass, export, sha256}`. The hash identifies the original project source. The actor
+  must still be a listed TriggerVolume, XComSquadVisiblePoint or PointInSpace of that export number,
+  name and class. The page carries this record unchanged. The compiler rejects other edits in the same
+  record, duplicate identities and cleared triggers. The packaging step checks the original turn before
+  it translates the actor in place, then reads back the translated bounds and direct Kismet references
+  before and after compression. The manifest's `baseCues` holds the intended rows.
+  [The command and generator guide](../tools/mapmaking/skill/references/missions.md#base-script-cues)
+  describes the inspection and the limits on this record.
 * Schema 26 adds optional `starterSurface` on a New map's original ground planes. A New map can also
   store `rain` set to `true` to request the game's runtime weather controller. Leave the field absent to
   keep the original weather. Both builds apply it after lighting. Sound and atmosphere remain separate.
