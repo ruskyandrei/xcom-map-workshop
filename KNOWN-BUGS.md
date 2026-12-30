@@ -351,20 +351,21 @@ line, and its finding in the [findings register](research/findings-register.md) 
   lightmap sheet; where the map's bake put those rectangles in far corners of one sheet, the box is the whole sheet.
 - **Finding.** [F-273](research/findings-register.md).
 
-### KB-48: A deck or roof that two floors of a building both list never hides
+### KB-48: A deck or roof listed on two floors can stay visible from below
 
-- **What happens.** A piece that the floor it roofs lists as well as the floor above (a mezzanine's deck over a
-  soldier under it, a container's roof, a UFO's hull in a building made from boxes) stays drawn while the cursor is
-  on the lower floor. Some of the game's own buildings are saved so, and a pasted or copied building keeps it; a
-  building made in the Buildings view lists a piece on every floor its box reaches down into. The Floors buttons
-  show it: on floor 1 the piece is still drawn.
+- **What happens.** A mezzanine deck, container roof or UFO hull can obscure a soldier underneath.
+  When both floors list it, the editor shows the piece on the lower floor. A copy can inherit
+  both listings from its source. In battle the source roof can disappear while a copy with the
+  same listings stays visible.
 - **Since.** Buildings made in the Buildings view, and copies that keep their map's listing.
-- **Workaround.** One of: delete the piece and lay a made floor or roof at its height (a made floor is listed on
-  the upper floor alone); copy the piece from another place in its map where it hides rightly; keep the map's own
-  building instead of making one over its pieces.
+- **Workaround.** Use a made floor at the deck height, copy a piece listed only on the upper
+  floor or keep the map's own building where it works. For a saved lower inclusion, a fresh lower
+  box in the same building can help if the roof reaches no more than 20 units below the
+  boundary. Check other pieces on that floor too.
 - **Cause.** The floor a piece hides with is the game editor's rule or what the map saved, and neither can be set
   for a piece.
-- **Finding.** [F-276](research/findings-register.md).
+- **Findings.** [F-276 and F-1080](research/findings-register.md),
+  [train comparison](research/experiments/EXP-266-train-roof-cutaway.md).
 
 ### KB-50: A made outside wall that is cut away leaves a grey strip along the floor's edge
 

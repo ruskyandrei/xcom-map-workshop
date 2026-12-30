@@ -57,8 +57,11 @@ Soldiers then have paths across the roof, but clicking a destination can select 
 
 ## How the cutaway works
 
-- **A floor hides the pieces its list names while the cursor is below it. A piece two floors both list never
-  hides.**
+- **The lowest floor listing controls the floor cutaway.** A roof listed downstairs stays visible
+  in the editor's lower view. In battle a source roof can still disappear while its copy stays
+  drawn, even with identical listings and heights. Compare the source and copy with a soldier
+  inside each and the cursor on the interior floor. Then raise the cursor and check that each
+  roof returns. Include rooftop equipment and lights in both checks.
 - **The Build lists a piece on every floor whose box it touches with its bottom more than 20 units under that box's
   top.** A copy whose source building matches keeps what its map saved.
 - **A copied wall can have collision and still inherit an empty floor list.** If a rear wall stays visible when
@@ -125,6 +128,15 @@ ctx.doc.base_floor_box('XComFloorVolume_32', box)
 
 - **Keep a base building as its own record** (`replaces`), never rebuilt from its boxes: a remade one lists by the
   Build's rule and gets hulls and roofs wrong.
+- **A roof can inherit a lower listing even after a resize.** If the deck and roof still
+  appear together under `two-floors`, inspect the roof's underside and both floor boxes.
+  In a working copy, try a fresh lower box in the same building where the saved inclusion
+  is unwanted. Keep its footprint and bottom. Set its top and the next box's bottom
+  together so the roof reaches the upper box and extends at most 20 units below the
+  boundary. A fresh box can change membership across the whole floor. Run
+  `mapmaker check build <key> --only floors`, compare other pieces and check the view in
+  battle with the cursor on the interior and then the roof. Reselecting a soldier
+  can raise the cursor floor.
 - **After Clear map**, restoring the original pieces keeps the surviving floor groups without a box edit.
   An explicit building deletion still takes precedence. Rebuild and check the volumes with
   `mapmaker check build <key>` (see [base map](base-map.md)).

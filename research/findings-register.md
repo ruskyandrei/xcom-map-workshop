@@ -131,9 +131,9 @@ Statuses:
   building volume of the map out but those the project edits in place, so a map building with no record, or with its
   own boxes, was gone with its floor lists (KB-49). Fixed for buildings with surviving members in EXP-163.
 - F-276 (29 November, a player's report on a built map: a mezzanine that never cut away over a soldier under it): a
-  piece two floors of one building both list stays drawn while the cursor is on the lower one. The game's own maps
+  piece two floors of one building both list can stay drawn while the cursor is on the lower one. The game's own maps
   save decks and roofs so, the Build's rule gives the same for a piece whose box starts under the lower floor's top,
-  and nothing in the editor says which floor a piece hides with (KB-48). Not fixed; three ways round it played.
+  and nothing in the editor says which floor a piece hides with (KB-48). See F-1080 for a source and copy that differ.
 - F-274 (29 November, three built maps of 90 to 130 MB read offline): half to two thirds of a large built map is
   lightmaps and shadow maps, of which most texels are read by no record, and a fifth is bytes nothing reads at all;
   both compress to little only once zeroed. Fixed for the file the same day (the compressed builds plan's S5 and S7:
@@ -602,6 +602,20 @@ Statuses:
   tile would settle the sight walk.
 
 ## Map making
+
+### F-1080 · Matching floor lists can give different cutaways in battle
+
+[EXP-266](experiments/EXP-266-train-roof-cutaway.md), 30 December 2026.
+The original and copied engine roofs on a station variant had the same height
+and both were listed on floors 1 and 2. With the cursor on the interior floor
+only the original roof disappeared. The source roof belongs to a visibility
+group shared by the train sides. The copy lacks that link. Its effect has
+not been tested independently. Compare the actual cursor hit and visible
+interior on each train before concluding that copying the listings suffices.
+Replacing just the lower box in the existing building and lowering the shared
+boundary put the roofs, lights and roof cover exclusively upstairs. In battle
+the copy then opened at the same interior hit and closed at the upper hit.
+This is a workaround for KB-48. The editor still has no per-piece floor choice.
 
 ### F-1079 · A playing track can leave the actor stationary
 
@@ -5739,6 +5753,10 @@ alone, played unattended in the LWR 2.x lab copy.)
   the deleted and moved ones as the project has them), by the same height test as for copies.
 
 ### F-276: A piece two floors of a building both list never hides with the upper one
+Update from [EXP-266](experiments/EXP-266-train-roof-cutaway.md). This describes
+the floor cutaway alone. A source roof with both listings could still disappear
+in battle while its copy stayed visible (F-1080).
+
 **Open** (29 November 2026: a player's report on two built maps; read offline from the built maps and the game's own
 with `tools/bake/buildings.py`; the ways round it played unattended in the LWR 2.x lab copy).
 - **Seen.** In a pasted copy of URB_LiquorStore's bookstore (a mezzanine over the west part of the ground floor) the
