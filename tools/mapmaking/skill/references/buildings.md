@@ -352,6 +352,11 @@ this way:
   floor lists it; the Industrial Office's `ACUnit_D` and `ACUnit_B` and EXALT's `RooftopVentLoStrA` collide, and a
   soldier beside an `ACUnit_D` reads full cover. Turn Floor off on the tall AC units, or their tops become places to
   stand (34 unintended destinations on one map).
+- **Check grenade throws from high roofs separately.** In LWR 3.00.02 the aiming limit counts
+  the drop, and even a bare edge can catch a short throw. If the layout relies on a grenade
+  reaching the street, ask the player to aim from the intended tile at the first open tile below
+  and at a farther landmark. Check the arc endpoint and whether confirmation allows the throw.
+  A reachable roof and a clear view of the street do not establish grenade range.
 - **A roof that looks worth a fight gets ways up:** stairs with a stair house, a ladder, drain pipes. Plan a walkable
   roof's access with the building, not after.
 - **Walk every roof and deck a soldier can stand on, end to end, on a quick build:** `mapmaker check build <key>`

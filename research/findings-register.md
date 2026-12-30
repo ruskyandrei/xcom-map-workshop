@@ -603,6 +603,18 @@ Statuses:
 
 ## Map making
 
+### F-1081 · High ground shortens direct grenade aim and the edge can catch a drop
+
+**Verified** in LWR 3.00.02, [EXP-267](experiments/EXP-267-grenade-elevation.md),
+30 December 2026. A soldier with eight tiles of HE range aimed ten tiles
+out from six storeys up. The cursor moved back and up. The preview reached
+the street only 4.96 tiles out. Extending the cursor reached the desired
+tile but normal confirmation refused the throw. A lab throw skipping that
+check detonated on the desired tile and dealt damage. For the tile just
+off the edge, even the extended aim produced a blocked arc. Moving the
+test pawn 40 units towards the lip let the preview reach the same target.
+Check close drops and longer throws separately on a high position.
+
 ### F-1080 · Matching floor lists can give different cutaways in battle
 
 [EXP-266](experiments/EXP-266-train-roof-cutaway.md), 30 December 2026.
