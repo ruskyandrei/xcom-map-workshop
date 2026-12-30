@@ -33,7 +33,8 @@ import { isOriginalPlane, memberKey, PATCH_ID, pruneGroups, sizeOrNull, sortStat
 import { areaKey } from './patch_rules.js';
 import { NEW_VOLUME, SPAWN_COPY_KINDS, copyEntryOf, levelOf, spawnEntryOf, spawnKey } from './spawns_view.js';
 import { addedArrayEntryOf, addedPointEntryOf, arrayNumbers, streamEntryOf } from './stream_records.js';
-import { plural, short, text } from './dom_words.js';
+import { plural, short } from './dom_words.js';
+import { addProjectNote } from './scene_start.js';
 
 export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf, addedObject, addEffectRoots,
                                       addLightRoots, addRoots, applyEffectRecord, applyLightRecord, baseMatrix,
@@ -392,7 +393,7 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     setBuildings([]);
     clearedChanged();
   }
-  function projectNote(message) { text($('diagnostics'), 'div', message, 'note'); $('issueCount').textContent = String(Number($('issueCount').textContent || 0) + 1); }
+  function projectNote(message) { addProjectNote($, message); }
 
   // Unsaved changes by kind. A deleted original counts as deleted only; an added piece as added only. A grid of the
   // project's size (stage) and the project's own landing zones count once each.

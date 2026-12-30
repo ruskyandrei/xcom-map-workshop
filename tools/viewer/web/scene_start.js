@@ -32,22 +32,43 @@ export function showMapMenu($) {
   // map as it is), never the prefab builder
   $('mapSettingsOpen').hidden = builderMode || data?.scope !== 'map';
 }
+// Keep the full source names and folded messages. Project notes arrive after the scene opens.
+function wireNoteCopy($, groups = new Map(), failed = 0) {
+  const copy = $('copyNotes');
+  copy.onclick = () => {
+    const parts = Array.from(groups, ([name, list]) => [name, ...list].join('\n'));
+    if (failed) parts.push(`${plural(failed, 'piece')} could not be displayed.`);
+    for (const row of $('diagnostics').querySelectorAll('.project-note')) parts.push(row.textContent);
+    return copyText(copy, parts.join('\n\n'));
+  };
+}
+
+function countNotes($, count, sources = 0) {
+  $('issueCount').textContent = count || '';
+  $('copyNotes').hidden = !count;
+  const heading = $('diagnostics').querySelector('p');
+  if (heading) heading.textContent = plural(count, 'note') + (sources ? ` across ${plural(sources, 'item')}` : '');
+}
+
+export function addProjectNote($, message) {
+  text($('diagnostics'), 'div', message, 'note project-note');
+  if (!$('copyNotes').onclick) wireNoteCopy($);
+  countNotes($, Number($('issueCount').textContent) + 1);
+}
+
 // The import notes: their count on the header's button and their list.
 export function showImportNotes($) {
   // Import notes: a count on the header button; the list opens from it. Preview notes count as warnings.
   const issues = data.preview ? [...data.preview.notes,...data.diagnostics.filter(d => !data.preview.notes.some(n => n.source === d.source && n.message === d.message))] : data.diagnostics;
-  $('issueCount').textContent = issues.length + loadErrorCount || '';
   $('issueCount').classList.toggle('warn', Boolean(data.preview?.notes.length || loadErrorCount));
   const groups = new Map();
   for (const { source, message } of issues) {
     if (!groups.has(source)) groups.set(source, []);
     groups.get(source).push(message);
   }
-  const copy = $('copyNotes');
-  copy.hidden = !issues.length && !loadErrorCount;
-  copy.onclick = () => copyText(copy, Array.from(groups, ([name, list]) => [name, ...list].join('\n')).join('\n\n')
-    + (loadErrorCount ? `\n${plural(loadErrorCount, 'piece')} could not be displayed.` : ''));
-  if (groups.size > 1) text($('diagnostics'), 'p', `${plural(issues.length, 'note')} across ${plural(groups.size, 'item')}`);
+  wireNoteCopy($, groups, loadErrorCount);
+  if (groups.size > 1) text($('diagnostics'), 'p', '');
+  countNotes($, issues.length + loadErrorCount, loadErrorCount ? 0 : groups.size);
   for (const [source, messages] of groups) {
     const several = messages.length > 1;
     const item = text($('diagnostics'), several ? 'details' : 'div', '', several ? 'note fold' : 'note');
