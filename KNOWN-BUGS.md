@@ -9,20 +9,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
-### KB-233 · A river boulder can leave a soldier exposed on a high-cover tile
-
-- **What happens.** In both Snow Outpost variants a soldier walking to
-  (48, 16, 0) beside the boulder at (48, 17, 0) gets zero cover. The
-  package and the battle's tile data both show full cover toward +Y.
-- **Since.** Reproduced on 31 December 2026 in the Workshop 1.0.1 full builds
-  in LWRExtended v8. The first affected release is unknown.
-- **Workaround.** Avoid that stop. Check the selected soldier after walking
-  to other rocks before relying on the shield.
-- **Cause.** The soldier ends up about 59 units higher than on the approach.
-  The visible rock's collision projects past the cover block into the stance
-  area. Its role in raising the soldier still needs an isolated test.
-- **Finding.** [F-1082](research/findings-register.md#tiles-cover-and-placement).
-
 ### KB-232 · A hollow backdrop can make every spawn look blocked
 
 - **What happens.** Adding scenery around a map can produce warnings that

@@ -77,6 +77,13 @@ before changing selection. Watch for the soldier rising as they settle into posi
 Compare another copy from the same side. A full shield in the tile data, even in
 a tactical save, cannot establish what the soldier received after moving.
 
+When the engine sweep meets the prop before the block, compare their collision
+shapes. For a one-tile rock, try aligning its collision with the block and reducing
+only its width and depth. Re-centre the collision after turning or sizing a piece
+with an offset pivot. Keep the block and the breakable pairing in place. Check
+the engine sweep from each side and repeat the four walks. Early contact alone
+does not prove a fault, so leave working copies alone.
+
 ## Cover on a slope
 
 1. **Check every adjacent tile.** On a fresh build, trace both flanks of each rock and both sides
