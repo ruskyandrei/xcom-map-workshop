@@ -5196,6 +5196,17 @@ What was read afterwards:
 
 ## Tiles, cover and placement
 
+### F-1082 · A full shield in the battle grid can disappear on a flat riverbed
+
+**Open** (KB-233, 31 December 2026,
+[EXP-268](experiments/EXP-268-snow-river-cover.md)). The landed and crash
+Snow Outpost battles saved 0x1101 at (48, 16, 0). A soldier walking one
+tile toward +Y reached the cover point in XY but rose about 59 units.
+Both soldiers reported no cover, value zero and flags zero. The cover
+sweep hits a high block at 48 units. The engine sweep hits the rotated
+rock at 30. Check the soldier on arrival even when the floor and cover
+points share a height and the stored and predicted shields agree.
+
 ### F-1074 · The spawn warning treats a hollow model as a filled box
 
 **Open** (KB-232, [EXP-260](experiments/EXP-260-alien-base-variants.md)).

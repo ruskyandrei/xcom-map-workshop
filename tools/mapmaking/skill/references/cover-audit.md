@@ -64,6 +64,19 @@ A saved shield alone cannot prove that a soldier gains cover after the game's ti
 rebuild. Ask for a battle check where the two disagree or a player reports a loss.
 Breakable and blast-cut floors still use their fragments so a hole can stay open.
 
+## A soldier loses cover on arrival
+
+Even on flat ground, a cover block can give a legal stop a full shield while the prop
+beside it crowds the soldier. Compare `floorPoint` and `coverPoint` with
+`mapmaker cover why <key> 48 16 0 --hits --json`. Check clearance at the cover point
+against the visible prop's collision as well as the block. Turning off **Gives cover**
+on the prop can leave physical collision in place. Check rotated copies individually.
+
+In battle, walk the last step from a clear tile and check the soldier's own shield
+before changing selection. Watch for the soldier rising as they settle into position.
+Compare another copy from the same side. A full shield in the tile data, even in
+a tactical save, cannot establish what the soldier received after moving.
+
 ## Cover on a slope
 
 1. **Check every adjacent tile.** On a fresh build, trace both flanks of each rock and both sides
