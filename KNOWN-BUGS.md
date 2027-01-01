@@ -95,19 +95,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Finding.** [F-1055](research/findings-register.md#rendering) and
   [EXP-242](research/experiments/EXP-242-pod-effects-on-upper-floors.md).
 
-### KB-224 · A fetched New map can need its original starter package
-
-- **What happens.** Preparing the starter in a fresh workspace stops because rebuilding
-  the starting layout gave a different package. The original project still builds.
-- **Since.** Seen on 23 December 2026 with a version 2 starter made on 20 December.
-- **Workaround.** Keep the original local source with the project. Restore its matching
-  package and source record from the same installation before preparing the workspace.
-- **Cause.** The internal Quick Build changed how it writes boundary volumes
-  and compresses the package. Older recipes do not record those choices.
-  An exact match to the original package digest is still required.
-- **Findings.** [F-1054 and F-1090](research/findings-register.md#toolchain),
-  [reproduction checks](research/experiments/EXP-276-release-rechecks.md).
-
 ### KB-212 · A tile at a made wall can look closed in the cover audit
 
 - **What happens.** The saved build can show no floor or cover at a wall where a

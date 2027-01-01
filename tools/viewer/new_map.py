@@ -8,6 +8,7 @@ import json
 import math
 from pathlib import Path
 import tempfile
+import time
 from uuid import uuid4
 
 import atomic_files
@@ -244,28 +245,36 @@ def requirements(game, imported, cache, blankBase, source=None):
 
 
 def _publish(game, imported, recipe, source):
+    """Try earlier internal build settings only for a saved source that differs (KB-224)."""
     name = source_name(recipe)
     parent = map_sources.generated_folder(imported)
-    with tempfile.TemporaryDirectory(prefix='.new-', dir=parent) as scratch:
-        stage = Path(scratch) / name
-        stage.mkdir()
-        package = stage / (name + '.upk')
-        blank_source.generate(game, recipe, package)
-        _matching(game, recipe)
-        digest = export.sha256(package)
-        if source is not None and source['sha256'] != digest:
-            raise ProjectError(409, 'Rebuilding the starting layout gave a different package. Restore the original '
-                               'source before editing this project.', code='blank-digest', found=digest)
-        if _missing_package(parent / name, game, recipe, source):
-            atomic_files.move_new(package, parent / name / package.name)
-        else:
-            meta = _metadata(game, recipe, digest)
-            atomic_files.write_text(stage / map_sources.MAP_FILE, json.dumps(meta, indent=1) + '\n')
-            atomic_files.move_new(stage, parent / name)
+    for attempt, legacy in enumerate((None, 'compact', 'standard'), 1):
+        with tempfile.TemporaryDirectory(prefix='.new-', dir=parent) as scratch:
+            stage = Path(scratch) / name
+            stage.mkdir()
+            package = stage / (name + '.upk')
+            blank_source.generate(game, recipe, package, legacy=legacy)
+            _matching(game, recipe)
+            digest = export.sha256(package)
+            if legacy is None:
+                current_digest = digest
+            if source is not None and source['sha256'] != digest:
+                continue
+            if _missing_package(parent / name, game, recipe, source):
+                atomic_files.move_new(package, parent / name / package.name)
+            else:
+                meta = _metadata(game, recipe, digest)
+                atomic_files.write_text(stage / map_sources.MAP_FILE, json.dumps(meta, indent=1) + '\n')
+                atomic_files.move_new(stage, parent / name)
+            break
+    else:
+        raise ProjectError(409, 'Rebuilding the starting layout gave a different package with current and earlier '
+                           'settings. Restore the original package and its matching map.json from this installation.',
+                           code='blank-digest', found=current_digest)
     entry = _entry(game, imported, recipe, source)
     if not entry:
         raise ProjectError(409, 'The starting layout disappeared during preparation.', code='blank-prepare')
-    return entry
+    return dict(entry, starterBuild=dict(method='legacy-' + legacy if legacy else 'current', attempts=attempt))
 
 
 def ensure(game, imported, cache, blankBase, source=None):
@@ -395,13 +404,17 @@ def _restore(imports, game, cache, request):
         raise ProjectError(400, 'Supply the source of the New map project.', code='blank-source')
     _check(recipe, source)
     readonly = request.get('preview') is True
+    details = {}
     if not readonly:
+        started = time.monotonic()
         entry = ensure(game, imports.imported, cache, recipe, source)
         if imports.game() != game:
             raise ProjectError(409, 'The game folder changed. Prepare the project again.', code='blank-game')
         _register(imports, entry)
+        details['starterBuild'] = dict(entry.get('starterBuild', dict(method='existing', attempts=0)),
+                                       seconds=round(time.monotonic() - started, 3))
     needs = requirements(game, imports.imported, cache, recipe, source)
-    return dict(map=needs['map'], source=source, blankBase=recipe, requirements=needs, preview=readonly, note=NOTE)
+    return dict(map=needs['map'], source=source, blankBase=recipe, requirements=needs, preview=readonly, note=NOTE, **details)
 
 
 def handle(imports, request):

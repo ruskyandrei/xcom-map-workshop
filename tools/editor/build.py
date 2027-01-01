@@ -3089,15 +3089,17 @@ class Build:
 
     def playable_border(self, path):
         """Keep the final map's perimeter after the battle rebuild, including a resize alone."""
-        grid = (self.shelled or {}).get('grid')
-        if not (grid or self.doc.get('blankBase') or self.cleared or self.natives or self.native['hides']
+        # A New map's source was resized during generation. Earlier starters can still carry
+        # interior stripes and incomplete corner flags, even with no further project resize (KB-224).
+        resized = bool((self.shelled or {}).get('grid') or self.doc.get('blankBase'))
+        if not (resized or self.cleared or self.natives or self.native['hides']
                 or self.hidden_pieces or self.flags_edit or self.states_edit or self.marks_edit or self.stream_tiles):
             return {}
         paths.use('bake')
         import playable_border
         try:
             native = self.fixture().get('nativeCopies', {}) if (self.lit / (self.variant + '.fixture.json')).is_file() else {}
-            return playable_border.preserve(path, self.install_cooked, native, resized=bool(grid))
+            return playable_border.preserve(path, self.install_cooked, native, resized=resized)
         except (OSError, ValueError, KeyError, struct.error) as error:
             raise BuildError('Could not preserve the playable boundary: %s' % error) from None
 

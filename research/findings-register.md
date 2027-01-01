@@ -13172,18 +13172,19 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
 
 ### F-1090 · Earlier Quick Build settings can reproduce older New map sources
 
-**Open** (1 January 2027, [EXP-276](experiments/EXP-276-release-rechecks.md)).
+**Fixed** for the two historical formats (1 January 2027, [EXP-276](experiments/EXP-276-release-rechecks.md)).
 For KB-224 and F-1054, the same version 2 recipe can yield a different
 source after changes to perimeter rebuild volumes and compression. Omitting
 the boundary pass in a temporary starter build restored one original digest
-with compact compression and six with standard compression. Current generation
-still fails on the two mismatches tested. Keep the exact digest check.
+with compact compression and six with standard compression. Preparation
+now tries these settings only after ordinary generation misses a saved
+digest. A mismatch still stops publication. See F-1054.
 
 The same offline checks reproduced the old review save failure (KB-237),
 empty spawn warnings (KB-232), ambiguous labels (KB-230), zero-falloff
 preview discrepancy (KB-231) and a scaled component error in generated
 bounds (KB-64). The Quick lighting sampler accepts exclusions but falls
-back to donor lighting without a sample (KB-41). None is closed.
+back to donor lighting without a sample (KB-41). These were open at the time of the recheck.
 
 ### F-1070 · A floor warning can identify the wrong source copy
 
@@ -13213,11 +13214,18 @@ that copy, as in the [short guide](../tools/lab/SEPARATE-SAVES.md).
 
 ### F-1054 · A fetched starter did not reproduce its original digest
 
-**Open** (23 December 2026, KB-224, preparing [EXP-241](experiments/EXP-241-slope-cover-and-canopy.md)).
+**Fixed** (23 December 2026, KB-224, preparing [EXP-241](experiments/EXP-241-slope-cover-and-canopy.md)).
 Preparing a 72 × 72 × 14 version 2 flat starter in an empty workspace passed
 the input checks but [generation](../tools/viewer/new_map.py) stopped at the
 source digest check. Restoring the original package, record and matching export
 from the same local installation passed the workspace check and both builds.
+
+On 1 January 2027 the [recovery path](../tools/viewer/new_map.py) reproduced
+three earlier LWR packages exactly. A cold workspace restored the source
+without changing the saved project. A version 1 source also reopened with
+a landing. Playable builds repair old perimeter flags even without a new
+grid edit. Both build modes kept every perimeter mark on 26 × 34 × 8 and
+54 × 54 × 12 with no interior marks.
 
 ### F-1053 · The floor sample and the cover stance can straddle a small footing
 

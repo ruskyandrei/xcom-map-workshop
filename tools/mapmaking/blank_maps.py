@@ -161,10 +161,23 @@ def restore(ws, client, key, result):
     doc, _, _ = map_ownership.saved_file(ws, folder.record()['id'])
     if 'blankBase' not in doc:
         raise Stop(USAGE, 'This is an ordinary map. Prepare its source by map ID.', code='not-blank')
-    restored = client.post(ROUTE, dict(restore=doc['id']), timeout=600)
+    try:
+        restored = client.post(ROUTE, dict(restore=doc['id']), timeout=600)
+    except EditorError as error:
+        body = error.body if isinstance(error.body, dict) else {}
+        if error.conflict and body.get('code') == 'blank-digest':
+            raise Stop(CONFLICT, error.message, code='blank-digest', found=body.get('found'),
+                       expected=doc['source']['sha256'], next='Keep the project unchanged. Restore the original '
+                       'local starter package and its matching map.json from this installation.') from None
+        raise
     if restored['source']['sha256'] != doc['source']['sha256'] or restored['map'] != doc['source']['map']:
         raise Stop(CONFLICT, 'The restored starting package does not match this project.', code='blank-changed')
     result.data.update(key=key, source=restored['source'], requirements=restored['requirements'], blankBase=doc['blankBase'])
+    if report := restored.get('starterBuild'):
+        result.data['starterBuild'] = report
+        if report['method'].startswith('legacy-'):
+            result.note('blank-historical', 'Earlier build settings reproduced the exact saved starter. '
+                        'Quick and baked builds of the playable map still use current settings.')
     result.note('blank-prepared', 'Prepared the matching New map package and export.', restored['map'])
 
 

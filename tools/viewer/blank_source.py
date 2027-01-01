@@ -58,7 +58,25 @@ def _project(scene, grid):
                 added=[], groups=[], buildings=[], missions=[dict(kind='Abduction')], stage=dict(grid=grid, ground=True))
 
 
-def _build(game, recipe, root):
+def _historical_build(project, game, compression):
+    """Worker for pre-boundary starter packages only (EXP-276). No ordinary build option changes."""
+    paths.use('editor')
+    import build
+
+    class EarlierStarter(build.Build):
+        def playable_border(self, path):
+            # The old source predates the perimeter repair. Playable variants built from it still get the repair.
+            if self.map != STOCK or self.variant != VARIANT or self.doc.get('blankBase') or not self.quick:
+                raise build.BuildError('Earlier package settings require a blank starter.')
+            return {}
+
+    _require(compression in ('compact', 'standard'), 'Unknown starter compression.')
+    root = project.parent
+    EarlierStarter(build.BuildInputs(project, root / 'cache', root / 'out', game, None,
+                                     quick=True, compact=compression == 'compact')).run()
+
+
+def _build(game, recipe, root, legacy=None):
     """Run under a temporary cache and output. No editor settings, installations or other project permissions."""
     stock = settings.game_cooked(game) / (STOCK + '.upk')
     cache, output = root / 'cache', root / 'out'
@@ -67,8 +85,11 @@ def _build(game, recipe, root):
     document = _project(scene, recipe['grid'])
     project = root / (document['id'] + '.json')
     project.write_bytes(json.dumps(document).encode('utf-8'))
-    args = [sys.executable, '-B', str(paths.TOOLS / 'editor' / 'build.py'), str(project),
-            '--pinned', '--game', str(game), '--cache', str(cache), '--output', str(output), '--quick']
+    if legacy is None:
+        args = [sys.executable, '-B', str(paths.TOOLS / 'editor' / 'build.py'), str(project),
+                '--pinned', '--game', str(game), '--cache', str(cache), '--output', str(output), '--quick']
+    else:
+        args = [sys.executable, '-B', str(Path(__file__).resolve()), str(project), str(game), legacy]
     tree = procs.launch(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                         encoding='utf-8', errors='replace', creationflags=procs.CREATE_NO_WINDOW)
     try:
@@ -163,10 +184,10 @@ def _verify(package, grid):
     _require(not any(world_grid.forget(model, removed).values()), 'Tiles still reference removed actors.')
 
 
-def generate(game, recipe, target):
+def generate(game, recipe, target, *, legacy=None):
     """Create and independently check the UPK before the caller publishes it."""
     with tempfile.TemporaryDirectory(prefix='new-map-') as scratch:
-        src = _build(game, recipe, Path(scratch))
+        src = _build(game, recipe, Path(scratch), legacy)
         basic = target if recipe['version'] == 1 else Path(scratch) / 'basic.upk'
         _trim(src, basic)
         _verify(basic, recipe['grid'])
@@ -199,3 +220,7 @@ def intro(game, scene):
     place = flight['places'][0]
     place['location'], place['rotation'] = spawns.follow(dict(old=old, new=new), place['location'], place['rotation'])
     return flight
+
+
+if __name__ == '__main__':
+    _historical_build(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3])

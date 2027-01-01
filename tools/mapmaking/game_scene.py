@@ -467,7 +467,8 @@ def add_commands(commands):
                       'is named, and nothing is prepared in its place. '
                       'Check the warnings if Import could not verify which objects are active.')
     p.add_argument('map', nargs='*', help='map ids as mapmaker maps lists them (the base map, and maps to study or copy from)')
-    p.add_argument('--blank', metavar='KEY', help='restore the local New map package and export from this project recipe')
+    p.add_argument('--blank', metavar='KEY', help='restore the local New map package and export from this project recipe. '
+                   'Older starters may need up to three builds to match the saved digest. See starterBuild in --json.')
     scan = p.add_mutually_exclusive_group()
     scan.add_argument('--no-library', action='store_true', help='leave the piece library as it is')
     scan.add_argument('--refresh-library', action='store_true', help='read every map again to update the workspace '

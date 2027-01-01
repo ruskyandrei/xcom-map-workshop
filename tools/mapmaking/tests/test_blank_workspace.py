@@ -28,6 +28,33 @@ def inventory(folder):
 
 
 class BlankCommand(fx.Computer):
+    def test_prepare_reports_the_exact_recovery_and_keeps_digest_conflicts_structured(self):
+        import blank_maps
+        from editor_client import EditorError
+        ws = self.workspace()
+        doc = sf.project_document('starter', blankBase={'version': 2})
+        folder = map_runs.MapFolder(ws, 'pier')
+        folder.write_record(id=doc['id'])
+        args = ('prepare', '--blank', 'pier', '--no-library', '--workspace', ws.root)
+        generation = dict(method='legacy-compact', attempts=2, seconds=21.5)
+        with mock.patch.object(map_ownership, 'saved_file', return_value=(doc, None, None)), \
+                mock.patch.object(workspace_server, 'session') as session:
+            client = session.return_value.__enter__.return_value
+            client.post.return_value = dict(map=doc['source']['map'], source=doc['source'],
+                                            requirements=dict(ready=True), starterBuild=generation)
+            code, restored, err = sf.run_main(*args)
+            self.assertEqual(code, 0, (restored, err))
+            client.post.assert_called_once_with(blank_maps.ROUTE, dict(restore='starter'), timeout=600)
+            self.assertEqual(restored['data']['starterBuild'], generation)
+            self.assertIn('blank-historical', [f['code'] for f in restored['findings']])
+            client.post.side_effect = EditorError(409, 'Mismatched package', dict(code='blank-digest', found='e' * 64))
+            code, failed, err = sf.run_main(*args)
+            self.assertEqual(code, 3, (failed, err))
+            self.assertEqual(failed['data']['code'], 'blank-digest')
+            self.assertEqual(failed['data']['found'], 'e' * 64)
+            self.assertEqual(failed['data']['expected'], doc['source']['sha256'])
+            self.assertIn('map.json', failed['next'])
+
     def test_help_describes_the_starter_and_landing_choices(self):
         import io
         import mapmaker
@@ -130,6 +157,45 @@ class NewMap(unittest.TestCase):
         map_runs.write_json(path, saved)
         map_runs.write_json(folder.base_file, saved)
         return folder
+
+    def test_prepare_old_starter_reproduces_exact_local_package_and_keeps_playable_boundary(self):
+        import blank_source
+        import new_map
+        game, _ = settings.game_install(self.ws.settings())
+        # The source was made with pre-boundary settings. Keep just its recipe and digest in the workspace.
+        recipe = dict(version=2, grid=[26, 34, 8], game=settings.game_kind(game), ground='flat',
+                      mission='Abduction', inputs=new_map._inputs(game))
+        original = self.home / 'original.upk'
+        blank_source.generate(game, recipe, original, legacy='standard')
+        source = new_map._source(new_map.source_name(recipe), hashlib.sha256(original.read_bytes()).hexdigest())
+        pid = 'ee818341-319b-4877-869f-a523ced493aa'
+        doc = sf.project_document(pid, name='Earlier starter', source=source, blankBase=recipe,
+                                  mapIdentity=dict(mode='independent'), missions=[dict(record=0)])
+        doc.pop('cleared')
+        doc.pop('landingZones')
+        store = projects.ProjectStore(self.ws.projects)
+        store.save(pid, doc, 0)
+        before = store.path(pid).read_bytes()
+        map_runs.MapFolder(self.ws, 'early').write_record(id=pid, name=doc['name'], map=source['map'],
+                                                         sha256=source['sha256'], output=doc['output'])
+        workspace_server.start(self.ws, ports=[8794])
+        self.assertFalse(self.command('needs', 'early')['settled'])
+        self.assertIsNone(map_sources.library_entry(self.ws.imported, source['map']))
+        args = ('prepare', '--blank', 'early', '--no-library')
+        got = self.command(*args)
+        self.assertEqual(got['starterBuild']['method'], 'legacy-standard')
+        self.assertEqual(got['starterBuild']['attempts'], 3)
+        self.assertTrue(self.command('needs', 'early')['settled'])
+        self.assertEqual(self.command(*args)['starterBuild']['method'], 'existing')
+        self.assertEqual(store.path(pid).read_bytes(), before)
+        entry = map_sources.library_entry(self.ws.imported, source['map'])
+        self.assertEqual(entry['package'].read_bytes(), original.read_bytes())
+        self.command('compile', 'early')
+        self.command('build', 'early', '--quick')
+        report = self.command('check', 'build', 'early', '--only', 'start')
+        self.assertEqual(report['coverage']['start']['cutOff'], 0)
+        border = report['coverage']['tiles']['border']
+        self.assertEqual(border, dict(perLayer=116, keptByLayer=[116] * 8, queued=0, interior=0))
 
     def test_new_map_adds_only_the_selected_sound_and_can_return_to_silence(self):
         import background_sound

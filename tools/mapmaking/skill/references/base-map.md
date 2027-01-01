@@ -37,8 +37,12 @@ log. Keep installation and game tests under the user's control.
    `stage-small` of a resized one).
 5. For a fetched starter, check `mapmaker needs <key> --json`. The recipe requires matching local game
    files, including the blank level and Bar. Restore it with `mapmaker prepare --blank <key> --no-library`
-   and check the needs again. Never copy the generated package from another installation. If an input
-   differs, report the file and keep the original document.
+   and check the needs again. For older starters this can take up to three builds. The editor tries
+   earlier boundary and compression settings only to reproduce the exact source. Playable builds
+   retain the current boundary fix. With `--json`, check `starterBuild.method`, `attempts` and `seconds`.
+   On `blank-digest`, keep the saved digest and restore the matching local starter package and
+   its original `map.json` from this installation. Never copy the generated package from another
+   installation. If an input differs, report the file and keep the original document.
 
 ### Resize and change missions
 

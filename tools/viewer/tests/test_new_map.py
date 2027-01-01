@@ -31,8 +31,9 @@ MP = ('Maps=( MapFamily="CB2_MP_Blank", Name="CB2_MP_Blank", DisplayName="CB2_MP
       'ShipType=eShip_None, CouncilType=eFCMType_None, NewMap=True )')
 
 
-def pretend_package(game, recipe, target):
-    target.write_bytes(json.dumps(recipe, sort_keys=True).encode('ascii'))
+def pretend_package(game, recipe, target, *, legacy=None):
+    data = dict(recipe, encoding=legacy) if legacy else recipe
+    target.write_bytes(json.dumps(data, sort_keys=True).encode('ascii'))
 
 
 def pretend_export(src, cache, scope, game, records, starter):
@@ -377,6 +378,98 @@ class NewMap(PatchChecks, unittest.TestCase):
         self.assertEqual(entries[0]['exportPath'], entries[1]['exportPath'])
         self.assertEqual(self.generator.call_count, 1)
         self.assertEqual(self.exporter.call_count, 1)
+
+    def historical(self, legacy, version=2):
+        recipe = dict(self.ask(**self.options, preview=True)['blankBase'], version=version)
+        target = self.root / 'original.upk'
+        pretend_package(self.game, recipe, target, legacy=legacy)
+        return dict(blankBase=recipe, source=new_map._source(new_map.source_name(recipe), export.sha256(target)))
+
+    def test_older_source_tries_formats_in_order_stopping_at_the_first_exact_match(self):
+        for version, legacy, expected in [(1, 'compact', [None, 'compact']),
+                                          (2, 'standard', [None, 'compact', 'standard'])]:
+            with self.subTest(version=version), mock.patch.object(blank_source, 'equip') as equip:
+                self.generator.reset_mock()
+                binding = self.historical(legacy, version)
+                before = json.dumps(binding, sort_keys=True)
+                self.assertFalse(self.ask(preview=True, **binding)['requirements']['ready'])
+                self.generator.assert_not_called()
+                restored = self.ask(prepare=True, **binding)
+                report = restored['starterBuild']
+                self.assertEqual((report['method'], report['attempts']), ('legacy-' + legacy, len(expected)))
+                self.assertGreaterEqual(report['seconds'], 0)
+                self.assertEqual([c.kwargs.get('legacy') for c in self.generator.call_args_list], expected)
+                paths = [c.args[2] for c in self.generator.call_args_list]
+                self.assertEqual(len(set(paths)), len(expected))
+                self.assertFalse(any(p.exists() for p in paths))
+                entry = map_sources.library_entry(self.library, binding['source']['map'])
+                self.assertEqual(entry['package'].read_bytes(), (self.root / 'original.upk').read_bytes())
+                self.assertEqual(equip.call_count, int(version == 1))
+                self.assertTrue(restored['requirements']['ready'])
+                self.assertEqual(json.dumps(binding, sort_keys=True), before)
+                self.generator.reset_mock()
+                self.assertEqual(self.ask(prepare=True, **binding)['starterBuild']['method'], 'existing')
+                self.generator.assert_not_called()
+                sidecar = entry['folder'] / map_sources.MAP_FILE
+                saved = sidecar.read_bytes()
+                entry['package'].unlink()
+                self.assertEqual(self.ask(prepare=True, **binding)['starterBuild']['attempts'], len(expected))
+                self.assertEqual(sidecar.read_bytes(), saved)
+                self.assertEqual(export.sha256(entry['package']), binding['source']['sha256'])
+
+    def test_all_candidates_wrong_report_current_digest_and_keep_storage_empty(self):
+        binding = self.historical('unknown')
+        current = self.root / 'current.upk'
+        pretend_package(self.game, binding['blankBase'], current)
+        with self.assertRaises(projects.ProjectError) as caught:
+            self.ask(prepare=True, **binding)
+        self.assertEqual(caught.exception.extra['code'], 'blank-digest')
+        self.assertEqual(caught.exception.extra['found'], export.sha256(current))
+        self.assertEqual(self.generator.call_count, 3)
+        self.exporter.assert_not_called()
+        self.assertFalse(map_sources.library(self.library))
+        self.assertFalse(list(self.library.rglob('*.upk')))
+
+    def test_recovery_stops_on_input_change_or_failure_before_publication(self):
+        binding = self.historical('standard')
+        for reason in ('game', 'disk', 'check'):
+            def fail(game, recipe, target, *, legacy=None):
+                pretend_package(game, recipe, target, legacy=legacy)
+                if legacy == 'compact':
+                    if reason == 'game':
+                        self.stock.write_bytes(b'changed')
+                    elif reason == 'disk':
+                        raise OSError('disk full')
+                    else:
+                        raise projects.ProjectError(409, 'Bad layout', code='blank-check')
+
+            with self.subTest(reason=reason):
+                self.stock.write_bytes(b'blank')
+                self.generator.reset_mock()
+                self.generator.side_effect = fail
+                with self.assertRaises(projects.ProjectError) as caught:
+                    self.ask(prepare=True, **binding)
+                self.assertEqual(caught.exception.extra['code'],
+                                 {'game': 'blank-input', 'disk': 'blank-prepare', 'check': 'blank-check'}[reason])
+                self.assertEqual(self.generator.call_count, 2)
+                self.assertFalse(list(self.library.rglob('*.upk')))
+                self.exporter.assert_not_called()
+
+    def test_parallel_recovery_publishes_once_and_refuses_a_conflicting_digest(self):
+        binding = self.historical('standard')
+        def restore(_):
+            return new_map.ensure(self.game, self.library, self.cache, **binding)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            entries = list(pool.map(restore, range(2)))
+        self.assertEqual(entries[0]['exportPath'], entries[1]['exportPath'])
+        self.assertEqual(self.generator.call_count, 3)
+        self.assertEqual(self.exporter.call_count, 1)
+        before = entries[0]['package'].read_bytes()
+        with self.assertRaises(projects.ProjectError) as caught:
+            self.ask(prepare=True, **self.historical('compact'))
+        self.assertEqual(caught.exception.extra['code'], 'blank-conflict')
+        self.assertEqual(self.generator.call_count, 3)
+        self.assertEqual(entries[0]['package'].read_bytes(), before)
 
     @unittest.skipUnless(hasattr(ntpath, '_getfinalpathname'), 'Windows path resolution')
     def test_lock_directory_created_during_the_first_location_check(self):
