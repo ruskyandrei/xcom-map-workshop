@@ -12,6 +12,10 @@ Statuses:
 
 ## Open now
 
+- F-1083 and F-1084 (1 January 2027, [EXP-270](experiments/EXP-270-breakable-effects.md)).
+  Destruction actions on copies can lose their targets or still name the original effects.
+  A switchable point light can have the static role in the editor.
+
 - F-986 (20 December, [EXP-207](experiments/EXP-207-the-trial-map-in-the-game.md)). The trial passed the house
   cutaway (F-984), deck picks and climb (F-985, F-986, verifying F-980) and material checks (F-987 to F-989).
   A pick from six columns over read the ground on both storeys of a deck that picked correctly from nearby.
@@ -743,6 +747,17 @@ The same module's prefab import already checks a proposal reference.
 `Run.note_check`. The listing now retains those details in JSON and labels incomplete checks in the human summary.
 
 ## Rendering
+
+### F-1084 · Switchable point lights are classified as static
+
+**Open** (KB-235, 1 January 2027, [EXP-270](experiments/EXP-270-breakable-effects.md)).
+[The reader](../tools/viewer/lights.py) maps `SpotLightToggleable` to `toggleable`.
+`PointLightToggleable` falls through to `static`. In export 58 of `DLC2_3_Furies`
+the four such actors each have zero lightmap entries, 15 to 26 shadow receivers
+and Matinee references. [The source panel](../tools/viewer/web/lights_wiring.js)
+uses that role directly. The current reader gives the same result and the default
+[relight list](../tools/bake/relight.py) includes all four. The lights are already
+view only. No change in rendered brightness or battle behaviour was established.
 
 ### F-1072 · Zero falloff can make enabled height fog disappear
 
@@ -7136,6 +7151,18 @@ flags read offline. No game run.)
   pivot.
 
 ## Damage and glass
+
+### F-1083 · Copying a prop and an emitter can leave the prop targeting the wrong actor
+
+**Open** (KB-234, 1 January 2027, [EXP-270](experiments/EXP-270-breakable-effects.md)).
+In a Bar battle, a power core and navigation computer copied from River left
+their green rays and hologram over the wreckage. Both `ToggleEffect` actions
+activated with empty targets. A second pair with just the two emitter references
+restored lost both effects on destruction. On River itself the copies still
+targeted the originals' emitters and sound in the built package. A copied Bar
+SUV likewise named its source's live headlight, beams and sound. These
+same-map cases were read back offline. [Break together](../tools/editor/group_edits.py)
+skips lights, effects and sounds. The editor has no way to redirect these actions.
 
 ### F-424 · An HE grenade with Sapper can breach an 80 HP wall in one throw
 **Verified** on 19 December 2026 in [EXP-179](experiments/EXP-179-fast-food-wall-hp.md), LWR 3.00.01.

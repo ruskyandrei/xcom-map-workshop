@@ -9,6 +9,37 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-235 · A switchable point light can be labelled static
+
+- **What happens.** On Furies, the four `PointLightToggleable` actors have
+  the role `static` in the export and the editor's source fields. They have
+  shadow maps and no pieces list them in their lightmaps.
+- **Since.** Present in the original public light reader. Checked on export 58
+  and with the current reader.
+- **Workaround.** Check Class, Baked into, Shadow maps and Named by together.
+  Keep these scripted lights in place.
+- **Cause.** The reader recognises the switchable spot class but gives the
+  switchable point class its fallback role.
+- **Finding.** [F-1084](research/findings-register.md#rendering).
+
+### KB-234 · A copied prop can leave its effects on or target the original's effects
+
+- **What happens.** A copied console can leave a floating hologram and a
+  wrecked power core can keep glowing. On the same map the copy's break
+  actions can target the original's lights, emitters or sounds. Grouping
+  the copies with Break together does not connect those effects.
+- **Since.** Seen on 1 January 2027. Separate effect copies and copies from
+  other maps have been available since November 2026. The first affected
+  release is unknown.
+- **Workaround.** Keep the original linked set where possible. Moving a
+  prop with its original emitters and sound preserved their direct links
+  in the tested map. Check mission triggers separately. Omit any separate
+  effects that must disappear on a new copy.
+- **Cause.** The prop and its effects are copied separately. The prop's
+  actions retain their original targets locally or lose them when staged
+  from another map. The compiler excludes effects from break groups.
+- **Finding.** [F-1083](research/findings-register.md#damage-and-glass).
+
 ### KB-232 · A hollow backdrop can make every spawn look blocked
 
 - **What happens.** Adding scenery around a map can produce warnings that

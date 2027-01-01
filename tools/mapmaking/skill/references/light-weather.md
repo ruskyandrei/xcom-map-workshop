@@ -123,6 +123,13 @@ fresh battle with fog of war on. The editor preview cannot show the squad's actu
 - **A building's lights don't come with a paste** (see [prefabs](prefabs.md#pasting-a-game-building)).
 - **Things come with their light:** a lamp post, a fire, a fog pod (a green light over it), lit headlights (only on a
   car that could be running). Group a lamp post with its light so a later move takes both.
+- **Check what stays on when a prop breaks.** Break together cannot switch off a separate light,
+  emitter or ambient sound. A copied console can leave a floating hologram. A copy on the same map
+  can still target the original's effects. Use `mapmaker scene near <map> <actor> --radius 320` to
+  find nearby effects. Proximity alone cannot show which ones the prop controls. Keep an existing
+  working pair or move both originals together, checking any mission links. For a new placement,
+  omit effects that would look wrong after destruction. In battle, break just the copy and check
+  both sites after the blast clears. Check the beams and the light on the ground separately.
 - **Ceiling fittings hang in the storey above's slab** so they cut away with the right floor (see
   [buildings](buildings.md#a-storeys-parts)).
 - **Look at lamps standing on made floors in the game:** whether light reaches across a made floor or ground patch is
