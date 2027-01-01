@@ -55,6 +55,26 @@ class Compiles:
 
 
 class Models(Compiles, unittest.TestCase):
+    def test_point_checks_follow_model_collision_and_keep_floor_checks(self):
+        scene, at = fx.MissionScenes().spawn_scene()
+        point = at(10, 10, 0)
+        loc = [point[0] - 32, point[1] - 32, 0]
+        rec = self.store.load('model', 'crate')
+        for mode, rev in (('boxes', 1), ('none', 2)):
+            if mode == 'none':
+                self.store.save('model', 'crate', dict(rec, collision=dict(mode='none')), expected=rec['revision'])
+            item = placed('Crate_copy1', location=loc, revision=rev)
+            _, report = self.compile([item], scene=scene)
+            self.assertEqual(fx.left_out(report), [])
+            self.assertEqual(report['models'][0]['collision'], mode)
+            for code in ('spawn-pod-places', 'spawn-meld-group', 'mission-object', 'mission-spawns'):
+                self.assertEqual(code in fx.warned(report) + fx.noted(report), mode == 'boxes', code)
+        gone = dict(target=fx.target('XComLevelActor_1'), deleted=True)
+        doc = fx.document([gone], added=[item])
+        pins = asset_pins.capture(self.store, doc, self.root / 'without-floor')
+        _, report = compiler.compile_project(doc, scene, assets=pins)
+        self.assertIn('mission-capture', fx.warned(report))
+
     def test_a_model_is_placed_on_the_lightest_plain_piece_whatever_its_hint(self):
         for hint in ('XComLevelActor_2', 'XComDestructibleActor_4', 'XComLevelActor_5'):
             spec, report = self.compile([placed('Crate_copy1', hint=hint)])

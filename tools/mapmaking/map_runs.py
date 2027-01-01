@@ -1033,7 +1033,8 @@ def add_commands(commands):
     p = commands.leaf('compile', run_compile, 'Compile the saved project with the editor\'s compiler and keep the report',
                       description='Compile the project as it is saved on the workspace\'s server now (after any pasted prefabs), with '
                       'the same export, game and piece library a Build takes. Errors stop a Build; warnings say what the game '
-                      'may show or play wrong and are resolved or explained.')
+                      'may show or play wrong and are resolved or explained. Spawn and landing checks ignore models and '
+                      'generated shapes with collision None. Check the floor under each point separately.')
     p.add_argument('key', help='the map\'s key')
     p = commands.leaf('build', run_build, 'Build the saved project in the workspace: quick, or full with its lighting baked',
                       description='Build the saved project into the workspace\'s own builds folder and wait for it. --quick makes '

@@ -513,7 +513,9 @@ landing flight.
 - **Nothing long at a diagonal.** The compiler takes a piece by its box along the axes: four long mountains turned 45
   degrees each covered the whole site, and every landing zone read `landing-blocked`, every pod place and Meld group
   was lost. Keep long pieces near the axes; four of them close the horizon.
-- **Read the compile's warnings after anything is added past the grid.** `landing-blocked`, `spawn-pod-places` and
+- **Read the compile's warnings after anything is added past the grid.** For a purely decorative
+  model or generated shape, collision None keeps its box out of point checks. For solid scenery,
+  `landing-blocked`, `spawn-pod-places` and
   `spawn-meld-group` appearing together mean one large piece's box covers the site. The Skyranger's place and flight
   are in the compile's notes (see [missions](missions.md#the-skyranger)).
 - **Weight:** keep a belt of bare snowy trunks thin and let clusters make the forest (a cluster weighs a thirtieth of

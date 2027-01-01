@@ -178,6 +178,9 @@ view over a busy route on the level below and check that route separately.
   unless it is 24 over the block's top (`spawn-pod-places`). Put a moved pod over a flat patch, 27 over the ground.
 - **Pods and Meld:** move the map's own records into the new layout, spread through the map, away from the landings,
   on free tiles. Long War replaces them with places of its own where it finds room.
+  `mapmaker compile <key>` ignores models and generated shapes with collision None when
+  checking obstructions at pod, Meld, mission and soldier points. Check the floor separately.
+  A colliding hollow shape can still enclose a point in its bounding box.
 - **Moving or deleting a base piece can leave its separate light and decals behind** (a base fog pod's glow light and
   three decals stay where it stood). Move or delete the light yourself in the Lights view; the decals stay.
 - **An item that looks inside a counter might be upstairs.** A Meld canister seen over a freezer in a cutaway stood

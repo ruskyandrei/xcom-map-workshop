@@ -5283,14 +5283,16 @@ Earlier map packs still contain the original placement.
 
 ### F-1074 · The spawn warning treats a hollow model as a filled box
 
-**Open** (KB-232, [EXP-260](experiments/EXP-260-alien-base-variants.md)).
+**Fixed** (KB-232, [EXP-260](experiments/EXP-260-alien-base-variants.md)).
 One decorative shell with no collision changed the compiler's usable pod
 count from 13 to zero and cost a group all four Meld locations. Omitting
 that placement alone cleared both warnings. The shell build gave both
 command groups their marked positions and let a soldier walk.
-[MissionEdits.spawn_places](../tools/editor/mission_edits.py) filters by
-height and actor class before testing the full axis-aligned box. It does
-not check the model's collision mode. Actual Meld placement was not tested.
+On 1 January 2027 the [point checks](../tools/editor/mission_edits.py)
+started excluding non-colliding generated models and shells. On three
+variants the previous filter reported zero of 13 pod places and none of
+four Meld points. The corrected estimates matched the reports without
+the model. Solid controls still warned. Actual Meld placement was not tested.
 
 ### F-1069 · Terrain rebuilds can refresh sight before the viewer queue
 

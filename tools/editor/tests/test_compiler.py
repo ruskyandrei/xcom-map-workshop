@@ -737,6 +737,24 @@ class CompilerTests(MissionScenes, unittest.TestCase):
         # the Meld group keeps its hard point: no Meld warning
         self.assertEqual(warned(report, 'spawn-meld'), [])
 
+    def test_ornamental_shells_over_mission_and_soldier_points(self):
+        s, at = self.spawn_scene()
+        plate = dict(kind='plate', outline=[[-48, -48], [48, -48], [48, 48], [-48, 48]], z0=0, z1=80)
+        skin = dict(look=dict(mesh='Pkg.Donor', material='Pkg.Materials.Hull'), map=dict(mode='run', repeat=256))
+        for mode in ('shell', 'none'):
+            shape = dict(skins=[skin], parts=[plate])
+            if mode == 'none':
+                shape['collision'] = dict(mode=mode)
+            records = [dict(add('XComLevelActor_1', n, pos), generated=dict(kind='shell', version=1, shell=shape))
+                       for n, pos in enumerate([at(10, 10, 0), at(25, 5, 0), [719, -1393, 0]], 1)]
+            _, report = compile_project(document(added=records, landingZones=[ZONE]), s)
+            self.assertFalse(refused(report))
+            for code in ('spawn-pod-places', 'spawn-meld-group', 'mission-object', 'mission-spawns', 'landing-blocked'):
+                self.assertEqual(code in warned(report) + noted(report), mode == 'shell', (code, mode, report['warnings']))
+            if mode == 'shell':
+                self.assertIn('none of its 2 usable points', next(w['message'] for w in report['warnings']
+                                                                 if w['code'] == 'spawn-meld-group'))
+
     def test_a_missions_objects_warn_when_the_edit_takes_their_floor_or_covers_them(self):
         # mission types plan, C3: warnings only, each naming its mission; the drop-in only a note
         s, at = self.mission_scene()
@@ -2052,9 +2070,10 @@ class ClearTests(unittest.TestCase):
         s['objects'].append(car('on'))
         _, report = compile_project(document(landingZones=[ZONE]), s)
         w = next(d for d in report['warnings'] if d['code'] == 'landing-blocked')
-        self.assertIn('XComDestructibleActor_80 stands on soldier point 4', w['message'])
+        self.assertIn('XComDestructibleActor_80 blocks soldier point 4', w['message'])
+        self.assertIn('Move the piece or the landing', w['message'])
         # what the game does with the soldier sent there (F-352)
-        self.assertIn("left in the air where the intro's Skyranger landed", w['message'])
+        self.assertIn('on top of a piece or in midair', w['message'])
         _, report = compile_project(document([dict(target=target('XComDestructibleActor_80'), deleted=True)],
                                              landingZones=[ZONE]), s)
         self.assertNotIn('landing-blocked', warned(report))

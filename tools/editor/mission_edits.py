@@ -884,7 +884,7 @@ class MissionEdits:
         tile = lambda p, dz=0: (int(math.floor((p[0] - corner[0]) / size[0])), int(math.floor((p[1] - corner[1]) / size[1])),  # noqa: E731
                                 int(math.floor((p[2] - corner[2]) / size[2])) + dz)
         under = lambda p, floors: tile(p) in floors or tile(p, -1) in floors  # noqa: E731
-        solid = [c for c in self.c.copies if c.get('box') and c.get('actorClass') != 'XComLadder' and c['box'][5] - c['box'][4] > FLOOR_THICK]
+        solid = self.point_blockers()
         seen = set()
         g = self.grid_box()
         for label, index, name, objects in kept:
@@ -997,6 +997,22 @@ class MissionEdits:
                           'most drop-ins and pods itself; plain Enemy Within uses them where they stand)'
                           % (label, words, name), stream=name, **where)
 
+    def point_blockers(self):
+        """Project pieces that could obstruct a mission, pod, Meld or soldier point.
+
+        Models and shells can explicitly have no collision. Ordinary map props can still
+        occupy tiles through their walking flags (F-270). Preserve unknown legacy estimates.
+        """
+        result = []
+        for c in self.c.copies:
+            b = c.get('box')
+            if not b or c.get('actorClass') == 'XComLadder' or b[5] - b[4] <= FLOOR_THICK:
+                continue
+            if (c.get('generated') or {}).get('kind') in ('model', 'shell') and c.get('collidesAfter') is False:
+                continue
+            result.append(c)
+        return result
+
     def stands_in(self, c, p):
         """Whether the place `p` (a pod's, a Meld point's, a mission object's) counts as inside the copy `c`: in its
         box, a storey over the place and 24 under it. A piece of the map that the project moved or sized takes a place
@@ -1049,7 +1065,7 @@ class MissionEdits:
         box_before = [o[0], o[1], o[0] + dims[0] * size[0], o[1] + dims[1] * size[1]]
         g = self.grid_box()
         box_now = [g[0], g[1], g[3], g[4]]
-        solid = [c for c in self.c.copies if c.get('box') and c.get('actorClass') != 'XComLadder' and c['box'][5] - c['box'][4] > FLOOR_THICK]
+        solid = self.point_blockers()
         inside_box = lambda p, b: b[0] <= p[0] <= b[2] and b[1] <= p[1] <= b[3]  # noqa: E731
         in_piece = lambda p: any(self.stands_in(c, p) for c in solid)  # noqa: E731
         under = lambda p, floors: tile(p) in floors or tile(p, -1) in floors  # noqa: E731
@@ -1066,7 +1082,7 @@ class MissionEdits:
         if len(has) < len(had):
             lost = next((r for r, p in pods if was(r) and not usable(p)), None) or had[0]
             self.c.warn('spawn-pod-places', '%s: %d of the map\'s pod places are usable now, where %d were (in the grid, over '
-                      'floor, in no piece of the project), %s among those lost: plain Enemy Within, and the missions Long '
+                      'floor, clear of solid pieces), %s among those lost: plain Enemy Within, and the missions Long '
                       'War\'s pod mutator leaves alone, put a pod at each place, and with fewer places than pods it can '
                       'lose one' % (where['mission'], len(has), len(had), name(lost)), actor=lost.get('actor'),
                       before=len(had), now=len(has), **where)
@@ -1084,12 +1100,12 @@ class MissionEdits:
             has_hard = [r for r in has_any if hard(r)]
             if had_any and not has_any:
                 self.c.warn('spawn-meld-group', '%s: Meld spawn group %d has none of its %d usable points left (in the grid, '
-                          'over floor, in no piece of the project): when the mission picks this group it places no '
+                          'over floor, clear of solid pieces): when the mission picks this group it places no '
                           'canister' % (where['mission'], group, len(had_any)), actor=had_any[0].get('actor'),
                           group=group, **where)
             elif had_hard and not has_hard:
                 self.c.warn('spawn-meld-group', '%s: Meld spawn group %d has none of its %d usable hard points left (in the '
-                          'grid, over floor, in no piece of the project): the mission places a hard canister of the group '
+                          'grid, over floor, clear of solid pieces): the mission places a hard canister of the group '
                           'first, and without one it places fewer' % (where['mission'], group, len(had_hard)),
                           actor=had_hard[0].get('actor'), group=group, **where)
 
@@ -1158,6 +1174,7 @@ class MissionEdits:
         mine = {} if labels else {k: found[k] for k in range(min(len(zones), len(found)))} if own else \
             {k: found[j] for j, k in enumerate(spawns.own_slots(zones, len(found)))}
         far = []
+        blockers = [(c['box'], c['label'].split(':', 1)[-1], False) for c in self.point_blockers()] + self.map_blockers()
         for k, z in enumerate(zones):
             at = spawns.place(z)
             points = [p for p, _ in spawns.soldier_spots(z, mine.get(k))]
@@ -1184,8 +1201,7 @@ class MissionEdits:
                                     for b in scenery)):
                     bare.append(n + 1)
                 # what stands on the point: the project's copies, then the map's own pieces it leaves (KB-53, F-291)
-                for b, who, own_piece in [(c['box'], c['label'].split(':', 1)[-1], False) for c in self.c.copies
-                                          if c.get('actorClass') != 'XComLadder'] + self.map_blockers():
+                for b, who, own_piece in blockers:
                     if b[5] - b[4] <= FLOOR_THICK or own_piece and b[4] < ground - self.BLOCKING_SUNK:
                         continue
                     if b[0] <= p[0] <= b[1] and b[2] <= p[1] <= b[3] and b[4] < ground + HEADROOM and b[5] > ground + 8:
@@ -1200,10 +1216,11 @@ class MissionEdits:
                 who = sorted({b for _, b in blocked})
                 # (the game puts the soldier on top of a piece it can stand on, a car's roof; else it leaves them in
                 # the air where the landing intro set them down, at the intro's Skyranger: F-352)
-                self.c.warn('landing-blocked', '%s: %s stand%s on soldier point%s %s, where a soldier lands: the '
-                          'soldier is put on top of it, or left in the air where the intro\'s Skyranger landed '
-                          '(F-06, F-352)'
-                          % (label(k), ', '.join(who), 's' if len(who) == 1 else '', '' if len(blocked) == 1 else 's',
+                zone_name = label(k)
+                self.c.warn('landing-blocked', '%s has an obstruction. %s block%s soldier point%s %s. '
+                          'Move the piece or the landing so soldiers do not start on top of a piece or in midair.'
+                          % (zone_name[:1].upper() + zone_name[1:], ', '.join(who),
+                             's' if len(who) == 1 else '', '' if len(blocked) == 1 else 's',
                              numbers([n for n, _ in blocked])), zone=z['id'])
             # LWR's pod mutator keeps only map sections at least POD_DISTANCE tiles from the squad's middle (F-90)
             mx, my = sum(p[0] for p in points) / len(points), sum(p[1] for p in points) / len(points)
