@@ -122,11 +122,14 @@ class Queue(unittest.TestCase):
     def test_package_options_follow_queued_snapshot_and_reject_a_conflicting_request(self):
         options = dict(compact=True, paint256=True)
         self.call('add', projects=[ID], packageOptions=options)
+        # Dispatch advances the revision. The stand-in holds the building row steady until go is touched.
+        until(lambda: self.row(ID)['state'] == 'building', what='the first build to start')
         self.assertEqual(self.row(ID)['packageOptions'], options)
         self.assertEqual(self.call('add', projects=[ID])[1]['alreadyQueued'], [ID])
         with self.assertRaises(ProjectError) as error:
             self.call('add', projects=[ID], packageOptions=dict(paint256=False))
         self.assertEqual(error.exception.status, 409)
+        self.assertEqual(error.exception.extra['code'], 'queue-options')
         self.go.touch()
         self.settled()
         result = self.row(ID)['result']
