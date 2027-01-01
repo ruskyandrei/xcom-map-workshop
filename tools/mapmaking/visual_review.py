@@ -1,5 +1,8 @@
 """Aligned editor views and saved play evidence for a comparison. Only the workspace server is used."""
+from contextlib import contextmanager
 import json
+from pathlib import Path
+import tempfile
 import uuid
 import zlib
 
@@ -66,9 +69,55 @@ def positions(scene, old, new):
     return rows
 
 
+@contextmanager
+def snapshot(ws, client, map_id, doc):
+    """Open an older snapshot as an existing document. Only the page can migrate it."""
+    import project_edits
+    import projects
+    pid = str(uuid.uuid4())
+    name = 'Review ' + pid[:12]
+    store = projects.ProjectStore(ws.projects)
+    try:
+        store.path(pid)
+    except projects.ProjectError as error:
+        if error.status != 404:
+            raise
+    else:
+        raise Stop(CONFLICT, 'This review ID is already in use.')
+    if store.state(pid).exists():
+        raise Stop(CONFLICT, 'This review ID has saved state.')
+    offer = client.post('/projects/output-names', dict(name=name, map=map_id, target=None))
+    if not offer.get('output') or offer.get('conflicts'):
+        raise Stop(CONFLICT, 'No disposable project name is available for the review.')
+    body = {k: v for k, v in doc.items() if k not in map_doc.SERVER_KEYS + ('picture',)}
+    body.update(id=pid, name=name, output=offer['output'])
+    current = body.get('schemaVersion') == projects.SCHEMA_VERSION
+    if not current:
+        # A save of an old schema is rightly refused. Stage the readable file
+        # under a new name, just as a fetched project arrives in the workspace.
+        body['revision'] = doc.get('revision', 0)
+        try:
+            store.check(body)
+        except projects.ProjectError as error:
+            raise Stop(FAILED, error.message, code='review-snapshot') from error
+        path = ws.projects / (pid + '.json')
+        stage = tempfile.NamedTemporaryFile(dir=ws.projects, suffix='.tmp', delete=False)
+        try:
+            with stage:
+                stage.write(json.dumps(body, allow_nan=False).encode('utf-8'))
+            atomic_files.move_new(Path(stage.name), path)
+        finally:
+            Path(stage.name).unlink(missing_ok=True)
+    try:
+        if current:
+            client.save_project(pid, body, 0)
+        yield pid
+    finally:
+        project_edits.drop_scratch(ws, pid)
+
+
 def render(ws, scene, old, new, folder, changes, tiles):
     """Open an independent disposable copy of each snapshot so no draft or view changes."""
-    import project_edits
     origin = list(scene.origin)
     dims = [map_doc.Doc(doc, scene, None).dimensions for doc in (old, new)]
     box = shots.grid_box(origin, [max(a, b) for a, b in zip(*dims)])
@@ -84,15 +133,7 @@ def render(ws, scene, old, new, folder, changes, tiles):
     with workspace_server.session(ws, timeout=600) as client, PageSession(client, shots.WIDTH, shots.HEIGHT) as page:
         plans = None
         for side, doc, colour in [('before', old, '#ff9666'), ('after', new, '#5bd8c5')]:
-            pid = str(uuid.uuid4())
-            name = 'Review ' + pid[:12]
-            offer = client.post('/projects/output-names', dict(name=name, map=scene.map, target=None))
-            if not offer.get('output') or offer.get('conflicts'):
-                raise Stop(CONFLICT, 'No disposable project name is available for the review.')
-            body = {k: v for k, v in doc.items() if k not in map_doc.SERVER_KEYS + ('picture',)}
-            body.update(id=pid, name=name, output=offer['output'])
-            client.save_project(pid, body, 0)
-            try:
+            with snapshot(ws, client, scene.map, doc) as pid:
                 page.open(scene.map, project=pid)
                 aspect = shots.Pictures(page, folder, folder / 'shots.json', {}).ready()
                 if plans is None:
@@ -116,8 +157,6 @@ def render(ws, scene, old, new, folder, changes, tiles):
                     items.append((path, '%s   %s   %s   revision %s' % (
                         side.upper(), doc['name'], plan['title'], doc.get('revision', '?'))))
                 pairs.append(items)
-            finally:
-                project_edits.drop_scratch(ws, pid)
     return shots.contact_sheet([item for pair in zip(*pairs) for item in pair], folder / 'comparison.png',
                                'Changed objects by number     C  cover     M  movement     *  both', columns=2)
 

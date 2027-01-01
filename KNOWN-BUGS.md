@@ -9,17 +9,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
-### KB-237 · Map review can fail on an older project after upgrading the copy
-
-- **What happens.** `mapmaker review` reports an outdated page while
-  preparing comparison pictures, even after a successful workspace upgrade.
-- **Since.** Seen in Workshop 1.0.1 with a schema 22 baseline on 1 January 2027.
-- **Workaround.** Use `--no-pictures` to compare the edits and compiler
-  reports, or choose the upgraded snapshot with `--against`.
-- **Cause.** The review tries to save a temporary copy of the old baseline
-  before the page can migrate it.
-- **Finding.** [F-1088](research/findings-register.md#map-making).
-
 ### KB-232 · A hollow backdrop can make every spawn look blocked
 
 - **What happens.** Adding scenery around a map can produce warnings that

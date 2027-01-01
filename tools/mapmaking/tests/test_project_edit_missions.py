@@ -344,8 +344,20 @@ class RealGame(unittest.TestCase):
         # (to the compiler's thousandth of a unit)
         for got, want in zip(moved[0]['location'], [pods[0]['location'][0] + 96] + pods[0]['location'][1:]):
             self.assertAlmostEqual(got, want, delta=1e-3)
+        # KB-237. An upgrade leaves the fetched baseline at its old schema.
+        baseline = self.ws.maps / 'food' / 'published' / 'baseline.json'
+        record = baseline.with_name('record.json')
+        old = dict(json.loads(baseline.read_bytes()), schemaVersion=22)
+        original = json.dumps(old).encode()
+        baseline.write_bytes(original)
+        record.write_bytes(json.dumps(dict(json.loads(record.read_bytes()), sha256=sf.sha256(original))).encode())
+        working = projects_file(self.ws, project_id)
         review = self.run_main('review', 'food', code=None)
         self.assertFalse([f for f in review['findings'] if f['level'] == 'error'], review['findings'])
+        sheet, = [Path(e['path']) for e in review['evidence'] if e['path'].endswith('comparison.png')]
+        self.assertGreater(sheet.stat().st_size, 1000)
+        self.assertEqual((baseline.read_bytes(), projects_file(self.ws, project_id)), (original, working))
+        self.assertFalse(any(p.name.startswith('Review ') for p in self.ws.projects.glob('*.json')))
         self.run_main('build', 'food', '--quick')
         for kind in ('build', 'play'):
             found = self.run_main('check', kind, 'food', code=None)

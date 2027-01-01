@@ -605,13 +605,13 @@ Statuses:
 
 ### F-1088 · Review pictures can require a newer schema than the fetched baseline
 
-**Open** (KB-237, 1 January 2027, during
+**Fixed** (KB-237, 1 January 2027, during
 [EXP-272](experiments/EXP-272-scout-threshold.md)). Upgrading the workspace
 copy from schema 22 to 26 left the fetched baseline at 22 as intended.
-[Visual review](../tools/mapmaking/visual_review.py) submits that snapshot
-as a new project before opening it. The server refused the old schema.
-With `--no-pictures` the comparison succeeded against both the original
-baseline and the upgraded snapshot.
+Submitting the snapshot as a new save failed. The data comparison worked.
+[Visual review](../tools/mapmaking/visual_review.py) now opens the older
+side as an existing temporary file. A real comparison showed the edited
+marker, matched the data-only diff and kept both source files unchanged.
 
 ### F-1081 · High ground shortens direct grenade aim and the edge can catch a drop
 

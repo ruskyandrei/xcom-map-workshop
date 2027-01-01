@@ -201,6 +201,8 @@ conflict too: inspect again and write the list against the copy as it is.
   Run the play check before editing the fetched copy and after rebuilding the edited one for that comparison.
   Read comparison.json for all positions and changed tiles. A missing comparison is never proof the routes stayed
   the same. Compare two variants with `mapmaker review crash --against landed`. Use --no-pictures for data alone.
+  After an upgrade, pictures can still use the original baseline. The page opens a disposable
+  copy of each readable snapshot. Keep the baseline intact for the next comparison and put.
 - Look: `mapmaker shots top <key>` and the shots of the places changed.
 - `mapmaker build <key> --quick`, then the checks the change touches: `mapmaker check build <key>`,
   `mapmaker check cover <key>` and `mapmaker check play <key>`. The baked build (`mapmaker build <key>`) for the light.

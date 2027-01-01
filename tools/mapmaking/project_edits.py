@@ -797,6 +797,7 @@ def add_commands(commands):
                           'Compile the working copy and its fetched baseline (<key>@baseline), or use --against to '
                           'choose any mapmaker diff side. See the full diff and which errors, warnings and omitted '
                           'records are new, unchanged or gone. Both compiles are kept in the copy\'s run. '
+                          'Pictures open disposable copies, including readable older baselines after an upgrade. '
                           'Quick builds, play checks and put previews are separate commands. '
                           'For a design and playability review of a single map, ask your agent for the optional '
                           'map-review skill.'))
