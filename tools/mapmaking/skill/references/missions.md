@@ -319,6 +319,9 @@ and check the diff for conflicts. Keep the variant's intended mission and review
     door intact. Compare the intact build's floor, cover and routes with the original. The closed panel must
     still block passage. In a fresh battle, break just the panel, confirm the wreck appears and walk through
     the opening. The intact build's route check alone cannot tell you what happens after the swap.
+    Check what supports each tile before changing flags. Ground directly under a broken panel can already
+    support the sill with Floor off. If a soldier can reach the sill but cannot step inside, inspect the
+    next row for a navigation table or another prop.
   - Leave the crash map's ground skirts out (`SSGroundSkirtA` to `D`): each is a quarter of an earth mound some 1400
     across, and their boxes covered every pod and Meld place round the ship.
   - Scorch planes and flat rubble take walking and cover off: a scorch plane's box otherwise closed 64 tiles

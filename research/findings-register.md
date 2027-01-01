@@ -5245,6 +5245,13 @@ intact actor kept the door closed until the mesh swap and gave all three
 tiles their floor afterwards. Fixed in Forest Railway Crash revision 19
 and Forest Railway revision 27. Earlier packs still need the new maps.
 
+[EXP-274](experiments/EXP-274-extended-scout-openings.md) checked the
+four other Small Scout maps in Extended v8. All three crash packages
+have a walkable sill. Red Cut Quarry's landed door kept Floor off,
+but the ground underneath supported all three lanes after damage
+in battle. At the other wing panels check for navigation tables one
+tile inside before changing a door's flags.
+
 ### F-1082 · A full shield in the battle grid can disappear on a flat riverbed
 
 **Verified** (KB-233, 31 December 2026,
