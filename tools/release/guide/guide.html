@@ -4814,6 +4814,13 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   two scripts and a README, and needs no editor to use.</p>
 <p>After exporting, choose <b class="ui">Show in folder</b> to find the zip. Open <b class="ui">Export details</b>
   to see which maps were left out and why, and to check for file names shared with installed packs.</p>
+<p id="pack-versions"><b>Checking a map version.</b> Each export records the pack name and version along
+  with the project revision and Workshop version used to build each map. Re-export an existing pack to add
+  these details. You can use its existing builds.</p>
+<p>Run <code>mapmaker pack-info "&lt;pack.zip&gt;" --map &lt;name&gt;</code> with the map file name from the
+  mission log. You can also give the installed folder containing <code>XComLWRMapPacks.ini</code> or the INI
+  itself. Omit <code>--map</code> to list maps. For older exports, check the pack README for missing
+  details. The installed version may have changed since a mission began.</p>
 <ul>
   <li><b>For Long War Rebalance 3</b> (3.00.00 beta 18 or later) the pack is a drop-in: its folder, copied into the
     game's <code>CookedPCConsole\LWRMapPacks</code> (make <code>LWRMapPacks</code> if it isn't there), is read by the
@@ -5507,8 +5514,14 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 </ul>
 
 <h2 id="new">New in this version</h2>
-<p>Hang a light fixture from the ceiling, then make it go dark when its housing breaks.
-  You can also find props by the wreckage they leave and start one EXALT layout over.</p>
+<p>When a player reports a problem, you can now check which build of a map their pack contains.</p>
+<table class="wrapfirst">
+  <tr><th>New in 1.1.1</th><th>What it is</th></tr>
+  <tr><td><a href="#map-packs">Export pack</a></td><td>Re-export a pack to include the pack version
+    and each map's build details. No rebuild is needed.</td></tr>
+  <tr><td><a href="#pack-versions">Check a map version</a></td><td>Use <code>mapmaker pack-info</code>
+    on a ZIP, installed pack folder or INI without launching the game.</td></tr>
+</table>
 <table class="wrapfirst">
   <tr><th>New in 1.1.0</th><th>What it is</th></tr>
   <tr><td><a href="#files">Upgrading from 1.0.1</a></td><td>Keep your projects and prefabs. Workshop

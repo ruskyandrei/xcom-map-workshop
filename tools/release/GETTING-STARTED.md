@@ -71,6 +71,13 @@ Pick a folder or use **Browse…**, then select **Use this install**. Expand **C
 
 Each of these has its own section in the user guide, most with pictures.
 
+**New in 1.1.1**
+
+- **Export pack** records the pack name and version, the project revision used for each map and
+  the Workshop version that built it. Re-export a pack to include these details without rebuilding.
+- Use `mapmaker pack-info "<pack.zip>" --map <name>` to check a map from a mission log.
+  You can also point it at the installed pack folder or its INI.
+
 **New in 1.1.0**
 
 - Select a breakable prop and its light, effect or ambient sound in a map or prefab. Press

@@ -32,6 +32,13 @@ The editor builds into a separate folder and leaves the game's files alone until
 - **Build** bakes the lighting for where things now stand. **Play in game** starts a battle on your variant straight
   away, with no campaign to start.
 
+## New in 1.1.1
+
+**Export pack** records the pack name and version, the project revision used for each map and the
+Workshop version that built it. Re-export existing packs to include the details. No rebuild is needed.
+Use `mapmaker pack-info "<pack.zip>" --map <name>` to check a map from a mission log.
+See the [1.1.1 release notes](tools/release/notes/1.1.1.md).
+
 ## New in 1.1.0
 
 Group a lamp, hologram or sound with a prop and switch it off when the prop breaks.
