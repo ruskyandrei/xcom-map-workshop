@@ -12,7 +12,8 @@ this ledger records the tools and documents.
 
 | Month | Days |
 | --- | --- |
-| [December 2026](changelog/2026-12.md) | 1 to 24 December. Size and Mirror, EXALT missions, the Skyranger, imports, Long War patches, agent support, faster builds, Find, New map, Tactical Preview, paired Council missions, durability, Drop to surface, custom models, ground paint, asset packs and material previews. Releases 0.9.0 to 1.0.1. |
+| [January 2027](changelog/2027-01.md) | 1 January. Linked lights and effects, switchable lamp shadows, floor and ceiling alignment, piece filters, Clear EXALT and build checks. Release 1.1.0. |
+| [December 2026](changelog/2026-12.md) | 1 to 31 December. Size and Mirror, EXALT missions, the Skyranger, imports, Long War patches, agent support, faster builds, Find, New map, Tactical Preview, paired Council missions, durability, Drop to surface, custom models, ground paint, asset packs, material previews, roof placement and mission triggers. Releases 0.9.0 to 1.0.1. |
 | [November 2026](changelog/2026-11.md) | 5 to 30 November: from the first blank-map experiment to releases 0.6.0 to 0.8.3 |
 
 Before 5 November 2026 the history is in Git and in the experiment notes.
