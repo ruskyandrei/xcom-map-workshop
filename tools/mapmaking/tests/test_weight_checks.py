@@ -4,6 +4,8 @@ read."""
 import json
 import types
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 import build_check_fixtures as fx
 from command_results import Result
@@ -75,6 +77,31 @@ class Size(unittest.TestCase):
                     dict(inside=50, readers=[]), dict(inside=0, readers=[P + 'XComLevelActor_9.X'])]
         got = wc.lighting_by_piece(textures, {'XComLevelActor_2': 'the crate'}, live={'XComLevelActor_2'})
         self.assertEqual(got, [[800, 'the crate'], [500, 'XComLevelActor_1 (taken out of the level)'], [50, '(read by nothing)']])
+
+    def test_light_and_size_use_the_same_manifest_copy_when_poses_match(self):
+        actor = P + 'XComLevelActor_2'
+        pieces = [dict(actor=P + label, location=[10, 20, 30], **{'from': dict(package='Bar', actor=P + 'Source')})
+                  for label in ('Panel', 'Generator')]
+        run = types.SimpleNamespace(run=types.SimpleNamespace(name='trial'), label=lambda result: None,
+                                    finish=lambda result, *args, **kwargs: result, package=Path('trial'),
+                                    upk=Path('trial.upk'), scene=fx.scene('Bar', []), document=dict(added=pieces),
+                                    sources=None, tags=None, manifest=dict(quick=True, builtActors={P + 'Generator': actor}))
+        args = types.SimpleNamespace(key='yard', mesh=['Generator'], props=[])
+        survey = self.survey(1200, 1200)
+        survey['textures'] = [dict(inside=1200, readers=[actor + '.StaticMeshComponent_0 LOD0'])]
+        package = types.SimpleNamespace(name=lambda i: actor)
+        with patch('package.Package', return_value=package), patch('native_copy.level_actors', return_value=[2]), \
+                patch('build_sizes.installed_files', return_value=[]), patch('build_sizes.measure', return_value={}), \
+                patch('lighting_size.survey', return_value=survey), patch.object(wc, 'heavy_exports', return_value={}), \
+                patch.object(wc, 'packed_groups', return_value={}):
+            result = wc.check_size(run, args)
+            self.assertEqual(result.data['lightmapsByPiece'], [[1200, 'Generator']])
+        with patch('package.Package', return_value=package), patch.object(wc, 'install_package', return_value='Bar.upk'), \
+                patch.object(wc, 'lit_pieces', side_effect=[[fx.lit('Power', actor=2, scale=5)], [fx.lit('Power')]]):
+            result = wc.check_light(None, run, args)
+            self.assertIn('not-baked', codes(result))
+            judgment, = [row for row in result.findings if row['code'] == 'light-differs']
+            self.assertIn('Generator (Power)', judgment['message'])
 
     def test_heavy_exports_and_their_doubles(self):
         data = b'A' * 100 + b'A' * 100 + b'B' * 50

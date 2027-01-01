@@ -105,6 +105,10 @@ Soldiers then have paths across the roof, but clicking a destination can select 
   the run's `compile-report.json`. A `building-floor` note about a copy outside every floor can indicate a
   missed box, a shallow overlap or an exclusion carried from the source. Confirm the result with the Floors
   buttons and `mapmaker check build <key> --only floors` after building. The check can miss a ground-floor omission.
+- **Identify the copy before editing it.** In `mapmaker check build <key> --only floors --json`, the finding's
+  `actor` identifies the built piece. Quick and baked builds record its project name in `builtActors`, even
+  when a panel, effect or other copy shares its pivot. If an older build reports only the built actor and mesh,
+  run `mapmaker build <key> --quick` and check again. A shared position alone cannot identify the copy.
 - **Check:** `mapmaker check build <key>` reads the built floor lists: large pieces on two floors' lists, pieces
   inside a building's box that no floor lists (also furniture through a wall, and flat pieces that need
   `hidesWithFloor`). Then look: `mapmaker shots floors <key>` at each floor setting, where every storey must show its

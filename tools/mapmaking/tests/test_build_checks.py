@@ -378,7 +378,96 @@ class FloorLists(unittest.TestCase):
         self.assertEqual(result.findings, [])
 
 
+class CopyNames(unittest.TestCase):
+    def setUp(self):
+        self.p = SimpleNamespace(name=lambda a: bc.P + 'Built_%d' % a, cls=lambda a: 'XComLevelActor')
+        self.pose = dict(location=[300, 300, 200], rotation=[0, 0, 0])
+        self.panel = dict(actor=bc.P + 'Panel', **self.pose, **{'from': dict(actor=bc.P + 'Original')})
+        self.deck = dict(self.panel, actor=bc.P + 'Deck')
+        self.effect = dict(actor=bc.P + 'Glow', kind='effect', **self.pose)
+
+    def resolve(self, added, mapping=None, actors=(1,), base=()):
+        pieces = bc.project_checks.Pieces(dict(added=added))
+        pieces.base = list(base)
+        manifest = {} if mapping is None else {'builtActors': mapping}
+        with patch('native_copy.placed_pose', return_value=([300, 300, 200], [0, 0, 0])):
+            return {a: item['label'] for a, item in bc.record_names(self.p, actors, pieces, manifest).items()}
+
+    def test_split_copies_and_moved_originals_are_identified_by_full_path(self):
+        original = dict(actor=bc.P + 'Original', label='original wall', kind='base', record=None)
+        mapping = {self.deck['actor']: [self.p.name(1), self.p.name(2), self.p.name(4)],
+                   original['actor']: self.p.name(3)}
+        self.assertEqual(self.resolve([self.effect, self.panel, self.deck], mapping, (1, 2, 3), [original, original]),
+                         {1: 'Deck', 2: 'Deck', 3: "the map's Original"})
+        self.assertEqual(self.resolve([], mapping, (3,), [original]), {3: 'original wall'})
+
+    def test_conflicts_or_missing_sources_do_not_borrow_a_neighbours_name(self):
+        self.assertEqual(self.resolve([self.panel, self.deck], {self.panel['actor']: self.p.name(1),
+                                                               self.deck['actor']: self.p.name(1)}), {})
+        self.assertEqual(self.resolve([self.panel], {bc.P + 'Missing': self.p.name(1)}), {})
+        self.assertEqual(self.resolve([self.panel], {self.panel['actor']: 'OtherLevel.Built_1'}), {})
+
+    def test_older_builds_need_a_unique_compatible_pose_both_ways(self):
+        turned = dict(self.deck, rotation=[0, 16384, 0])
+        ladder = dict(self.pose, actor=bc.P + 'Ladder', template=dict(kind='ladder'))
+        self.assertEqual(self.resolve([self.panel, self.deck, self.effect]), {})
+        self.assertEqual(self.resolve([self.panel, ladder, self.effect, turned]), {1: 'Panel'})
+        self.assertEqual(self.resolve([self.panel], actors=(1, 2)), {})
+        self.assertEqual(self.resolve([turned]), {})
+        self.assertEqual(self.resolve([self.panel], base=[dict(actor=self.p.name(1))]), {})
+        floor = dict(self.pose, actor=bc.P + 'Floor', template=dict(kind='cover'), cover=dict(type='floor', size=[96, 96]))
+        self.assertEqual(self.resolve([floor, ladder], {}), {1: 'Floor'})
+        self.p.cls = lambda a: 'XComLadder'
+        self.assertEqual(self.resolve([floor, ladder], {}), {1: 'Ladder'})
+
+
 class Command(fx.Computer):
+    def test_shared_pivots_in_quick_baked_and_legacy_floor_reports(self):
+        # Thirteen copies share their pose with a panel, particle effect or other generator.
+        # The command must join by actor path even when the project records are in a different order.
+        ws = self.workspace()
+        paths = {i: bc.P + 'Built_%d' % i for i in range(1, 14)}
+        names = {i: 'Generator_copy%d' % i for i in paths}
+        added = [dict(actor=bc.P + 'Glow', location=[300, 300, 192], kind='effect')]
+        for name in names.values():
+            added.append(dict(actor=bc.P + name, location=[300, 300, 192], rotation=[0, 0, 0],
+                              **{'from': dict(actor=bc.P + 'Original')}))
+        run = SimpleNamespace(document=dict(added=added), scene=None, sources=None, tags=None, upk=ws.root / 'map.upk',
+                              run=SimpleNamespace(name='test', folder=ws.root), label=lambda result: None,
+                              finish=lambda result, *args: result)
+        members = [(bc.project_checks.short(path), 0, False) for path in paths.values()]
+        storeys = [f['volumes'][0]['box'] for f in SHED['floors']]
+        building = fx.building(SHED['name'], storeys, [members, members])
+        package = SimpleNamespace(name=paths.get, by_name={v: k for k, v in paths.items()}, cls=lambda a: 'XComLevelActor',
+                                  own=lambda i, k, d: d)
+        m = SimpleNamespace(dims=(12, 12, 6), corner=fx.CORNER, static={}, floor={})
+        mapping = {bc.P + names[i]: path for i, path in paths.items()}
+        with patch.object(bc.project_checks, 'BuiltRun', side_effect=lambda *a: contextlib.nullcontext(run)), \
+                patch('cover_checks.Built', return_value=SimpleNamespace(p=package, world=None)), \
+                patch('tile_links.Map', return_value=m), patch('play_checks_map.PlayMap', return_value=SimpleNamespace(notes=[], links={})), \
+                patch('play_checks_map.landing_tiles', return_value=[]), patch('buildings.survey', return_value=[building]), \
+                patch('native_copy.level_actors', return_value=list(paths)), patch('native_copy.rebuild_order', return_value={}), \
+                patch('native_copy.placed_pose', return_value=([300, 300, 192], [0, 0, 0])), \
+                patch('native_copy.piece_box', return_value=[200, 500, 200, 500, 190, 194]), \
+                patch('buildings.main_mesh', return_value=None), patch('native_copy.collides', return_value=True):
+            for quick, mapped in [(True, True), (False, True), (True, False)]:
+                run.manifest = dict(quick=quick)
+                if mapped:
+                    run.manifest['builtActors'] = mapping
+                added.reverse()
+                stdout = io.StringIO()
+                with contextlib.redirect_stdout(stdout):
+                    code = mapmaker.main(['check', 'build', 'yard', '--only', 'floors', '--workspace', str(ws.root), '--json'])
+                answer = json.loads(stdout.getvalue())
+                self.assertEqual(code, 0, answer)
+                findings = {r['actor']: r['message'] for r in answer['findings'] if r['code'] == 'two-floors'}
+                self.assertEqual(set(findings), {a for a, _, _ in members})
+                for i, name in names.items():
+                    actor = bc.project_checks.short(paths[i])
+                    self.assertIn((name if mapped else "the build's " + actor) + ' is on floors', findings[actor])
+            run.manifest = dict(builtActors=mapping)
+            self.assertEqual(bc.BuiltMap(run, rename={names[1]: 'Cabin'}).names[1], "the prefab's Cabin")
+
     def test_ufo_flags_and_commander_markers_come_from_the_build(self):
         ws = self.workspace()
         project = dict(buildings=[dict(name='Shed', kind='building', floors=[dict(boxes=[SHED['box']])])])
@@ -661,6 +750,7 @@ class Command(fx.Computer):
         self.assertIn('coverage.tiles.border', help_text)
         self.assertIn('data.buildings[].ufo', help_text)
         self.assertIn('commander-outside-ufo', help_text)
+        self.assertIn('builtActors', help_text)
         for part in bc.PARTS:
             self.assertIn(part, help_text)
 

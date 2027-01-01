@@ -48,19 +48,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   which can put a zero denominator into the game's height fog shader.
 - **Finding.** [F-1072](research/findings-register.md#rendering).
 
-### KB-230 · A floor warning can name the wrong copy
-
-- **What happens.** With several pieces at the same pivot, a `two-floors`
-  warning from `mapmaker check build` can name a nearby effect or roof
-  panel in place of the piece listed on both floors.
-- **Since.** Observed on 29 December 2026 in both quick and lit builds.
-- **Workaround.** Use the finding's `actor` field in the JSON report. In a
-  full build, look up that actor in the manifest's `builtActors` mapping
-  before moving a copy or changing its floor.
-- **Cause.** The check assigns a project label by position and yaw. Several
-  records can match those values.
-- **Finding.** [F-1070](research/findings-register.md#toolchain).
-
 ### KB-229 · Overwatch can briefly lose sight of the squad on Red Cut Quarry
 
 - **What happens.** Before a reaction shot the overhead view can dive toward

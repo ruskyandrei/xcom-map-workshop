@@ -933,13 +933,6 @@ class Builds(unittest.TestCase):
             native = args[k].endswith('native_copy.py')
             if native:
                 self.flag_fixture(args, lit, variant)
-                if self.copies_made:
-                    # the writer's record of its copies (native_copy.py's nativeCopies `copies`: each copy's label
-                    # and the actor it made)
-                    path = lit / ('%s.fixture.json' % variant)
-                    fixture = json.loads(path.read_text(encoding='utf-8')) if path.is_file() else dict(nativeCopies={})
-                    fixture['nativeCopies']['copies'] = self.copies_made
-                    path.write_text(json.dumps(fixture), encoding='utf-8')
             (lit / ('%s.relight.json' % variant)).write_text(json.dumps(dict(
                 components=self.relit_reports, shadowMaps=self.shadow_reports, unchanged=[3], skipped=[],
                 copies=[] if native else [dict(source='X_1', triangles=5)],
@@ -950,18 +943,20 @@ class Builds(unittest.TestCase):
     def tool(self, name):
         return [r for r in self.ran if r[0] != 'pwsh' and any(a.endswith(name) for a in r)]
 
-    @staticmethod
-    def flag_fixture(args, lit, variant):
-        """The writer's record of the native edit's flags (native_copy.py's pieceFlags section), as it writes it."""
+    def flag_fixture(self, args, lit, variant):
+        """The native writer's piece flags and copy identities, available in both build modes."""
         edit = json.loads(Path(args[args.index('--copies') + 1]).read_text(encoding='utf-8'))
         pieces, copies = edit.get('pieceFlags') or [], [c for c in edit.get('copies') or [] if c.get('flags')]
-        if not (pieces or copies):
+        if not (pieces or copies or self.copies_made):
             return
         rec = lambda name, flags: dict(actor=name, applied=flags, written=[['bIgnoreFor3DCursorCollision', True, 'added']])  # noqa: E731
-        (lit / ('%s.fixture.json' % variant)).write_text(json.dumps(dict(nativeCopies=dict(ladders=[], pieceFlags=dict(
-            inPlace=[rec(e['name'], e['flags']) for e in pieces], onCopies=[rec(c['actor'], c['flags']) for c in copies],
-            tiles=dict(regions=[dict(tiles=[1, 2, 1, 2, 1, 2], volume=900)], seeded=4) if pieces else None,
-            written=len(pieces) + len(copies), refused=[])))), encoding='utf-8')
+        native = dict(ladders=[], copies=self.copies_made or [])
+        if pieces or copies:
+            native['pieceFlags'] = dict(
+                inPlace=[rec(e['name'], e['flags']) for e in pieces], onCopies=[rec(c['actor'], c['flags']) for c in copies],
+                tiles=dict(regions=[dict(tiles=[1, 2, 1, 2, 1, 2], volume=900)], seeded=4) if pieces else None,
+                written=len(pieces) + len(copies), refused=[])
+        (lit / ('%s.fixture.json' % variant)).write_text(json.dumps(dict(nativeCopies=native)), encoding='utf-8')
 
     @staticmethod
     def seed(src, dst, plan):
@@ -1144,7 +1139,8 @@ class Builds(unittest.TestCase):
                                  (True, None, True, 0, 0))
                 self.assertEqual((m['quick'], m['cache'], m['lightingUnchanged']), (False, None, True))
                 # (nothing relit: the map's own lightmaps are the Build's, and it names no light of its own)
-                self.assertFalse({'builtActors', 'relitComponents', 'asBuilt'} & set(m))
+                self.assertEqual(m['builtActors'], {})
+                self.assertFalse({'relitComponents', 'asBuilt', 'modelLight'} & set(m))
                 q = self.make('11%s30' % stamp[2:4], quick=True).run()
                 stage = next(s for s in q['stages'] if s['stage'] == 'light')
                 self.assertEqual((stage['baked'], stage['cache'], 'lightingUnchanged' in stage), (False, None, False))
@@ -2368,8 +2364,8 @@ class Builds(unittest.TestCase):
         """A baked Build's manifest (the game-likeness plan's B4): which built actor each project piece became, from the
         writer's record of its copies (a moved original by its copy's label, an added piece by its output name, a made
         piece cut into parts by its parts in order; a copy the project names nothing for left out), the components the
-        relight wrote a lightmap or a sun shadow map for (a skipped one not), and the project as built. A quick Build's
-        has none of them, nor a baked one whose lighting is unchanged (test_a_baked_build_that_changes_nothing...)."""
+        relight wrote a lightmap or a sun shadow map for (a skipped one not), and the project as built. Quick builds
+        keep the same copy identities, without the extra preview records."""
         pl = 'TheWorld.PersistentLevel.'
         self.doc['added'] = [dict(id='a', actor=pl + 'XComLevelActor_1_copy1', components=[], location=[1, 2, 0], rotation=[0, 0, 0],
                                   **{'from': dict(package='URB_Bar', level='base', actor=pl + 'XComLevelActor_1')}),
@@ -2396,7 +2392,11 @@ class Builds(unittest.TestCase):
         self.assertEqual((on_disk['builtActors'], on_disk['relitComponents'], on_disk['asBuilt']['added']),
                          (m['builtActors'], m['relitComponents'], self.doc['added']))
         q = self.make('120000', quick=True).run()
-        self.assertFalse({'builtActors', 'relitComponents', 'asBuilt'} & set(q))
+        self.assertEqual(q['builtActors'], m['builtActors'])
+        self.assertEqual(json.loads((self.output / VARIANT / 'manifest.json').read_bytes())['builtActors'], q['builtActors'])
+        self.assertFalse({'relitComponents', 'asBuilt', 'modelLight'} & set(q))
+        import build_light
+        self.assertFalse(build_light.has_light(q))
 
     def test_the_manifest_names_every_module_of_the_compile(self):
         """The manifest's tools record names build.py first, then every module of tools/editor it imports, found from

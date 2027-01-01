@@ -227,8 +227,8 @@ def check_light(ws, run, args):
         result.skip('not-baked', 'a quick build bakes no light: its pieces carry their sources\' lighting, so what is set '
                     'beside the game\'s here is the sources\', not this map\'s; build it full (mapmaker build %s) and check '
                     'again' % args.key)
-    items = project_checks.Pieces(run.document, run.scene, run.sources, run.tags).items
-    matched = build_checks.record_names(p, sorted({r['actor'] for r in built}), items)
+    pieces = project_checks.Pieces(run.document, run.scene, run.sources, run.tags)
+    matched = build_checks.record_names(p, {r['actor'] for r in built}, pieces, run.manifest)
     names = {a: item['label'] for a, item in matched.items()}
     # (the map the project is made on, and the maps these pieces were copied from)
     maps = [run.scene.map] + sorted({((item['record'] or {}).get('from') or {}).get('package') for item in matched.values()
@@ -554,10 +554,10 @@ def check_size(run, args):
     progress('reading the lightmaps of %s' % run.upk.name)
     p = Package(str(run.upk))
     survey = lighting_size.survey(run.upk, package=p)
-    items = project_checks.Pieces(run.document, run.scene, run.sources, run.tags).items
+    pieces = project_checks.Pieces(run.document, run.scene, run.sources, run.tags)
     import native_copy
     live = [a for a in native_copy.level_actors(p) if a > 0]
-    matched = build_checks.record_names(p, live, items)
+    matched = build_checks.record_names(p, live, pieces, m)
     names = {p.name(a).split('.')[-1]: item['label'] for a, item in matched.items()}
     progress('reading what the map holds inside')
     heavy = heavy_exports(p)

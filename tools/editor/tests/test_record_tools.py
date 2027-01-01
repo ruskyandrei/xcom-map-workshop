@@ -178,7 +178,7 @@ class BuildOutputsTests(unittest.TestCase):
     def test_a_baked_builds_map_names_every_copy(self):
         """A baked Build's manifest names a built actor for each copy of its native edit (B4): a moved original by its
         label's name, an added piece by its output name, a made piece's parts by the whole's; one it leaves out is
-        listed; a manifest without the map (a quick Build) lists none."""
+        listed; a legacy manifest without the map lists none."""
         native = dict(copies=[dict(label='move:XComLevelActor_7'), dict(label='XComLevelActor_1_copy1'),
                               dict(label='XComFracLevelActor_5_copy2_part1'), dict(label='XComFracLevelActor_5_copy2_part2'),
                               dict(label='XComLevelActor_3_copy9')])
@@ -193,8 +193,8 @@ class BuildOutputsTests(unittest.TestCase):
         import native_edit
         order = ('streamHides streamMoves streamValues streamAdds streamWaves streamRemoves levelLandings '
                  'councilLanding councilRope retag dropPatches streamAreas streamScripts dropStreams streamClears '
-                 'cleared landingZones skyranger spawnRules carriedEffects backgroundSound breakAssets diagonalCover '
-                 'kismetCuts atmosphere sun').split()
+                 'cleared landingZones skyranger spawnRules carriedEffects breakEffects effectCopyGroups '
+                 'backgroundSound breakAssets diagonalCover kismetCuts atmosphere sun baseCues').split()
         self.assertEqual(list(native_edit.PASSTHROUGH), order)
         self.assertTrue(set(order) <= set(bo.code_lanes()))
         spec = dict(objects=[], future='kept', **{k: [k] for k in reversed(order)})

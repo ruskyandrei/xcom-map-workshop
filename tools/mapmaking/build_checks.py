@@ -19,6 +19,11 @@ On maps with a flagged volume, data.commanderPods lists the enabled fallback
 markers and their containing UFO boxes. Check commander-outside-ufo warnings.
 An enclosing box alone cannot prove an interior tile is walkable.
 
+Floor findings identify a built actor in the JSON actor field. Quick and baked
+builds record which project copy became that actor in the manifest's builtActors.
+If an older build leaves several possible copies, the check names the built
+actor and mesh. Rebuild to identify the project copy before editing it.
+
 The package is the newest build attempt's, of the project as it is saved now (a build of an earlier save is refused;
 --build-run reads a named attempt, one of an earlier save as historical, while its package is still in place),
 copied under its guard and proven to be that attempt's build (project_checks.BuiltRun: a build a later one replaced is
@@ -530,8 +535,10 @@ def check_floors(result, buildings, pieces, project_buildings=None):
             if not p.get('collides'):
                 if k == 0:
                     continue
+                advice = ('identify its source before setting hidesWithFloor' if p.get('unmatched')
+                          else hide_advice(p.get('record')))
                 result.warn('flat-not-listed', '%s: %s stands on floor %d and collides with nothing, so no floor lists it: it '
-                            'stays drawn, floating, when its floor hides; %s' % (name, p['label'], k, hide_advice(p.get('record'))),
+                            'stays drawn, floating, when its floor hides; %s' % (name, p['label'], k, advice),
                             at_tile(p['box']), actor=actor)
                 counts['flatNotListed'] += 1
             elif k > 0 or p.get('mask'):
@@ -570,33 +577,79 @@ def at_tile(box):
 
 # ---- reading the build -------------------------------------------------------------------------------------------------
 
-def record_names(p, actors, items):
-    """{export: the project's label} for the level's actors that stand where one of the project's records puts a piece
-    (within SAME on each axis, its turn first where several do)."""
+def copy_sources(pieces, mapping):
+    """Index the verified run's copy paths. Reserve even a conflicting or missing source against pose matching."""
+    by_source = {}
+    for item in pieces.base:
+        actor = item['actor']
+        if actor in mapping:
+            # Several components of one moved actor can have different mesh names.
+            by_source[actor] = item if actor not in by_source else dict(item, label="the map's " + project_checks.short(actor))
+    for it in pieces.items:
+        actor = it['actor']
+        by_source[actor] = it if actor not in by_source else None
+    by_path = {}
+    for source, targets in mapping.items():
+        for path in targets if isinstance(targets, list) else [targets]:
+            if isinstance(path, str):
+                by_path[path] = by_source.get(source) if path not in by_path else None
+    return by_path
+
+
+def compatible_copy(item, cls):
+    """Only mesh copies, cover blocks and ladders can account for these actors. Effects can share their pivot."""
+    import native_edit
+    kind = item['kind']
+    if kind == 'ladder':
+        return cls == 'XComLadder'
+    if kind == 'cover':
+        return cls in ('XComLevelActor', 'XComDestructibleActor')
+    if kind == 'copy':
+        if item['cls']:
+            return cls == item['cls']
+        return cls in native_edit.NATIVE_CLASSES or cls in ('XComLadder', 'XComInteractiveLevelActor')
+    return kind in ('fracWall', 'fracSlab', 'ground', 'shell', 'model') and cls in native_edit.NATIVE_CLASSES
+
+
+def record_names(p, actors, pieces, manifest):
+    """Map live exports to their project pieces. Use the writer's full path, including every part of a split.
+    For older builds and helpers without a copy path accept only an unambiguous pose in both directions."""
     import native_copy
+    mapping = manifest.get('builtActors')
+    mapping = mapping if isinstance(mapping, dict) else {}
+    by_path = copy_sources(pieces, mapping)
+    originals = {it['actor'] for it in pieces.base}
     index = collections.defaultdict(list)
-    for item in items:
+    for item in pieces.items:
         loc = (item['record'] or {}).get('location')
-        if loc:
+        if loc and item['actor'] not in mapping:
             index[(int(math.floor(loc[0] / TILE)), int(math.floor(loc[1] / TILE)))].append(item)
-    out = {}
-    for a in actors:
+    out, guesses = {}, {}
+    for a in sorted(set(actors)):
+        path = p.name(a)
+        if path in by_path:
+            if by_path[path] is not None:
+                out[a] = by_path[path]
+            continue
+        if not index or path in originals:
+            continue
         try:
             loc, rot = native_copy.placed_pose(p, a)
         except (ValueError, KeyError, IndexError):
             continue
         cx, cy = int(math.floor(loc[0] / TILE)), int(math.floor(loc[1] / TILE))
         found = [it for dx in (-1, 0, 1) for dy in (-1, 0, 1) for it in index.get((cx + dx, cy + dy), ())
-                 if all(abs(it['record']['location'][k] - loc[k]) <= SAME for k in range(3))]
-        if not found:
-            continue
-        yaw = rot[1]
-        turned = [it for it in found if abs((((it['record'].get('rotation') or [0, 0, 0])[1] - yaw) + 32768) % 65536 - 32768) <= 2]
-        out[a] = (turned or found)[0]
+                 if all(abs(it['record']['location'][k] - loc[k]) <= SAME for k in range(3))
+                 and compatible_copy(it, p.cls(a))
+                 and abs(((it['record'].get('rotation') or [0, 0, 0])[1] - rot[1] + 32768) % 65536 - 32768) <= 2]
+        if len(found) == 1:
+            guesses[a] = found[0]
+    uses = collections.Counter(it['actor'] for it in guesses.values())
+    out.update((a, it) for a, it in guesses.items() if uses[it['actor']] == 1)
     return out
 
 
-def level_pieces(p, buildings, matched):
+def level_pieces(p, buildings, matched, originals=()):
     """{actor short name: dict(box, label, collides, hidden, mask, record)} for the level's live pieces of the classes
     a building lists that stand near a building (their place within a tile and a storey of its box)."""
     import buildings as building_tools
@@ -627,6 +680,7 @@ def level_pieces(p, buildings, matched):
             except (IndexError, KeyError):
                 mesh_name = ''
         out[short] = dict(box=box, label=item['label'] if item else 'the build\'s %s%s' % (short, mesh_name),
+                          unmatched=item is None and p.name(a) not in originals,
                           collides=native_copy.collides(p, a), hidden=bool(p.own(a, 'bHidden', False)),
                           mask=bool(mesh and p.effective(mesh, 'bCutoutMask', False)), record=item['record'] if item else None)
     return out
@@ -695,7 +749,7 @@ class BuiltMap:
             own = (rename or {}).get(project_checks.short(item['actor']))
             if own:
                 item['label'] = 'the prefab\'s %s' % own
-        self.matched = record_names(self.p, sorted(self.live), self.pieces.items)
+        self.matched = record_names(self.p, self.live, self.pieces, run.manifest)
         self.names = {a: item['label'] for a, item in self.matched.items()}
         self.buildings = building_tools.survey(self.p)
         self.order = native_copy.rebuild_order(self.p)
@@ -725,8 +779,8 @@ def check_build(result, built, parts=PARTS):
     coverage = result.data.setdefault('coverage', {})
     tiles = built.tiles
     run = {
-        'floors': lambda: check_floors(result, built.buildings, level_pieces(built.p, built.buildings, built.matched),
-                                       built.run.document.get('buildings')),
+        'floors': lambda: check_floors(result, built.buildings, level_pieces(
+            built.p, built.buildings, built.matched, {it['actor'] for it in built.pieces.base}), built.run.document.get('buildings')),
         'reach': lambda: check_reach(result, tiles, built.areas, built.starts),
         'ladders': lambda: check_ladders(result, read_ladders(built.p, built.m, built.world, built.names), tiles, built.order),
         'destinations': lambda: check_destinations(result, tiles, built.areas, built.names),

@@ -13187,7 +13187,7 @@ back to donor lighting without a sample (KB-41). None is closed.
 
 ### F-1070 · A floor warning can identify the wrong source copy
 
-**Open** (29 December 2026, KB-230). A lit Destroyer Crash and a subsequent
+**Fixed** (29 December 2026, KB-230). A lit Destroyer Crash and a subsequent
 quick build each had 13 `two-floors` warnings. In both runs the built actor
 in each finding belonged to the reported floor lists. Eight descriptions
 named a different source copy. Two power cores took the names of their
@@ -13195,12 +13195,11 @@ effects, four field generators took the names of roof panels, and two more
 took the names of other generators. Each pair shared a yaw and differed by
 less than 0.001 world units on each axis.
 
-[The build check](../tools/mapmaking/build_checks.py) takes the first
-position match with the same yaw when one exists. Verify the finding's
-`actor` against the floor members in the package. For a lit build, match
-the actor to the source copy through `builtActors` in the manifest. For
-the quick build, the native copy records supplied the same comparison.
-The mismatch concerns the label. The floor lists agreed with the package.
+The original check took the first matching position and yaw. On 1 January
+2027 the [build check](../tools/mapmaking/build_checks.py) used the writer's
+`builtActors` mapping. A new Quick Build and the archived bake agreed on all
+13 labels without changing the floor findings. For older builds an ambiguous
+match shows the built actor and mesh. The floor lists agreed with the package.
 
 ### T-58 · Play.cmd keeps saves and settings in the selected game folder
 

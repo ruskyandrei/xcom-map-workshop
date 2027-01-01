@@ -31,8 +31,8 @@ side only is named as such. With `--decoded` the packages are compared by what t
 stored, and the manifests without what only says that (the compress stage, `compressed`, the packages' hashes): what
 shows a change to the storage alone (the compressed builds plan, F-266) left every Build's content as it was. A
 record made by the tool of a commit from before `decoded` was recorded is read from the packages it kept (--keep). `--list` makes and compiles the inputs (no Build) and prints the lanes each one's native
-edit holds. `record` fails when a lane of the native edit is in none of the inputs, and when a baked Build's manifest
-names no built actor for one of its native edit's copies (`builtActors`, the game-likeness plan's B4: unnamed_copies).
+edit holds. `record` fails when a lane of the native edit is in none of the inputs, and when a Quick or baked
+manifest names no built actor for one of its native edit's copies (`builtActors`, unnamed_copies).
 
 The install and the cache come from the settings (tools/viewer/viewer.py settings) or --game and --cache; without
 them the tool says so and exits 2. The cache is only read: the scene.json of the exports the inputs need and the
@@ -733,9 +733,9 @@ def run_build(project, cache, install, output, quick, enable, foreign, log):
 
 
 def unnamed_copies(native, manifest):
-    """The labels of the native edit's copies a baked Build's manifest names no built actor for (build.py
+    """The labels of the native edit's copies the build manifest names no built actor for (build.py
     built_actors: a moved original by its label's name, an added piece by its output name's last part, a made piece's
-    parts by the whole's), or [] for a manifest without the map (a quick Build, its lighting unchanged)."""
+    parts by the whole's), or [] for an older manifest without the mapping."""
     actors = (manifest or {}).get('builtActors')
     if not isinstance(actors, dict):
         return []
@@ -902,15 +902,15 @@ def record(args):
         quick = (entry['builds']['quick'].get('work') or {}).get('native-edit.json')
         if quick is not None:
             entry['lanes'] = sorted(set(entry['lanes']) | set(lanes_of(quick)[0]))
-        # (the baked Build's map of the actors each project piece became names every copy it made: B4)
-        unnamed = unnamed_copies(x['native'], entry['builds']['baked'].get('manifest'))
-        if unnamed:
-            entry['builds']['baked']['unnamedCopies'] = unnamed
-            print('  %-16s baked Build\'s manifest names no built actor for %s' % (name, ', '.join(unnamed)))
+        for kind, output in entry['builds'].items():
+            unnamed = unnamed_copies(x['native'], output.get('manifest'))
+            if unnamed:
+                output['unnamedCopies'] = unnamed
+                print('  %-16s %s manifest names no built actor for %s' % (name, kind, ', '.join(unnamed)))
     gaps = uncovered(result['inputs'], built=True) if not args.only else []
     if gaps:
         result['lanesInNone'] = gaps
-    unnamed = sorted(n for n, e in result['inputs'].items() if e['builds']['baked'].get('unnamedCopies'))
+    unnamed = sorted(n for n, e in result['inputs'].items() if any(b.get('unnamedCopies') for b in e['builds'].values()))
     result['seconds'] = round(time.monotonic() - started, 1)
     write_json(out / 'outputs.json', result)
     if not args.keep:
@@ -919,7 +919,7 @@ def record(args):
         print('lanes of the native edit in none of the inputs: %s (the record is not one to compare)' % ', '.join(gaps))
         return 1
     if unnamed:
-        print('copies the baked Builds\' manifests name no built actor for, in: %s' % ', '.join(unnamed))
+        print('copies without built actors in the manifests for %s' % ', '.join(unnamed))
         return 1
     print('recorded %d input(s) in %.0f s: %s' % (len(made), result['seconds'], out / 'outputs.json'))
     return 0

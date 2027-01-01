@@ -107,9 +107,9 @@ path-too-long). Stages, each logged in the build's work folder (<output>/.work/<
      README.txt                             what it is, where the files go, the config lines to add
      manifest.json                          project and revision, source map hash, names, files and hashes, streams,
                                             config lines, each stage's result, tool hashes, whether it is a quick
-                                            build, and how long the project's last full and quick builds took; a
-                                            baked Build's (not quick, its lighting changed) also which built actor
-                                            each project piece became (builtActors), the components it relit
+                                            build, how long the project's last full and quick builds took, and which
+                                            built actor each copied piece became (builtActors). A build that relit
+                                            the map also records the components it relit
                                             (relitComponents) and the project as built (asBuilt), by which the
                                             editor lights the pieces still as built from its own lightmaps
                                             (tools/viewer/build_light.py), and with placed models each one's meshes
@@ -2406,9 +2406,8 @@ class Build:
         nativeCopies `copies`, each with its label and copy): {the project's name for the piece: the built actor's
         path}. The project's name is a moved original's actor (its copy's label `move:<name>`) or an added piece's output
         name (`added[].actor`, whose last part is its copy's label); a made piece the compiler cut into parts
-        (`<name>_part<k>`) has its parts' actors, in order. A baked Build's manifest carries it (builtActors), with the
-        project as built (asBuilt): the editor lights each piece that is as built by the Build's own lightmaps
-        (tools/viewer/build_light.py; the game-likeness plan's B4)."""
+        (`<name>_part<k>`) has its parts' actors, in order. Quick and baked manifests carry these paths for the
+        build checks. Only a relit map also includes asBuilt, for the editor's lighting preview."""
         try:
             m = self.fixture()
             copies = (m.get('nativeCopies') or {}).get('copies') or []
@@ -3304,10 +3303,9 @@ class Build:
                  lights=self.lights,
                  lightingUnchanged=self.unchanged,
                  **self.wall_debris_record(),
-                 # a baked Build's own light (one that relit the map): which built actor each project piece became,
-                 # the components it relit and the project as built, by which the editor lights the pieces that are as
-                 # built from this Build's lightmaps (tools/viewer/build_light.py; game-likeness plan, B4)
-                 **(dict(builtActors=(actors := self.built_actors()), relitComponents=self.relit_components or [],
+                 # The checks need copy identities even on Quick builds. Lighting previews also need the relit project.
+                 builtActors=(actors := self.built_actors()),
+                 **(dict(relitComponents=self.relit_components or [],
                          asBuilt=self.doc, **({'modelLight': ml} if (ml := self.model_light(actors)) else {}))
                     if not (self.quick or self.unchanged) else {}),
                  # the map's own picture (its file's SHA-256, as the project names it); absent: the map has none

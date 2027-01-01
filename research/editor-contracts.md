@@ -1061,17 +1061,16 @@ A piece the project moved, deleted or relit (its lightmap names, in a light's `b
 changed or deleted), and every added piece, is lit live instead, its local lights scaled by the map's factor (the
 lightmaps against the live lights at the lightmapped pieces' vertices, worked out as they load) and no sky light (B4).
 
-**A baked Build's own light** (B4, 27 November 2026). A baked Build's manifest (one that relit the map: not quick, its
-lighting changed; [build.py](../tools/editor/build.py) `built_actors`) adds:
+**Copy identities.** [Build.built_actors](../tools/editor/build.py) records `builtActors` in Quick and baked
+manifests, including builds with unchanged lighting. It maps an added piece's `added[].actor` or a moved
+original's actor path to its new actor path. A piece cut into parts maps to their paths in order. A copy keeps
+its component names under the new actor. The [build checks](../tools/mapmaking/build_checks.py) join the
+verified build's live exports to their project names by full path. An older manifest can lack this mapping.
+When the pose alone is ambiguous the report keeps the built actor's name.
 
-- `builtActors`: the project's name for each piece the Build made as a new actor of the map, a moved original's actor
-  or an added piece's output name (`added[].actor`), to the built actor's path; for a made piece the compiler cut into
-  parts, the parts' actors in order. A copy keeps its components' names under its new actor (native_copy.py
-  `clone_assembly`, transplant.py), so a piece's built component is the built actor's path with its component's last
-  name.
-- `relitComponents`: the components whose lightmap or sun shadow map the relight wrote (a moved original's copy and an
-  added piece's among them).
-- `asBuilt`: the project document as the Build read it.
+**A baked Build's own light** (B4, 27 November 2026). A build that relit the map also records
+- `relitComponents` for the components whose lightmap or sun shadow map the relight wrote, including copies.
+- `asBuilt` for the project document as the Build read it.
 
 The light it writes for a made piece, or a piece of another map, is the relight's lit from nothing: a fracturing
 mesh's inside faces (the faces a break shows) take the direct light that passes through the piece itself and no
