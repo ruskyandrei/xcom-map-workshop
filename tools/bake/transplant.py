@@ -678,7 +678,7 @@ def stage_edit(map_path, out, edit, cooked=None, schema=None, imported=None):
     if schema is None:
         schema = schema_module.Schema(schema_module.build(cooked))
     dest = Destination(map_path)
-    names, area_names = {}, {}
+    names, area_names, switches = {}, {}, {}
     paths = donor_paths(cooked, wanted, effects_wanted) if len(wanted.keys() | effects_wanted.keys()) >= 3 else {}
     for key in sorted(set(wanted) | set(effects_wanted)):
         group, effect_group = wanted.get(key, []), effects_wanted.get(key, [])
@@ -755,6 +755,10 @@ def stage_edit(map_path, out, edit, cooked=None, schema=None, imported=None):
         # map has them by path already (transplant's rule for any asset; `sizes` lists those of another size)
         for a in effect_actors:
             staged.update(stage_roots([donor.p.by_name[LEVEL + '.' + a]], shared))
+        # Separate actors are intentionally staged without links to the donor level. Keep the
+        # identity of each switch target so the copy writer can bind it to this placement.
+        import break_links
+        switches[key] = break_links.donor_targets(donor.p, actors, staged)
         if key in foreign_area:
             world = [i for i in dest.p.children[dest.level] if dest.p.cls(i) == 'WorldInfo']
             if len(world) != 1:
@@ -828,7 +832,10 @@ def stage_edit(map_path, out, edit, cooked=None, schema=None, imported=None):
             c = dict(c, faceFiles=files)
         if not c.get('donor'):
             return c
-        return dict(c, actor=names[c['donor']['package'].lower()][c['actor']], staged=True,
+        key = c['donor']['package'].lower()
+        targets = switches[key].get(c['actor'])
+        return dict(c, actor=names[key][c['actor']], staged=True,
+                    **({'switchSources': targets} if targets else {}),
                     donor=dict(c['donor'], actor=c['actor']))
     new_copies = [rewritten(c) for c in copies]
     new_edit = dict(edit, copies=new_copies) if isinstance(edit, dict) else new_copies

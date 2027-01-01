@@ -13,7 +13,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent))
 import compiler  # noqa: E402
 from compiler import compile_project, native_split, stream_only  # noqa: E402
-from editor_fixtures import DONOR_SHA, PL, document, scene, target  # noqa: E402
+from editor_fixtures import DONOR_SHA, PL, add, document, scene, target  # noqa: E402
 
 CAN = dict(move=True, copy=True, delete=True, values=False)
 
@@ -222,12 +222,68 @@ class Records(unittest.TestCase):
         _, report = self.compile([moved('AmbientSoundSimple_50', (100, 100, 200))])
         self.assertFalse(any(n['code'] == 'effect-floors' for n in report['notes']))
 
-    def test_groups_hold_them_without_breaking(self):
+    def test_break_effects_protect_scripted_and_initially_off_targets(self):
         groups = [dict(id='g', locked=True, breakTogether=True, members=[target('Emitter_43'), {'added': PL + 'Emitter_43_copy1'},
                                                                         target('XComDestructibleActor_4')])]
-        _, report = self.compile([], [copied('Emitter_43', 1, (720, 0, 0))], groups=groups)
+        spec, report = self.compile([], [copied('Emitter_43', 1, (720, 0, 0))], groups=groups)
         self.assertEqual(codes(report), [])
         self.assertFalse([w for w in report['warnings'] if w['code'] == 'group-member'])
+        self.assertNotIn('breakEffects', spec)
+        self.assertEqual(sum(w['code'] == 'group-effect-skipped' for w in report['warnings']), 2)
+
+    def test_break_effects_one_way_on_originals_moves_and_new_copies(self):
+        prop = 'XComDestructibleActor_4'
+        group = dict(id='x', breakTogether=True,
+                     members=[target(prop), target('Emitter_44'), target('AmbientSoundSimple_50')])
+        for change, parent in [([], prop), ([moved(prop, (10, 10, 0))], 'move:' + prop)]:
+            spec, report = self.compile(change, groups=[group])
+            self.assertEqual(codes(report), [])
+            patch, native = native_split(spec)
+            self.assertNotIn('breakEffects', patch)
+            self.assertEqual(native['breakEffects'], report['groups'][0]['breakEffects'])
+            self.assertEqual(native['breakEffects'], [
+                dict(parent=parent, kind='sound', target='AmbientSoundSimple_50'),
+                dict(parent=parent, kind='effect', target='Emitter_44')])
+            self.assertFalse(native['breakOriginals'])
+            self.assertFalse(any(c.get('breakGroup') for c in native['copies']))
+        spec, report = self.compile([dict(target=target('Emitter_44'), deleted=True)], groups=[group])
+        self.assertEqual([a['kind'] for a in spec['breakEffects']], ['sound'])
+
+    def test_break_effects_skip_the_light_bar_removed_by_a_pre_destroyed_car(self):
+        from test_compiler_states import SEDAN, vehicles_scene
+        s = vehicles_scene()
+        s['effects'] = [effect('Emitter_44')]
+        group = dict(id='car', breakTogether=True, members=[target(n) for n in SEDAN + ['Emitter_44']])
+        doc = document([dict(target=target(SEDAN[0]), state='destroyed')], [], schemaVersion=12, groups=[group])
+        spec, report = compile_project(doc, s)
+        self.assertTrue(report['ok'])
+        self.assertNotIn('breakEffects', spec)
+        self.assertEqual([h['name'] for h in native_split(spec)[1]['hides']], [SEDAN[2]])
+
+    def test_break_effects_preserve_copy_scope_without_an_explicit_break(self):
+        props = [add('XComDestructibleActor_4', k, (k * 96, 100, 0)) for k in (1, 2)]
+        fx = [copied('Emitter_44', k, (k * 96, 100, 0)) for k in (3, 4)]
+        groups = [dict(id=str(k), breakTogether=k == 0, members=[dict(added=x['actor']) for x in (props[k], fx[k])])
+                  for k in (0, 1)]
+        groups.append(dict(id='outer', breakTogether=True, members=[dict(group='0'), dict(group='1')]))
+        spec, report = self.compile([], props + fx, groups=groups)
+        self.assertEqual(codes(report), [])
+        _, native = native_split(spec)
+        self.assertEqual(native['effectCopyGroups'], [['Emitter_44_copy3', 'XComDestructibleActor_4_copy1'],
+                                                       ['Emitter_44_copy4', 'XComDestructibleActor_4_copy2']])
+        self.assertEqual(native['breakEffects'], [dict(parent='XComDestructibleActor_4_copy1',
+                                                       kind='effect', target='Emitter_44_copy3')])
+
+    def test_break_effects_guard_the_original_but_allow_a_non_scripted_copy(self):
+        src = effects_scene()
+        src['effects'][3]['can']['values'] = True
+        lamp = copied('Emitter_43', 1, (0, 0, 0), effect=dict(startsOn=True))
+        group = dict(id='g', breakTogether=True, members=[target('XComCollectible_10'), dict(added=lamp['actor']),
+                                                          target('Emitter_42'), target('Emitter_41'), target('LensFlareSource_60')])
+        spec, report = self.compile([], [lamp], s=src, groups=[group])
+        self.assertEqual(codes(report), [])
+        self.assertEqual(spec['breakEffects'], [dict(parent='XComCollectible_10', kind='effect', target='Emitter_43_copy1')])
+        self.assertEqual(sum(w['code'] == 'group-effect-skipped' for w in report['warnings']), 3)
 
 
 
@@ -261,6 +317,18 @@ class Foreign(unittest.TestCase):
 
     def compile(self, added, library):
         return compile_project(doc([], added), effects_scene(), (), library)
+
+    def test_break_effects_use_the_placed_target_label_for_foreign_copies(self):
+        sound = foreign('AmbientSoundSimple_1', 2, (100, 100, 0), kind='sound')
+        owner = add('XComDestructibleActor_4', 1, (100, 100, 0))
+        group = dict(id='x', breakTogether=True, members=[dict(added=x['actor']) for x in (owner, sound)])
+        for starts in (False, True):
+            spec, report = compile_project(doc([], [owner, sound], groups=[group]), effects_scene(),
+                                           library=FakeEffects(record=dict(startsOn=starts)))
+            self.assertEqual(codes(report), [])
+            self.assertEqual(native_split(spec)[1].get('breakEffects', []),
+                             [dict(parent='XComDestructibleActor_4_copy1', kind='sound', target='AmbientSoundSimple_1_copy2')]
+                             if starts else [])
 
     def test_they_reach_the_lanes_with_their_donor(self):
         library = FakeEffects()

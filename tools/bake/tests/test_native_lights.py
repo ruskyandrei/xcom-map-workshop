@@ -238,6 +238,8 @@ class Prepare(unittest.TestCase):
             dict(changes=[dict(name='PointLight_2', set=dict(outerConeAngle=30.0))]),  # no cone on a point light
             dict(changes=[dict(name='SpotLight_1', set=dict(brightness=float('nan')))]),
             dict(changes=[dict(name='SpotLight_1', set=dict(enabled=1))]),
+            dict(changes=[dict(name='SpotLight_1', set=dict(enabled=False), breakable=True)]),
+            dict(changes=[dict(name='SpotLight_1', set={}, breakable=1)]),
             dict(changes=[dict(name='SpotLight_1', set=dict(color=[256, 0, 0]))]),
             dict(deletes=[dict(name='SpotLight_1')], changes=[dict(name='SpotLight_1', set={})]),
             dict(adds=[dict(name='X', **{'from': 'SpotLight_1'}, template=dict(kind='spot', version=1),
@@ -258,6 +260,14 @@ class Prepare(unittest.TestCase):
         add = dict(**{'from': 'SpotLight_1'}, location=[0, 0, 0], rotation=[0, 0, 0], guidSeed='p|same')
         with self.assertRaisesRegex(ValueError, 'collide'):
             self.prep(adds=[dict(add, name='A'), dict(add, name='B')])
+
+    def test_a_breakable_lamp_must_start_enabled(self):
+        for flag in (True, 1, 'yes'):
+            with self.assertRaisesRegex(ValueError, 'breakable'):
+                self.prep(changes=[dict(name='PointLight_2', breakable=flag, set=dict(enabled=False))])
+        with self.assertRaisesRegex(ValueError, 'must start on'):
+            self.prep(adds=[dict(name='lamp', breakable=True, location=[0, 0, 0], rotation=[0, 0, 0],
+                                 guidSeed='p|lamp', light=dict(enabled=False), **{'from': 'SpotLight_1'})])
 
     def test_a_recipe_spot_and_area_ops(self):
         light = dict(color=[255, 255, 255], brightness=1.0, radius=1024.0, falloffExponent=2.0, innerConeAngle=0.0,
@@ -463,6 +473,107 @@ class BarLights(unittest.TestCase):
         q = lighting.Package(out)
         native_lights.verify(q, state, result)
         return state, result, q
+
+    def test_breakable_lamps_stay_live_on_added_copied_and_original_lights(self):
+        import light_factory
+        source = self.reg['PointLight_0']
+        point = dict(light_factory.POINT_RECIPES[1]['light'], brightness=1.4)
+        spot = dict(light_factory.RECIPES[1]['light'], color=[125, 220, 190], outerConeAngle=57.0)
+        def add(name, **extra):
+            return dict(name=name, guidSeed='p|' + name, breakable=True, location=[121.25, 0, 192],
+                        rotation=[-2000, 132, 47], **extra)
+        edit = dict(changes=[change(source, breakable=True)], adds=[
+            add('livePoint', template=dict(kind='point', version=1), light=point),
+            add('liveSpot', template=dict(kind='spot', version=1), light=spot),
+            add('copySpot', light=dict(brightness=3.0), **{'from': 'SpotLight_53'}),
+            dict(add('staticPoint', template=dict(kind='point', version=1), light=point),
+                 breakable=False, rotation=[0, 0, 0])])
+        with tempfile.TemporaryDirectory() as d:
+            state, result, q = self.edit_and_write(edit, d)
+            self.assertNotIn(source['actorIndex'], level_slots(q))
+            self.assertEqual(state['after']['PointLight_0']['raw'], source['raw'])
+            self.assertNotEqual(state['after']['PointLight_0']['guids'], source['guids'])
+            self.assertEqual([e['id'] for e in native_lights.registering(state)], ['staticPoint'])
+            doc = native_lights.relight_edits(state, {})
+            self.assertEqual([(r['name'], r['op']) for r in doc['edits']], [('PointLight_0', 'delete'), ('staticPoint', 'add')])
+            baked = {l['component'] for l in relight.resolve_light_states(q, doc)['after'] if l['role'] in relight.BAKED_ROLES}
+            self.assertNotIn(source['component'], baked)
+            self.assertIn(state['after']['staticPoint']['component'], baked)
+            records = native_lights.record(state, result, 'baked')
+            live = {e['name'] for e in records['edits'] if e.get('breakable') and not e['lightmapRegistration']}
+            self.assertEqual(live, {'livePoint', 'liveSpot', 'copySpot', 'PointLight_0'})
+            for name in live:
+                a = state['after'][name]
+                actor, component = a['actorIndex'], a['componentIndex']
+                base = 'PointLight' if a['kind'] == 'point' else 'SpotLight'
+                self.assertEqual(q.cls(actor), base + 'Toggleable')
+                self.assertEqual(q.name(q.exports[component - 1]['arch']), f'Engine.Default__{base}Toggleable.{base}Component0')
+                self.assertIsNone(q.own(component, 'bForceDynamicLight'))
+                self.assertFalse(q.own(component, 'UseDirectLightMap'))
+                self.assertNotIn(a['component'], baked)
+                if name != 'PointLight_0':
+                    self.assertEqual(q.own(actor, 'Rotation'), [-2000, 132, 47])
+                    self.assertEqual(q.own(actor, 'Location'), [121.25, 0, 192])
+            self.assertEqual(q.own(state['after']['copySpot']['componentIndex'], 'Brightness'), 3.0)
+            self.assertEqual(q.own(state['after']['liveSpot']['componentIndex'], 'OuterConeAngle'), 57.0)
+
+    def test_breakable_lamps_reach_the_road_and_a_copy_in_quick_and_baked_builds(self):
+        import shadowmaps
+        lamps = [dict(name=kind, **{'from': source}, location=[-1500, -780, 155], rotation=[-16384, 0, 0],
+                      light=dict(brightness=6, radius=320), guidSeed='live|' + kind, breakable=True)
+                 for kind, source in [('point', 'PointLight_0'), ('spot', 'SpotLight_53')]]
+        copies = [dict(actor='XComDestructibleActor_13', location=[-1500, -948, 0], rotation=[0, 0, 0])]
+        for bake in (False, True):
+            with self.subTest(bake=bake), tempfile.TemporaryDirectory() as d:
+                lights = dict(adds=lamps)
+                if bake:
+                    manifest, doc, q = self.build_baked(d, copies, lights)
+                    self.assertEqual(doc['edits'], [])
+                else:
+                    st = native_copy.BuildState(BAR, d, 'URB_BarLive', copies, lights=lights)
+                    manifest = native_copy.build(st)
+                    q = st.q
+                self.assertEqual(manifest['lights']['registered'], {})
+                road = q.by_name[PL + 'XComLevelActor_244.StaticMeshComponent_414']
+                away = q.by_name[PL + 'XComLevelActor_238.StaticMeshComponent_414']
+                copy = manifest['nativeCopies']['copies'][0]
+                barrel = q.own(q.by_name[copy['copy']], 'StaticMeshComponent')
+                guids = {e['guids']['LightGuid'] for e in manifest['lights']['edits']}
+                self.assertEqual(len(guids), 2)
+                masks = set()
+                for ci in (road, barrel):
+                    maps = {m['guid']: m for m in shadowmaps.shadow_maps(q, ci) if m['guid'] in guids}
+                    self.assertEqual(set(maps), guids)
+                    for sm in maps.values():
+                        self.assertEqual(sm['scale'], [0, 0])
+                        self.assertEqual(sm['bias'], [0.5, 0.5])
+                        masks.add(sm['texture'])
+                self.assertFalse(guids.intersection(m['guid'] for m in shadowmaps.shadow_maps(q, away)))
+                self.assertEqual(lists(q, [road]), lists(self.p, [road]))
+                (mask,) = masks
+                self.assertTrue(q.own(mask, 'NeverStream'))
+                top, fields = shadowmaps.texture_top(q, mask)
+                self.assertEqual((top.shape, fields['format'], fields['cache']), ((4, 4), 'PF_G8', None))
+                for mip in fields['mips']:
+                    self.assertEqual(mip['offset'], mip['payloadOffset'])
+                    self.assertEqual(q.data[mip['offset']:mip['offset'] + mip['bytes']], b'\xff' * mip['bytes'])
+
+    @unittest.skipUnless(TEMPLE and TEMPLE.exists(), NO_TEMPLE)
+    def test_breakable_lamps_preserve_inline_vertex_lightmap_offsets(self):
+        import light_factory
+        import shadowmaps
+        lamp = dict(name='point', template=dict(kind='point', version=1), guidSeed='live|point',
+                    location=[48, 5520, 125], rotation=[0, 0, 0], breakable=True,
+                    light=dict(light_factory.recipe(1, 'point')['light'], radius=220))
+        with tempfile.TemporaryDirectory() as d:
+            st = native_copy.BuildState(TEMPLE, d, 'TempleShipLive', [], lights=dict(adds=[lamp]))
+            manifest = native_copy.build(st)
+            q = st.q
+            ci = q.by_name[PL + 'XComLevelActor_0.StaticMeshComponent_17']
+            self.assertEqual(native_lights.lightmap_kind(q, ci), 'vertex')
+            guid = manifest['lights']['edits'][0]['guids']['LightGuid']
+            self.assertIn(guid, [m['guid'] for m in shadowmaps.shadow_maps(q, ci)])
+            native_copy.check_vertex_lightmaps(q, {ci: ci})
 
     def test_delete_change_and_copy_in_the_map(self):
         p, reg = self.p, self.reg

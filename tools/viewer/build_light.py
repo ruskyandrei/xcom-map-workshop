@@ -211,9 +211,13 @@ def light(cache, output, project_id, variant, caches=None, assets=None):
     import asset_pins
     changed = asset_pins.build_changes(m, assets)
     models = models_of(m, record)
+    # As-built lamp identities come from the writer. A copied prop can have a live lamp even without a break group.
+    live = next(((s.get('lights') or {}).get('live') for s in m.get('stages') or []
+                 if isinstance(s, dict) and s.get('stage') == 'light' and isinstance(s.get('lights'), dict)), None)
     return dict(buildId=m['buildId'], builtAt=m.get('builtAt'), revision=(m.get('project') or {}).get('revision'),
                 map=(m.get('source') or {}).get('map'), actors=m['builtActors'], project=m['asBuilt'],
                 pieces=record['pieces'], textures=record['textures'], base='%s%s/' % (URL, m['buildId']),
+                **({'liveLights': live} if isinstance(live, list) and live else {}),
                 **({'assets': m['assets']} if m.get('assets') else {}),
                 **({'assetsChanged': [dict(kind=c['kind'], id=c['id'], words=c['words']) for c in changed]} if changed else {}),
                 **({'models': models} if models is not None else {}))

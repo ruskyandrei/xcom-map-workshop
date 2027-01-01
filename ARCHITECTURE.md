@@ -218,7 +218,8 @@ the variant, the copies, the native edit's other lanes and the options. The call
 steps: it opens the map's reader and the growing writer, runs the steps in their order, with the few lanes' makers
 called between them, and writes the record; its docstring lists its inputs. Each step is a function of the state that
 reads its fields and writes its results to fields `BuildState` names with the step that fills them:
-- the light edits (`native_lights`), then `sun_in_place`: the project's time of day, the map's sun or moon and sky
+- [`break_links.live_copies`](tools/bake/break_links.py) matches any stock light a copied prop switches.
+  The light edits (`native_lights`), then `sun_in_place`: the project's time of day, the map's sun or moon and sky
   light set where they stand (`native_lights.apply_sun`);
 - `clone_copies`: the copies, an assembly's together, with their tiles, flags and blasts;
 - the cover blocks, then `fracturing_copies`: the fracturing copies' columns, and the pieces made from numbers;
@@ -227,8 +228,12 @@ reads its fields and writes its results to fields `BuildState` names with the st
 - `edit_buildings`: the building floors, and the buildings made and edited;
 - `edits_in_place`: the map's own pieces edited where they stand (lights registered, the clear, landings, flags,
   blasts, props built broken: `prop_state.py`);
+- `break_links.apply` resolves the final actors for each prop. [`break_actions`](tools/bake/break_actions.py)
+  reads, edits and verifies the event arrays. [`transplant`](tools/bake/transplant.py) retains the source identities
+  for foreign actors while staging them.
 - `floors_and_cursors`: the floors' effect lists, and the cursor floors of the made slabs and of the buildings whose floors are the cursor's (`made_cursors.py`);
-- `write_and_verify`: the write, and what was written read back.
+- `write_and_verify` binds the live lamps to their receivers with [`live_lights`](tools/bake/live_lights.py),
+  writes the package and reads back the bindings, switches and other edits.
 
 Then the record: the manifest (`manifest_parts`) and, with `--bake`, the relight (`relight_command`). The growing
 writer's order is the map's, so the steps keep theirs. `st.gone()` is the one answer to what the edit has taken out

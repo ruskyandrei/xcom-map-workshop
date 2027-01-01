@@ -71,7 +71,7 @@ together in the editor and saved in the project (`groups`, section 4).
   tiles and levels until 29 November 2026, whatever the snap). A copy
   of the group has copies of its lights and a new building with the same floors. A member naming a building that
   is gone is dropped on save. The compiler takes `{building}`, warns of one that is not the project's
-  (`group-member`) and passes over lights and buildings in break together.
+  (`group-member`) and passes over buildings in Break together.
 - **Groups nest** (11 November 2026; prefab plan 5.4): a member can be another group, `{ "group": id }`. A group is
   a member of one group at most and never inside itself; the compiler notes it otherwise (`group-nesting`, a note
   since 20 November 2026: nothing of nesting reaches the game, so the groups build as they are), and the editor
@@ -94,7 +94,20 @@ together in the editor and saved in the project (`groups`, section 4).
   copy stays the copier's whole. In the game a copy that is damaged or destroyed puts
   the rest of its group in the same state. A base-map piece left in place does it through the game's own one-way link,
   `AffectedChildren`. A group whose breakable pieces are all the map's own, left in place, isn't linked yet (the
-  compiler warns), unless it holds a cover block.
+  compiler warns), unless it holds a cover block, made wall or eligible effect.
+- **Switches on destruction.** A map and a prefab use the same `breakTogether` flag. A single
+  breakable prop can turn off any number of direct lights, emitters and ambient sounds. The group
+  report and the native edit's `breakEffects` list each `{parent, kind, target}` using short actor
+  names or copy labels. One owner runs the actions even when several props share damage. A lamp
+  marked `breakable` in the light edit becomes a live light. An original static lamp leaves the
+  bake. The lamp needs a full bake to remove its old illumination. An inactive or protected member
+  is skipped with `group-effect-skipped`. A single prop plus effects needs no damage group number.
+- **Copy scope.** `effectCopyGroups` lists the direct copy labels of each group with props and
+  companions. [Staging](../tools/bake/transplant.py) keeps switch source identities while cutting
+  references to the donor level. [The writer](../tools/bake/break_links.py) uses those identities,
+  the placement group and the transformed source locations to restore existing links even with
+  the flag off. Moves preserve the original actors' links. A copy without a matching companion
+  drops the reference. The fixture's `nativeCopies.breakEffects` records the decisions.
 - **Cover blocks in a group that breaks together** (13 November 2026): a high or low cover block of such a group goes
   when a breakable piece of the group is destroyed, so it leaves no invisible wall where the piece stood. The
   compiler gives the block the group's number (`breakGroup` in the spec's `covers`), and the Build makes it as a

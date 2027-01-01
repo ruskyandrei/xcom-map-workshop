@@ -248,7 +248,8 @@ class CommandLine(unittest.TestCase):
                  blasts=[{'at': [1, 2, 3], 'radius': 100}], breaksFurther=True, family='door', assembly='a1',
                  ladder={'foot': [1, 2, 3], 'top': [1, 2, 9]}, futureField={'kept': [1]})
     # each lane of the native edit (but copies) and the state's field it goes to
-    LANES = dict(breakOriginals='break_originals', hides='hides', assemblies='assemblies', lights='lights',
+    LANES = dict(breakOriginals='break_originals', breakEffects='break_effects', effectCopyGroups='effect_copy_groups',
+                 hides='hides', assemblies='assemblies', lights='lights',
                  covers='covers', hiddenLadders='hidden_ladders', buildings='buildings', buildingEdits='building_edits', cleared='cleared',
                  landingZones='landing_zones', carriedEffects='carried_effects', effects='effects', sounds='sounds',
                  flares='flares', spawns='spawns', backgroundSound='background_sound', streamTiles='stream_tiles', pieceFlags='piece_flags',

@@ -71,7 +71,10 @@ export function createPrefabPlace({ $, BUSY_PIECES, actorPose, assetUrl, banner,
     const grid = gridBase(), low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
     const grow = b => { for (let k = 0; k < 3; k++) { low[k] = Math.min(low[k], b[k]); high[k] = Math.max(high[k], b[k + 3]); } };
     const offGrid = [];
-    for (const e of given ? clip.entries : []) { const p = new THREE.Vector3().setFromMatrixPosition(e.matrix); grow([p.x, p.z, p.y, p.x, p.z, p.y]); }
+    for (const e of clip.entries) if (given || e.lampOwner) {
+      const p = new THREE.Vector3().setFromMatrixPosition(e.matrix);
+      grow([p.x, p.z, p.y, p.x, p.z, p.y]);
+    }
     for (const r of given ? [] : copyable()) {
       // (an effect, a sound or a lens flare is where it stands: a sound's reach is no part of the footprint)
       if (r.userData.effect) { const p = actorPose(r.userData.source, r.matrix).location; grow([...p, ...p]); continue; }
@@ -136,8 +139,8 @@ export function createPrefabPlace({ $, BUSY_PIECES, actorPose, assetUrl, banner,
     // (a partner is named by its name in the prefab; one left out is no partner)
     for (const p of pieces) if (p.from) p.partner = names.get(p.partner) ?? null;
     // its effects and sounds (effects and sounds plan, stage FX6a) and its lens flares (FX6b): each a copy of its
-    // original, with the values set on it (a flare has none). One its piece carries isn't in the clip: the piece's
-    // copy brings it (snapshot)
+    // original, with the values set on it (a flare has none). The clip includes carried effects
+    // when they belong directly to the same break group as their prop (snapshot).
     let effects = 0, sounds = 0, flares = 0;
     for (const e of clip.entries) {
       if (!e.source.isEffect) continue;
@@ -158,7 +161,7 @@ export function createPrefabPlace({ $, BUSY_PIECES, actorPose, assetUrl, banner,
       const pose = actorPose(e.source, shift.clone().multiply(e.matrix));
       if (kind === 'point') pose.rotation = [0, 0, 0];
       const name = `${PL}${kind === 'point' ? 'PointLight' : 'SpotLight'}_copy${++n}`;
-      copied.push([memberOf(e.source), { added: name }]); lights++;
+      copied.push([e.key ?? memberOf(e.source), { added: name }]); lights++;
       const value = k => { const v = e.values?.[k] ?? recipe.values[k]; return Array.isArray(v) ? [...v] : v; };
       // (a made light holds only cones in the editor's ranges: a map's stored 100 or 580 goes in as the 89.99 it lights as)
       pieces.push(recordOf({ form: 'light', actor: name, template: { kind, version: recipe.latest }, light: withStorableCone(Object.fromEntries(Object.keys(recipe.values).map(k => [k, value(k)]))), ...pose }, 'prefab'));
@@ -176,7 +179,8 @@ export function createPrefabPlace({ $, BUSY_PIECES, actorPose, assetUrl, banner,
                             cursorFloors: clip.buildingMeta[was]?.cursorFloors === true && !clip.buildingMeta[was]?.map,
                             floors: numbers.map(f => ({ boxes: list.filter(x => x.floor === f).map(x => x.box) })) });
     });
-    const groups = [...groupTree(copied, mapChain).values()].map(g => ({ id: g.id, breakTogether: g.breakTogether === true, members: [...g.members.values()] }));
+    const groups = [...groupTree(copied, mapChain, clip.entries).values()].map(g =>
+      ({ id: g.id, breakTogether: g.breakTogether === true, members: [...g.members.values()] }));
     const bounds = [...low, ...high].map((v, k) => v - origin[k % 3]);
     const normalized = normalizePrefab({ pieces, groups, buildings }, [['Selection', bounds]], { ground: groundBottom ? bounds[2] : 0 });
     return { ...normalized, groups, donors: [...donors.values()].sort((a, b) => a.package.localeCompare(b.package)), left, offGrid, clip,

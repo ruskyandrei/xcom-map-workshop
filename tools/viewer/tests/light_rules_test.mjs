@@ -1,7 +1,25 @@
 // One edit to every light picked (Discord S25; light_rules.js sharedLightValues and lightChange): what the panel shows
 // of several lights, and what one change does to each. Run: node tools/viewer/tests/light_rules_test.mjs
 import assert from 'node:assert/strict';
-import { lightChange, MIXED, sharedLightValues } from '../web/light_rules.js';
+import { directLampOwner, lightChange, lightRole, liveLightLabel, MIXED, sharedLightValues } from '../web/light_rules.js';
+
+// Furies' script drives its alarm. Bar's SUV uses a direct action to switch its headlight.
+const alarm = { actorClass: 'PointLightToggleable', role: 'static', referencedBy: ['SeqAct_Interp_0 LightsOrange'] };
+assert.equal(lightRole(alarm), 'toggleable');
+assert.equal(lightRole({ ...alarm, actorClass: 'PointLight' }), 'static');
+assert.equal(liveLightLabel(alarm), 'Lit live');
+const action = 'XComDestructibleActor_14 ToggleLight (XComDestructibleActor_Action_ToggleLight_0)';
+assert.equal(liveLightLabel({ referencedBy: [action, ...alarm.referencedBy, action] }),
+             'Lit live. Switched by XComDestructibleActor_14 on destruction');
+const headlight = { layer: 'base', role: 'toggleable', actorClass: 'SpotLightToggleable', kind: 'spot',
+                    referencedBy: [action], enabled: true };
+assert.equal(directLampOwner(headlight), 'XComDestructibleActor_14');
+assert.equal(directLampOwner({ ...headlight, kind: 'point', actorClass: 'PointLight', role: 'static' }), 'XComDestructibleActor_14');
+for (const change of [{ added: {} }, { channels: true }, { layer: 'inherited' }, { enabled: false },
+                      { referencedBy: [] }, { referencedBy: [action, ...alarm.referencedBy] },
+                      { referencedBy: [action, action.replace('_14', '_18')] }]) {
+  assert.equal(directLampOwner({ ...headlight, ...change }), null);
+}
 
 const point = { kind: 'point', values: { color: [255, 200, 100], brightness: 2, radius: 400, falloffExponent: 2, enabled: true } };
 const spot = { kind: 'spot', values: { color: [255, 200, 90], brightness: 2, radius: 600, falloffExponent: 2, enabled: true,

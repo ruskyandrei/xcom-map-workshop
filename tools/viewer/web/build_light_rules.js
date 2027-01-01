@@ -59,6 +59,31 @@ export function changedSince(now, built) {
   return out;
 }
 
+/** The light writer identifies project lamps by their short name. The game still draws their direct light on
+ *  baked surfaces. This includes lamps reconnected by copying, which need no Break together tick. */
+export function liveLampIds(liveLights, sources) {
+  const ids = new Set(), names = new Set(liveLights ?? []);
+  if (names.size) for (const o of sources) if (names.has(o.actor.split('.').at(-1))) ids.add(o.id);
+  return ids;
+}
+
+/** A break group can change how a light is baked without editing the lamp's own pose or values.
+ *  Only the group's direct members participate. Unchanged movement groups need no relight. */
+export function changedLampGroups(now, built, lightKeys) {
+  const members = doc => {
+    const keys = new Set();
+    for (const group of doc?.groups ?? []) if (group?.breakTogether) {
+      for (const m of group.members ?? []) if (m?.added || m?.actor) {
+        const key = memberKey(m);
+        if (lightKeys.has(key)) keys.add(key);
+      }
+    }
+    return keys;
+  };
+  const a = members(now), b = members(built);
+  return [...new Set([...a, ...b])].filter(k => a.has(k) !== b.has(k));
+}
+
 /** Whether an original's record as built moved it (the Build made it again as a copy, which `builtActors` names): a
  *  pose and not deleted. */
 export const movedAsBuilt = record => Boolean(record && !record.deleted && (record.location || record.rotation));

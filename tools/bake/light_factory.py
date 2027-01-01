@@ -21,6 +21,7 @@ rules, symbolic references and explicit values, not bytes copied from a game pac
 frozen (recipe_digest, pinned by the tests): a change is a new version, and a build uses the version its project
 records. The caller adds the actor to the Level's actor list.
 """
+import copy
 import hashlib
 import json
 import math
@@ -386,6 +387,35 @@ def add_point(g, p, location, light, guids, version=1):
     values) and `guids`. A point light has no direction, so there is no rotation. Returns what add_spot does."""
     rec = recipe(version, 'point')
     return _add(rec, g, p, location, rec['rotation'], light, guids)
+
+
+def add_toggleable(g, p, kind, location, rotation, light, guids, version=1):
+    """A breakable group's live lamp. The switchable actor and its own default component use the same
+    layout as the placed kind (Bar's SUV and Furies' alarm lights). A new lamp has no baked shadow maps.
+    Inherit the toggleable archetype's static and BSP channels and live lighting policy."""
+    rec = copy.deepcopy(recipe(version, kind))
+    actor, component = rec['actor'], rec['component']
+    name = actor['name'] + 'Toggleable'
+    actor.update(name=name, **{'class': 'Engine.' + name})
+    default = 'Engine.Default__' + name
+    component['archetype'] = default + '.' + component['name'] + '0'
+    rec['imports'] = [
+        ['Engine', 'Core', 'Package'],
+        [actor['class'], 'Core', 'Class'],
+        [component['class'], 'Core', 'Class'],
+        [default, 'Engine', name],
+        [component['archetype'], 'Engine', component['name']],
+    ]
+    # Preserve the saved turn even on a point light rotated with its prefab.
+    if kind == 'point':
+        actor['properties'].insert(2, ['Rotation', 'Rotator', '$rotation'])
+    for prop in actor['properties']:
+        if prop[0] == 'Tag':
+            prop[2] = name
+    flags = dict(UseDirectLightMap=False, bHasLightEverBeenBuiltIntoLightMap=False)
+    component['properties'] = [t for t in component['properties'] if t[0] not in flags]
+    component['properties'].extend([key, 'bool', value] for key, value in flags.items())
+    return _add(rec, g, p, location, rotation, light, guids)
 
 
 def _add(rec, g, p, location, rotation, light, guids):

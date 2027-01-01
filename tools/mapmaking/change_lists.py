@@ -164,7 +164,7 @@ OPERATIONS = {
                        'the group it was in. With `together` enabled, linked props share damage. A block needs '
                        'a breakable prop directly in this group. A drawn wall alone leaves the block in place.',
                        [('ref', 'ref', 'a name for the group'), ('members', 'targets', 'what the group holds'),
-                        ('together', 'bool', 'break together (default false)')], required=('members',)),
+                        ('together', 'bool', 'break together and switch off lights, effects and sounds when a prop is destroyed (default false)')], required=('members',)),
     'ungroup': Operation('7a', 'End a group, as Ungroup does: its members take its place in the group that held it.',
                          [TARGET_FIELD, WAS], required=('target',)),
     'pair-cover': Operation('7a', 'Make a cover block and the breakable pieces it gives cover for a group of their own that '

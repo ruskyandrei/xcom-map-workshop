@@ -1649,7 +1649,8 @@ class Build:
         # turned (its directionChanged), a baked build traces its shadows again for the whole map, with its map of the
         # level and the lighting samples' marks (relight.py --sun-turned, sun_bake.py; T-S4)
         self.sun_turned = bool((self.sun or {}).get('directionChanged') and not self.sun.get('static'))
-        self.effects_edit = bool(self.background_sound) or bool(self.atmosphere) or bool(self.sun) or any(
+        # A group of original actors can change a prop's destruction list without any other edit.
+        self.effects_edit = bool(self.native.get('breakEffects') or self.background_sound or self.atmosphere or self.sun) or any(
             (self.native.get(k) or {}).get(op) for k in EFFECT_LANES + ('spawns',) for op in ('moves', 'deletes', 'copies', 'values'))
         self.has_patch = bool(patch_spec['objects'])
         # light edits (editor lights plan, 4.5): made in the map by native_copy.py, in both kinds of build
@@ -1918,6 +1919,11 @@ class Build:
         self.echo('the Build could not make the edit with %d piece%s of kinds it has not made before (%s): building '
                   'without them' % (len(gone), '' if len(gone) == 1 else 's', why))
         self.native['copies'] = self.natives = [c for c in self.natives if c['label'] not in labels]
+        if self.native.get('breakEffects'):
+            self.native['breakEffects'] = [a for a in self.native['breakEffects'] if a['parent'] not in labels]
+        if self.native.get('effectCopyGroups'):
+            self.native['effectCopyGroups'] = [[n for n in group if n not in labels]
+                                               for group in self.native['effectCopyGroups']]
         self.native['hides'] = [h for h in self.native['hides'] if h['label'] not in labels]
         made = {c.get('assembly') for c in self.natives}
         if self.native.get('assemblies'):
@@ -2465,14 +2471,17 @@ class Build:
 
     def light_record(self):
         """What the writer's record says of the light edits (the fixture manifest's `lights`): the receivers each
-        light was listed in, those in reach without a texture lightmap, and the imports recipe spots made."""
+        light was listed in, those in reach without a texture lightmap, the recipe imports, and which project
+        lights the game still draws live. The writer can discover a copied lamp's switch after compilation."""
         try:
             m = self.fixture()
         except (OSError, ValueError):
             return {}
         lights = m.get('lights') or {}
+        live = sorted(e['name'] for e in lights.get('edits') or [] if e.get('breakable') and e.get('name'))
         return dict(policy=lights.get('policy'), registered=len(lights.get('registered') or {}),
                     unregistered=len(lights.get('unregistered') or []),
+                    **({'live': live} if live else {}),
                     createdImports=sorted({str(i) for e in lights.get('edits') or [] for i in e.get('created') or []}))
 
     def edit_unbaked(self, unchanged=False):

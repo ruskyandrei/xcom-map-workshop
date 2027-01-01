@@ -542,6 +542,16 @@ class LightCounts(unittest.TestCase):
 
 
 class FixtureReads(unittest.TestCase):
+    def test_only_the_actual_live_lamps_are_reported_for_the_build_preview(self):
+        with tempfile.TemporaryDirectory() as home:
+            lit = Path(home)
+            b = build.Build(build.BuildInputs(lit / 'test.json', lit, lit, lit, None))
+            b.lit, b.variant = lit, 'V'
+            edits = [dict(op='add', name='SpotLight_copy3', breakable=True), dict(op='add', name='SpotLight_copy1'),
+                     dict(op='delete', name='PointLight_5'), dict(op='add', name='PointLight_5', breakable=True)]
+            (lit / 'V.fixture.json').write_bytes(json.dumps(dict(lights=dict(edits=edits))).encode())
+            self.assertEqual(b.light_record()['live'], ['PointLight_5', 'SpotLight_copy3'])
+
     def test_optional_and_required_reads_recover_after_missing_or_bad_json(self):
         with tempfile.TemporaryDirectory() as home:
             lit = Path(home)
@@ -2505,6 +2515,15 @@ class Builds(unittest.TestCase):
         readme = (self.output / VARIANT / 'README.txt').read_bytes().decode('latin-1')
         self.assertNotIn('its copies made as pieces of the map', readme)
         self.assertIn('the pieces it deletes or moves taken out', readme)
+
+    def test_break_effects_on_originals_alone_still_run_the_native_writer(self):
+        self.spec['objects'] = []
+        self.spec['breakEffects'] = [dict(parent='XComDestructibleActor_4', kind='effect', target='Emitter_10')]
+        self.make(udk=False).run()
+        command, = self.tool('native_copy.py')
+        edit = json.loads(Path(command[command.index('--copies') + 1]).read_text(encoding='utf-8'))
+        self.assertEqual(edit['breakEffects'], self.spec['breakEffects'])
+        self.assertFalse(edit['copies'])
 
     def test_groups_that_break_together_go_native_with_their_pieces_left_in_place(self):
         grouped = dict(COPY, breakGroups=[1], breakOriginals=[dict(name='XComDestructibleActor_61', group=1)],

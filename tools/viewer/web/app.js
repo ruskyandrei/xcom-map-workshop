@@ -407,6 +407,7 @@ const { chosenStorey, floorBaseOf, floorData, floorSupportOf } = createLevelSnap
 const { addToGroup, changeGroups, groupShortcut, liveGroup, liveKeys, liveMembers, lockAsGroup,
         selectionGroup, ungroup } = createGroups({
   $, flashHint, gizmo, groupChip, highlight,
+  lightViewOnly: o => lightViewOnly(o), effectViewOnly: o => effectViewOnly(o),
   // (made with the document session, further down: called through, since it is not made yet while this runs)
   goTo: change => goTo(change),
   // (made with the selection, further down: called through, since they are not made yet while this runs)
@@ -578,7 +579,7 @@ const { choosePrefab, drawPrefabPictures, prefabClip, prefabPlacementProblem, pr
   // made yet while this runs)
   boxMatrix: b => boxMatrix(b), coverOf: entity => coverOf(entity),
   coverVersion: (version, type) => coverVersion(version, type), ladderOf: entity => ladderOf(entity), effectViewOnly: (o, cap) => effectViewOnly(o, cap),
-  groupTree: (copied, chainOf) => groupTree(copied, chainOf), linkOf: e => linkOf(e), mapChain: key => mapChain(key),
+  groupTree: (...args) => groupTree(...args), linkOf: e => linkOf(e), mapChain: key => mapChain(key),
   matrixBox: matrix => matrixBox(matrix), previewGroup: (parts, override, frame) => previewGroup(parts, override, frame),
   snapshot: (selection, own) => snapshot(selection, own), startPlacing: (clip, entry) => startPlacing(clip, entry),
   stopPlacing: () => stopPlacing() });
@@ -977,7 +978,7 @@ const { addLarge, announceCarried, boxMatrix, carryCopy, chooseEntry, chooseLibr
   assemblyOf, banner, boundsOf, buildRoots, busy, BUSY_PIECES, busyStart, cloneGroup, cloneGroups,
   copyVolumes, coverEntries, effectFollows, effectTemplate, effectViewOnly, flashHint, floorSupportOf,
   ghostEdges, ghostLikeness, ghostLine, gizmo, gridOrigin, groundHeight, groupChain, hoverLikeness,
-  isForeignTarget, libraryTemplate, lightClip, lightEntries, lightViewOnly, loaded, madeShape,
+  isForeignTarget, libraryTemplate, lightClip, lightEntries, lightViewOnly, loaded, madeShape, recipeLight,
   makeVolume, materialCache, materialKey, memberOf, memberRecord, newBuildingId, nextFrame, ownerRoot, ownVolumeLayer,
   partsOf, pasteVolumes, pick, placedFloorTop, prefabClip, prefabPlacementProblem, prefabRecords, rayAt, removeEffectRoots, removeLightRoots,
   removeRoots, restingHint, sceneChanged, selectionWords, setLightsShown, setNormalLights, setVolumeBox,

@@ -70,9 +70,9 @@ def light_rule(light):
         return "it is a light of a streamed level (a patch's own)"
     if role == 'area':
         return 'it was made by the bake for a glowing surface: it follows its glowing piece'
-    if role == 'toggleable':
-        who = ', '.join(light.get('referencedBy') or []) or 'a destructible'
-        return 'it is lit live and switched by %s; moving it means relighting its shadow maps (a later step)' % who
+    if role == 'toggleable' or light.get('actorClass') == 'PointLightToggleable':
+        who = ', '.join(light.get('referencedBy') or [])
+        return 'it is lit live%s. Moving it requires new shadow maps' % ((' and controlled by ' + who) if who else '')
     if role in ('dominant', 'sky') or kind == 'sky':
         return 'it is the sun, moon or sky light: the time of day sets it (Map settings, the Sun, moon and sky section)'
     if kind == 'directional':
@@ -196,7 +196,8 @@ class LightEdits:
         # compiler's override and add record each piece edit here; derive_area_lights reads them)
         self.ops = dict(deletes=[], changes=[], adds=[], area=[])
         self.owner_edits = []    # (kind, owner actor path, owner entity, its full_move or None, where)
-        self.members = set()     # the group member keys of the lights the project adds
+        self.members = {}        # added group member key -> light operation
+        self.changed = {}        # original light's short name -> change operation
         self.object_boxes = None     # the base map's pieces' world boxes, made when reaching first needs them
         # the project's time of day (sun_mark): the native edit's `sun` object and the report's `sun`, or None
         self.sun = self.sun_report = None
@@ -466,16 +467,42 @@ class LightEdits:
             return
         if not self.light_gate(name, where):
             return
+        self.record_change(light, loc, rot, rounding, before, after, changed)
+
+    def record_change(self, light, loc, rot, rounding, before, after, changed):
+        name, kind = short(light['actor']), light['kind']
         entry = dict(name=name, label='change:' + name, kind=kind, role=light['role'], location=loc, rotation=rot,
                      set=changed, light=after,
                      before=dict(before, location=list(light['location']), rotation=[int(v) for v in light['rotation']]),
                      reach=dict(before=reach_box(light['location'], before['radius']),
                                 after=reach_box(loc, after['radius'])))
         self.ops['changes'].append(entry)
-        self.c.entities.append(dict(kind='light', op='change', target=target['actor'], lightClass=light['actorClass'],
+        self.changed[name] = entry
+        self.c.entities.append(dict(kind='light', op='change', target=light['actor'], lightClass=light['actorClass'],
                                   location=loc, rotation=rot, rotationRounding=tidy(rounding, 6), set=sorted(changed),
                                   bakedInto=len(light.get('bakedInto') or []),
                                   reaches=self.reaching(loc, after)))
+        return entry
+
+    def break_light(self, member, original, where):
+        """Make the editable lamp live even when its only edit is Break together. Return a refusal or None."""
+        op = self.members.get(member)
+        if op is None:
+            why = light_rule(original)
+            if why or not self.c.builds('light'):
+                return why or 'light edits are unavailable'
+            op = self.changed.get(short(original['actor']))
+        values = op['light'] if op else light_values(original)
+        if not values['enabled']:
+            return 'it starts off'
+        if op is None:
+            op = self.record_change(original, list(original['location']), list(original['rotation']),
+                                    0, values, values, {})
+        op['breakable'] = True
+        if original:
+            self.c.note('group-light-bake', 'Build with lighting to remove the old baked light from %s.'
+                        % op['name'], **where)
+        return None
 
     def light_add(self, rec, where):
         """A copy of an original light, or a spot light made from the built-in recipe (plan 3.3, 4.9)."""
@@ -539,10 +566,10 @@ class LightEdits:
             loc, rot, rounding = p
             source = {'from': short(src['actor'])}
             actor_class = light['actorClass']
-        self.members.add('added|' + out)
         self.ops['adds'].append(dict(source, name=name, label=name, kind=kind, role='static', location=loc,
                                            rotation=rot, light=after, guidSeed='%s|%s' % (self.c.doc.get('id'), name),
                                            reach=reach_box(loc, after['radius'])))
+        self.members['added|' + out] = self.ops['adds'][-1]
         self.c.entities.append(dict(kind='light', op='add', entity=out, id=rec.get('id'), lightClass=actor_class,
                                   template=rec.get('template') or (rec.get('from') or {}).get('actor'),
                                   location=loc, rotation=rot, rotationRounding=tidy(rounding, 6),

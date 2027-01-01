@@ -36,6 +36,11 @@ def light(name,location,kind='point',**extra):
 
 
 class LightRecordTests(unittest.TestCase):
+    def test_both_switchable_light_classes_are_live(self):
+        for kind in ('PointLight', 'SpotLight'):
+            p = LightPackage(kind + 'Toggleable', kind + 'Component')
+            self.assertEqual(light_record(p, 1)['role'], 'toggleable')
+
     def test_unset_values_take_engine_defaults(self):
         record=light_record(LightPackage('SpotLight','SpotLightComponent',dict(Location=[1,2,3])),1)
         self.assertEqual((record['kind'],record['role']),('spot','static'))

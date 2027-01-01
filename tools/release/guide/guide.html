@@ -1375,7 +1375,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
       (<a href="#step-pick">the piece behind</a>), or ungroup, move it, and group them again.</li>
     <li data-n="3"><b>Break together in the game</b> links the group's breakable props so they share damage
       and destruction. Use it for a cover piece made of two, so it can't be left half standing.
-      Destroying a linked prop also removes the group's cover blocks. A wall alone cannot remove them.</li>
+      Destroying a linked prop also removes the group's cover blocks and switches off its linked lights,
+      effects and ambient sounds. A wall alone cannot remove a block or switch off a lamp.</li>
   </ol>
 </div>
 <p><b class="ui">Add to group</b> shows beside Group when one whole group and pieces (or lights, or buildings) that
@@ -1409,7 +1410,16 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>A group with a building moves as the snap says and turns by quarter turns</b>, whatever the snap, so the
     floor boxes stay square to the tile grid.</li>
   <li><b>A copy of the group</b> has its own lights and a new building with the same floors.</li>
-  <li>Lights and buildings take no part in <b>Break together</b>.</li>
+  <li><b>To turn off a lamp or hologram when its prop breaks,</b> select the prop and its point or spot light,
+    effect or ambient sound. Press <kbd>Ctrl</kbd>+<kbd>G</kbd> and tick <b class="ui">Break together in the game</b>.
+    One breakable prop can control several items directly in the group. This also works in the prefab builder.
+    Leave the items on at the start. Buildings, lens flares and protected mission objects are skipped.</li>
+  <li><b>Linked lights shine live.</b> Use Build with lighting when converting an existing map light to remove
+    its old light from the walls and ground. A quick build can leave its old lighting behind.
+    These live lights cast no baked shadows. Reduce the radius if the light reaches through a wall.</li>
+  <li><b>Copy a prop with its effects and sounds</b> to keep its original destruction links. Keep each set
+    together in its own group when making several copies. Copying an original prop with its own switchable
+    headlight brings an editable light. The copy and its light stay grouped so they move together.</li>
   <li><b>Effects, sounds and lens flares</b> join a group the same way: select them with the pieces, with the Normal
     view's <b class="ui">Effects and sounds</b> switch on, and press <b class="ui">Group</b>. They then move, copy and
     go with the group like its lights.</li>

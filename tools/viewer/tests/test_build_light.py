@@ -186,6 +186,7 @@ class TheBuildsLight(unittest.TestCase):
     def test_the_route_gives_the_added_pieces_lightmap_with_the_manifests_records(self):
         """A made-up Build whose one added piece has a lightmap: the page asks for its light and gets the piece's record
         by its built component, the actor each project piece became and the project as built, and the atlases' files."""
+        self.package(manifest(stages=[dict(stage='compile'), dict(stage='light', lights=dict(live=['SpotLight_copy2']))]))
         runner = BuildRunner(self.store, self.cache, self.output)
         server = LocalServer(('127.0.0.1', 0), partial(Handler, catalogue=dict(defaultMap=None, maps={}), projects=self.store,
                                                        builds=runner))
@@ -208,6 +209,7 @@ class TheBuildsLight(unittest.TestCase):
         self.assertEqual(status, 200, light)
         self.assertEqual((light['buildId'], light['builtAt'], light['revision'], light['map']), (BUILD_ID, '2026-11-27T10:15:00', 4, 'URB_Bar'))
         self.assertEqual(light['actors'], {ADDED: BUILT})
+        self.assertEqual(light['liveLights'], ['SpotLight_copy2'])
         self.assertEqual(light['project']['added'][0]['actor'], ADDED)
         self.assertEqual(light['pieces'], {BUILT + '.StaticMeshComponent_7': dict(lightmap=LIGHTMAP, sunIrrelevant=True)})
         self.assertEqual(light['base'], '/cache-builds/%s/' % BUILD_ID)

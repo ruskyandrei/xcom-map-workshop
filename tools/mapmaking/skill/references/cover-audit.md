@@ -387,6 +387,8 @@ d.cover('high', x2, y2, z, 2 * 96, 96, [-12, 192])      # a high block over two 
 
 ## Groups that break together
 
+- **A lamp, hologram or sound can switch off with a prop.** Include it directly with the prop
+  and check the [light and effect links](light-weather.md#lamps-and-room-lights) in the compile report.
 - **A cover block on anything that can be destroyed is grouped with it, Break together ticked.** The block is
   invisible: shoot the piece away and the cover stays where nothing stands. This holds for every breakable piece
   (class `XComDestructibleActor` or `XComCollectible`: drifts, crates, barrels, hedges, fences, furniture). The Build

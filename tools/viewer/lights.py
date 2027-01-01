@@ -32,7 +32,7 @@ ACTOR_ROTATION = {"SpotLight": DOWN, "SpotLightToggleable": DOWN, "SpotLightMova
 # Lightmass makes these for emissive surfaces; in game they reach only dynamic objects,
 # and static surfaces get the same light from the bake.
 ROLES = {"GeneratedMeshAreaLight": "area", "DominantDirectionalLight": "dominant", "SkyLight": "sky",
-         "SpotLightToggleable": "toggleable"}
+         "SpotLightToggleable": "toggleable", "PointLightToggleable": "toggleable"}
 
 
 def effective_cone(inner, outer):

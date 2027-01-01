@@ -28,7 +28,7 @@ import { LEVEL, PL, QUARTER, TILE } from './constants.js';
 import { isFloor } from './cover.js';
 import { CARRIED_KEY, CARRIED_TOLD, CARRIED_WORDS, carriedVolumes, keepPaintedCut, packCarried, unpackCarried, volumeClip } from './carried_clip.js';
 import { activeMapId, allRoots, boxesShown, builder, builderMode, buildingMeta, chooseToken, clipboard, copySerial, data, diagonalOn, effectRoots,
-         geometryCache, groupIndex, hintTimer, library, libraryScope, lightsShown, nextChooseToken,
+         families, geometryCache, groupIndex, hintTimer, library, libraryScope, lightRoots, lightsShown, nextChooseToken,
          modelsTab, nextCopySerial, ownSet, pickedEffect, pickedSpawn, pickedZone, pieces, placing, pointer, prefabTab, project, roots, starterSurface, setClipboard, setGhostDirty,
          setGroups, setLibraryScopeValue, setPlacing, snapMode, spawnsOn, volumesOn, zonesOn } from './editor_state.js';
 import { onHub } from './edit_hub.js';
@@ -36,6 +36,7 @@ import { recordName } from './effects_rules.js';
 import { makeEffectMarker } from './effects_view.js';
 import { actorMatrix, placedPose } from './gizmo.js';
 import { makeMarker, paintMarker, valuesOf } from './lights_view.js';
+import { directLampOwner } from './light_rules.js';
 import { fromOf, isStream, MADE_KINDS, optionsOf, stateOfRoot } from './piece_records.js';
 import { paintFits } from './surface_paint.js';
 import { PATCH_HINTS } from './patch_rules.js';
@@ -53,7 +54,7 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
                                   coverEntries, deleteSelection, effectFollows, effectTemplate, effectViewOnly,
                                   flashHint, floorSupportOf, ghostEdges, ghostLikeness, ghostLine,
                                   gizmo, gridOrigin, groundHeight, groupChain, hoverLikeness,
-                                  isForeignTarget, libraryTemplate, lightClip, lightEntries, lightViewOnly,
+                                  isForeignTarget, libraryTemplate, lightClip, lightEntries, lightViewOnly, recipeLight,
                                   loaded, madeShape, makeVolume, materialCache, materialKey, memberOf,
                                   memberRecord, newBuildingId, nextFrame, ownerRoot, ownVolumeLayer, partsOf,
                                   pasteVolumes, pick, placedFloorTop, prefabClip, prefabPlacementProblem, prefabRecords, rayAt, removeEffectRoots,
@@ -62,15 +63,45 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
                                   startZonePlacing, stopSpawnPlacing, stopWallDrawing, stopZonePlacing,
                                   unscaled, volumeBox, volumeCopy, world, zoneEntries, diagonalEntries, startDiagonalPlacing,
                                   stopDiagonalPlacing, zoneClip, spawnClip, markClip, deleteZone, deleteSpawn, deletePicked, deletePicks }) {
+  // A lamp switched by one stock prop is view only. Give the copy its own recipe lamp. Follow the prop's
+  // transform and group chain, even if the source lamp was not selectable. A pasted copy already owns its lights.
+  function switchedLamps(list) {
+    const owners = new Map(), out = [];
+    for (const r of list) {
+      const { source: o, propState } = r.userData;
+      if (!o.added && o.layer === 'base' && propState !== 'destroyed'
+          && ['XComDestructibleActor', 'XComCollectible'].includes(o.actorClass)) owners.set(short(o.actor), r);
+    }
+    if (!owners.size) return out;
+    for (const r of lightRoots.values()) {
+      const { source: o, values, deleted } = r.userData;
+      const owner = owners.get(directLampOwner(o)), version = families?.lightRecipes?.[o.kind]?.latest;
+      if (!owner || !version || deleted || list.includes(r) || o.sourcePackage !== owner.userData.source.sourcePackage) continue;
+      const lamp = recipeLight({ kind: o.kind, version }, values, o.location, o.rotation);
+      if (!lamp) continue;
+      const { edit, source } = owner.userData;
+      const matrix = edit ? unscaled(edit.clone().multiply(r.matrix)) : r.matrix.clone();
+      const partner = list.find(r => r.userData.source.actor === source.partner);
+      out.push({ ...lamp, matrix, key: memberOf(source), lampOwner: source.actor,
+                 ...(partner ? { lampPartner: memberOf(partner.userData.source) } : {}) });
+    }
+    return out;
+  }
   // What the selection is now (moved pieces at their moved pose), with the pivot piece's game location and a name
   // for hints.
   function snapshot(selection = gizmo.selection(), own = ownSet) {
     let list = selection.filter(r => !r.userData.deleted && !r.userData.volume && (r.userData.light ? !lightViewOnly(r.userData.source)
       : r.userData.effect ? !effectViewOnly(r.userData.source, 'copy') && !r.userData.derivedGone
       : !r.userData.source.hidden && !r.userData.source.environment && !isStream(r.userData.source)));
-    // an effect its piece carries, copied with the piece: the piece's copy carries a copy of it (the Build's carrying),
-    // so it isn't copied a second time (effects and sounds plan, Part C)
-    list = list.filter(r => !(r.userData.effect && effectFollows(r) && list.includes(ownerRoot(r.userData.source.carriedBy))));
+    // Build carries a stock effect locally. A break group needs the effect's own record as
+    // well, so its values and membership survive a prefab or another map.
+    list = list.filter(r => {
+      if (!r.userData.effect || !effectFollows(r)) return true;
+      const owner = ownerRoot(r.userData.source.carriedBy);
+      if (!list.includes(owner)) return true;
+      const group = groupIndex.get(memberOf(r.userData.source));
+      return group?.breakTogether && group === groupIndex.get(memberOf(owner.userData.source));
+    });
     const boxes = selection.filter(r => r.userData.volume && !r.userData.deleted);
     if (!list.length && !boxes.length && !own.size) return null;
     const pivotRoot = list.includes(allRoots.get(gizmo.active)) ? allRoots.get(gizmo.active) : list[0];
@@ -80,6 +111,7 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
     // and the map's own buildings selected with them: their boxes as they are, for a building of the project
     const owns = ownVolumeLayer.children.filter(c => c.userData.own && own.has(c.userData.own.building)).map(c => c.userData.own);
     const ownMatrix = boxMatrix;
+    const lamps = switchedLamps(list);
     return { volumes: [...boxes.map(r => ({ matrix: r.matrix.clone(), building: r.userData.volume.building, floor: r.userData.volume.floor })),
                        ...owns.map(o => ({ matrix: ownMatrix(o.box), building: `own:${o.building.name}`, floor: o.floor }))],
              buildingMeta: Object.fromEntries([...[...new Set(boxes.map(r => r.userData.volume.building))].map(id => [id, { ...buildingMeta.get(id) }]),
@@ -89,9 +121,10 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
                                        matrix: r.matrix.clone(),
                                        ...(r.userData.light ? { values: { ...r.userData.values } } : {}),
                                        ...(r.userData.effect && r.userData.values ? { values: structuredClone(r.userData.values) } : {}),
-                                       ...(r.userData.light || r.userData.effect ? {} : { state: stateOfRoot(r.userData) }) })),
+                                       ...(r.userData.light || r.userData.effect ? {} : { state: stateOfRoot(r.userData) }) })).concat(lamps),
              pivot: pivotRoot ? placedPose(pivotRoot.userData.source, pivotRoot.matrix).location : (boxes.length ? volumeBox(boxes[0]) : owns[0].box).slice(0, 3), pivotIndex: Math.max(0, list.indexOf(pivotRoot)),
-             name: list.length > 1 ? `${name} and ${plural(list.length - 1, 'other piece')}` : name, words: selectionWords(list),
+             name: list.length > 1 ? `${name} and ${plural(list.length - 1, 'other piece')}` : name,
+             words: selectionWords(list) + (lamps.length ? ` and ${plural(lamps.length, 'linked light')}` : ''),
              // a clip of effects and sounds alone (the Effects view's): placed where they were, by the drop's move
              effectsOnly: list.length > 0 && list.every(r => r.userData.effect) && !boxes.length };
   }
@@ -122,14 +155,25 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
   // The groups some copied things make: `copied` is [member key, the copy's record] for each, chainOf(key) the groups
   // the original is in from the inside out. The copies form the same tree; a group with fewer than two of its members
   // copied isn't made (its one member stands in its place). A Map id -> group.
-  function groupTree(copied, chainOf) {
+  function groupTree(copied, chainOf, lamps = []) {
+    // A stock prop and its view-only lamps share one source key. When no existing group holds
+    // them, keep the new editable lamps with the copy on later selections, moves and pastes.
+    const pairs = new Map();
+    for (const e of lamps) {
+      if (!e.lampOwner || chainOf(e.key).length) continue;
+      const group = { id: e.key, breakTogether: true };
+      pairs.set(e.key, group);
+      // A car's body and glass always select together. Keep the group controls available on reselect.
+      if (e.lampPartner) pairs.set(e.lampPartner, group);
+    }
     const made = new Map(), twin = g => {
       if (!made.has(g.id)) made.set(g.id, { id: uuid(), locked: true, breakTogether: g.breakTogether === true, members: new Map(),
                                             ...(g.prefab ? { prefab: { ...g.prefab } } : {}) });
       return made.get(g.id);
     };
     for (const [key, record] of copied) {
-      const chain = chainOf(key);
+      let chain = chainOf(key);
+      if (!chain.length && pairs.has(key)) chain = [pairs.get(key)];
       if (!chain.length) continue;
       twin(chain[0]).members.set(memberKey(record), record);
       chain.slice(1).forEach((outer, k) => twin(outer).members.set(groupKey(twin(chain[k]).id), { group: twin(chain[k]).id }));
@@ -205,6 +249,13 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
     // says so (review finding 29); the rest is placed.
     const failed = [], made = await buildRoots(objs, step, failed);
     const lost = new Set(failed.map(f => f.obj.actor)), built = made.filter(r => !lost.has(r.userData.source.actor));
+    for (let k = lightEntries.length - 1; k >= 0; k--) {
+      const owner = lightEntries[k].lampOwner;
+      if (owner && (!copies.has(owner) || lost.has(copies.get(owner).name))) {
+        lightEntries.splice(k, 1);
+        lights.splice(k, 1);
+      }
+    }
     if (failed.length) {
       for (const f of failed) console.error(f.obj.actor, f.error);
       flashHint(`${plural(lost.size, 'piece')} of ${clip.name ?? 'the copy'} could not be drawn, so ${lost.size === 1 ? 'it is' : 'they are'} not placed: `
@@ -223,7 +274,7 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
       for (const g of clip.groups) for (const k of g.members) holder.set(k, g);
       chainOf = key => { const out = []; for (let g = holder.get(key); g && out.length < 64; g = holder.get(groupKey(g.id))) out.push(g); return out; };
     }
-    const tree = groupTree(copied, chainOf);
+    const tree = groupTree(copied, chainOf, lightEntries);
     if (clip.wrap) {
       // a placed prefab is one group: what stands free of the groups made (pieces and groups) is held by a new one,
       // marked with the prefab it came from; a prefab that is one group already has that one marked

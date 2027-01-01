@@ -3358,6 +3358,8 @@ class BuildState:
     edit_spec: object = None        # with bake: an editor patch spec whose hides the relight models too
     # the native edit's other lanes (compiler.native_split's keys, in the names build takes them by)
     break_originals: tuple = ()     # breakOriginals
+    break_effects: tuple = ()       # explicit switches on the group's destructible prop
+    effect_copy_groups: tuple = ()  # which placements belong to the same copy
     hides: tuple = ()               # hides
     assemblies: tuple = ()          # assemblies
     lights: object = None           # lights
@@ -3466,6 +3468,8 @@ class BuildState:
     priority: tuple = filled(tuple)     # the ladders' top tile volumes the rebuild queues first, on a resized map
     # the floors' effect lists and the cursor floors (floors_and_cursors), and what it reads that build made
     effect_record: list = filled(list)  # the effects carried with the moved, copied and deleted pieces
+    switches: list = filled(list)       # changed break actions, verified after writing
+    switch_report: list = filled(list)  # their resolved targets and any detached references
     lane_effects: list = filled(list)   # the effects lane's records (native_effects.apply)
     floor_emitters: list = filled(list)     # the effects listed in, or taken out of, the building floors' lists
     cursor_record: object = filled()    # the made slabs' cursor floors (made_cursors.apply), or None
@@ -3519,6 +3523,7 @@ class BuildState:
         return bool(self.starter_actors or self.copies or self.hides or self.covers or self.buildings or self.building_edits or self.cleared
                     or self.landing_zones or self.stream_tiles or self.piece_flags or not native_lights.is_empty(self.lights)
                     or self.effects or self.sounds or self.flares or self.spawns or self.background_sound or self.piece_blasts
+                    or self.break_effects
                     or self.piece_states or self.piece_durability or self.atmosphere or self.sun
                     or (self.diagonal_cover or {}).get('marks') or (self.diagonal_cover or {}).get('removed')
                     or self.sun_turned or self.floor_listings or self.retag
@@ -3588,6 +3593,7 @@ def manifest_parts(st, q, bake):
                                              copy_members, names=q.name)
         lights_record['tool'] = dict(path='tools/bake/native_lights.py', sha256=lighting.digest(native_lights.__file__))
     common = dict(level=level, writer=report, source=str(src), sourceSha256=lighting.digest(src), tool=tool,
+                  **({'breakEffects': st.switch_report} if st.switch_report else {}),
                   breakGroups={str(k): [q.name(i).split('.')[-1] for i in v] for k, v in groups.items()},
                   hidden=hidden, assemblies=list(assemblies), ladders=ladders, columns=columns,
                   **({'originalLadders': st.original_ladders} if st.original_ladders else {}),
@@ -4022,6 +4028,8 @@ def clone_copies(st):
                                     top=list(c['ladder']['top']), topVolume=top))
         for k, ((c, ai, location, rotation, extra, size), info) in enumerate(zip(members, infos)):
             made.append(dict(actor=c['actor'], label=c.get('label'), location=location, rotation=rotation, info=info, extra=extra,
+                             **({'switchSources': c['switchSources']} if c.get('switchSources') else {}),
+                             **({'switchLights': c['switchLights']} if c.get('switchLights') else {}),
                              **({'sizeBy': size} if size is not None else {}),
                              staged=bool(c.get('staged')), donor=c.get('donor'), generated=c.get('generated'),
                              **({'flags': c['flags']} if c.get('generated') and c.get('flags') else {}),
@@ -4597,6 +4605,7 @@ def write_and_verify(st):
     table holding the variant cache's name), then what was written checked from a fresh read: the copies' vertex
     lightmaps, the light edits, the lanes and the floors' effect lists, the made cursors, the flags; the ladders'
     rebuild order read from it. Fills the state's level, dst, report and q, and the ladders' records read back."""
+    import live_lights
     import native_effects
     import native_flares
     import native_lights
@@ -4617,6 +4626,7 @@ def write_and_verify(st):
         # the variant texture cache's name in the table (the Build's <Map>_Lighting), so the relight's fixture,
         # reading the grown map afresh, can write it into the textures it redirects (lightmap_writer.cache_fname)
         g.name(lightmap_writer.cache_table_name(cache))
+    live_receivers = live_lights.bind(st)
     report = g.write(str(dst))
     # the diagonal cover tiles next to a change, left out of the rebuild: written now, against the built map
     # (diagonal_keep.py; findings register F-149)
@@ -4660,6 +4670,10 @@ def write_and_verify(st):
               'the level: cleared (a link or interact point dropped)')
     bt.phase('verification', 'Verifying the map')
     q = lighting.Package(dst)
+    live_lights.verify(q, live_receivers)
+    if st.switches:
+        import break_links
+        break_links.verify(q, st.switches)
     if st.original_ladders:
         level['actorsAfter'] = len(level_actors(q))
     for m in made:
@@ -4853,6 +4867,8 @@ def build(st):
     # (a project whose page worked out the marks its pieces carry, pageCarries: the Build carries none of its own)
     g.diagonal_carries = not (st.diagonal_cover or {}).get('pageCarries')
     # the light edits: resolved against the pristine map, then made in the map (plan 4.3, steps 1 and 2)
+    import break_links
+    st.lights = break_links.live_copies(p, st)
     st.light_state = None if native_lights.is_empty(st.lights) else native_lights.prepare(p, st.lights)
     st.light_result = native_lights.apply(g, p, st.light_state) if st.light_state else None
     # what the edit takes out, added to as each step takes something (BuildState.gone)
@@ -4890,7 +4906,7 @@ def build(st):
     st.effect_clones, effect_gone, st.effect_record = native_effects.carry(
         g, p, [(original, m.get('label'), before, after)
                for m, (original, _, before, after, _) in zip(st.made, st.poses) if m.get('staged') is not True],
-        {h['export'] for h in st.hidden}, st.carried_effects)
+        {h['export'] for h in st.hidden}, st.carried_effects, break_links.explicit_effects(st))
     # the effects and sounds the project edits itself (the effects and sounds plan, Part D): moved in place, deleted
     # from the level's list, copied with what they own
     import native_sounds
@@ -4921,6 +4937,8 @@ def build(st):
     edit_buildings(st)
     # the map's own actors edited in place: lights registered, the clear, landings, flags, blasts (edits_in_place)
     edits_in_place(st)
+    # All target actors now have their final export, including carried effects and live lights.
+    break_links.apply(st)
     # the building floors' effect lists and the made slabs' cursor floors (floors_and_cursors)
     bt.phase('cursors', 'Fitting floor volumes')
     floors_and_cursors(st)
@@ -4998,6 +5016,7 @@ def edit_state(src, out, variant, doc, **options):
     copies = [copy_record(c) for c in doc.get('copies') or []]
     return BuildState(
         src, out, variant, copies, break_originals=doc.get('breakOriginals') or [], hides=doc.get('hides') or [],
+        break_effects=doc.get('breakEffects') or [], effect_copy_groups=doc.get('effectCopyGroups') or [],
         assemblies=doc.get('assemblies') or [], lights=doc.get('lights'), covers=doc.get('covers') or [],
         hidden_ladders=doc.get('hiddenLadders') or [], buildings=doc.get('buildings') or [],
         building_edits=doc.get('buildingEdits') or [], cleared=doc.get('cleared'), landing_zones=doc.get('landingZones'),
@@ -5025,7 +5044,8 @@ def main():
     a.add_argument('--yaw', type=int, help='rotator units (65536 a turn); default: the original\'s')
     a.add_argument('--copies', type=Path, metavar='FILE',
                    help='a JSON list of copies, each {"actor", "location": [x, y, z], "rotation": [pitch, yaw, roll], '
-                        '"breakGroup": n}, or {"copies": [...], "breakOriginals": [{"name", "group"}], "hides": '
+                        '"breakGroup": n}, or {"copies": [...], "breakOriginals": [{"name", "group"}], '
+                        '"breakEffects": [{"parent", "kind", "target"}], "hides": '
                         '[{"name", "box"}], "lights": {"deletes", "changes", "adds", "area"}, "covers": [{"name", '
                         '"kind", "location", "rotation", "size", "heights", "box"}], "buildings": [{"id", "name", "kind", "floors": '
                         '[{"boxes"}]}], "pieceFlags": [{"name", "flags"}], "pieceFlagLadders": [{"actor", "foot", '
@@ -5147,6 +5167,8 @@ def main():
         print(f"effect {r['effect']} ({r['template']}) {r['how']} with {r['piece']}"
               + (f" -> {r['copy']}" if r.get('copy') else '')
               + (f" at {[round(v, 1) for v in r['location']]} {r['rotation']}" if r['how'] != 'deleted' else ''))
+    for r in m['nativeCopies'].get('breakEffects') or []:
+        print(f"break action {r['parent']}: {r['kind']} {r['target']} ({r['how']})")
     flagged = m['nativeCopies'].get('pieceFlags')
     for rec in (flagged or {}).get('onCopies') or []:
         print(f"flags of copy {rec['copy']} ({rec['label']}): {flags_summary(rec)}")

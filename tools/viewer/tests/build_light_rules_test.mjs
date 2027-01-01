@@ -2,7 +2,8 @@
 // their built components, a light's place as built, the View options line. Run:
 // node tools/viewer/tests/build_light_rules_test.mjs
 import assert from 'node:assert/strict';
-import { buildWords, builtComponent, changedSince, lightPlace, movedAsBuilt, recordsByKey, sameRecord } from '../web/build_light_rules.js';
+import { buildWords, builtComponent, changedLampGroups, changedSince, lightPlace, liveLampIds, movedAsBuilt,
+         recordsByKey, sameRecord } from '../web/build_light_rules.js';
 
 const PL = 'TheWorld.PersistentLevel.';
 const target = actor => ({ package: 'URB_Bar', level: 'base', actor: PL + actor });
@@ -52,6 +53,19 @@ assert.deepEqual([...changedSince(now, built)].sort(), [`added|${PL}SpotLight_co
 const gone = structuredClone(built);
 gone.added.splice(0, 1);
 assert.deepEqual([...changedSince(gone, built)], [`added|${PL}XComLevelActor_9_copy1`]);
+
+// Moving together makes no bake change. Switching a lamp by destruction does, even on an otherwise untouched original.
+const lampKeys = new Set([`orig|URB_Bar|base|${PL}PointLight_1`, `added|${PL}SpotLight_copy2`]);
+const members = [target('PointLight_1'), { added: built.added[1].actor }, { group: 'nested' }, target('XComDestructibleActor_2')];
+const lit = { groups: [{ members, breakTogether: true }] }, free = { groups: [{ members, breakTogether: false }] };
+assert.deepEqual(changedLampGroups(free, {}, lampKeys), []);
+assert.deepEqual(changedLampGroups(lit, lit, lampKeys), []);
+assert.deepEqual(changedLampGroups(lit, free, lampKeys), [...lampKeys]);
+assert.deepEqual(changedLampGroups(free, lit, lampKeys), [...lampKeys]);
+const lamps = [{ actor: PL + 'PointLight_1', id: 'old' }, { actor: PL + 'SpotLight_copy2', id: 'copy' }];
+assert.deepEqual([...liveLampIds(['SpotLight_copy2'], lamps)], ['copy']);
+assert.deepEqual([...liveLampIds(['PointLight_1'], lamps)], ['old']);
+assert.equal(liveLampIds(undefined, lamps).size, 0);
 
 // moved as built: a pose, not deleted, not flags alone
 assert.deepEqual(built.overrides.map(movedAsBuilt), [true, false, false]);

@@ -468,6 +468,45 @@ class Placing(unittest.TestCase):
         held = [m['added'] for g in document['groups'] for m in g['members']]
         self.assertEqual(sorted(held), sorted(set(held)), 'a piece is in two groups, which the editor refuses: %s' % document['groups'])
 
+    def test_break_effects_from_map_and_prefab_group_apis(self):
+        import prefab_doc
+        import prefab_stage
+        sc = self.scene.s
+        for obj in sc['objects']:
+            obj.update(layer='base', sourcePackage=sf.MAP, floors=[])
+        sc.update(lights=[], lightMetadata=dict(version=1, areaMatcher=1), diagnostics=[], exporterVersion=62)
+        d = self.doc
+        source = sf.source(sf.Library(), 'Breakable crate', [(sf.MAP, 'XComDestructibleActor_3')])
+        [crate] = d.at_tile(source, 2, 2, z=d.z(0))
+        lamp = d.light(d.x(2), d.y(2), 140, (255, 180, 80), 2, 384)
+        d.group([crate, lamp], together=True)
+        doc = d.document()
+        spec, report = compiler.compile_project(doc, sc)
+        self.assertTrue(report['ok'], report)
+        native = compiler.native_split(spec)[1]
+        self.assertEqual(native['breakEffects'], [dict(parent=crate.split('.')[-1], kind='light',
+                                                       target=lamp.split('.')[-1])])
+        self.assertTrue(native['lights']['adds'][0]['breakable'])
+        # Build a prefab with the same source and stamp its project records under fresh names.
+        p = prefab_doc.Prefab('Lamp', (2, 2), sf.kept_sources())
+        [prop] = p.copy(source, 96, 96)
+        light = p.spot(96, 96, 148, (170, 190, 220), 2, 400, 42)
+        p.group([prop, light], together=True)
+        snapshot = p.document()
+        targets = {piece['actor']: piece['from'] for piece in snapshot['pieces'] if 'from' in piece}
+        from unittest.mock import patch
+        with patch.object(prefab_stage, 'stock_overrides', return_value=[]):
+            stamped, ids = prefab_stage.make_project(snapshot, sc, dict(translation=[0, 2500, 0], grid=[16, 16]),
+                                                    targets, OTHER_ID)
+        doc.update(added=stamped['added'], groups=stamped['groups'])
+        spec, report = compiler.compile_project(doc, sc)
+        self.assertTrue(report['ok'], report)
+        self.assertEqual(spec['breakEffects'], [dict(parent=ids['added'][prop].split('.')[-1], kind='light',
+                                                     target=ids['added'][light].split('.')[-1])])
+        code, help_, _ = sf.run_main('api', 'group')
+        self.assertEqual(code, 0)
+        self.assertEqual(help_['summary'].count('switch off'), 2)
+
     def test_lights_effects_and_groups(self):
         d = self.doc
         light = d.light(10, 20, 300, (255, 200, 150), 1.5, 640)

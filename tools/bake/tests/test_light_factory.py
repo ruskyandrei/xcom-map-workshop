@@ -163,7 +163,7 @@ class RecipeTests(unittest.TestCase):
         tree = ast.parse((HERE.parent / 'light_factory.py').read_text(encoding='utf-8'))
         imported = {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
         imported |= {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
-        self.assertEqual(imported, {'hashlib', 'json', 'math', 'pathlib', 'struct', 'sys', 'props'})
+        self.assertEqual(imported, {'copy', 'hashlib', 'json', 'math', 'pathlib', 'struct', 'sys', 'props'})
 
     def test_values_are_checked_before_the_package_changes(self):
         good = dict(LIGHT)

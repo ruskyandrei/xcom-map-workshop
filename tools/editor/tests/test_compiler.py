@@ -3772,6 +3772,36 @@ class LightTests(unittest.TestCase):
     def compile(self, overrides=(), added=(), enable=('light',), scene_=None, **doc):
         return compile_project(document(overrides, added, **doc), scene_ or light_scene(), enable)
 
+    def test_break_effects_live_recipe_copied_and_original_lamps_with_one_owner(self):
+        lamps = [recipe_spot(1, (70, 80, 90)), light_add('PointLight_40', 2, (10, 20, 30))]
+        group = dict(id='g', breakTogether=True, members=[target('XComDestructibleActor_4'), target('XComCollectible_10'),
+                     target('PointLight_40')] + [dict(added=e['actor']) for e in lamps])
+        for change in ([], [dict(target=target('PointLight_40'), light=dict(radius=250))]):
+            spec, report = self.compile(change, lamps, groups=[group])
+            self.assertEqual(codes(report), [])
+            patch, native = native_split(spec)
+            self.assertEqual(patch['objects'], [])
+            self.assertEqual(len(native['breakOriginals']), 2)
+            self.assertEqual(native['breakEffects'], [dict(parent='XComCollectible_10', kind='light', target=t)
+                             for t in ('PointLight_40_copy2', 'SpotLight_copy1', 'PointLight_40')])
+            live = native['lights']['adds'] + native['lights']['changes']
+            self.assertEqual([c['breakable'] for c in live], [True] * 3)
+            self.assertEqual(native['lights']['changes'][0]['light']['radius'], 250 if change else 512)
+            self.assertIn('group-light-bake', noted(report))
+
+    def test_break_effects_protect_disabled_scripted_and_view_only_lights(self):
+        lamp = recipe_spot(1, (50, 80, 90), enabled=False)
+        group = dict(id='g', breakTogether=True, members=[target('XComDestructibleActor_4'), dict(added=lamp['actor']),
+                     target('PointLight_40'), target('PointLight_48'), target('SpotLightToggleable_44')])
+        spec, report = self.compile([dict(target=target('PointLight_40'), light=dict(enabled=False))],
+                                    [lamp], groups=[group])
+        self.assertNotIn('breakEffects', spec)
+        self.assertEqual(sum(w['code'] == 'group-effect-skipped' for w in report['warnings']), 4)
+        self.assertFalse(any(c.get('breakable') for k in ('changes', 'adds') for c in lights_of(spec)[k]))
+        stale = light('PointLightToggleable_0', actorClass='PointLightToggleable', referencedBy=['SeqAct_Interp_0 Lights'])
+        self.assertIn('lit live', compiler.light_rule(stale))
+        self.assertNotIn('destructible', compiler.light_rule(stale))
+
     def test_light_edits_build_and_the_family_off_refuses_them_with_its_note(self):
         # on for every project since 9 November (after EXP-26 run 1)
         spec, report = self.compile([dict(target=target('PointLight_40'), deleted=True)], enable=())

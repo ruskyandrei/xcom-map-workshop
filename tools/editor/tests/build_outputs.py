@@ -103,6 +103,7 @@ INPUTS = [
     dict(name='bar-pieces', maps=BAR, parts=[part('exp24_cars_project.py', *CACHE), part('exp26_projects.py', *CACHE)],
          what='URB_Bar: pieces copied, moved and deleted, cars among them (assemblies); lights changed, added, deleted'),
     dict(name='bar-effects', maps=BAR, parts=[part('exp68_project.py', *OUT), part('exp71_project.py', *OUT)],
+         extras=['break effects'],
          what='URB_Bar: effects and sounds moved, copied and deleted; lens flares moved, deleted, copied (two from '
               'another map)'),
     dict(name='bar-spawns', maps=BAR, extras=['spawn rule'],
@@ -494,6 +495,21 @@ def merged(name, docs):
 
 # What an input adds to its generators' documents in code (only maps every install has): a project document's
 # fields as the editor saves them.
+def break_effects(doc, scene):
+    """Give one copy of the street steam a new owner on destruction."""
+    steam = next(x for x in doc['added'] if x.get('kind') == 'effect')
+    serial = doc['nextSerial'] + 1
+    actor = 'TheWorld.PersistentLevel.XComDestructibleActor_13'
+    prop = {'id': '00000000-0000-4000-8000-000000070271', 'actor': actor + '_copy%d' % serial,
+            'from': dict(package='URB_Bar', level='base', actor=actor),
+            'components': [o['component'] for o in scene['objects'] if o['actor'] == actor and o['layer'] == 'base'],
+            'location': [*steam['location'][:2], 16.0], 'rotation': [0, 0, 0]}
+    doc['added'].append(prop)
+    doc['nextSerial'] = serial + 1
+    doc.setdefault('groups', []).append(dict(id='00000000-0000-4000-8000-000000070272', locked=True,
+                                             breakTogether=True, members=[dict(added=x['actor']) for x in (steam, prop)]))
+
+
 def spawn_rule(doc, scene):
     """Scripted drop-ins land where placed (schema 4's spawnRules; the spawns plan, SP8)."""
     doc['spawnRules'] = dict(dropIns='placed')
@@ -577,7 +593,7 @@ def extraction(doc, scene):
 
 
 EXTRAS = {'patch changes': patch_changes, 'extraction': extraction, 'spawn rule': spawn_rule, 'invisible floor': invisible_floor, 'invisible ladder': invisible_ladder,
-          'floor listing': floor_listing}
+          'floor listing': floor_listing, 'break effects': break_effects}
 
 
 def make_input(entry, folder, settings_path, cache):
@@ -587,7 +603,7 @@ def make_input(entry, folder, settings_path, cache):
     doc = merged(entry['name'], [c['doc'] for c in calls]) if len(calls) > 1 else copy.deepcopy(calls[0]['doc'])
     for extra in entry.get('extras') or ():
         import compiler
-        EXTRAS[extra](doc, compiler.find_export(cache, doc)[1] if extra in ('patch changes', 'extraction') else None)
+        EXTRAS[extra](doc, compiler.find_export(cache, doc)[1] if extra in ('patch changes', 'extraction', 'break effects') else None)
     enable = list(dict.fromkeys(f for c in calls for f in c['enable']))
     foreign = list(dict.fromkeys(f for c in calls for f in c['foreign']))
     return dict(doc=doc, enable=enable, foreign=foreign)

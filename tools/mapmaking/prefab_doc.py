@@ -404,8 +404,9 @@ class Prefab:
         return record['id']
 
     def group(self, actors=(), together=False, buildings=(), groups=(), locked=None):
-        """A group of the prefab's pieces, buildings and groups (two members at least). `together`: they break
-        together. Group only what must break together or move as one thing. Gives its id."""
+        """Group two or more members and return the group id. With together=True, linked props share damage.
+        One breakable prop can switch off the group's lights, emitters and ambient sounds on destruction.
+        They must start on. Use direct members. Each nested group keeps its own setting."""
         members = [{'added': a} for a in actors] + [{'building': b} for b in buildings] + [{'group': g} for g in groups]
         if len(members) < 2:
             raise ValueError('a group holds two members at least: %r' % (members,))

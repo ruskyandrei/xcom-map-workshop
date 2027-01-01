@@ -7,6 +7,25 @@ const RAD = Math.PI / 180;
 export const LIGHT_LIMITS = { brightness: [0, 100], radius: [1, 16384], falloffExponent: [0.1, 64], innerConeAngle: [0, 89], outerConeAngle: [0, 89.99] };
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 
+/** Older prepared maps list switchable point lights as static (KB-235). */
+export const lightRole = light => light.actorClass === 'PointLightToggleable' ? 'toggleable' : light.role;
+
+const switchOwner = reference => /^([\w]+) ToggleLight \(/.exec(reference)?.[1];
+
+/** Script references share the list with break actions. Only the latter identify a destructible owner. */
+export function liveLightLabel(light) {
+  const owners = [...new Set((light.referencedBy ?? []).map(switchOwner).filter(Boolean))];
+  return owners.length ? `Lit live. Switched by ${owners.join(', ')} on destruction` : 'Lit live';
+}
+
+/** A stock lamp copied with the prop that controls it. Leave shared, scripted and streamed lights alone. */
+export function directLampOwner(light) {
+  if (light.added || light.layer !== 'base' || !light.enabled || light.channels
+      || !['spot', 'point'].includes(light.kind) || !['static', 'toggleable'].includes(lightRole(light))) return null;
+  const refs = new Set((light.referencedBy ?? []).map(switchOwner));
+  return refs.size === 1 ? [...refs][0] ?? null : null;
+}
+
 /** A spot light's effective inner and outer cone half-angles in radians, from its stored degrees: UE3 clamps the
  * inner cone to 0..89 degrees and the outer cone to just above the inner one and below 90. */
 export function effectiveCone(inner, outer) {

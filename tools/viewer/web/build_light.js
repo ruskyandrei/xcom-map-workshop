@@ -16,7 +16,8 @@
 // - View options says so under the look: the Build's time and how many pieces changed since.
 // Without such a Build, the map's lightmaps light the map's pieces and every edited one is lit live (plan's `built`
 // null: B4's first half).
-import { buildWords, builtComponent, changedSince, lightPlace, movedAsBuilt, recordsByKey, sameRecord } from './build_light_rules.js';
+import { buildWords, builtComponent, changedLampGroups, changedSince, lightPlace, liveLampIds, movedAsBuilt,
+         recordsByKey, sameRecord } from './build_light_rules.js';
 import { data, lastBuild, lightRoots, lightsSinceBuild, project, roots, setLightsDirty, setLightsSinceBuild } from './editor_state.js';
 import { isModel } from './made_models.js';
 import { isStream } from './piece_records.js';
@@ -112,7 +113,9 @@ export function createBuildLight({ $, bakedLight, editState, modelLight, reached
     const lightKeys = new Map();
     for (const root of lightRoots.values()) if (!isStream(root.userData.source)) lightKeys.set(keyOf(root.userData.source), root);
     const isLight = r => Boolean(r && (r.light || ['spot', 'point'].includes(r.template?.kind) || exported.has(r.target?.actor) || exported.has(r.from?.actor)));
-    const moved = new Set();
+    for (const key of changedLampGroups(now, light.project, lightKeys)) differ.add(key);
+    // The Build left live lamps out of the lightmaps. Draw them even when no edit has changed their values since.
+    const moved = liveLampIds(light.liveLights, [...lightKeys.values()].map(r => r.userData.source));
     for (const key of differ) {
       const root = lightKeys.get(key), record = records.get(key);
       if (!root && !isLight(record)) continue;

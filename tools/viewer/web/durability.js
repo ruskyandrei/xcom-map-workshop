@@ -12,8 +12,8 @@ export const modelBreaks = piece => piece?.model?.breaks ?? null;
 
 // Only these pieces can be parents in native_copy.link_children. A made wall can damage a prop,
 // but a block ignores that damage. A nested group's props have their own links.
-export function breakParent({ source, durability }) {
-  if (durability === 'indestructible') return false;
+export function breakParent({ source, durability, propState }) {
+  if (durability === 'indestructible' || propState === 'destroyed') return false;
   if (source.added?.generated?.kind === 'model') return Boolean(modelBreaks(source));
   return ['XComDestructibleActor', 'XComCollectible'].includes(source.actorClass);
 }

@@ -19,6 +19,8 @@ only for offsets and templates:
 - an add copies a light of the map (`native_copy.clone_assembly`: a light actor's subtree is the actor and its one
   component) with fresh GUIDs, its values and its pose, or constructs a spot by the built-in recipe
   (light_factory.add_spot, plan 9.6); a light gets no tiles;
+- a breakable point or spot is built as a toggleable actor. Converting a placed light removes the old actor
+  and its baked contribution and makes a live replacement at the edited pose, with its own GUIDs;
 - generated area lights (GeneratedMeshAreaLight) are moved, copied or deleted with their glowing piece's derived pose,
   keeping their class, flags, archetype and WorldInfo owner, and never join a receiver's lightmap list.
 
@@ -382,6 +384,29 @@ def prepare(p, edit):
             raise ValueError(f'{what}: the output name {name} is taken')
         names.add(name)
 
+    def place(record, what, op):
+        """A change or addition. A switchable replacement leaves a deletion for the old bake."""
+        if not isinstance(record.get('breakable', False), bool):
+            raise ValueError(f'{what}: breakable must be true or false')
+        a, b = op['after'], op['before']
+        after[op['name']] = a
+        if not record.get('breakable'):
+            ops.append(op)
+            return
+        if not a['raw']['enabled']:
+            raise ValueError(f'{what}: a breakable light must start on')
+        if b:
+            seed = 'toggleable|' + b['id'] + '|' + b['guids'].get('LightGuid', b'').hex()
+            a.update(actor=None, component=None, actorIndex=None, componentIndex=None,
+                     guids=fresh(seed, b['id'], what))
+            ops.append(dict(op='delete', name=b['id'], label=op.get('label'), kind=b['kind'],
+                            role='static', before=b, after=None))
+        version = op.get('recipe', 1)
+        a.update(role='toggleable', actorClass=RECIPE_CLASSES[a['kind']] + 'Toggleable',
+                 scale=[1.0, 1.0, 1.0], alpha=255, lightSourceRadius=recipe_source_radius(version, a['kind']))
+        op.update(op='add', role='toggleable', before=None, recipe=version)
+        ops.append(op)
+
     for d in edit.get('deletes') or []:
         what = f"delete {d.get('name')}"
         e = light(d.get('name'), 'static', what)
@@ -406,9 +431,8 @@ def prepare(p, edit):
             else list(e['raw']['rotation'])
         check_matches(what + ' (light)', c.get('light'), raw, keys_for(e['kind']))
         a = dict(e, raw=raw)
-        after[e['id']] = a
-        ops.append(dict(op='change', name=e['id'], label=c.get('label'), kind=e['kind'], role=e['role'], before=e,
-                        after=a, set=values))
+        place(c, what, dict(op='change', name=e['id'], label=c.get('label'), kind=e['kind'], role=e['role'],
+                            before=e, after=a, set=values))
     for d in edit.get('adds') or []:
         what = f"add {d.get('name')}"
         if ('from' in d) == ('template' in d):
@@ -427,8 +451,7 @@ def prepare(p, edit):
                        rotation=rotation)
             a = dict(t, id=d['name'], actor=None, component=None, actorIndex=None, componentIndex=None, guids=guids,
                      raw=raw)
-            ops.append(dict(op='add', name=d['name'], label=d.get('label') or d['name'], kind=t['kind'],
-                            role='static', before=None, after=a, template=t))
+            how = dict(template=t)
         else:
             recipe = d['template']
             made = recipe.get('kind') if isinstance(recipe, dict) else None
@@ -444,9 +467,9 @@ def prepare(p, edit):
             a = dict(id=d['name'], actor=None, component=None, actorIndex=None, componentIndex=None, kind=made,
                      role='static', actorClass=RECIPE_CLASSES[made], guids=guids, raw=raw, alpha=255, scale=[1.0, 1.0, 1.0],
                      lightSourceRadius=recipe_source_radius(version, made))
-            ops.append(dict(op='add', name=d['name'], label=d.get('label') or d['name'], kind=made, role='static',
-                            before=None, after=a, recipe=version))
-        after[d['name']] = a
+            how = dict(recipe=version)
+        place(d, what, dict(op='add', name=d['name'], label=d.get('label') or d['name'], kind=a['kind'],
+                            role='static', before=None, after=a, **how))
     for d in edit.get('area') or []:
         op = d.get('op')
         what = f"area {op} {d.get('light')}"
@@ -559,7 +582,7 @@ def apply(g, p, state):
             if rec['written']:
                 g.relocate(ci, bytes(data))
             rec['exports'] = dict(actor=ai, component=ci)
-        elif op.get('template') is not None:
+        elif op.get('template') is not None and op['role'] != 'toggleable':
             t = op['template']
             info = native_copy.clone_assembly(g, p, [(t['actorIndex'], a['raw']['location'], a['raw']['rotation'])])[0]
             ai, ci = info['actor'], info['mapping'][t['componentIndex']]
@@ -600,7 +623,9 @@ def add_recipe(g, p, entry, version):
         raise ValueError('this copy of the tools has no light_factory.py, which makes recipe lights') from error
     raw, kind = entry['raw'], entry['kind']
     light = {k: (list(raw[k]) if k == 'color' else raw[k]) for k in keys_for(kind)}
-    if kind == 'point':
+    if entry['role'] == 'toggleable':
+        made = light_factory.add_toggleable(g, p, kind, raw['location'], raw['rotation'], light, entry['guids'], version)
+    elif kind == 'point':
         made = light_factory.add_point(g, p, list(raw['location']), light, dict(entry['guids']), version)
     else:
         made = light_factory.add_spot(g, p, list(raw['location']), list(raw['rotation']), light, dict(entry['guids']),
@@ -931,9 +956,11 @@ def verify(q, state, result=None):
         if rec is None or q.by_name.get(rec['component']) != ci:
             raise ValueError(f'{op["name"]}: its actor does not name its light component')
         a['actor'], a['component'] = rec['actor'], rec['component']
-        if op['op'] in ('add', 'area-copy') and q.cls(ai) != (a['actorClass'] if op.get('template') is None
-                                                                else q.cls(op['template']['actorIndex'])):
-            raise ValueError(f'{op["name"]}: a {q.cls(ai)}, not its template\'s class')
+        if op['op'] in ('add', 'area-copy') and q.cls(ai) != a['actorClass']:
+            raise ValueError(f'{op["name"]}: expected {a["actorClass"]}, got {q.cls(ai)}')
+        if op['role'] == 'toggleable' and (rec['role'] != 'toggleable' or q.own(ci, 'UseDirectLightMap') is not False
+                                         or q.own(ci, 'bHasLightEverBeenBuiltIntoLightMap') is not False):
+            raise ValueError(f'{op["name"]}: the breakable light must be lit live')
         _, raw = raw_values(q, ai)
         check_matches(f'{op["name"]} as written', {k: v for k, v in a['raw'].items()}, raw)
         for k, v in a['guids'].items():
@@ -959,6 +986,8 @@ def relight_edits(state, registered, policy='baked'):
     out (original membership)."""
     edits = []
     for op in state['ops']:
+        if op['role'] == 'toggleable':
+            continue  # no new baked contribution; the original's delete still reaches the relight
         b, a = op['before'], op['after']
         edits.append(dict(op=op['op'], name=op['name'], label=op.get('label'), kind=op['kind'], role=op['role'],
                           component=(a or b)['component'], actor=(a or b)['actor'],
@@ -997,6 +1026,8 @@ def record(state, result, policy, registration=None, copies=None, names=None):
                         created=rec.get('created', []))
         if op['role'] == 'area':
             item.update(owner=op.get('owner'), ownerEntity=op.get('ownerEntity'), lightmapRegistration=False)
+        if op['role'] == 'toggleable':
+            item.update(breakable=True, lightmapRegistration=False)
         if 'flags' in rec:
             item.update(flags=rec['flags'], saved=rec['saved'])
         edits.append(item)
@@ -1014,7 +1045,7 @@ def record(state, result, policy, registration=None, copies=None, names=None):
                             deleted=sum(o['op'] == 'area-delete' for o in state['ops'])))
     return dict(policy=policy, counts=counts, edits=edits, registered=registered,
                 unregistered=reg['unregistered'],
-                note=('baked: each added or changed placed light that emits is listed in the texture lightmaps its '
-                      'radius reaches; generated area lights never are' if policy == 'baked' else
+                note=('baked: each added or changed static light that emits is listed in the texture lightmaps its '
+                      'radius reaches. Toggleable and generated area lights are excluded.' if policy == 'baked' else
                       'unbaked: receivers\' lightmap lists are left as they are and no new light GUID is added to '
                       'any, so no lightmap holds an edited or added light\'s light'))

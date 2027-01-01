@@ -1,7 +1,8 @@
 """The user's groups, for the compiler: which of them break together, and what of each breaks with it
 (research/editor-contracts.md, section 2).
 
-Only "break together" reaches the game. groups reads the project's `groups` records, and each group that breaks
+Groups identify copies that belong together when restoring stock links. Break together can also attach one-way
+actions for lights, effects and sounds to a prop (`breakEffects`). Each group that breaks
 together with pieces enough to link gets a number: its copies take it (`break_copies`, the spec's copy's
 `breakGroups`), and so do the base map's own pieces of it left in place (`break_originals`, the spec's
 `breakOriginals`), its made walls, whose columns list the group's props and cover blocks (`break_walls`, the copy's
@@ -66,9 +67,74 @@ class GroupEdits:
         # groups
         self.break_copies, self.break_originals, self.report = {}, [], []
         self.break_walls = {}       # a made wall's member key -> the break group whose pieces its columns list
+        self.break_effects = []     # a prop's destroyed actions, separate from the numbered damage links
+        self.effect_copy_groups = []  # direct members copied together, even without Break together
+
+    def copy_group(self, members, keys, copies):
+        """Use the group's own copy labels as a boundary for reattaching existing destruction actions."""
+        props, targets = [], []
+        for m, key in zip(members, keys):
+            if 'added' not in m:
+                continue
+            copy = copies.get(key)
+            if copy and copy['actorClass'] in BREAKABLE and not copy.get('generated'):
+                props.append(copy['label'])
+            elif key in self.c.light_edits.members or (key in self.c.effect_edits.members
+                    and self.c.effect_edits.members[key][0] in ('effect', 'sound')):
+                targets.append(short(m['added']))
+        if props and targets:
+            self.effect_copy_groups.append(sorted(props + targets))
+
+    def effect_member(self, m, key):
+        """A direct light, effect or sound member, including added copies and protected originals."""
+        target = (m.get('package'), m.get('level'), m.get('actor'))
+        name = short(m.get('added', m.get('actor', '')))
+        if key in self.c.light_edits.members or target in self.c.lights:
+            return key, name, 'light', self.c.lights.get(target), None
+        if key in self.c.effect_edits.members:
+            kind, starts = self.c.effect_edits.members[key]
+            return key, name, kind, None, starts
+        source = self.c.effect_actors.get(target)
+        if source:
+            starts = self.c.effect_edits.starts_on.get(name, source.get('startsOn'))
+            return key, name, source['kind'], source, starts
+        return None
+
+    def switch_target(self, key, kind, source, starts, where):
+        """Return why this target cannot be switched, or mark an eligible lamp for live lighting."""
+        if source and (source.get('sourcePackage') != self.c.map or source.get('layer') != 'base'):
+            return 'it belongs to another level'
+        if kind == 'light':
+            return self.c.light_edits.break_light(key, source, where)
+        if kind not in ('effect', 'sound'):
+            return 'lens flares have no destruction action'
+        if source and (source.get('referencedBy') or source.get('landingRole') or source.get('landingActor')):
+            return 'the mission or landing controls it'
+        if not self.c.builds(kind) or (source and not (source.get('can') or {}).get('move')):
+            return 'it is view only'
+        if starts is False:
+            return 'it starts off'
+        return None
+
+    def attach_effects(self, links, effects, copies, entry, linked, where):
+        """Only one member runs each action. In particular, toggling the same light twice turns it back on."""
+        if not effects or not links:
+            return
+        owners = [copies[key]['label'] if kind == 'copy' else label for kind, key, label in links]
+        parent = min(owners)
+        for key, name, kind, source, starts in sorted(effects):
+            why = self.switch_target(key, kind, source, starts, where)
+            if why:
+                self.c.warn('group-effect-skipped', f'Break together skips {name} because {why}.',
+                            **({'entity': key[6:]} if key.startswith('added|') else {}), **where)
+                continue
+            linked[key] = entry['id']
+            action = dict(parent=parent, kind=kind, target=name)
+            self.break_effects.append(action)
+            entry.setdefault('breakEffects', []).append(action)
 
     def groups(self):
-        """The user's groups (research/editor-contracts.md, section 2). Only "break together" reaches the game: each
+        """The user's groups (research/editor-contracts.md, section 2). With "break together", each
         such group with two or more breakable pieces gets a number, given to its copies (breakGroups) and to the base
         map's own pieces left in place (breakOriginals), which the copier links at load. A cover block (high or low,
         not an invisible floor) of such a group breaks with it: it takes the group's number (its `breakGroup`), is
@@ -81,12 +147,15 @@ class GroupEdits:
         is the editor's alone, and so is nesting: a member that is another group ({group}) names a group of the
         project that is in no other group and does not hold this one (else a note, group-nesting: nothing of nesting
         reaches the game), and takes no part in breaking together, which is over a group's own pieces. A group this
-        compiler can't read is left out (it doesn't break together), and so is a list that is no list. Nor do a light or one of the project's buildings ({building};
-        prefab plan 5.4a), which only move with their group in the editor; a building named must be the project's
+        compiler can't read is left out (it doesn't break together), and so is a list that is no list. A building
+        ({building}; prefab plan 5.4a) only moves with its group in the editor. A building named must be the project's
         (group-member, a warning: the member is ignored)."""
         # (`prefab`: the prefab a group was placed from, a label the editor keeps; nothing of it reaches the game)
         known = {'id', 'locked', 'breakTogether', 'members', 'prefab'}
-        copies = {c['member']: c for c in self.c.copies}
+        copies = {}  # the first cut of a model carries its destroyed actions
+        for copy in self.c.copies:
+            copies.setdefault(copy['member'], copy)
+        wrecks = {e['target'] for e in self.c.state_edits.edits if e.get('state') == 'destroyed'}
         covers = self.c.cover_members
         deleted = {original_key(r['target']) for r in self.c.doc.get('overrides') or []
                    if isinstance(r, dict) and isinstance(r.get('target'), dict) and r.get('deleted') is True}
@@ -148,8 +217,10 @@ class GroupEdits:
                 if 'building' in m and m['building'] not in made:
                     self.c.warn('group-member', 'the group names the building %s, which is neither one of the project\'s '
                               'buildings nor one of the map\'s; it is ignored' % m['building'], **where)
+            self.copy_group(members, keys, copies)
             if not entry['breakTogether']:
                 continue
+            effects = []
             links = []   # (kind, member key, label): a copy, or an original left in place (by its short name)
             blocks = []  # member keys of its cover blocks, which break with it
             walls = []   # (member key, label) of its made walls, whose columns list the rest
@@ -157,16 +228,15 @@ class GroupEdits:
             for m, key in zip(members, keys):
                 if 'group' in m:
                     continue   # a group inside it breaks by its own option
-                if 'building' in m or key in self.c.light_edits.members or key in self.c.effect_edits.members \
-                        or ('actor' in m and ((m['package'], m['level'], m['actor']) in self.c.lights
-                                              or (m['package'], m['level'], m['actor']) in self.c.effect_actors)):
-                    continue   # a building's boxes, a light, an effect or a sound move with the group in the editor;
-                    # they don't break
-                if key in deleted:
+                if 'building' in m or key in deleted or self.c.originals_gone.get(m.get('actor')) == 'deleted':
                     continue   # it isn't there to break
                 if key in linked:
                     self.c.warn('group-member', '%s is in two groups that break together; it breaks with group %s only'
                               % (short(m.get('added') or m.get('actor')), linked[key]), **where)
+                    continue
+                effect = self.effect_member(m, key)
+                if effect:
+                    effects.append(effect)
                     continue
                 if key in covers:
                     if self.c.cover_by_member[key]['kind'] in BREAKING_COVERS:
@@ -178,6 +248,9 @@ class GroupEdits:
                     entry['notBreakable'].append(short(m['added']))     # an invisible ladder stays (plan D7)
                     continue
                 copy = copies.get(key)
+                if (copy and copy.get('state') == 'destroyed') or m.get('actor') in wrecks:
+                    entry['notBreakable'].append(short(m.get('added') or m.get('actor')))
+                    continue
                 durability = copy.get('durability') if copy else self.c.state_edits.durability.get(m.get('actor'))
                 if copy and (breaking(copy) or {}).get('invincible'):
                     durability = 'indestructible'       # (a placed model's own, in its breaking request)
@@ -213,6 +286,14 @@ class GroupEdits:
                 entry['notBreakable'].append(name)
                 self.c.note('group-indestructible', '%s stays in the group. Break together skips it because its '
                             'durability is set to Indestructible.' % name, **where)
+            self.attach_effects(links, effects, copies, entry, linked, where)
+            if entry.get('breakEffects') and len(links) == 1 and not walls and not blocks:
+                # No AffectedChildren for a single prop and its effects. Keep the normal link checks for blocks,
+                # walls and groups of several props. No group number is needed for an action alone.
+                kind, key, label = links[0]
+                linked[key] = rec['id']
+                entry['copies' if kind == 'copy' else 'originals'].append(label)
+                continue
             if walls and (links or blocks):
                 # Both kinds carry wallGroups. Only fracWall gets column entries in frac_walls._list_in_columns.
                 wall_count = sum(copies[key]['generated']['kind'] == 'fracWall' for key, _ in walls)
@@ -229,7 +310,7 @@ class GroupEdits:
                 continue
             # a cover block is made in the map, so its group is linked there even when its props are all the map's own
             # (and so is a made wall)
-            if not blocks and not walls and not any(kind == 'copy' for kind, _, _ in links):
+            if not blocks and not walls and not entry.get('breakEffects') and not any(kind == 'copy' for kind, _, _ in links):
                 self.c.warn('group-not-linked', 'the group\'s breakable pieces are all the map\'s own, left in place; the patch '
                           'links pieces only through its copies yet, so move or copy one of them', **where)
                 continue

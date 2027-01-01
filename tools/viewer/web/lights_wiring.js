@@ -35,7 +35,7 @@ import { areaBindings, areaShown, assigning, clearedParts, copySerial, data, der
          setSoloOn, soloOn, spawnsOn, streamSet, volumesOn, zonesOn } from './editor_state.js';
 import { soundReach, VALUE_LIMITS } from './effects_rules.js';
 import { actorMatrix } from './gizmo.js';
-import { effectiveConeDegrees, LIGHT_LIMITS, lightChange, MIXED, sharedLightValues, storableCone } from './light_rules.js';
+import { effectiveConeDegrees, LIGHT_LIMITS, lightChange, lightRole, liveLightLabel, MIXED, sharedLightValues, storableCone } from './light_rules.js';
 import { boxInReach, boxLines, createSolo, emissionShape, HANDLE_COLOURS, lightHandles, makeHandle, makeMarker, releaseGuide,
          nearestValue, paintMarker, recordNow, scaleMarker, SOLO_MAX, valuesOf } from './lights_view.js';
 import { isStream, optionsOf, recordOf } from './piece_records.js';
@@ -759,7 +759,7 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
     const chips = text(details, 'div', '', 'chips');
     const role = o.role === 'static' && o.bakedInto ? `Placed light, baked into ${plural(o.bakedInto.length, 'piece')}`
       : o.role === 'area' ? 'Made by the bake for a glowing surface' : o.role === 'toggleable'
-        ? `Lit live${o.referencedBy?.length ? `; switched off when ${o.referencedBy.map(r => r.split(' ')[0]).join(', ')} breaks` : ''}`
+        ? liveLightLabel(o)
         : ROLE_WORDS[o.role] ?? o.role;
     if (!o.added && !(o.role === 'static' && o.bakedInto)) text(chips, 'span', role, 'chip').title = o.role === 'area'
       ? 'Lightmass made it for a glowing surface when the map was baked; it lights soldiers and other things lit live. It follows the piece it glows from'
@@ -980,6 +980,7 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
   // sun and sky without one (listed in the Map settings window, map_settings.js, which View options' row opens).
   function buildLights(streamLights) {
     const all = [...(data.lights ?? []), ...streamLights];
+    for (const l of all) if (l.role !== lightRole(l)) l.role = lightRole(l);
     fixedLights = (data.lights ?? []).filter(l => !['point', 'spot'].includes(l.kind));
     addLightRoots(all.filter(l => ['point', 'spot'].includes(l.kind) && Array.isArray(l.location))
       .map(l => makeLightRoot(lightSource(l), valuesOf(l))));

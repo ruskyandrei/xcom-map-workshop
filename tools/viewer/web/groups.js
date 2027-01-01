@@ -32,8 +32,7 @@ import { isStream } from './piece_records.js';
 // breakTogether is for the game: when one of its breakable pieces is damaged or destroyed, the others are too, and
 // its cover blocks go with a destroyed one (the
 // compiler and the copier link them).
-// A member is also a light (as a piece: its target, or {added}) or one of the project's buildings ({building}; plan
-// 5.4a): they move, copy and go with the group, and take no part in breaking together.
+// A light, effect or sound can switch off when a prop breaks. Buildings move with the group only.
 // Groups nest (prefab plan 5.4): a member is a piece or another group ({group}); a piece is a direct member of one
 // group at most, and a group of one. A piece picked selects the outermost group it is in; Ungroup ends that one, so
 // it peels one level; Ctrl+G on pieces and whole groups makes a group of them, the groups kept inside.
@@ -59,7 +58,18 @@ export const memberOf = o => memberKey(memberRecord(o));
 export const cloneGroup = g => ({ ...g, members: new Map(g.members) });
 export const cloneGroups = (from = groups) => new Map([...from].map(([id, g]) => [id, cloneGroup(g)]));
 
-export function createGroups({ $, flashHint, gizmo, goTo, groupables, groupChip, highlight, select }) {
+// A destruction action needs an initially active, editable target. An added copy has no mission links of its own.
+// Keep in step with GroupEdits.switch_target and LightEdits.break_light.
+export function breakEffectKind({ source: o, light, effect, values }, lightViewOnly, effectViewOnly) {
+  if (light && ['point', 'spot'].includes(o.kind) && !lightViewOnly(o) && (values?.enabled ?? o.enabled) !== false)
+    return 'light';
+  if (effect && ['effect', 'sound'].includes(o.kind) && !effectViewOnly(o)
+      && (o.added || !(o.referencedBy?.length || o.landingRole || o.landingActor))
+      && (values?.startsOn ?? o.startsOn) !== false) return o.kind;
+  return null;
+}
+
+export function createGroups({ $, flashHint, gizmo, goTo, groupables, groupChip, highlight, select, lightViewOnly, effectViewOnly }) {
   // Groups' pieces on the map now (deleted ones left out): member key -> its roots. Remade after any change of pieces.
   // (that cache, liveCache: editor_state.js)
   function liveMembers() {
@@ -93,6 +103,19 @@ export function createGroups({ $, flashHint, gizmo, goTo, groupables, groupChip,
   // Pieces that can break in the game: destructible props (collectibles build as such). Breaking together is over a
   // group's own pieces: the groups inside it have the option for themselves.
   const breakableCount = g => ownKeys(g).filter(k => breakParent(liveMembers().get(k)[0].userData)).length;
+  function breakTargets(g) {
+    const targets = [], skipped = [];
+    for (const key of ownKeys(g)) {
+      const u = liveMembers().get(key)[0].userData;
+      if (!u.light && !u.effect) continue;
+      (breakEffectKind(u, lightViewOnly, effectViewOnly) ? targets : skipped).push(key);
+    }
+    const bake = targets.some(k => {
+      const u = liveMembers().get(k)[0].userData;
+      return u.light && !u.source.added;
+    });
+    return { targets, skipped, bake };
+  }
   // Its cover blocks (high or low, not invisible floors): in a group that breaks together the Build makes each as a
   // hidden prop, which goes when a breakable piece of the group is destroyed. One breakable piece is enough with a block.
   const breakBlockCount = g => ownKeys(g).filter(k => { const c = liveMembers().get(k)[0].userData.source.cover; return c && !isFloor(c); }).length;
@@ -184,11 +207,12 @@ export function createGroups({ $, flashHint, gizmo, goTo, groupables, groupChip,
     }
     $('groupBreak').checked = g.breakTogether;
     const breakable = breakableCount(g), blocks = breakBlockCount(g), walls = breakWallCount(g);
-    const can = breakable >= 2 || (breakable >= 1 && blocks >= 1) || (walls >= 1 && breakable + blocks >= 1);
+    const { targets, skipped, bake } = breakTargets(g);
+    const can = breakable >= 2 || (breakable >= 1 && (blocks || targets.length)) || (walls >= 1 && breakable + blocks >= 1);
     $('groupBreakRow').classList.toggle('off', !can && !g.breakTogether);
     $('groupBreak').disabled = !can && !g.breakTogether;
     const note = $('groupNote');
-    const own = ownKeys(g).length, stay = own - breakable - blocks - (can ? walls : 0), models = modelCount(g);
+    const own = ownKeys(g).length, stay = own - breakable - blocks - (can ? walls : 0) - targets.length - skipped.length, models = modelCount(g);
     if (blocks && !breakable && (walls || g.breakTogether)) {
       // Keep the option and saved groups as they were. Explain the missing link even before it is ticked.
       note.hidden = false;
@@ -197,16 +221,22 @@ export function createGroups({ $, flashHint, gizmo, goTo, groupables, groupChip,
       $('groupBreakRow').title = 'Only a linked prop can remove a block when destroyed. A wall alone cannot.';
       return;
     }
-    note.hidden = !(!can || (g.breakTogether && (stay > 0 || blocks || walls || inner || models)));
-    note.classList.toggle('how', !can);
-    $('groupBreakRow').title = !can ? 'Needs two breakable pieces (props) of the group\'s own, or one and a cover block or a made wall' : BREAK_TOGETHER_TITLE;
-    note.textContent = !can
-      ? `Breaking together needs two breakable pieces (props) of the group's own, or one and a cover block or a made wall: this group has ${breakable}${blocks ? ` and ${plural(blocks, 'cover block')}` : ''}${walls ? ` and ${plural(walls, 'made wall')}` : ''}. The map's walls and scenery move with a group but don't break with it${inner ? ', and the groups inside it have the option for themselves' : ''}.`
-      : [walls ? 'Breaking a wall section can destroy nearby props in this group.' : '',
-         blocks ? `Destroying a linked prop removes ${blocks === 1 ? 'the cover block' : `all ${blocks} cover blocks`} in this group.` : '',
-         stay > 0 ? `${plural(stay, 'piece')} of the group ${stay === 1 ? 'is' : 'are'} not breakable and stay${stay === 1 ? 's' : ''} standing.` : '',
-         inner ? 'The groups inside it break by their own option.' : '',
-         models ? `${models === 1 ? 'Its model doesn\'t' : `Its ${models} models don't`} break with it: ${models === 1 ? 'its asset stays' : 'their assets stay'} whole, with no hit points.` : ''].filter(Boolean).join(' ');
+    note.hidden = !(!can || targets.length || skipped.length || (g.breakTogether && (stay > 0 || blocks || walls || inner || models)));
+    note.classList.toggle('how', !can && !g.breakTogether);
+    const needs = 'Breaking together needs a breakable prop directly in this group with another prop, a cover block, a made wall, or a light, effect or sound that starts on.';
+    const shutsOff = breakable && targets.length
+      ? `${g.breakTogether ? 'Destruction switches off' : 'Tick to switch off'} ${keyWords(targets)}${g.breakTogether ? '' : ' when a prop breaks'}.` : '';
+    const skip = skipped.length ? `Skipped ${keyWords(skipped)}. Use editable lights, effects or sounds that start on and have no mission links.` : '';
+    $('groupBreakRow').title = !can ? skip || needs : shutsOff || BREAK_TOGETHER_TITLE;
+    note.textContent = [!can ? needs : '', shutsOff,
+      skip,
+      bake && breakable && g.breakTogether ? 'Build with lighting to remove the old baked light.' : '',
+      targets.length && !breakable && can ? 'Add a breakable prop to switch off lights, effects and sounds.' : '',
+      g.breakTogether && walls ? 'Breaking a wall section can destroy nearby props in this group.' : '',
+      g.breakTogether && blocks ? `Destroying a linked prop removes ${blocks === 1 ? 'the cover block' : `all ${blocks} cover blocks`} in this group.` : '',
+      g.breakTogether && stay > 0 ? `${plural(stay, 'piece')} in this group cannot break with it.` : '',
+      inner ? 'Groups inside this one have their own setting.' : '',
+      g.breakTogether && models ? 'Models without hit points stay whole.' : ''].filter(Boolean).join(' ');
   }
   // A change to the groups as one undo step; the panel and the selection follow.
   function changeGroups(edit, message) {

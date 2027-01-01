@@ -12,10 +12,6 @@ Statuses:
 
 ## Open now
 
-- F-1083 and F-1084 (1 January 2027, [EXP-270](experiments/EXP-270-breakable-effects.md)).
-  Destruction actions on copies can lose their targets or still name the original effects.
-  A switchable point light can have the static role in the editor.
-
 - F-986 (20 December, [EXP-207](experiments/EXP-207-the-trial-map-in-the-game.md)). The trial passed the house
   cutaway (F-984), deck picks and climb (F-985, F-986, verifying F-980) and material checks (F-987 to F-989).
   A pick from six columns over read the ground on both storeys of a deck that picked correctly from nearby.
@@ -748,16 +744,27 @@ The same module's prefab import already checks a proposal reference.
 
 ## Rendering
 
+### F-1085 · A live lamp needs a binding on its receivers
+
+**Verified** in [EXP-271](experiments/EXP-271-group-switches.md), 1 January 2027.
+Eight enabled point and spot actors left a Bar street dark. Each lit the street
+once the receivers listed its `LightGuid` on a shadow map. The Workshop now
+[binds the live lights](../tools/bake/live_lights.py) with one neutral mask.
+Its light reaches the pavement and vehicles until the prop breaks. The mask
+provides no occlusion, so a wide radius can reach through walls.
+
 ### F-1084 · Switchable point lights are classified as static
 
-**Open** (KB-235, 1 January 2027, [EXP-270](experiments/EXP-270-breakable-effects.md)).
-[The reader](../tools/viewer/lights.py) maps `SpotLightToggleable` to `toggleable`.
-`PointLightToggleable` falls through to `static`. In export 58 of `DLC2_3_Furies`
+**Fixed** (KB-235, 1 January 2027, [EXP-270](experiments/EXP-270-breakable-effects.md)
+and [EXP-271](experiments/EXP-271-group-switches.md)).
+[The reader](../tools/viewer/lights.py) now gives both switchable classes the
+`toggleable` role. The editor also recognises the class in earlier exports.
+Previously `PointLightToggleable` fell through to `static`. In export 58 of `DLC2_3_Furies`
 the four such actors each have zero lightmap entries, 15 to 26 shadow receivers
 and Matinee references. [The source panel](../tools/viewer/web/lights_wiring.js)
-uses that role directly. The current reader gives the same result and the default
-[relight list](../tools/bake/relight.py) includes all four. The lights are already
-view only. No change in rendered brightness or battle behaviour was established.
+now shows live lighting. The default [relight list](../tools/bake/relight.py)
+excludes these actors. The four scripted lights stay view only. Checked the
+Furies editor display and the classification offline.
 
 ### F-1072 · Zero falloff can make enabled height fog disappear
 
@@ -7152,9 +7159,20 @@ flags read offline. No game run.)
 
 ## Damage and glass
 
+### F-1086 · A Simple engine loop can survive ToggleSoundCue
+
+**Verified** in [EXP-271](experiments/EXP-271-group-switches.md), 1 January 2027.
+Two `AmbientSoundSimple` instances kept playing after their actions activated,
+including one with a larger radius. A normal `AmbientSound` stopped. Pairing
+the Simple switch with a native `DestroyActor` removed the intended loop from
+the game's wave list. Nearby unlinked instances kept playing. The
+[writer](../tools/bake/break_actions.py) retains the cue and uses the same
+event timing for both actions.
+
 ### F-1083 · Copying a prop and an emitter can leave the prop targeting the wrong actor
 
-**Open** (KB-234, 1 January 2027, [EXP-270](experiments/EXP-270-breakable-effects.md)).
+**Verified** (KB-234, 1 January 2027, [EXP-270](experiments/EXP-270-breakable-effects.md)
+and [EXP-271](experiments/EXP-271-group-switches.md)).
 In a Bar battle, a power core and navigation computer copied from River left
 their green rays and hologram over the wreckage. Both `ToggleEffect` actions
 activated with empty targets. A second pair with just the two emitter references
@@ -7162,7 +7180,10 @@ restored lost both effects on destruction. On River itself the copies still
 targeted the originals' emitters and sound in the built package. A copied Bar
 SUV likewise named its source's live headlight, beams and sound. These
 same-map cases were read back offline. [Break together](../tools/editor/group_edits.py)
-skips lights, effects and sounds. The editor has no way to redirect these actions.
+now places direct switches on one prop. [Copy resolution](../tools/bake/break_links.py)
+reconnects the matching companions or drops the stale targets. In a baked Bar
+battle the foreign prefab lost its effects and the point light on destruction.
+The same-map copy kept the original's own effect running.
 
 ### F-424 · An HE grenade with Sapper can breach an 80 HP wall in one throw
 **Verified** on 19 December 2026 in [EXP-179](experiments/EXP-179-fast-food-wall-hp.md), LWR 3.00.01.

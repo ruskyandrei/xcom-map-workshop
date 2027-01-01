@@ -71,7 +71,8 @@ class EffectEdits:
         # of the copies the project adds, and the effects a record of the project's own takes from the piece that
         # carries them (they leave carriedEffects)
         self.ops = {k: dict(moves=[], deletes=[], copies=[], values=[]) for k in EFFECT_KINDS}
-        self.members = set()
+        self.members = {}   # added group member key -> (kind, starts on), including other maps' copies
+        self.starts_on = {}  # startsOn overrides accepted for original actors
         self.own = set()
         # {a copy's short name: its source's particle system and tag (a copy keeps both)}, filled by effect_add, for the
         # EXALT cleanup's rows (stream_edits.cleanup_rows); a copy of another map's has no record of the export to read
@@ -337,6 +338,8 @@ class EffectEdits:
             # its values, set on the actor in place (stage FX5): only once the record is known to build, since a
             # record left out for its pose or its follow rule builds nothing of it
             if values:
+                if 'startsOn' in values:
+                    self.starts_on[name] = values['startsOn']
                 self.effect_value_warnings(name, kind, values, effect, where)
                 ops['values'].append(dict(name=name, actorClass=effect['actorClass'], **{kind: values}))
                 self.c.entities.append(dict(kind=kind, op='values', target=target['actor'], actorClass=effect['actorClass'],
@@ -444,7 +447,7 @@ class EffectEdits:
         if not p or not self.effect_usable(source, 'copy', name, where):
             return
         loc, rot, rounding = p
-        self.members.add('added|' + out)
+        self.members['added|' + out] = kind, (values or {}).get('startsOn', source.get('startsOn'))
         if kind == 'effect':
             self.effect_floor_note(name, None, loc, where)
         if source.get('referencedBy'):

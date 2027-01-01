@@ -2522,6 +2522,10 @@ class Compiler:
                 carried.setdefault(e['carriedBy'].rsplit('.', 1)[-1], []).append(e['actor'].rsplit('.', 1)[-1])
         if carried:
             extra['carriedEffects'] = {k: sorted(v) for k, v in sorted(carried.items())}
+        if self.group_edits.break_effects:
+            extra['breakEffects'] = self.group_edits.break_effects
+        if self.group_edits.effect_copy_groups:
+            extra['effectCopyGroups'] = self.group_edits.effect_copy_groups
         # the project's landing zones (section 4): the variant's LZArray lines, and the map's own landings moved
         # the project's spawn rules (spawns plan, SP8): the Build writes the variant's ExcludeMaps line
         if self.mission_edits.spawn_rules:
