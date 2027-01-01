@@ -465,10 +465,11 @@ Projects). Nothing is built into the game yet.
     or group with its position. A white box marks it in the view. The choice lasts while two or more stay selected.
   - A locked group stays together, as do linked pieces when linking is on. Tick Turn to match the target's
     rotation too. Align is one undo step. The ticked axes and the edge are remembered.
-  - **Drop to surface** (End) lowers the selection together on a map or in the prefab builder, keeping its
-    angle. It stops at first contact between the selection's mesh triangles and the visible triangles of other
-    pieces, including a contact between edges. This explicit alignment ignores Snap. Hidden pieces, the grid
-    and invisible helpers give no support. A selection already touching or with nothing below stays put.
+  - **Align to → Floor** (End) lowers the selection and **Align to → Ceiling** raises it. Both move the
+    selection together, keeping its angles and spacing on maps and in the prefab builder. They ignore Snap
+    and stop at first contact between mesh triangles, including contact between edges. Hidden pieces, cut-away
+    surfaces, the grid and invisible helpers are ignored. A fixture can lift off a flat floor or leave a flat
+    ceiling. If the move starts blocked or finds no surface, the selection stays put.
 - Hidden patch helpers shown for inspection cannot be copied or deleted.
 - Linked pieces need export version 12 (re-export the map). Run `setup_vendor.py` once more: it adds the pinned
   three.js `TransformControls` addon.

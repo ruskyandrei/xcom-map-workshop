@@ -1,4 +1,4 @@
-"""Drop to Surface on the Bar and in the prefab builder (browser_smoke.py --only drop-surface)."""
+"""Align to Floor or Ceiling on the Bar and in the prefab builder (browser_smoke.py --only drop-surface)."""
 from browser_common import open_viewer, set_snap
 from browser_walls import key, mesh_ready
 
@@ -27,6 +27,17 @@ def drop_on_ramp(page):
     ramp, lower, upper = ids
     for piece in ids:
         mesh_ready(page, piece)
+    # A block touching the underside of another can leave it for the floor.
+    # The same block still stops on a repeated ceiling command.
+    page.evaluate('id => viewer.select(id)', lower)
+    set_snap(page, 'off')
+    page.locator('#alignSurface').click()
+    page.locator('#alignCeiling').click()
+    assert not page.evaluate("viewer.dropToSurface('ceiling').moved")
+    down = page.evaluate('viewer.dropToSurface()')
+    assert abs(down['distance'] - 200.5) < 0.001, down
+    key(page, 'Control+z')
+    key(page, 'Control+z')
     set_snap(page, 'tile')
     page.evaluate('ids => viewer.gizmo.setSelection(ids)', [upper, lower])
     key(page, 'Control+g')
@@ -55,13 +66,71 @@ def drop_on_ramp(page):
     key(page, 'Control+y')
     assert matrices() == after
     key(page, 'Control+z')
-    page.locator('#alignDrop').click()
+    button = page.locator('#alignSurface')
+    menu = page.locator('#alignMenu')
+    button.click()
+    page.keyboard.press('Shift+Tab')
+    assert menu.is_hidden() and page.evaluate('document.activeElement.id') == 'alignGrid'
+    button.click()
+    page.keyboard.press('Tab')
+    page.keyboard.press('Tab')
+    assert page.evaluate('document.activeElement.id') == 'alignCeiling'
+    tip = page.locator('#controlTip').bounding_box()
+    box = menu.bounding_box()
+    assert tip and (tip['y'] + tip['height'] <= box['y'] or tip['y'] >= box['y'] + box['height']), (tip, box)
+    page.locator('#alignFloor').click()
+    assert menu.is_hidden()
     assert matrices() == after
     assert page.evaluate('viewer.gizmo.undoDepth()') == depth + 1
+    key(page, 'Control+z')
+
+    # There is nothing above the group. Its own meshes cannot catch each other.
+    button.click()
+    page.locator('#alignCeiling').click()
+    assert menu.is_hidden() and matrices() == before
+    assert page.evaluate('viewer.gizmo.undoDepth()') == depth
+    assert 'No visible surface above' in page.evaluate("viewer.dropToSurface('ceiling').message")
+
+    # Raise the ramp instead. Its slope meets the lower block's edge at exactly the same gap.
+    page.evaluate('id => viewer.select(id)', ramp)
+    button.press('Enter')
+    assert page.evaluate('document.activeElement.id') == 'alignFloor'
+    page.keyboard.press('ArrowDown')
+    assert page.evaluate('document.activeElement.id') == 'alignCeiling'
+    page.keyboard.press('Escape')
+    assert menu.is_hidden() and page.evaluate('document.activeElement.id') == 'alignSurface'
+    assert page.evaluate('viewer.gizmo.active') == ramp and matrices() == before
+    button.press('ArrowUp')
+    page.keyboard.press('Enter')
+    raised = matrices()
+    assert menu.is_hidden() and raised[1:] == before[1:]
+    a, b = before[0], raised[0]
+    assert a[:13] == b[:13] and a[14:] == b[14:] and abs(b[13] - a[13] - 148.5) < 0.001, (a, b)
+    assert not page.evaluate("viewer.dropToSurface('ceiling').moved")
+    assert page.evaluate('viewer.gizmo.undoDepth()') == depth + 1
+    key(page, 'Control+z')
+    assert matrices() == before
+    key(page, 'Control+y')
+    assert matrices() == raised
+    key(page, 'Control+z')
+
+    # A hidden or cut-away piece is not a ceiling.
+    empty = page.evaluate("""async ([lower, upper]) => {
+      const { Plane, Vector3 } = await import('three');
+      const low = viewer.roots.get(lower), high = viewer.roots.get(upper);
+      low.userData.clippingPlanes = [new Plane(new Vector3(1, 0, 0), -300)];
+      high.visible = false;
+      const result = viewer.dropToSurface('ceiling');
+      delete low.userData.clippingPlanes;
+      high.visible = true;
+      return result;
+    }""", [lower, upper])
+    assert not empty['moved'] and empty['distance'] == 0 and matrices() == before, empty
+    assert page.evaluate('viewer.gizmo.undoDepth()') == depth
+    page.evaluate('id => viewer.select(id)', upper)
 
     # Ground blocks have open bottoms. With the ramp cut at x=120, the next contact
     # is the opposite side at x=58.5, 19.5 units up the slope.
-    key(page, 'Control+z')
     clipped = page.evaluate("""async id => {
       const { Plane, Vector3 } = await import('three');
       const root = viewer.roots.get(id);

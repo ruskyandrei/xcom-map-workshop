@@ -649,8 +649,8 @@ class OnTheGame(unittest.TestCase):
         return answer
 
     def test_drop_to_surface_on_saved_map_and_prefab(self):
-        # The small ledge catches the edge of a larger slab, away from its centre. The other slab
-        # is above that one and grouped with it. Picking the top one alone must take both along.
+        # Two pairs of slabs, one under a ledge and one above another ledge. Each ledge catches
+        # the edge of the large slab, away from its centre. Pick the small one to move both.
         self.command('prepare', 'URB_CommercialAlley')
         self.command('new', 'URB_CommercialAlley', 'Drop Alley', '--key', 'drop')
         folder = map_runs.map_of(self.ws, 'drop')
@@ -664,35 +664,49 @@ def generate(ctx):
         low = doc.slab(look, x, y + 96, z + 96.375, 384, 192)
         high = doc.slab(look, x, y + 96, z + 160.375, 96, 96)
         doc.group([low, high], locked=True)
+        low = doc.slab(look, x, y + 96, z + 256.625, 96, 96)
+        high = doc.slab(look, x, y + 96, z + 320.625, 384, 192)
+        doc.group([low, high], locked=True)
+        doc.slab(look, x + 336, y, z + 416.875, 96, 384)
     p.save()
 ''', encoding='utf-8', newline='\n')
         self.command('generate', 'drop')
         pid = folder.record()['id']
         prefab_id = next(p['id'] for p in self.command('prefab', 'list')['data']['prefabs'] if p['name'] == 'Drop shelf')
-        self.assertEqual(len(self.command('drop', '--prefab', 'Drop shelf')['data']['pieces']), 3)
+        self.assertEqual(len(self.command('drop', '--prefab', 'Drop shelf')['data']['pieces']), 6)
         code, bad, _ = sf.run_main('drop', 'drop', 'MissingActor', '--workspace', self.ws.root)
         self.assertEqual((code, bad['data']['code']), (1, 'selection'))
         for target, key, read in [
             (['drop'], 'added', lambda: self.client.project(pid)),
             (['--prefab', 'Drop shelf'], 'pieces', lambda: self.client.get('/prefabs/%s/prefab.json' % prefab_id)),
         ]:
+            def name(p):
+                return 'added:' + p['id'] if key == 'added' else short(p['actor'])
+
             before = read()
-            _, low, high = sorted(before[key], key=lambda p: p['location'][2])
-            piece = 'added:' + high['id'] if key == 'added' else short(high['actor'])
-            preview = self.command('drop', *target, piece, '--dry-run')
+            top = max(before[key], key=lambda p: p['location'][2])
+            empty = self.command('drop', *target, name(top), '--ceiling')
+            self.assertFalse(empty['data']['saved'], empty)
             self.assertEqual(read(), before)
-            self.assertAlmostEqual(preview['data']['distance'], 92.375, delta=0.001, msg=preview)
-            saved = self.command('drop', *target, piece)
-            self.assertTrue(saved['data']['saved'], saved)
-            after = read()
-            self.assertEqual(after['revision'], before['revision'] + 1)
-            for p in (low, high):
-                # The map's exported grid origin may carry float noise. Save keeps Z to 1/10000.
-                p['location'][2] = round(p['location'][2] - 92.375, 4)
-            self.assertEqual(after[key], before[key])
-            self.assertEqual(after['groups'], before['groups'])
-            self.assertFalse(self.command('drop', *target, piece)['data']['saved'])
-            self.assertEqual(read(), after)
+            for small, large, dz, flags in [(2, 1, -92.375, []), (3, 4, 92.25, ['--ceiling'])]:
+                before = read()
+                slabs = sorted(before[key], key=lambda p: p['location'][2])
+                args = ['drop', *target, name(slabs[small]), *flags]
+                preview = self.command(*args, '--dry-run')
+                self.assertEqual(read(), before)
+                self.assertEqual(preview['data']['target'], 'ceiling' if dz > 0 else 'floor')
+                self.assertAlmostEqual(preview['data']['distance'], abs(dz), delta=0.001, msg=preview)
+                saved = self.command(*args)
+                self.assertTrue(saved['data']['saved'], saved)
+                after = read()
+                self.assertEqual(after['revision'], before['revision'] + 1)
+                for p in (slabs[small], slabs[large]):
+                    # The map's exported grid origin may carry float noise. Save keeps Z to 1/10000.
+                    p['location'][2] = round(p['location'][2] + dz, 4)
+                self.assertEqual(after[key], before[key])
+                self.assertEqual(after['groups'], before['groups'])
+                self.assertFalse(self.command(*args)['data']['saved'])
+                self.assertEqual(read(), after)
 
     def test_drop_on_portent_shop_roof(self):
         # This patch of the lower roof is painted out in the source but drawn at Z 274 in battle.

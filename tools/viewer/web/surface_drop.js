@@ -1,4 +1,4 @@
-// Drop to surface: first contact of triangles moving straight down with stationary triangles.
+// Align to Floor or Ceiling: first contact between vertically moving and stationary triangles.
 // Points are {x,y,z} in view space (y up). All distances are in game units. The boxes only
 // reject pairs. A raised corner, a narrow ledge or a crossing of two edges can make first contact.
 const EPS = 1e-7;
@@ -43,8 +43,7 @@ function firstContact(moving, fixed, limit) {
   return Math.min(limit, enter);
 }
 
-// Split the selection once. Visit its lower half first on a vertical split so the best
-// distance usually shortens before the upper faces are visited.
+// Split the selection once. Visit its leading half first on a vertical split.
 function tree(faces) {
   const min = { x: Infinity, y: Infinity, z: Infinity }, max = { x: -Infinity, y: -Infinity, z: -Infinity };
   let axis = 'x';
@@ -61,8 +60,7 @@ function tree(faces) {
   return { min, max, left: tree(faces.slice(0, mid)), right: tree(faces.slice(mid)) };
 }
 
-// A stationary box can only meet the selection if their footprints overlap and the box
-// meets the vertical range swept out before the closest contact found so far.
+// Can the upper box meet the lower one within the closest distance found so far?
 function inReach(m, s, limit) {
   return s.max.x >= m.min.x - EPS && s.min.x <= m.max.x + EPS
       && s.max.z >= m.min.z - EPS && s.min.z <= m.max.z + EPS
@@ -70,8 +68,8 @@ function inReach(m, s, limit) {
 }
 
 /** Build once from the moving [a,b,c] triangles. Feed in stationary triangles as needed.
- *  Null for an empty selection. Distance stays Infinity when nothing lies below. */
-export function dropSweep(triangles) {
+ *  Null for an empty selection. Distance stays Infinity for a clear path. */
+export function dropSweep(triangles, up = false) {
   const faces = [];
   for (const [a, b, c] of triangles) {
     const t = face(a, b, c);
@@ -80,24 +78,33 @@ export function dropSweep(triangles) {
   if (!faces.length) return null;
   const root = tree(faces);
   let distance = Infinity;
+  // A fixture standing on a flat floor can move up, and leave a flat ceiling on the
+  // way down. Ignore only faces wholly behind the entire selection. A flat sheet
+  // has no distinct trailing side, so contact still stops it in either direction.
+  const hasHeight = root.max.y - root.min.y > EPS;
+  function ahead(box) {
+    return !hasHeight || (up ? box.max.y > root.min.y + EPS : box.min.y < root.max.y - EPS);
+  }
+  // Raising the selection is equivalent to lowering the other face by the same distance.
+  const reaches = (m, s) => up ? inReach(s, m, distance) : inReach(m, s, distance);
   function visit(node, fixed) {
-    if (distance === 0 || !inReach(node, fixed, distance)) return;
+    if (distance === 0 || !reaches(node, fixed)) return;
     if (node.faces) {
       for (const t of node.faces) {
-        if (!inReach(t, fixed, distance)) continue;
-        distance = firstContact(t, fixed, distance);
+        if (!reaches(t, fixed)) continue;
+        distance = up ? firstContact(fixed, t, distance) : firstContact(t, fixed, distance);
         if (distance <= EPS) { distance = 0; break; }
       }
     } else {
-      visit(node.left, fixed);
-      visit(node.right, fixed);
+      visit(up ? node.right : node.left, fixed);
+      visit(up ? node.left : node.right, fixed);
     }
   }
   return {
-    inReach: box => inReach(root, box, distance),
+    inReach: box => ahead(box) && reaches(root, box),
     consider(a, b, c) {
       const t = face(a, b, c);
-      if (t) visit(root, t);
+      if (t && ahead(t)) visit(root, t);
     },
     get distance() { return distance; },
   };

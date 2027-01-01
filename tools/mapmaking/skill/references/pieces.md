@@ -367,7 +367,7 @@ In a project the change list's `trims` operation sets one face's (`null` gives i
   trees and cherry trees. The game can show just the trunk and a few branches near the camera. The source box
   and floor listings still use the close-up mesh. Check overhead clearance in a picture, for example
   `mapmaker shots map LAbductor_FarmOutskirts --at 95,4,7 --distance 3200 --look game` after preparing that map.
-  Pick a tree by its trunk. Placement and Drop to surface pass through the leaves.
+  Pick a tree by its trunk. Placement and alignment to the floor or ceiling pass through the leaves.
   Clusters (`pine_Periphery`) make a forest past the grid.
 - **Effects and sounds come from other maps too.** The Add panel's effects list every map's, and a particle system
   can carry its own sound (fires crackle, birds call): see

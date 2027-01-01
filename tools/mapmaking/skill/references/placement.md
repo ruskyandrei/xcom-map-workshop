@@ -45,21 +45,25 @@ cover on some sides and can close tiles it only touches.
 
 ## What holds it up
 
-- **Drop to Surface (End)** lowers a floating selection until any part touches a visible mesh. It keeps the
-  tilt and horizontal position even with Snap on. The editor measures drawn triangles, so game collision and
-  cover can differ. Already touching or crossing a surface, or nothing below, leaves the selection in place.
+- **Align to > Floor (End)** lowers the selection. **Align to > Ceiling** raises it. Both stop at the first
+  contact with a visible mesh and keep the tilt and horizontal position even with Snap on. The editor measures
+  drawn triangles, so game collision and cover can differ. A fixture can lift off a flat floor or leave a flat
+  ceiling. If a surface blocks the move at the start or there is no surface ahead, the pieces stay put.
   - A roof the game keeps whole supports a drop even where the original map marked fragments for removal.
     A cut in the mesh or a hole made with Break stays open. Check the landing height with a dry run
     before placing a prop near a damaged edge. Rubble can catch it above the roof.
   - Take an `added:<id>` or `base:<actor>` target from `mapmaker inspect <key>`. Preview with
-    `mapmaker drop <key> <piece> --dry-run --json`. Read `data.selection` and `data.distance` (game units).
-    Several targets, linked pieces and locked groups travel together. Drop unrelated props one at a time.
-  - `mapmaker drop <key> <piece>` saves the change to the workspace copy. Check `data.saved` with `--json`,
+    `mapmaker drop <key> <piece> --dry-run --json`. To hang a fixture from the surface above it, use
+    `mapmaker drop <key> <piece> --ceiling --dry-run --json`. Read `data.selection`, `data.target` (floor or
+    ceiling) and `data.distance` (game units). Linked pieces, locked groups and all named targets travel together.
+    Align unrelated props one at a time.
+  - Omit only `--dry-run` to save the move in the workspace copy. Check `data.saved` with `--json`,
     inspect the new Z and look at `mapmaker shots sides <key>`. Check any game pose warning before building.
     For a generated layout, carry the height back into the generator or the next generation can undo it.
   - For a workspace prefab, `mapmaker drop --prefab "<name>"` lists its actors. Use
-    `mapmaker drop --prefab "<name>" <actor> --dry-run`, then omit `--dry-run` to save. Check
-    `mapmaker shots prefab "<name>"` in the builder. The ground grid alone supplies no surface.
+    `mapmaker drop --prefab "<name>" <actor> --dry-run` for the floor or add `--ceiling` to go up.
+    Omit `--dry-run` to save. Check `mapmaker shots prefab "<name>"` in the builder.
+    The ground grid alone supplies no surface.
 - **Rocks and some props stand with their pivot on the ground**, not their box's bottom; placed by the box they
   become pillars. Place a piece as its map rests it (copy its height over its map's floor).
 - **What stood on something that is not copied hangs in the air.** A bar kitchen's box held liquor shelves standing

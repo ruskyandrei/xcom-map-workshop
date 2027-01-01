@@ -60,8 +60,8 @@ function* movingFaces(pieces) {
   }
 }
 
-export function surfaceDistance(pieces, scene) {
-  const sweep = dropSweep(movingFaces(pieces));
+export function surfaceDistance(pieces, scene, up) {
+  const sweep = dropSweep(movingFaces(pieces), up);
   if (!sweep) return null;
   const moving = new Set(pieces), box = new THREE.Box3();
   for (const root of scene) {

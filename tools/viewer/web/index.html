@@ -923,13 +923,13 @@
       </div>
       <div id="alignBox" class="lightbox alignbox" hidden>
         <div class="posehead"><span class="headname">Align</span><span id="alignFold" class="foldval">to the target</span><button class="howbutton" type="button" aria-label="About this section" title="What this does"><svg class="i"><use href="#i-info"/></svg></button></div>
-        <div class="row alignto"><span class="alignlabel">Align to</span>
+        <div class="row alignto">
           <button id="alignGrid" type="button" title="Move the selection's pivot onto the grid in the snap setting's steps; one undo step (L)">Grid <kbd>L</kbd></button>
-          <button id="alignDrop" type="button" aria-keyshortcuts="End" title="Lower the selection together until it touches a visible surface. Keeps its angle and ignores Snap (End)">Drop to surface <kbd>End</kbd></button>
+          <button id="alignSurface" type="button" data-pop="alignMenu" aria-expanded="false" aria-haspopup="menu" aria-controls="alignMenu" title="Align to the floor (End) or ceiling">Align to <svg class="i" aria-hidden="true"><use href="#i-chevron"/></svg></button>
           <button id="alignLevel" type="button" hidden title="Move each floor piece of the selection up or down to its height in its map moved by whole levels (64 units), the nearest; one undo step">Level</button>
           <button id="alignPose" type="button" hidden title="Move the selection so that its ladder, door, car, van or fracturing piece stands at the nearest pose its rule allows (whole tiles and storeys and quarter turns from where its original stands), so the Build maps its tiles exactly; one undo step">Game pose</button>
         </div>
-        <div class="grouptext how">Drop to surface lowers the whole selection straight down to first contact. It uses the visible shape of other pieces. The grid and invisible blocks give no support. Ctrl+Z undoes the drop.</div>
+        <div class="grouptext how">Floor (End) lowers the selection. Ceiling raises it. Both stop at the first visible surface, keeping angles and spacing even with Snap on. With no surface in that direction, nothing moves. Ctrl+Z undoes the move.</div>
         <div id="alignPair">
         <label class="aligntarget">Target <select id="alignTarget" aria-label="Align to" title="The piece or group the others line up with (marked by a white box in the view); by default the last one picked"></select></label>
         <div class="alignrow">
@@ -1025,6 +1025,12 @@
       </details>
       <details id="sourceDetails" class="fold"><summary class="posehead"><span class="headname">Source</span><span id="sourceSum" class="foldval"></span></summary><dl id="sourceFields"></dl><button id="copyPaths" class="link" type="button" title="Copy the actor, mesh and material paths">Copy full paths</button></details>
     </section>
+    <div id="alignMenu" class="panel pop" hidden>
+      <div class="menuitems" role="menu" aria-labelledby="alignSurface">
+        <button id="alignFloor" type="button" role="menuitem" aria-keyshortcuts="End" title="Lower the selection to the first visible surface below (End)">Floor <kbd>End</kbd></button>
+        <button id="alignCeiling" type="button" role="menuitem" title="Raise the selection to the first visible surface above">Ceiling</button>
+      </div>
+    </div>
     <section id="settingsMenu" class="panel pop settingsmenu" aria-label="Settings" hidden>
       <h3>Settings</h3>
       <div class="menuitems" role="menu" aria-label="Settings">

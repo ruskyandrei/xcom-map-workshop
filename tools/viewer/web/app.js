@@ -422,7 +422,7 @@ const { align, alignPanel, alignToGamePose, alignToGrid, alignToLevel, dropToSur
   // the tile grid's corner and lowest level (the world's middle without one): where Align to grid counts from
   gridBase: () => { const o = gridOrigin(); return o ? [o[0], o[1], data?.tileGrid?.origin?.[2] ?? 0] : [0, 0, 0]; },
   // (made with the selection, further down: called through, since it is not made yet while this runs)
-  copyablePieces: () => copyablePieces() });
+  copyablePieces: () => copyablePieces(), showPop: id => showPop(id) });
 
 // The Lights view's switches read from its storage keys (lights_wiring.js's; the view is made below).
 setAreaShown(recall(AREA_SHOWN) === '1');     // (lightsShown, areaShown: editor_state.js)
@@ -1587,7 +1587,6 @@ $('editDelete').onclick = () => deleteSelection();
 for (const id of ['alignX', 'alignY', 'alignZ', 'alignTurn', 'alignBy']) $(id).onchange = e => { saveAlignPrefs(); e.target.blur(); };
 $('alignGo').onclick = () => align();
 $('alignGrid').onclick = e => { alignToGrid(); e.currentTarget.blur(); };
-$('alignDrop').onclick = e => { dropToSurface(); e.currentTarget.blur(); };
 $('alignLevel').onclick = e => { alignToLevel(); e.currentTarget.blur(); };
 $('alignPose').onclick = e => { alignToGamePose(); e.currentTarget.blur(); };
 $('alignTarget').onchange = e => { setAlignTarget(e.target.value); e.target.blur(); alignPanel(); };

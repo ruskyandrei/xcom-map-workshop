@@ -531,6 +531,14 @@ body.tactical .buildrail .buildfly { display: none; }
 .alignto { align-items: center; margin: 0 0 8px; flex-wrap: wrap; }
 .alignto .alignlabel { font-size: 11px; color: var(--muted); margin-right: 2px; }
 .alignto button kbd { margin-left: 4px; }
+/* The surface choices open against their button, outside the scrolling inspector. */
+#alignSurface { display: inline-flex; align-items: center; gap: 4px; }
+#alignSurface .i { width: 15px; height: 15px; }
+#alignSurface[aria-expanded=true] { border-color: var(--accent); background: var(--accent-bg); }
+#alignMenu { right: auto; width: 136px; padding: 6px; }
+#alignMenu .menuitems { margin: 0; gap: 5px; }
+#alignMenu .menuitems button { margin: 0; min-height: 30px; }
+#alignMenu .menuitems button:focus-visible { border-color: var(--accent); }
 .aligntarget { display: flex; align-items: center; gap: 7px; font-size: 11px; color: var(--muted); margin-bottom: 7px; }
 .aligntarget select { flex: 1; min-width: 0; background: var(--field); color: #d3e2e8; border: 1px solid var(--border);
   border-radius: 3px; padding: 3px 4px; font-size: 11px; }
@@ -2530,7 +2538,7 @@ body:has(.directmaterial:not([hidden])) [data-inspector] { visibility: hidden; }
 #inspector #alignBox { margin-bottom: 10px; gap: 8px; }
 #alignBox:has(#alignPair[hidden]) { display: flex; align-items: center; }
 #alignBox:has(#alignPair[hidden]) .posehead { order: 2; margin-left: auto; }
-#alignBox:has(#alignPair[hidden]) .headname, #alignBox .alignto .alignlabel { display: none; }
+#alignBox:has(#alignPair[hidden]) .headname { display: none; }
 #alignBox:has(#alignPair[hidden]).showhow { flex-wrap: wrap; }
 #alignBox > .alignto { order: 1; }
 #alignBox > .how { order: 3; }

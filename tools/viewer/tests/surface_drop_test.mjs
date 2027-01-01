@@ -1,4 +1,4 @@
-// Drop to surface. View-space triples are [x, height, z].
+// Align to Floor or Ceiling. View-space triples are [x, height, z].
 import assert from 'node:assert/strict';
 import { dropSweep } from '../web/surface_drop.js';
 
@@ -74,3 +74,32 @@ near(sweep.distance, 5);
 assert.equal(sweep.inReach({ min: { x: 0, y: -90, z: 0 }, max: { x: 1, y: -20, z: 1 } }), false);
 sweep.consider(...offset(rim, 0, 5, 0));
 near(sweep.distance, 0);
+
+// The same sweep upwards uses the high tip. A floor below, a hole overhead
+// (overlapping boxes but separate triangles) and an empty sky cannot catch it.
+function lift(moving, ...surfaces) {
+  const sweep = dropSweep([moving], true);
+  for (const t of surfaces) sweep.consider(...t);
+  return sweep.distance;
+}
+near(lift(tilted, floor(1.5), floor(30), floor(15.125).reverse()), 5.125);
+near(lift(tilted, floor(10)), 0);
+near(lift(tilted, floor(8)), 0);
+// A flat support behind the entire selection does not pin it there. Repeating the
+// same action on a sheet, which has no distinct top and bottom, still stays put.
+near(lift(tilted, floor(7.125), floor(18)), 8);
+near(drop(tilted, floor(10), floor(1)), 6.125);
+near(lift(floor(5), floor(5), floor(20)), 0);
+assert.equal(lift(tilted, floor(7.125)), Infinity);
+near(lift(rim, beam), 5);
+assert.equal(lift(tilted, floor(7)), Infinity);
+assert.equal(lift(half, face([4, 10, 4], [4, 10, 1], [1, 10, 4])), Infinity);
+const up = dropSweep(group, true);
+const boxAt = y => ({ min: { x: 0, y, z: 0 }, max: { x: 1, y, z: 1 } });
+assert.equal(up.inReach(boxAt(-1)), false);
+assert.equal(up.inReach(boxAt(100)), true);
+up.consider(...floor(100));
+near(up.distance, 89);
+up.consider(...offset(floor(65.5), 4900, 0, -2450));
+near(up.distance, 5.5);
+assert.equal(up.inReach(boxAt(100)), false);

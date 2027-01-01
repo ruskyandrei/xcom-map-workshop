@@ -3,7 +3,7 @@
 // along the chosen game axes (any of X, Y and Z), their boxes' centres, low edges or high edges meeting, and with Turn
 // ticked (Discord S24) each given the target's rotation first. With one or
 // more, its Align to row: Grid (L) puts the selection's pivot on the nearest multiple of the snap setting's steps
-// (gizmo.js alignToGrid), Level puts a floor piece's height on its map height's levels (alignToLevel), Game pose puts
+// (gizmo.js alignToGrid), Floor and Ceiling move to first contact, Level puts a floor piece on its map's levels, Game pose puts
 // a ladder, door, car, van or fracturing piece on its pose rule (gizmo.js alignToGamePose). What moves as one stays
 // together (a locked group, and with linked pieces on, linked pieces), and each is one undo step. Here: the choices
 // remembered in the browser (alignPrefs, saveAlignPrefs), the units moved and their names (alignUnits, unitBox,
@@ -26,7 +26,7 @@ import { recall, remember } from './storage.js';
 import { plural, short } from './dom_words.js';
 
 export function createAlign({ $, assemblyOf, copyablePieces, flashHint, floorBaseOf, floorSupportOf, gizmo, gridBase, liveGroup,
-                              memberOf, poseRule, world }) {
+                              memberOf, poseRule, showPop, world }) {
   // Align (the piece panel, with two or more pieces or groups selected): lines the others up with one of them, the
   // target, along the chosen game axes, any of X, Y and Z: their boxes' centres, low edges or high edges meet. The
   // target is the last one picked (the one the gizmo sits on) unless another is chosen in the panel; a white box marks
@@ -93,7 +93,7 @@ export function createAlign({ $, assemblyOf, copyablePieces, flashHint, floorBas
     const s = stepsOf(snapMode);
     $('alignGrid').title = `Move the selection's pivot onto the grid: the nearest ${s.across ? `multiple of ${s.across} across and ${s.up} up, turned to whole steps of ${s.turn}°` : 'tile corner and level, turned to quarter turns (snap is off)'}; one undo step (L)`;
     $('alignLevel').hidden = !floorUnits(units).length;
-    $('alignDrop').hidden = !units.some(u => u.some(dropPiece));
+    $('alignSurface').hidden = !units.some(u => u.some(dropPiece));
     $('alignPose').hidden = !gizmo.gridPiece;
     const pair = units.length >= 2;
     $('alignPair').hidden = !pair;
@@ -164,31 +164,41 @@ export function createAlign({ $, assemblyOf, copyablePieces, flashHint, floorBas
     flashHint(moved ? `Aligned to the grid (${s.across ? `steps of ${s.across} across, ${s.up} up and ${s.turn}°` : 'whole tiles, levels and quarter turns: snap is off'}) · Ctrl+Z undoes it`
                     : 'Already on the grid');
   }
+  function closeSurfaceMenu() {
+    if ($('alignMenu').hidden) return;
+    showPop(null);
+    $('alignSurface').focus({ preventScroll: true });
+  }
+  $('alignFloor').onclick = () => dropToSurface();
+  $('alignCeiling').onclick = () => dropToSurface('ceiling');
   // An explicit alignment, like Align to level. Only piece meshes can make contact, but
   // everything the gizmo moves (including a group's lights and boxes) goes with them.
-  function dropToSurface() {
+  function dropToSurface(target = 'floor') {
+    closeSurfaceMenu();
     function result(message, distance = 0, offPose = false) {
       flashHint(message);
-      return { moved: distance > 0, distance, message, offPose };
+      return { moved: distance > 0, distance, message, offPose, target };
     }
+    const up = target === 'ceiling';
+    if (!up && target !== 'floor') return result('Choose Floor or Ceiling');
     const all = copyablePieces(), pieces = all.filter(dropPiece);
-    // (a placed model drawn as its box: what it would land on is its mesh's, not yet drawn)
+    // A placeholder box cannot tell us where the model would touch.
     const boxed = all.find(r => r.userData.modelBox && !r.userData.deleted);
     if (boxed) {
       const o = boxed.userData.source;
       return result(`${o.model?.name ?? 'The model'} is drawn as its box (${o.model?.missing ? 'its asset is not in your library' : 'its files are still coming'}): `
-        + 'Drop to surface lands a model by its drawn mesh, so it waits for that');
+        + 'Align to Floor or Ceiling needs the model’s mesh');
     }
-    if (!pieces.length) return result('Select a piece to drop to a surface');
-    const distance = surfaceDistance(pieces, roots.values());
-    if (distance == null) return result('The selection has no mesh to drop');
-    if (!Number.isFinite(distance)) return result('No visible surface below the selection');
-    if (distance < 1e-6) return result('The selection already touches or crosses a surface');
-    const move = new THREE.Matrix4().makeTranslation(0, -distance, 0);
+    if (!pieces.length) return result('Select a piece to align to a surface');
+    const distance = surfaceDistance(pieces, roots.values(), up);
+    if (distance == null) return result('The selection has no mesh to align');
+    if (!Number.isFinite(distance)) return result(`No visible surface ${up ? 'above' : 'below'} the selection`);
+    if (distance < 1e-6) return result('The selection already touches or crosses a surface. Move it clear first.');
+    const move = new THREE.Matrix4().makeTranslation(0, up ? distance : -distance, 0);
     const offPose = all.some(r => leavesGamePose(r, move));
-    if (!gizmo.moveBy(move, 'Drop to surface')) return result('The selection already touches a surface');
+    if (!gizmo.moveBy(move, `Align to ${target}`)) return result('The selection already touches a surface');
     const note = offPose ? ' · A piece left its game pose' : '';
-    return result(`Dropped ${plural(Number(distance.toFixed(6)), 'unit')}${note} · Ctrl+Z undoes it`, distance, offPose);
+    return result(`${up ? 'Raised' : 'Lowered'} ${plural(Number(distance.toFixed(6)), 'unit')}${note} · Ctrl+Z undoes it`, distance, offPose);
   }
   // Align to level (decision D5, in Level snap's place): each piece or group holding a floor piece moved up or down so
   // that the floor piece stands at its height in its map moved by whole levels (64), the nearest such height; one undo
@@ -216,6 +226,7 @@ export function createAlign({ $, assemblyOf, copyablePieces, flashHint, floorBas
 
   // After an edit (the edit hub, edit_hub.js). (a building's box is not aligned)
   onHub('edit', 'align', () => {
+    closeSurfaceMenu();
     if (volumeRoots.has(selected)) { $('alignBox').hidden = true; targetHelper.visible = false; } else alignPanel();
   });
 

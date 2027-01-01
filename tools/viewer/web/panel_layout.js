@@ -93,7 +93,8 @@ function controlTips($) {
     if (!target.hasAttribute('aria-describedby')) target.setAttribute('aria-describedby', tip.id);
     tip.textContent = words;
     tip.hidden = false;
-    const box = target.getBoundingClientRect();
+    // Keep both choices visible as focus moves from Floor to Ceiling.
+    const box = (target.closest('#alignMenu') ?? target).getBoundingClientRect();
     const x = box.left + (box.width - tip.offsetWidth) / 2;
     const y = box.top - tip.offsetHeight - 7;
     tip.style.left = Math.max(6, Math.min(x, window.innerWidth - tip.offsetWidth - 6)) + 'px';

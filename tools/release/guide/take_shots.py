@@ -621,8 +621,8 @@ class Shots:
         page.evaluate("document.getElementById('sourceDetails').open = true; document.getElementById('poseBox').open = true; document.getElementById('flagsBox').open = false")
         page.set_viewport_size(dict(width=WIDTH, height=TALL))      # the panel with its source fields is taller than the window
         page.wait_for_timeout(800)
-        rows = [(1, '#details'), (2, '#editCopy'), (3, '#pieceBreak'), (4, '#alignBox .alignto'), (5, '#flagsBox summary'), (6, '#posX'),
-                (7, '#rotP'), (8, '#poseBox .mirrorrow'), (9, '#sizeBox .sizerow'), (10, '#sourceDetails summary'), (11, '#copyPaths')]
+        rows = [(1, '#details'), (2, '#editCopy'), (3, '#alignSurface'), (4, '#posX'), (5, '#rotP'), (6, '#poseBox .mirrorrow'),
+                (7, '#sizeBox summary'), (8, '#damageDetails summary'), (9, '#flagsBox summary'), (10, '#sourceDetails summary'), (11, '#copyPaths')]
         self.shot('piece-panel', self.panel_rows('#inspector', rows), clip=self.around('#inspector', pad=(40, 8, 8, 8)))
         page.evaluate("document.getElementById('sourceDetails').open = false")
         page.set_viewport_size(dict(width=WIDTH, height=HEIGHT))
@@ -740,8 +740,7 @@ class Shots:
         page.locator('#alignTurn').check()
         page.evaluate("document.getElementById('alignBox').classList.add('showhow')")      # (its words, as its info button shows them)
         page.wait_for_timeout(400)
-        # (3 at the ticks: the edge choice and Align wrap to a line under them in the panel's width)
-        rows = [(1, '#alignBox .alignto'), (2, '#alignTarget'), (3, '#alignX'), (4, '#alignText')]
+        rows = [(1, '#alignTarget'), (2, '#alignX'), (3, '#alignText'), (4, '#alignSurface')]
         self.shot('align', self.panel_rows('#inspector', rows), clip=self.around('#alignBox', pad=(56, 14, 24, 12)))
         page.evaluate("document.getElementById('alignBox').classList.remove('showhow')")
         page.locator('#alignX').uncheck()
