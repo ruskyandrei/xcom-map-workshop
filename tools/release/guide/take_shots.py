@@ -828,11 +828,13 @@ class Shots:
         page.mouse.move(WIDTH / 2, HEIGHT / 2)      # (off the button, whose Build menu shows under a resting pointer)
         page.evaluate("viewer.setLibraryScope('map')")
         page.wait_for_selector('#libList .libitem')
-        page.wait_for_function("[...document.querySelectorAll('.libitem canvas')].slice(0, 12).every(c => c.dataset.drawn)", timeout=60000)
+        if not page.locator('#libKind').is_visible():
+            page.locator('#libMap .libfilters summary').click()
+        page.wait_for_function("[...document.querySelectorAll('#libList .libitem canvas')].slice(0, 4).every(c => c.dataset.drawn)", timeout=60000)
         page.wait_for_timeout(500)
         marks = [dict(n=1, sel='#libFilter', side='right', gap=18),
                  dict(n=5, sel='#libList .libitem', side='right', gap=18),
-                 dict(n=6, sel='#libFoot', side='right', gap=18),
+                 dict(n=6, sel='#libFoot', side='right', gap=24, inset=-4),
                  dict(n=7, sel='#libraryClose', side='right', gap=18)]
         for n, s in ((2, '#libKind'), (3, '#libWhere'), (4, '#libSort')):
             if page.locator(s).is_visible(): marks.append(dict(n=n, sel=s, side='on', aty=0, dy=-2))
@@ -871,9 +873,12 @@ class Shots:
         page.mouse.move(WIDTH / 2, HEIGHT / 2)      # (off the button, whose Build menu shows under a resting pointer)
         page.evaluate("viewer.setLibraryScope('all')")
         page.wait_for_function('viewer.library.ready()', timeout=120000)
+        if not page.locator('#libAllHome').is_visible():
+            page.locator('#libAll .libfilters summary').click()
         page.locator('#libAllFilter').fill('lamp')
         page.wait_for_selector('#libAllList .libitem')
-        page.wait_for_function("[...document.querySelectorAll('#libAllList .libitem canvas')].slice(0, 8).every(c => c.dataset.drawn)", timeout=180000)
+        page.wait_for_function("[...document.querySelectorAll('#libAllList .libitem canvas')].every(c => c.dataset.drawn)", timeout=180000)
+        page.locator('#libAll .busyrow').wait_for(state='hidden', timeout=60000)
         page.wait_for_timeout(500)
         marks = [dict(n=1, sel='#libScope button[data-value="all"]', side='top', gap=22, at=0.5),
                  dict(n=2, sel='#libAllFilter', side='right', gap=18),
@@ -881,7 +886,7 @@ class Shots:
                  dict(n=4, sel='#libAllPlaceable', side='left', gap=14),
                  dict(n=5, sel='#libAllList .libitem', side='right', gap=18),
                  dict(n=6, sel='#libAllList .libitem .star', side='left', gap=16),
-                 dict(n=7, sel='#libAllFoot', side='right', gap=18)]
+                 dict(n=7, sel='#libMatches', side='right', gap=24, inset=-4)]
         self.shot('add-all', marks, clip=self.around('#rail', '#library', pad=(8, 30, 44, 8)))
         page.locator('#libAllFilter').fill('')
         page.evaluate("viewer.setLibraryScope('map')")

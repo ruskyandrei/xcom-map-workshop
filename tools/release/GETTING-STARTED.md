@@ -4,7 +4,9 @@ A map editor for XCOM: Enemy Within. Open a game map in your browser or press **
 to start from scratch. Move and copy pieces, add buildings and landing zones, and bake the lighting.
 Build a variant of a game map or give your project its own campaign identity with **Independent map**.
 
-**Upgrading from 1.0.0?** You can reuse prepared maps, projects and prefabs.
+**Upgrading from 1.0.1?** Keep your projects, prefabs and original map files. Workshop prepares
+each map again on first open. Use **Add → All maps → Refresh** to see what remains when props break.
+Check existing **Break together** groups before rebuilding. Replace affected installs and export fresh packs.
 If you're coming from 0.11.1, back up projects and prefabs before saving. Version 0.11.1 cannot open the new files.
 For the edits you can take into the game, see [What builds](#what-builds).
 
@@ -68,6 +70,26 @@ Pick a folder or use **Browse…**, then select **Use this install**. Expand **C
 ## New in this version
 
 Each of these has its own section in the user guide, most with pictures.
+
+**New in 1.1.0**
+
+- Select a breakable prop and its light, effect or ambient sound in a map or prefab. Press
+  **Ctrl+G** and tick **Break together in the game**. When the prop breaks, the linked items switch off.
+  Both build modes give new switchable lamps shadows. Choose **Bake lighting** when converting
+  a static lamp to remove its old glow.
+- Use **Align to → Ceiling** to hang a fixture or **Floor** (**End**) to lower it.
+  The whole selection moves to the first visible surface.
+- In **Add → Filters & sort**, choose an actor type or use **When destroyed** to find props
+  that leave wreckage or disappear. Check cover separately.
+- In **Views → EXALT**, choose **Clear EXALT** to lay out one mission again. The landing,
+  evacuation area and other missions stay in place. **Ctrl+Z** undoes the whole clear.
+- **Tactical Preview** opens Temple Ship, including existing builds. On Portent, you can
+  place pieces on roof sections that used to look like holes.
+- In **Fog & colour**, use a positive **Falloff** for haze. Zero can make height fog disappear
+  in battle. To clear the air, switch off **Height fog**.
+- Ask an agent to check mission triggers and sight points with `mapmaker cues` before moving
+  scenery. Run `mapmaker skill update` in an existing workspace to preview the new guidance,
+  then `mapmaker skill update --apply` to install it.
 
 New in 1.0.1:
 - **Rebuild affected maps** to restore red boundary stripes, walkable canopy floors and the
@@ -529,8 +551,8 @@ records are out of rotation.
   and tick **Spawn points and objectives**) and drag its arrows: it moves with its group, in the Build's own copy of the mission's stream. Under Long War the bomb and its power nodes go where its bomb rules put them anyway.
 - **The squad may land on a new piece.** Keep copies off the soldier tiles, or move the landing zone (Shift+Z).
 - **The editor's colours are approximate.** The game's lighting comes from the Build.
-- **Choose Bake lighting for light edits.** Without it, a build makes them in the map but doesn't bake them. A deleted
-  or changed light's old pool stays on the floor and walls, and a new light has no pool of its own.
+- **Choose Bake lighting for static light edits.** A Quick build can leave a removed lamp's glow
+  on the floor and walls. Switchable lamps work in both modes. Their shadows stay fixed when walls break.
 - **The test squad on plain Enemy Within** holds soldiers only (no MECs or SHIVs).
 - **Keep backups** of editable projects, prefabs and your asset library before upgrading.
 - **Removing an imported map leaves its pieces out of builds.** Projects and prefabs that place its pieces still

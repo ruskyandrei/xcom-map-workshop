@@ -32,19 +32,21 @@ The editor builds into a separate folder and leaves the game's files alone until
 - **Build** bakes the lighting for where things now stand. **Play in game** starts a battle on your variant straight
   away, with no campaign to start.
 
-## New in 1.0.1
+## New in 1.1.0
 
-Preview materials on walls, floors, roofs and ground in maps and prefabs. Choose one wall face
-or finish a whole room at once. Tactical Preview shows ladder descents more accurately, and
-imported foliage keeps its cutouts in the editor.
+Group a lamp, hologram or sound with a prop and switch it off when the prop breaks.
+In maps and prefabs, use **Align to → Ceiling** to hang a fixture and **Add → Filters & sort**
+to find props that leave wreckage. **Clear EXALT** lets you start one mission layout over
+while keeping its landing and evacuation area.
 
-**Upgrading from 1.0.0?** Keep your prepared maps, projects and prefabs. Rebuild affected maps
-to restore red boundary stripes, walkable canopy floors and the correct UFO building flags.
-Check commander markers inside each ship, then replace installed copies and export fresh packs.
+**Upgrading from 1.0.1?** Keep your projects, prefabs and original map files. Workshop prepares
+each map again on first open. Choose **Add → All maps → Refresh** for the new wreckage filter.
+Review existing **Break together** groups before rebuilding. Choose **Bake lighting** when
+converting a static lamp, then replace affected installs and export fresh packs.
 
-**Upgrading from 0.11.1?** Back up projects and prefabs before saving them in 1.0.
+**Upgrading from 0.11.1?** Back up projects and prefabs before saving them in 1.1.
 Version 0.11.1 cannot open the new files. Workshop prepares each map again on first use.
-See the [release notes](tools/release/notes/1.0.1.md) for the full list of changes and known limits.
+See the [release notes](tools/release/notes/1.1.0.md) for the changes and known limits.
 
 ## Download
 

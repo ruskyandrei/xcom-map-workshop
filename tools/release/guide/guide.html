@@ -1413,7 +1413,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     effect or ambient sound. Press <kbd>Ctrl</kbd>+<kbd>G</kbd> and tick <b class="ui">Break together in the game</b>.
     One breakable prop can control several items directly in the group. This also works in the prefab builder.
     Leave the items on at the start. Buildings, lens flares and protected mission objects are skipped.</li>
-  <li><b>Linked lights shine live.</b> Use Build with lighting when converting an existing map light to remove
+  <li><b>Linked lights shine live.</b> Choose <b class="ui">Bake lighting</b> when converting an existing map light to remove
     its old light from the walls and ground. A quick build can leave its old lighting behind.
     Both quick and full builds trace shadows for switchable lamps. The editor previews their light
     without these shadows. Check them in game. The shadows use the walls and props in place at build
@@ -1590,8 +1590,13 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   Expand <b class="ui">Filters &amp; sort</b> below the list to narrow or reorder the results.
   For walls, floors and ground of your own size, choose <b class="ui">Draw…</b> under <b class="ui">This map</b>.
   Hovering over Add with the panel closed also opens the <a href="#made">Build menu</a>.</p>
+<p>In <b class="ui">Filters &amp; sort</b>, open <b class="ui">All actor types</b> to pick the exact class
+  shown under a piece's name. Use <b class="ui">When destroyed</b> to find props that leave wreckage
+  or disappear. <b>Unknown</b> means Workshop cannot tell which will happen. This describes the main
+  prop's appearance. Check cover and collision separately. In an older <b class="ui">All maps</b> list,
+  click <b class="ui">Refresh</b> to fill in the results.</p>
 <div class="split">
-  <figure><img src="shots/add.webp" width="436" height="812" alt="The piece list open beside the tool strip, its Larger and Close buttons in its head"></figure>
+  <figure><img src="shots/add.webp" width="450" height="812" alt="This map shows the actor type and Leaves wreckage under a breakable air conditioner. Filters and sorting options are open below the list."></figure>
   <ol class="legend">
     <li data-n="1"><b>Filter</b> by name, kind or material.</li>
     <li data-n="2"><b>Kind</b> uses the same categories in This map, All maps and the prefab builder.
@@ -1602,8 +1607,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
       <a href="#diagonal-add">new mark</a>.</li>
     <li data-n="3"><b>Where:</b> the play area or the backdrop, on maps that have a backdrop.</li>
     <li data-n="4"><b>Sort:</b> A to Z, largest first, or most used.</li>
-    <li data-n="5"><b>An entry:</b> its picture, name, kind, and size in game units (width × depth × height); on the
-      right, how many the map has. An entry is everything a copy would take along: a van is one entry of several parts.</li>
+    <li data-n="5"><b>Each entry</b> shows a picture, name, actor type and size in game units (width × depth × height).
+      The count on the right shows how many the map has. A van and its parts share one entry.</li>
     <li data-n="6"><b>How many</b> pieces and lights the list holds.</li>
     <li data-n="7"><b>Close</b> (or <kbd>P</kbd> again).</li>
     <li data-n="8"><b>All maps:</b> <a href="#add-all">pieces from the game's other maps</a>.</li>
@@ -1647,7 +1652,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <p>Imported foliage keeps the gaps between leaves and petals in the map and prefab previews.
   Baked shadows still use the solid triangles that carry the leaf textures.</p>
 <div class="split">
-  <figure><img src="shots/add-all.webp" width="436" height="812" alt="The piece list showing the pieces of all maps"></figure>
+  <figure><img src="shots/add-all.webp" width="450" height="812" alt="All maps filtered to lamps, with the actor type and destruction filters visible"></figure>
   <ol class="legend">
     <li data-n="1"><b>All maps</b>, beside This map. The editor remembers which one you used last.</li>
     <li data-n="2"><b>Filter</b> by name, kind, material or the name of a map.</li>
@@ -3683,6 +3688,12 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   the operative's point, the reinforcement points and the evac. While it is on, only they are picked. The mission's
   pods stay in the <a href="#spawns">Spawns view</a>, and the mission lands at a
   <a href="#level-landing">landing zone ticked for it</a>.</p>
+<p><b class="ui">Clear EXALT</b> removes the selected mission's hold areas, operative start, radar arrays
+  and reinforcement points, including copies. It keeps the landing, evacuation area, scenery choices and other
+  missions. Press <kbd>Ctrl</kbd>+<kbd>Z</kbd> to undo the whole clear, or use <b class="ui">Place</b>,
+  <b class="ui">Add</b> and <b class="ui">+</b> to complete the layout before building. On a mission that
+  came with the map, use <b class="ui">Restore</b> for an original hold area or operative start.
+  Tick <b class="ui">Show deleted</b> there to restore individual arrays and reinforcement points.</p>
 <h4 id="exalt-removals">What disappears in EXALT missions</h4>
 <p>Pick <b>Data recovery</b> or <b>Covert extraction</b> in the header to see the map without the pieces and
   effects that EXALT removes. Switch back to <b>Abduction</b> to compare. All three can use one map file.</p>
@@ -4478,14 +4489,14 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   the map with your edits made in it, in the editor folder's <code>builds\&lt;variant name&gt;\</code>. A build replaces the project's last one, and installs nothing. The button is greyed until the edits are saved as a
   project.</p>
 <div class="split">
-  <figure><img src="shots/build.webp" width="512" height="445" alt="The Build panel with the map identity, a link to Map settings and the Bake the lighting option"></figure>
+  <figure><img src="shots/build.webp" width="522" height="427" alt="Build with Quick build selected, Bake lighting beside it and ground paint resolution below"></figure>
   <ol class="legend">
     <li data-n="1">Choose the lighting for this build.
       <ul>
         <li><b>Quick build</b> is the default and takes seconds. It updates cover, pathing and line of sight.
-          Copies keep their original lighting, moved or deleted pieces leave their
-          shadows behind, and a <a href="#time-of-day">time of day</a> that turns the sun keeps the map's old
-          shadows.</li>
+          Copies keep their original baked light. Drawn surfaces sample nearby lighting and can look flat.
+          Moved or deleted pieces can leave shadows behind, and turning the <a href="#time-of-day">sun</a>
+          keeps its old shadows. New <a href="#groups-mixed">switchable lamps</a> cast shadows in either build.</li>
         <li><b>Bake lighting</b> takes a minute or two for a small edit, less on a repeat build. The
           editor relights the map around your changes, and makes the sun's shadows again over the whole map when the
           time of day turned it. The <a href="#build-light">Game look</a> then lights the pieces as this build made
@@ -4550,11 +4561,11 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     <a href="#prefab-testing">testing a prefab</a>.</li>
 </ul>
 <div class="split">
-  <figure><img src="shots/play.webp" width="512" height="481" alt="The play window for a project: the enemies, the squad's line, Bake the lighting, Enable saving, and Build and play"></figure>
+  <figure><img src="shots/play.webp" width="522" height="470" alt="Play with Edit squad, Allow battle saves, the lighting choices and Build and play"></figure>
   <ol class="legend">
     <li data-n="1">Choose <b>Edit squad…</b> to open <a href="#squad">Test squad setup</a>.
       Save the squad to return to Play.</li>
-    <li data-n="2">Use <b>Quick build</b> while changing the layout. Select <b>Bake lighting</b> for new shadows.</li>
+    <li data-n="2">Use <b>Quick build</b> while changing the layout. Select <b>Bake lighting</b> to update sunlight and shadows.</li>
     <li data-n="3"><b>Allow battle saves</b> lets you save and load a test battle. <a href="#play-saving">More</a></li>
     <li data-n="4"><b>Play last build</b> starts a test on the current package. To build again, expand
       <b class="ui">Rebuild first</b>. <b class="ui">Build and play</b> makes a new package, installs a test
@@ -5014,6 +5025,11 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   for a project you built by hand or edited after the agent made it. The example in
   <code>examples\depot-gate</code> walks through this kind of edit. If you want to keep both versions,
   ask for an independent project before the agent starts.</p>
+<p>When moving scenery on a map that keeps its original mission, ask the agent to check for triggers
+  and sight points linked to it. Use <code>mapmaker cues &lt;key&gt;</code> to inspect them. A generator
+  can move supported points and trigger volumes with <code>move_cue</code>. Move the scenery separately.
+  The editor preserves those moves on save. After building, use <code>mapmaker cues &lt;key&gt; --built</code>
+  to check the positions, then test what the mission does at both the old and new locations.</p>
 
 <h3 id="agent-prompts">Prompts to try</h3>
 <p>Choose a starting point and change the names to match your maps. A useful prompt says what to
@@ -5480,9 +5496,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     battle starts: the editor marks a mark there with a <a href="#diagonal-rework">warning triangle</a>.</li>
   <li><b>The squad may land on a new piece.</b> Keep copies off the soldier tiles, or
     <a href="#landingzones">move the landing zone</a>.</li>
-  <li><b>A quick build's lighting is wrong on purpose.</b> Copies are lit as their originals were and cast no shadows,
-    a deleted or changed light's old pool stays on the floor, and a time of day that turns the sun leaves the map's
-    shadows where its own light cast them. Bake the lighting for the finished map.</li>
+  <li><b>Quick builds keep the original baked lighting.</b> A removed lamp can leave its glow on the floor
+    and the sun's shadows can fall in the wrong place. New switchable lamps cast their own shadows in both
+    modes. Choose <a href="#build">Bake lighting</a> for the finished map.</li>
   <li><b>The editor's picture comes close, not all the way.</b> Judge the lighting, and how an effect looks, in the
     game.</li>
   <li><b>A baked build keeps some of the old sun under a new time of day:</b> the light it bounced into the map, and
@@ -5491,8 +5507,29 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 </ul>
 
 <h2 id="new">New in this version</h2>
-<p>Preview a finish on the pieces you drew, check a ladder descent or ask for a map review.
-  Rebuild affected maps to pick up the boundary, canopy and UFO fixes.</p>
+<p>Hang a light fixture from the ceiling, then make it go dark when its housing breaks.
+  You can also find props by the wreckage they leave and start one EXALT layout over.</p>
+<table class="wrapfirst">
+  <tr><th>New in 1.1.0</th><th>What it is</th></tr>
+  <tr><td><a href="#files">Upgrading from 1.0.1</a></td><td>Keep your projects and prefabs. Workshop
+    prepares each map again on first open. Rebuild affected maps and replace installed copies and packs.</td></tr>
+  <tr><td><a href="#groups-mixed">Break together</a></td><td>Group a breakable prop with its light,
+    effect or ambient sound. Tick Break together in the game to switch them off when it breaks.</td></tr>
+  <tr><td><a href="#build">Lamp shadows</a></td><td>New switchable lamps cast shadows in both build modes.
+    Choose Bake lighting to remove an existing lamp's old glow.</td></tr>
+  <tr><td><a href="#align-to">Floor or ceiling</a></td><td>Choose Align to in a map or prefab.
+    The selection moves as one to the first visible surface below or above it.</td></tr>
+  <tr><td><a href="#add">Find wreckage</a></td><td>In Add, filter by actor type or what remains after
+    destruction. Click Refresh in an older All maps list to see the results.</td></tr>
+  <tr><td><a href="#exalt">Clear EXALT</a></td><td>Replace one mission's objectives and reinforcement
+    points while keeping its landing, evacuation area and scenery choices.</td></tr>
+  <tr><td><a href="#fog-colour">Height fog</a></td><td>Workshop warns when Falloff is zero.
+    Try 0.5 for haze or turn off Height fog for a clear view.</td></tr>
+  <tr><td><a href="#tactical">Temple Ship</a></td><td>Open Tactical Preview on the original map or
+    an existing build without rebuilding.</td></tr>
+  <tr><td><a href="#agent-edit">Mission triggers</a></td><td>Ask an agent to check and move supported
+    triggers and sight points when you move the scenery they belong to.</td></tr>
+</table>
 <table class="wrapfirst">
   <tr><th>New in 1.0.1</th><th>What it is</th></tr>
   <tr><td><a href="#files">Upgrading from 1.0.0</a></td><td>Keep your prepared maps, projects and prefabs.
