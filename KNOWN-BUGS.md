@@ -9,20 +9,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
-### KB-231 · Height fog can look clear in battle at zero falloff
-
-- **What happens.** The editor previews haze but the game can show
-  clear ground even at high density. A report of the opposite effect,
-  a solid colour hiding the terrain, remains unconfirmed.
-- **Since.** The Falloff slider has allowed zero since 27 November 2026.
-  Observed in a Workshop 0.9.2 build.
-- **Workaround.** Use a positive Falloff under Map settings, Fog and
-  colour. To remove the haze, turn fog off. Rebuild and start a fresh
-  battle to check the result.
-- **Cause.** The preview uses a positive minimum. The build writes zero,
-  which can put a zero denominator into the game's height fog shader.
-- **Finding.** [F-1072](research/findings-register.md#rendering).
-
 ### KB-229 · Overwatch can briefly lose sight of the squad on Red Cut Quarry
 
 - **What happens.** Before a reaction shot the overhead view can dive toward

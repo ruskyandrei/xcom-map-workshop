@@ -790,14 +790,19 @@ Furies editor display and the classification offline.
 
 ### F-1072 · Zero falloff can make enabled height fog disappear
 
-**Open** (29 December 2026, [EXP-259](experiments/EXP-259-harbor-height-fog.md),
+**Fixed** in the preview (29 December 2026, [EXP-259](experiments/EXP-259-harbor-height-fog.md),
 KB-231). At density 0.325 and height 1100, a map with falloff 0 looked
 clear in the lab. Changing only the falloff to 0.5 restored a visible
-violet haze in the same views. The editor previews zero as a small
+violet haze in the same views. The editor used to preview zero as a small
 positive value. The game shader divides by a product that includes
 falloff. The reported loss of all terrain behind fog did not occur
 in the zero-falloff tests. Use a positive value for haze or disable
 height fog explicitly.
+
+[EXP-277](experiments/EXP-277-zero-falloff.md) repeated the comparison
+with a disabled control on 1 January 2027. The preview now stays clear
+at enabled zero and the editor and compiler warn. The saved value and
+the game's renderer are unchanged.
 
 ### F-1063 · Portent's protected roofs lost visible and selectable surfaces in the editor
 

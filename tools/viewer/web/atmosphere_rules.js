@@ -3,7 +3,7 @@
 // its post-process settings, in the export's form (tools/viewer/atmosphere.py). Pure: the map's values with the
 // project's over them, the record tidied to what differs, a look of another map taken, the words and the swatch the
 // Map settings window shows. The compiler holds each value to its member's kind (tools/editor/atmosphere_edits.py).
-import { fogUniforms } from './atmosphere_shader.js';
+import { fogUniforms, zeroFalloff } from './atmosphere_shader.js';
 import { gradePixel, postSettings, postUniforms } from './post_grade.js';
 
 export const SECTIONS = ['fog', 'postProcess'];
@@ -12,7 +12,7 @@ export const SECTIONS = ['fog', 'postProcess'];
 export const FOG_SLIDERS = [
   { key: 'FogDensity', label: 'Density', min: 0, max: 0.5, step: 0.005 },
   { key: 'FogHeight', label: 'Height', min: -1000, max: 4000, step: 50 },
-  { key: 'FogHeightFalloff', label: 'Falloff', min: 0, max: 20, step: 0.5 },
+  { key: 'FogHeightFalloff', label: 'Falloff', min: 0, max: 20, step: 0.1 },
 ];
 export const COLOUR_SLIDERS = [
   { key: 'Scene_Desaturation', label: 'Grey', min: 0, max: 1, step: 0.05 },
@@ -81,6 +81,7 @@ const fixed = (v, digits = 3) => String(Math.round(Number(v) * 10 ** digits) / 1
 /** The fog's values in words: "on, density 0.02, height 1000" or "off". */
 export function fogWords(fog = {}) {
   if (!fog.bEnabled) return 'off';
+  if (zeroFalloff(fog)) return 'on, zero falloff';
   return `on, density ${fixed(fog.FogDensity ?? 0)}, height ${fixed(fog.FogHeight ?? 0, 0)}`;
 }
 /** The colour's values in words: "tint 1.2, 1.2, 1.2 · bloom 0.5", with the grey where there is some. */

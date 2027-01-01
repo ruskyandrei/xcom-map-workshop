@@ -9,6 +9,7 @@
 // sun_rules.js) are marked while the project sets a time: "the hour" where the time set them, "custom" where they
 // were changed here since, which the time then leaves as they are.
 import { ask } from './api.js';
+import { zeroFalloff } from './atmosphere_shader.js';
 import { COLOUR_SLIDERS, FOG_SLIDERS, LIFT, STRENGTH, atmosphereWith, colourHex, colourWords, fogWords, gradeVolumes,
          hexColour, liftOf, lookName, lookRecord, lookSwatch, spreadPicks, tintOf, tintParts, volumesOver,
          withMember } from './atmosphere_rules.js';
@@ -165,6 +166,7 @@ export function createAtmosphereSettings({ $, gizmo, projectsAvailable, changed 
   }
   function words() {
     const v = now();
+    $('mapFogWarning').hidden = !zeroFalloff(v.fog);
     els.fogWords.textContent = fogWords(v.fog);
     els.colourWords.textContent = colourWords(v.postProcess);
     els.changedChip.hidden = !projectAtmosphere;
@@ -177,6 +179,7 @@ export function createAtmosphereSettings({ $, gizmo, projectsAvailable, changed 
     const map = own(), editable = Boolean(map && projectsAvailable());
     for (const el of [els.fogOn, els.away, els.toward, els.tint, els.reset, ...Object.values(sliders).map(s => s.input)]) el.disabled = !editable;
     if (!map) {
+      $('mapFogWarning').hidden = true;
       els.note.textContent = 'This export says nothing of the map\'s fog and colour: open the map again to export it anew.';
       els.looks.replaceChildren(); els.volumes.hidden = true; els.changedChip.hidden = true;
       $('mapLookSummary').textContent = 'Unavailable';

@@ -64,6 +64,12 @@ class AtmosphereEdits:
     def check(self):
         """The project's `atmosphere` checked into the lane: each value held to its member's kind (left out where it
         can't be had), each changed post-process member a volume of the map overrides warned of."""
+        import atmosphere
+        self.read_changes()
+        if atmosphere.zero_falloff(self.c.scene, (self.lane or {}).get('fog', {})):
+            self.c.warn('fog-zero-falloff', atmosphere.ZERO_FALLOFF, record='atmosphere', member='fog.FogHeightFalloff')
+
+    def read_changes(self):
         self.lane = None
         rec = self.c.doc.get('atmosphere')
         if rec is None:

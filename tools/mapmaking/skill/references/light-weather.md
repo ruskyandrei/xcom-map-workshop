@@ -64,9 +64,9 @@ fresh battle with fog of war on. The editor preview cannot show the squad's actu
 - **Read the base's fog when choosing.** A warm sun under a thick dark blue fog (density 0.05) reads as dusk; a thin
   pale haze (about 0.012) reads as day.
 - **Keep height fog falloff positive when fog is on.** In `mapmaker settings show <key>`,
-  check for `fog.FogHeightFalloff` set to zero. If the project inherits it, check Falloff
-  in Map settings under Fog and colour. The preview substitutes a small positive
-  value at zero. The game can handle zero differently across renderers. Use the base map's positive value or try
+  look for `fog-zero-falloff`. Both settings and compile check inherited values.
+  At zero the preview stays clear and the game can handle the value differently
+  across renderers. Use the base map's positive value or try
   `d.fog(FogHeightFalloff=0.5)`. To turn height fog off, use `d.fog(bEnabled=False)`.
   Rebuild and check the landing in a fresh battle with the squad and terrain in view.
 - **The New map's fog is off.** `mapmaker settings show <key>` says so (`fog.bEnabled`, the map's own False): the fog

@@ -1,0 +1,10 @@
+[
+  [{"bEnabled":true,"FogHeightFalloff":0}, {}, true],
+  [{"bEnabled":false,"FogHeightFalloff":0}, {"bEnabled":true}, true],
+  [{"bEnabled":true,"FogHeightFalloff":4}, {"FogHeightFalloff":0}, true],
+  [{"bEnabled":true,"FogHeightFalloff":0}, {"bEnabled":false}, false],
+  [{"bEnabled":true,"FogHeightFalloff":0}, {"FogHeightFalloff":0.2}, false],
+  [{"bEnabled":true,"FogHeightFalloff":0}, {"FogHeightFalloff":0.5}, false],
+  [{"bEnabled":true}, {}, false],
+  [{}, {"FogHeightFalloff":0}, false]
+]

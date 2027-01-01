@@ -2,6 +2,7 @@
 atmosphere_edits.py): held to their members' kinds (tools/viewer/atmosphere_defaults.json), the rest left out; the
 native edit's `atmosphere` lane; a warning where a post-process volume of the map overrides a changed member. A made-up
 scene: no install needed."""
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -20,6 +21,17 @@ def codes(entries):
 
 
 class Atmosphere(unittest.TestCase):
+    def test_zero_falloff_uses_the_effective_fog_without_changing_the_edit(self):
+        cases = HERE.parents[1] / 'viewer' / 'tests' / 'height_fog_cases.json'
+        for own, change, warn in json.loads(cases.read_bytes()):
+            s = scene()
+            s['atmosphere'] = dict(world=dict(fog=own))
+            doc = document([], **({'atmosphere': dict(fog=change)} if change else {}))
+            spec, report = compile_project(doc, s)
+            self.assertEqual(codes(report['warnings']).count('fog-zero-falloff'), int(warn), (own, change))
+            if change:
+                self.assertEqual(native_split(stream_only(spec))[1]['atmosphere']['fog'], change)
+
     def test_rain_cannot_be_silently_ignored_or_added_to_an_existing_map(self):
         for value in (True, False, 1, 'on', None):
             with self.subTest(rain=value):

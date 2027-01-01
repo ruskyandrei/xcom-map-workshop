@@ -33,6 +33,18 @@ OWNERS = {'world': ('Engine', 'Default__WorldInfo', {'fog': 'XComHeightFog', 'po
 SKIPPED = {'DisabledMaterialEffects', 'ColorGradingLUT', 'DOF_BokehTexture'}
 
 
+ZERO_FALLOFF = ('Height fog has zero falloff. The preview stays clear and the game may display fog incorrectly. '
+                'Set Falloff to a positive value such as 0.5, or turn off Height fog.')
+
+
+def zero_falloff(scene, changed):
+    """Check the effective height fog, including inherited fields. Missing values are unknown."""
+    own = ((scene.get('atmosphere') or {}).get('world') or {}).get('fog') or {}
+    enabled = changed.get('bEnabled', own.get('bEnabled'))
+    falloff = changed.get('FogHeightFalloff', own.get('FogHeightFalloff'))
+    return enabled is True and type(falloff) in (int, float) and falloff == 0
+
+
 def plain(p, item):
     """A tagged property's value as JSON: numbers, bools, lists (colours 0 to 1, vectors), names; an object as its
     name (None when none); None for what it can't say."""

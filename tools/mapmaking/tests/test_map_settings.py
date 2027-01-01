@@ -579,6 +579,19 @@ class Classified(fx.Computer):
 
 
 class Shown(fx.Computer):
+    def test_zero_height_fog_falloff_is_reported_in_settings_and_compile(self):
+        ws = self.workspace()
+        stand = pfx.Stand(self, ws)
+        scene = dict(pfx.scene_data(), lightMetadata=dict(version=1, areaMatcher=1), diagnostics=[])
+        pfx.make_map(ws, stand, scene=scene, atmosphere=dict(fog=dict(bEnabled=True, FogHeightFalloff=0)))
+        with stand.serving():
+            for cmd in (['settings', 'show'], ['compile']):
+                code, answer, _ = sf.run_main(*cmd, 'plaza', '--workspace', ws.root)
+                self.assertEqual(code, 0, answer)
+                self.assertEqual([f['code'] for f in answer['findings']].count('fog-zero-falloff'), 1, answer)
+                if cmd[0] == 'settings':
+                    self.assertTrue(answer['data']['atmosphere']['zeroFalloff'])
+
     def test_the_flat_starters_own_time_uses_its_only_static_directional_light(self):
         ws = self.workspace()
         _, base = pfx.make_map(ws, pfx.Stand(self, ws))

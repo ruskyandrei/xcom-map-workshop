@@ -256,6 +256,10 @@ export function createBuildPlay({ $, pendingPaint, actorIndex, findActor, bakeNo
       }
       if (gone.more) text(goneList, 'li', gone.more);
     }
+    const mapWarnings = $('buildMapWarnings'), warnings = stages.compile?.mapWarnings ?? [];
+    mapWarnings.hidden = !warnings.length;
+    mapWarnings.replaceChildren();
+    for (const message of warnings) text(mapWarnings, 'li', message);
     // what the edit does to the missions the variant keeps, by mission: a row shows its object's marker
     const warned = missionWarnings(status), missionList = $('buildMissions');
     missionList.hidden = !warned;

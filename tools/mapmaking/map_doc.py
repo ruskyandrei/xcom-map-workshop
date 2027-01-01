@@ -668,7 +668,9 @@ class Doc:
         document has (FogDensity, about 0.012 for a thin haze to 0.05 for a thick one; FogHeight and FogHeightFalloff;
         FogMaxOpacity from 0 to 1; StartDistance, how far from the camera it starts; LightInscatteringColor and
         OppositeLightColor as [r, g, b, 1] from 0 to 1, OppositeLightBrightness). `mapmaker settings show <key>` lists
-        the values the base map has. A member given as None is taken out: the map's own again. Gives the fog record."""
+        the values the base map has. Use positive falloff for haze, e.g. d.fog(FogHeightFalloff=0.5).
+        At zero the preview stays clear and the game may render incorrectly. Use d.fog(bEnabled=False) to turn it off.
+        A member given as None restores the map's own value. Gives the fog record."""
         return self._atmosphere('fog', members)
 
     def colour(self, **members):

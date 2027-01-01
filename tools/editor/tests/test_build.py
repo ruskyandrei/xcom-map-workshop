@@ -1557,6 +1557,14 @@ class Builds(unittest.TestCase):
                   if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in ('run_tool', '_run')]
         self.assertEqual([name for name, _ in starts], ['tool'], 'a tool started outside Build.tool: %s' % starts)
 
+    def test_fog_and_landing_warnings_are_visible_without_mission_markers(self):
+        self.report['warnings'] = [dict(code='fog-zero-falloff', message='Try a positive falloff.'),
+                                   dict(code='landing-blocked', message='Occupied landing point.'),
+                                   dict(code='spawn-pod-places', message='Lost pod.', mission='Abduction')]
+        stage = next(s for s in self.make(quick=True).run()['stages'] if s['stage'] == 'compile')
+        self.assertEqual(stage['mapWarnings'], ['Try a positive falloff.', 'Occupied landing point.'])
+        self.assertEqual(stage['missionWarnings'], [dict(message='Lost pod.', mission='Abduction')])
+
     def test_a_quick_build_makes_the_edit_in_the_map_without_baking_its_lighting(self):
         self.spec['objects'] = [COPY, HIDE]
         m = self.make(quick=True).run()

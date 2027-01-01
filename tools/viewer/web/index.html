@@ -1496,6 +1496,7 @@
           <div id="mapFogSliders"></div>
           <div class="lookcolours"><label title="The fog's colour looking away from the sun or moon. One undo step"><input id="mapFogAway" type="color"> away from the light<span id="mapFogAwayMark" class="chip timemark" hidden></span></label><label title="The fog's colour looking toward the sun or moon. One undo step"><input id="mapFogToward" type="color"> toward it<span id="mapFogTowardMark" class="chip timemark" hidden></span></label></div>
         </details>
+        <p id="mapFogWarning" class="optionsnote" role="status" hidden>At zero Falloff the preview stays clear and the game may show fog incorrectly. Try 0.5 or turn off Height fog.</p>
         <details id="mapColourFold" class="fold lookfold"><summary><span class="headname">Colour grade</span><span id="mapColourWords" class="foldval"></span></summary>
           <div class="lookcolours"><label title="The colour the whole picture is tinted with. One undo step"><input id="mapTint" type="color"> tint<span id="mapTintMark" class="chip timemark" hidden></span></label></div>
           <div id="mapColourSliders"></div>
@@ -1716,6 +1717,7 @@
         <ol id="buildSteps" class="buildsteps"></ol>
       </details>
       <ul id="buildLeftOut" class="buildleft" hidden></ul>
+      <ul id="buildMapWarnings" class="buildleft" aria-label="Map warnings" hidden></ul>
       <ul id="buildMissions" class="buildleft buildmissions" hidden></ul>
       <details class="fold" id="buildLogs"><summary>Log<span class="foldval">Show details</span></summary>
         <div class="row"><button id="buildLogToggle" type="button">Show the log</button></div>

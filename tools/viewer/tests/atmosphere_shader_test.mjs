@@ -1,6 +1,9 @@
 // The map's height fog as the game draws it (atmosphere_shader.js; game-likeness plan, C2). Run:
 // node tools/viewer/tests/atmosphere_shader_test.mjs
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { zeroFalloff } from '../web/atmosphere_shader.js';
+import { fogWords } from '../web/atmosphere_rules.js';
 import { FOG_PARS, fogAt, fogChunk, fogShared, fogUniforms, fogUniformsNone, setFog, terminatorPower } from '../web/atmosphere_shader.js';
 
 // Dirt Road's fog as the export gives it (every member filled: its own four over Default__WorldInfo's)
@@ -8,6 +11,13 @@ const road = { bEnabled: true, FogDensity: 0.02, FogHeight: 1000, FogHeightFallo
                LightTerminatorAngle: 45, OppositeLightBrightness: 0.2, OppositeLightColor: [0.211765, 0.235294, 0.360784, 1],
                LightInscatteringBrightness: 1, LightInscatteringColor: [0.145098, 0.062745, 0.05098, 1] };
 const u = fogUniforms(road, [0, 0, -1]);
+for (const [own, changes, warn] of JSON.parse(readFileSync(new URL('height_fog_cases.json', import.meta.url)))) {
+  const fog = { ...own, ...changes };
+  assert.equal(zeroFalloff(fog), warn);
+  assert.equal(fogWords(fog).includes('zero falloff'), warn);
+  if (warn) assert.deepEqual(fogUniforms(fog), fogUniformsNone());
+  else if (fog.bEnabled) assert.equal(fogUniforms(fog).fogOn, 1);
+}
 assert.equal(u.fogOn, 1);
 assert.equal(u.fogDensity, 0.02 / 1000);                  // UE3 keeps them a thousand times smaller
 assert.equal(u.fogFalloff, 4 / 1000);

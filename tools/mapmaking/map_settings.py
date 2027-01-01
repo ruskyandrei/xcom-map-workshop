@@ -645,6 +645,9 @@ def settings_of(document, scene):
         for name, value in sorted(members.items()):
             changed.append(dict(member='%s.%s' % (section, name), value=value, own=(world.get(section) or {}).get(name)))
     out['atmosphere'] = dict(members=changed, hour=hour_members(document))
+    import atmosphere
+    if atmosphere.zero_falloff(scene.s, (document.get('atmosphere') or {}).get('fog') or {}):
+        out['atmosphere']['zeroFalloff'] = True
     if 'blankBase' in document:
         out['rain'] = document.get('rain') is True
     import background_sound
@@ -804,6 +807,9 @@ def run_show(args):
     result = Result('settings show', args.key)
     result.revision = document.get('revision')
     result.data.update(s)
+    if s['atmosphere'].get('zeroFalloff'):
+        import atmosphere
+        result.warn('fog-zero-falloff', atmosphere.ZERO_FALLOFF)
     identity_settings.show(result, ws, document)
     result.summary = '\n'.join(settings_lines(s))
     return result
@@ -861,7 +867,8 @@ def add_commands(commands):
     p = commands.leaf('show', run_show, 'Say what the saved project sets, beside the base map\'s own',
                       group='settings', description='Read the saved project and say its time of day, fog and colour, rain, background sound, '
                       'identity, missions, landing zones, spawn rule and Long War Rebalance map info, with the base map\'s own values beside '
-                      'them where its export has them.')
+                      'them where its export has them. Enabled height fog at zero falloff raises fog-zero-falloff, '
+                      'including when the map supplies the value.')
     p.add_argument('key', help='the map\'s key')
     p = commands.leaf('sound', run_sound, 'Choose the map\'s background sound from the editor\'s list, as the Map settings window does',
                       group='settings', description='Set the map\'s background sound bed, the sound its script starts as the level '

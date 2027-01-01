@@ -28,10 +28,13 @@ export function terminatorPower(angle) {
   return Math.log(0.5) / Math.log(Math.min(0.999, Math.max(0.001, base)));
 }
 
+// A zero divisor is renderer-dependent in battle (F-1072). Leave the authored value intact.
+export const zeroFalloff = fog => fog?.bEnabled === true && fog.FogHeightFalloff === 0;
+
 /** The uniforms' values for a map's fog (the export's atmosphere.world.fog: every member filled) and its dominant
  *  light's direction of travel in the game's axes ([x, y, z], or null). No fog where it is off or absent. */
 export function fogUniforms(fog, lightDirection = null) {
-  if (!fog || !fog.bEnabled) return fogUniformsNone();
+  if (!fog || !fog.bEnabled || zeroFalloff(fog)) return fogUniformsNone();
   const scale = (colour, brightness) => linear(colour).map(v => v * (Number(brightness) || 0));
   const d = lightDirection && Math.hypot(...lightDirection) > 0 ? lightDirection.map(v => v / Math.hypot(...lightDirection)) : [0, 0, -1];
   return {

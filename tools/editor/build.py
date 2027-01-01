@@ -1715,7 +1715,11 @@ class Build:
                         if str(w.get('code', '')).startswith(('mission-', 'spawn-', 'landing-exalt'))]
         for row in mission_rows[:LEFT_OUT_SHOWN]:
             self.echo('mission: %s' % row['message'])
+        # These have no mission marker to select. Keep them out of the Kismet group.
+        map_warnings = [w['message'] for w in report.get('warnings') or []
+                        if w.get('code') in ('fog-zero-falloff', 'landing-blocked')]
         self.stage('compile', spec=str(self.spec), nativeCopies=len(self.natives), families=list(self.enable),
+                   **({'mapWarnings': map_warnings[:LEFT_OUT_SHOWN]} if map_warnings else {}),
                    **({'leftOutPieces': self.left_out[:LEFT_OUT_SHOWN]} if self.left_out else {}),
                    **({'missionWarnings': mission_rows[:LEFT_OUT_SHOWN], 'missionWarningCount': len(mission_rows)}
                       if mission_rows else {}),
