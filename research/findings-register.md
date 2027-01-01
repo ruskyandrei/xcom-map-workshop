@@ -5239,6 +5239,12 @@ restored all three stops and both directions of travel in a fresh
 battle's saved links. Check the intermediate stops across a breach.
 An available route to the far side can run around the ship.
 
+[EXP-273](experiments/EXP-273-railway-landed-door.md) reproduced the same
+gap after damaging the landed door in battle. Enabling Floor on the
+intact actor kept the door closed until the mesh swap and gave all three
+tiles their floor afterwards. Fixed in Forest Railway Crash revision 19
+and Forest Railway revision 27. Earlier packs still need the new maps.
+
 ### F-1082 · A full shield in the battle grid can disappear on a flat riverbed
 
 **Verified** (KB-233, 31 December 2026,

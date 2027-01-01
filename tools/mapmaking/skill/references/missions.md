@@ -314,6 +314,11 @@ and check the diff for conflicts. Keep the variant's intended mission and review
     Try `mapmaker tactical route <key> --from 35 4 1 --via 35 5 1 --to 35 6 1 --basis predicted --json`
     in both directions across each lane. Require two ordinary steps through the gap. A route around the hull
     or a jump onto the roof can reach the far side while the opening remains unusable.
+  - **Test the landed version after damage too.** A door that swaps to the same wreck in battle can keep
+    its original Floor setting. If the wreck needs Floor, enable it on the landed door while leaving the
+    door intact. Compare the intact build's floor, cover and routes with the original. The closed panel must
+    still block passage. In a fresh battle, break just the panel, confirm the wreck appears and walk through
+    the opening. The intact build's route check alone cannot tell you what happens after the swap.
   - Leave the crash map's ground skirts out (`SSGroundSkirtA` to `D`): each is a quarter of an earth mound some 1400
     across, and their boxes covered every pod and Meld place round the ship.
   - Scorch planes and flat rubble take walking and cover off: a scorch plane's box otherwise closed 64 tiles
