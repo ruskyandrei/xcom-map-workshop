@@ -27,8 +27,34 @@ def exalt_levels(scene):
     return levels
 
 
+def exalt_layout(scene, doc, level):
+    """A kept EXALT stream takes priority over an added mission's donor (mission_edits.kept_streams)."""
+    listed = doc.get('missions')
+    for i, mission in enumerate(scene.s.get('missions') or []):
+        if listed is not None and dict(record=i) not in listed:
+            continue
+        if (mission.get('kind') or mission.get('type')) in EXALT and level in (mission.get('streams') or []):
+            return 'kept'
+    for kind, donor in (scene.s.get('donors') or {}).items():
+        if kind in EXALT and donor.get('stream') == level and dict(kind=kind) in (listed or []):
+            return 'added'
+    return None
+
+
+def exalt_copies(doc, level):
+    for obj in doc.get('added') or []:
+        source = obj.get('from') or {}
+        if obj.get('kind') in ('dropIn', 'radar') and source.get('level') == 'stream' and source.get('package') == level:
+            yield obj
+
+
 def patches(scene):
     return {name: info for name, info in (scene.s.get('streams') or {}).items() if info.get('kind') == 'lwr'}
+
+
+def exalt_objects(info):
+    landing = {a.get('path') for zone in info.get('landings') or [] for a in zone.get('actors') or []}
+    return [o for o in info.get('missionObjects') or [] if o.get('group') != 'evac' and o.get('actor') not in landing]
 
 
 def parts(info, patch):
@@ -38,9 +64,7 @@ def parts(info, patch):
         for obj in info.get('rebuildSpheres') or []:
             yield obj['actor'], 'area', obj
     else:
-        for obj in info.get('missionObjects') or []:
-            if obj.get('group') == 'evac':
-                continue
+        for obj in exalt_objects(info):
             if obj.get('actorClass') == HOLD and obj.get('box'):
                 yield obj['actor'], 'hold', obj
             elif obj.get('kind') in ACTORS:
@@ -100,10 +124,9 @@ def features(args):
                                    baseMissions=uses,
                                    changes=[dict(id=c.get('id'), action=c.get('action')) for c in script.get('changes') or []])
             else:
-                copies = [dict(target='added:' + o['id'], record=o) for o in doc.get('added') or []
-                          if o.get('kind') in ('dropIn', 'radar') and (o.get('from') or {}).get('package') == level]
-                rows[level] = dict(parts=[], baseMissions=uses, copies=copies, waves=info.get('waveSets'), arrays=sorted(array_sets(info)),
-                                   landing=bool(info.get('landings')))
+                copies = [dict(target='added:' + o['id'], record=o) for o in exalt_copies(doc, level)]
+                rows[level] = dict(parts=[], baseMissions=uses, layout=exalt_layout(scene, doc, level), copies=copies,
+                                   waves=info.get('waveSets'), arrays=sorted(array_sets(info)), landing=bool(info.get('landings')))
         for target, level, kind, obj in targets(scene, patch):
             key = view.base_target(obj['actor'], level, 'stream')
             rows[level]['parts'].append(dict(target=target, kind=kind, original={k: obj[k] for k in
@@ -258,6 +281,33 @@ class FeatureChanges:
                 self.store_record(record, location=to, rotation=turn)
         self.say('Edited ' + c['target'])
 
+    def op_exalt_clear(self, c):
+        if self.scene is None:
+            raise PatchError('Prepare the base map first.', 'no-export')
+        level = c['level']
+        info = exalt_levels(self.scene).get(level)
+        layout = exalt_layout(self.scene, self.doc, level)
+        require(info and layout, 'Choose a selected EXALT level with layout kept or added in mapmaker features <key> exalt --json.')
+        # A kept part needs a deletion. Unplacing a donor part or a hold's linked points takes out their edits.
+        originals = list(parts(info, False))
+        groups = {obj['group'] for _, kind, obj in originals if kind == 'hold' and obj.get('group')}
+        actors = {actor for actor, _, _ in originals}
+        affected = actors | {o['actor'] for o in exalt_objects(info) if o.get('group') in groups}
+        view = self.view()
+        targets = {a: view.base_target(a, level, 'stream') for a in affected}
+        rows = self.doc.setdefault('overrides', [])
+        for target in targets.values():
+            record = view.base_override(target)
+            if record is not None:
+                rows.remove(record)
+        if layout == 'kept':
+            rows.extend(dict(target=targets[a], deleted=True) for a in actors)
+        copies = list(exalt_copies(self.doc, level))
+        for copy in copies:
+            self.delete_item(('added', copy['actor']), False)
+        patch_ops.sort_records(self.doc)
+        self.say('Cleared the %s EXALT layout in %s and removed %d copies.' % (layout, level, len(copies)))
+
     def op_exalt_copy(self, c):
         from stream_edits import array_sets
         level, kind, obj = self.level_target(c)
@@ -289,7 +339,7 @@ class FeatureChanges:
         from stream_edits import TURNS_RANGE, array_sets
         level, kind, obj = self.level_target(c)
         info = exalt_levels(self.scene)[level]
-        members = [o for o in info['missionObjects'] if o.get('group') == obj.get('group')] if obj.get('group') else [obj]
+        members = [o for o in exalt_objects(info) if o.get('group') == obj.get('group')] if obj.get('group') else [obj]
         if 'reset' in c:
             require(c['reset'] and not set(c) & {'size', 'floor', 'values'}, 'Use reset true alone.')
             for other in members:
@@ -410,6 +460,7 @@ def add_commands(commands):
                       'zone assignments, wave sets and script change IDs. The council list gives each optional mission kind, '
                       'original map, level and selection. Use the missions operation and Replace. '
                       'Each EXALT and patch level lists the base map mission '
-                      'records that use it (baseMissions), including records the project omits. Use these targets in patch apply.')
+                      'records that use it (baseMissions), including records the project omits. Use these targets in patch apply. '
+                      'EXALT layout is kept, added or null when unselected. Use exalt-clear on a selected level to start over.')
     p.add_argument('key')
     p.add_argument('kind', nargs='?', choices=('diagonal', 'patches', 'exalt', 'council'))

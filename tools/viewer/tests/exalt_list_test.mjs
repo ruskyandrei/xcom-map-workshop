@@ -3,8 +3,10 @@
 // compiler's minimum says (tools/editor/tests/test_stream_edits.py KeptStages and AddedExalt hold its side), and a hold
 // area's default size. Run: node tools/viewer/tests/exalt_list_test.mjs
 import assert from 'node:assert/strict';
-import { ARRAYS_NEEDED, exaltList, HOLD_HEIGHT, holdAreas, holdTemplate, pointStages, setDestinations, stageKey } from '../web/exalt_list.js';
-import { volumePlace } from '../web/spawns_view.js';
+import { readFileSync } from 'node:fs';
+import { streamEntryOf, streamOverride } from '../web/stream_records.js';
+import { ARRAYS_NEEDED, clearedExalt, unplacedHolds, exaltList, HOLD_HEIGHT, holdAreas, holdTemplate, pointStages, setDestinations, stageKey } from '../web/exalt_list.js';
+import { spawnKey, volumePlace } from '../web/spawns_view.js';
 
 const L = 'TheWorld.PersistentLevel.';
 const obj = (actor, kind, more = {}) => ({ actor: L + actor, kind, location: [0, 0, 40], rotation: [0, 0, 0], ...more });
@@ -91,4 +93,31 @@ const grid = { origin: [-48, -48, -16], size: [96, 96, 64] };
 assert.deepEqual(volumePlace(t, [500, 500, 0], 0, grid, 'tile'), [144, 240, -16, 816, 816, 240]);
 // snap off: its middle on the click, its bottom on the floor
 assert.deepEqual(volumePlace(t, [500, 500, 0], 3, grid, 'off'), [164, 212, 3, 836, 788, 259]);
+// The same level and expectations as mapmaker's exalt-clear operation.
+const fixture = JSON.parse(readFileSync(new URL('./exalt_clear_cases.json', import.meta.url)));
+const { level, stream } = fixture;
+const key = name => spawnKey(stream, L + name);
+const moves = new Map(level.missionObjects.map(o =>
+  [spawnKey(stream, o.actor), { stream, actor: o.actor, location: [48, 48, 64], rotation: [0, 0, 0] }]));
+moves.set(key('Radar_copy1'), { stream, added: { from: L + 'Radar' } });
+moves.set(key('Wave_copy2'), { stream, added: { from: L + 'Wave', stage: {} } });
+moves.set('other', { stream: 'Other', added: { from: L + 'Wave' } });
+moves.set('base', { stream: null, deleted: true });
+const original = structuredClone(moves);
+for (const added of [false, true]) {
+  const now = { stream, level, added }, after = clearedExalt(now, moves);
+  assert.deepEqual(moves, original);
+  assert.equal(clearedExalt(now, after), after);
+  for (const name of fixture.deleted) {
+    const entry = after.get(key(name)), o = level.missionObjects.find(x => x.actor === L + name);
+    if (added) assert.equal(entry, undefined);
+    else {
+      assert.equal(entry.deleted, true);
+      assert.deepEqual(streamEntryOf(stream, o, streamOverride(o, entry), [], true), entry);
+    }
+  }
+  for (const name of [...fixture.reset, 'Radar_copy1', 'Wave_copy2']) assert.ok(!after.has(key(name)));
+  for (const k of [...fixture.kept.map(key), 'other', 'base']) assert.equal(after.get(k), moves.get(k));
+  assert.deepEqual(unplacedHolds({ [stream]: level }, after), new Set(added ? [] : ['Hold', ...fixture.reset].map(key)));
+}
 console.log('exalt_list_test: ok');

@@ -1185,6 +1185,76 @@ class MapFeatures(Editing):
         self.assertEqual(len({r['actor'] for r in api.added}), len(api.added))
         self.assertEqual(rows['dropIn']['location'][2] - rows['radar']['location'][2], 48)
 
+    def test_exalt_clear_matches_the_view_for_kept_and_added_levels(self):
+        import game_scene
+        import map_doc
+        fixture = Path(__file__).resolve().parents[2] / 'viewer' / 'tests' / 'exalt_clear_cases.json'
+        case = json.loads(fixture.read_text(encoding='utf-8'))
+        level, info = case['stream'], case['level']
+        scene = ef.scene_data()
+        scene['missions'][0].update(kind='CaptureAndHold', streams=[level])
+        scene['streams'] = {level: info}
+        scene['donors'] = dict(CaptureAndHold=dict(info, stream=level))
+        edits = [dict(target=dict(level='stream', package=level, actor=o['actor']), location=[48, 48, 64],
+                      rotation=[0, 0, 0]) for o in info['missionObjects']]
+        edits.append(dict(target=dict(level='stream', package='Other', actor=P+'Start'), deleted=True))
+        copies = [dict(id=str(i), actor=P+name+'_copy%d' % i, kind=kind, location=[0, 0, 0], rotation=[0, 0, 0],
+                       **{'from': dict(level='stream', package=package, actor=P+name)})
+                  for i, (name, kind, package) in enumerate([('Radar', 'radar', level), ('Wave', 'dropIn', level),
+                                                           ('Radar', 'radar', 'Other')], 5)]
+        for kept in (True, False):
+            with self.subTest(kept=kept):
+                doc = dict(self.saved, overrides=self.saved['overrides'] + edits, added=self.saved['added'] + copies,
+                           missions=[dict(record=0) if kept else dict(kind='CaptureAndHold')], exaltCleanup=dict(mode='keep'))
+                api = map_doc.Doc(doc, game_scene.Scene(scene), None)
+                api.feature('exalt-clear', level=level)
+                after = api.document()
+                expected = [row for row in doc['overrides'] if row['target']['package'] != level
+                            or patch_ops.short(row['target']['actor']) in case['kept']]
+                if kept:
+                    expected.extend(dict(target=dict(package=level, level='stream', actor=P+name), deleted=True)
+                                    for name in case['deleted'])
+                self.assertCountEqual(after['overrides'], expected)
+                self.assertCountEqual(after['added'], self.saved['added'] + copies[2:])
+                for field in ('missions', 'landingZones', 'exaltCleanup'):
+                    self.assertEqual(after[field], doc[field])
+                api.feature('exalt-clear', level=level)
+                self.assertEqual(api.document(), after)
+                api.feature('exalt', target='stream:%s:Hold' % level, tile=[3, 4, 0])
+                api.feature('exalt', target='stream:%s:Start' % level, tile=[5, 7, 0])
+                placed = {patch_ops.short(r['target']['actor']): r for r in api.document()['overrides']
+                          if r['target']['package'] == level}
+                self.assertIn('box', placed['Hold'])
+                for name in case['reset'] + ['Start']:
+                    self.assertIn('location', placed[name])
+
+    def test_exalt_clear_requires_an_active_level_and_replacement_of_required_parts(self):
+        scene = ef.scene_data()
+        scene['lightMetadata'] = dict(version=1, areaMatcher=True)
+        scene['missions'][0].update(kind='CaptureAndHold', type='CaptureAndHold', label='Data recovery', streams=['Depot_CNH'])
+        scene['streams'] = dict(Depot_CNH=dict(kind='mission', missionObjects=[
+            dict(actor=P+'Agent_0', kind='operative', location=[48, 48, 48], rotation=[0, 0, 0]),
+            dict(actor=P+'Array_0', kind='radar', location=[48, 144, 0], rotation=[0, 0, 0])]))
+        sf.write_scene(self.ws.cache, scene)
+        clear = dict(op='exalt-clear', level='Depot_CNH')
+        self.assertIn('exalt-clear', change_lists.help_text())
+        before = self.now()[1]
+        code, answer = self.apply([dict(op='missions', set=[dict(record=1)]), clear], 'inactive')
+        self.assertNotEqual(code, 0, answer)
+        self.assertEqual(answer['data']['code'], 'feature')
+        code, answer = self.apply([clear], 'incomplete')
+        self.assertNotEqual(code, 0, answer)
+        self.assertIn('mission-exalt-needs', self.codes(answer))
+        self.assertEqual(self.now()[1], before)
+        code, answer = self.apply([clear, dict(op='exalt', target='stream:Depot_CNH:Agent_0', tile=[5, 7, 0])], 'complete')
+        self.assertEqual(code, 0, answer)
+        code, info = self.mm('features', 'depot', 'exalt')
+        self.assertEqual(code, 0, info)
+        layout = info['data']['exalt']['Depot_CNH']
+        self.assertEqual(layout['layout'], 'kept')
+        self.assertIn('location', layout['parts'][0]['edit'])
+        self.assertTrue(layout['parts'][1]['edit']['deleted'])
+
     def test_patch_levels_identify_shared_and_mission_specific_records(self):
         scene = ef.scene_data()
         scene['missions'] = [dict(label='Terror', streams=['shared', 'clean']),

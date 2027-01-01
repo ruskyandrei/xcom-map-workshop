@@ -338,8 +338,52 @@ def police_station(browser, base, open_viewer, errors):
     assert page.evaluate('viewer.pickedSpawn()') is None
     page.locator('#floor button[data-value="all"]').click()
     out['addedFloor'] = added_floor_hold(page, vol)
+    clear_layout(page, reopen=True)
     page.close()
     return out
+
+
+def clear_layout(page, reopen=False):
+    """Clear only the current mission, including copies. A kept objective can be placed again after reopening."""
+    before = page.evaluate('viewer.editState()')
+    listed = page.evaluate('viewer.exaltList()')
+    depth = page.evaluate(DEPTH)
+    open_views(page)
+    if reopen:
+        page.locator('#clearExalt').press('Enter')
+    else:
+        page.locator('#clearExalt').click()
+    assert page.evaluate(DEPTH) == depth + 1
+    cleared = page.evaluate('viewer.editState()')
+    assert page.locator('#clearExalt').is_disabled()
+    assert not any(s['count'] for s in page.evaluate('viewer.exaltList().stages'))
+    assert not any(s['marked'] or s['model'] for s in spawns(page)
+                   if s['stream'] == listed['stream'] and s['kind'] in EXALT_KINDS - {'evac'})
+    assert not [a for a in cleared['added'] if a.get('from', {}).get('package') == listed['stream']]
+    for key in ('missions', 'landingZones', 'exaltCleanup'):
+        assert cleared.get(key) == before.get(key)
+    if listed['added']:
+        assert not stream_overrides(page)
+    else:
+        assert not page.locator('#exaltShowDeleted').is_checked()
+        assert all(o['deleted'] for o in stream_overrides(page))
+    page.keyboard.press('Control+z')  # Undo immediately, without moving focus first.
+    assert page.evaluate('viewer.editState()') == before
+    assert page.evaluate('viewer.exaltList()') == listed
+    if not reopen:
+        return
+    keys(page, 'Control+y')
+    page.evaluate('async () => { await viewer.applyState(viewer.editState()); viewer.setExaltShown(true); }')
+    assert page.evaluate('viewer.editState()') == cleared
+    assert not any(s['marked'] or s['model'] for s in spawns(page) if s['kind'] == 'capturePoint')
+    for part in ('hold:1', 'operative'):
+        open_views(page)
+        row = page.locator(f'#exaltFlyout [data-part="{part}"]')
+        row.get_by_role('button', name='Place', exact=True).click()
+        page.mouse.move(700, 500)
+        page.evaluate('viewer.placeSpawn(innerWidth / 2, innerHeight / 2)')
+        assert next(p for p in page.evaluate('viewer.exaltList().parts') if p['id'] == part)['ok']
+    assert any(s['model'] for s in spawns(page) if s['role'] == 'captured')
 
 
 def added_floor_hold(page, vol):
@@ -481,7 +525,11 @@ def liquor_store(browser, base, open_viewer, errors):
     page.evaluate('k => viewer.pickSpawn(k)', arr['key'])
     keys(page, 'Delete')
     assert [o.get('deleted') for o in stream_overrides(page)] == [True], stream_overrides(page)
-    assert entry(page, arr['key'])['marked'] and entry(page, arr['key'])['deleted']
+    assert not entry(page, arr['key'])['marked'] and entry(page, arr['key'])['deleted']
+    open_views(page)
+    page.locator('#exaltShowDeleted').check()
+    assert entry(page, arr['key'])['marked']
+    page.mouse.move(700, 500)
     page.evaluate('k => viewer.pickSpawn(k)', arr['key'])
     page.locator('#spawnEdit button', has_text='Restore').click()
     assert not stream_overrides(page), stream_overrides(page)
@@ -504,6 +552,7 @@ def liquor_store(browser, base, open_viewer, errors):
     keys(page, 'Control+d')
     added = page.evaluate('viewer.editState().added')
     assert sorted(a['kind'] for a in added) == ['dropIn', 'radar'] and next(a for a in added if a['kind'] == 'dropIn')['stage'], added
+    clear_layout(page)
     keys(page, 'Control+z')
     # the tile grid round the picked array's model, as round a piece selected; out of the EXALT view its model stays
     # drawn, as a piece is, and a click on it in the normal view picks it, its arrows and panel shown, the grid round
@@ -791,6 +840,7 @@ def added_kind(browser, base, open_viewer, errors):
     moved = next(a for a in page.evaluate('viewer.editState().added') if a['actor'] == point)
     assert moved['stage'] == {'system': last.split('|')[0], 'set': int(last.split('|')[1])}, moved
     keys(page, 'Control+z')
+    clear_layout(page)
     out['placed'] = listed['missing']
     page.close()
     out['holds'] = added_holds(browser, base, open_viewer, errors)

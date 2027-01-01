@@ -1344,6 +1344,10 @@ body.tactical .buildrail .buildfly { display: none; }
    nothing), and the words of its panel and of the piece panel's Long War patch section: a change's sentence, its
    author's comment in quotes, what it touches, and the warning of rule 9. */
 #patchesFlyout, #exaltFlyout { width: 380px; white-space: normal; }
+/* The mission layout action and its marker filter share a row above scenery cleanup. */
+#exaltFlyout > .row { justify-content: space-between; margin: 5px 0 8px; }
+#exaltFlyout > .row button { display: inline-flex; gap: 5px; width: auto; height: 27px; align-items: center; }
+#exaltFlyout > .row .check { margin: 0; }
 #exaltFlyout .exaltlist { gap: 4px; border: 0; background: none; }
 #exaltFlyout .exaltrow { min-height: 31px; border: 1px solid var(--line); border-radius: 5px; }
 #exaltFlyout .exaltrow > button { min-width: 27px; height: 25px; }
@@ -2270,10 +2274,10 @@ body:has(.directmaterial:not([hidden])) [data-inspector] { visibility: hidden; }
 #mapMenu .menufoot button { flex: 1; text-align: center; }
 #mapMenu .mapclear { justify-content: flex-end; padding-top: 9px; margin-top: 8px; border-top: 1px solid var(--line); }
 #mapMenu .mapclear button { display: flex; align-items: center; gap: 6px; }
-:is(#mapMenu, #mapPictureForm, #mapForm, #clearMapForm) button.danger {
+:is(#mapMenu, #mapPictureForm, #mapForm, #clearMapForm, #exaltFlyout) button.danger {
   margin-left: 0; color: var(--ember-text); background: var(--ember-bg); border: 1px solid var(--ember-line);
 }
-:is(#mapMenu, #mapPictureForm, #mapForm, #clearMapForm) button.danger:enabled:hover { border-color: var(--ember); }
+:is(#mapMenu, #mapPictureForm, #mapForm, #clearMapForm, #exaltFlyout) button.danger:enabled:hover { border-color: var(--ember); }
 
 /* Open and Save keep the query or destination above the scrollable results. */
 #fileForm { width: 554px; }

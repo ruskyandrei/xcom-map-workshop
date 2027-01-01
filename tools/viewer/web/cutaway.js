@@ -97,7 +97,7 @@ export function createCutaway({ $, cleanupGhostly, cleanupHidden, allBuildings, 
       // place (T-S6: sun_wiring.js draws the chosen dome)
       const gone = Boolean(removed?.has(obj.actor)) && !isStream(obj);
       root.visible = (!obj.hidden || helper) && (!obj.environment || ($('lighting').value === 'game' && !root.userData.skyReplaced))
-        && !root.userData.deleted && shownStream
+        && !root.userData.deleted && !root.userData.unplacedHold && shownStream
         && !(gone && !ghosts)
         && !offLevel(obj) && !(movedLanding?.has(obj.actor));
       // Pieces the user added always count as part of the playable scene, whatever their source's layer.

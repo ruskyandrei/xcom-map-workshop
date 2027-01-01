@@ -804,7 +804,7 @@ const { arrayTemplate, boxEdit, boxEdited, capturePointAt, deletedMoves, exaltMo
         spawnClick, spawnCopyRecords, spawnDeleted, spawnEntry, spawnFamilyBuilds, spawnLayer, spawnMovable,
         spawnPanel, spawnsAvailable, spawnsShown, startSpawnPlacing, stopSpawnPlacing, streamObjects, syncSpawnFilters,
         syncSpawnRule, TURNED_KINDS, mirrorSpawn } = createSpawnsWiring({
-  $, boxEdgeAt, buildRoot, camera, controls, flashHint, floorStays, gizmo, groundHeight, headerMission, headerMissions,
+  $, boxEdgeAt, buildRoot, camera, controls, cutaway: () => cutaway(), flashHint, floorStays, gizmo, groundHeight, headerMission, headerMissions,
   movedMatrix, pick, projectsAvailable, rayAt, renderer, restingHint, setLightsShown, tileCorner, world,
   // (made further down: called through, since they are not made yet while this runs)
   select: (id, add, keep) => select(id, add, keep), lightButton: () => lightButton(),
@@ -837,7 +837,7 @@ const { cleanupFlyout, cleanupGhostly, cleanupHidden } = createCleanupWiring({ $
 // the selection, whose functions it is given (its hold tiles' layer is made as the page loads, after the spawn markers').
 const { exaltHidden, exaltOn, exaltPlace, exaltSection, exaltServed, holdBoxWords, holdTilesOf, listNow: exaltListNow, markersDrawn,
         pickWaveSet, pointColours, setExaltShown, startExaltPlacing, syncExaltRow } = createExaltWiring({
-  $, cleanupFlyout, arrayTemplate, copySpawn, deleteSpawn, editLevel, flashHint, gizmo, headerMissions, pickSpawns, placedLevel, placeHit,
+  $, cleanupFlyout, refreshSpawnMarkers, arrayTemplate, copySpawn, deleteSpawn, editLevel, flashHint, gizmo, headerMissions, pickSpawns, placedLevel, placeHit,
   currentFloors: () => currentFloors(), spawnPanel,
   placeMissionGizmo, projectsAvailable, renderer, restingHint, sequenceNow, setMissionMoves, setPickedSpawn, setSpawnsShown, shownSpawns,
   spawnAt, spawnBoxNow, spawnDeleted, spawnDonor, spawnEntry, startSpawnPlacing, stopSpawnPlacing, streamObjects, world,

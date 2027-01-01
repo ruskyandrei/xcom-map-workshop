@@ -100,11 +100,15 @@ export function entryPlaces(o, entry) {
   return 'box' in r || 'location' in r;
 }
 /** A saved override's edit of level object `o`, or null where the page doesn't take it (it is carried and saved back
- * unchanged): a delete of an array alone; else a whole place, a box (a capture volume's), values of the object's keys
+ * unchanged): a delete of an array, point or cleared EXALT objective; else a whole place, a box (a capture volume's), values of the object's keys
  * that the compiler takes (an array's number among `numbers`, its level's sets), or a mix of them. */
-export function streamEntryOf(stream, o, record, numbers = []) {
+export function streamEntryOf(stream, o, record, numbers = [], exalt = false) {
   const keys = Object.keys(record);
-  if (record.deleted === true) return deletable(o) && keys.every(k => ['target', 'deleted'].includes(k)) ? streamEntry(stream, o, null, { deleted: true }) : null;
+  if (record.deleted === true) {
+    // Clear EXALT can leave required parts unplaced. They still cannot be deleted individually.
+    const allowed = deletable(o) || (exalt && (o.kind === 'operative' || sizedByBox(o)));
+    return allowed && keys.every(k => ['target', 'deleted'].includes(k)) ? streamEntry(stream, o, null, { deleted: true }) : null;
+  }
   if (keys.some(k => !['target', 'location', 'rotation', 'box', 'values'].includes(k))) return null;
   const placed = record.location !== undefined || record.rotation !== undefined;
   if (placed && !(finite3(record.location) && whole3(record.rotation))) return null;

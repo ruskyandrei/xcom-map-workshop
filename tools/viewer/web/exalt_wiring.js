@@ -32,15 +32,15 @@ import { EARLY_CAPTURE, EXALT_KINDS, exaltKind, kindKey, servesExalt, stageColou
          stageWords } from './missions.js';
 import { addPlace, boxMiddle, boxWords, donorTemplate, EXALT_PART_KINDS, exaltStreams, HOLD_TINTS, levelOf, recordBox, spawnKey,
          volumePlace } from './spawns_view.js';
-import { addedPoint, arrayNumbers, arraySet, entryPlaces, holdTiles, pastBorder, sizedByBox, standingTiles, TURNS_RANGE } from './stream_records.js';
-import { exaltList, holdAreas, holdTemplate, pointStages, setDestinations } from './exalt_list.js';
+import { addedPoint, arrayNumbers, arraySet, deletable, entryPlaces, holdTiles, pastBorder, sizedByBox, standingTiles, TURNS_RANGE } from './stream_records.js';
+import { clearedExalt, exaltList, holdAreas, holdTemplate, pointStages, setDestinations } from './exalt_list.js';
 import { uuid, zoneLevels } from './project.js';
 import { plural, short, text } from './dom_words.js';
 import { floorQuad, tileGridOf } from './view_layout.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
-export function createExaltWiring({ $, cleanupFlyout, arrayTemplate, currentFloors, spawnPanel, copySpawn, deleteSpawn, editLevel, flashHint, gizmo, groundAt, headerMissions,
+export function createExaltWiring({ $, cleanupFlyout, refreshSpawnMarkers, arrayTemplate, currentFloors, spawnPanel, copySpawn, deleteSpawn, editLevel, flashHint, gizmo, groundAt, headerMissions,
                                     lightButton, numberField, pickSpawns, pickZone, placedLevel, placeHit, placeLevelLanding,
                                     placeMissionGizmo, projectsAvailable, renderer, restingHint, sequenceNow, setMissionMoves,
                                     setPickedSpawn, setSpawnsShown, setZonesShown, shownSpawns, spawnBoxNow, spawnAt,
@@ -113,6 +113,42 @@ export function createExaltWiring({ $, cleanupFlyout, arrayTemplate, currentFloo
   };
   const swatch = (row, colour) => { const s = text(row, 'span', '', 'exaltswatch'); s.style.background = colour; return s; };
   const missionLabel = now => headerMissions().find(m => m.value === missionPickValue)?.label ?? (now.added ? 'The added mission' : now.stream);
+  // Deleted originals can be picked for Restore. The switch is local to this view and never
+  // changes the Spawns filters or the project. A clear always starts with an unobstructed layout.
+  let showDeleted = false;
+  function layoutControls(box, now) {
+    const row = text(box, 'div', '', 'row');
+    const clear = button(row, 'Clear EXALT', 'Clear this mission’s hold areas, operative start, radar arrays and reinforcement points. Keep the landing and evac. Ctrl+Z undoes the whole clear.', event => {
+      const before = missionMoves, after = clearedExalt(now, before);
+      if (after === before) return;
+      const redo = () => {
+        stopSpawnPlacing();
+        showDeleted = false;
+        setPickedWaveSet(null);
+        setMissionMoves(after);
+      };
+      gizmo.record({ label: 'Clear EXALT', redo, undo: () => setMissionMoves(before) });
+      flashHint('EXALT layout cleared · Landing and evac kept · Place the missing parts before building · Ctrl+Z to undo');
+      if (!event.detail) box.querySelector('[data-part] button:last-child')?.focus({ preventScroll: true });
+    });
+    clear.id = 'clearExalt'; clear.className = 'danger'; clear.prepend(icon('i-trash'));
+    clear.disabled = clearedExalt(now, missionMoves) === missionMoves;
+    if (clear.disabled) clear.title = 'This mission has no EXALT parts left to clear';
+    if (now.added) return;
+    const count = (now.level.missionObjects ?? []).filter(o => deletable(o) && moveOf(now.stream, o.actor)?.deleted).length;
+    const label = text(row, 'label', '', 'check');
+    label.title = 'Show deleted radar arrays and reinforcement points in this view. Pick one to restore it.';
+    const tick = text(label, 'input', '');
+    tick.id = 'exaltShowDeleted'; tick.type = 'checkbox'; tick.checked = showDeleted;
+    label.append('Show deleted (' + count + ')');
+    tick.onchange = () => {
+      const keyboard = tick.matches(':focus-visible');
+      showDeleted = tick.checked;
+      refreshSpawnMarkers(); placeMissionGizmo();
+      if (keyboard) $('exaltShowDeleted')?.focus({ preventScroll: true });
+    };
+  }
+
   function renderFlyout() {
     const box = $('exaltFlyout');
     if (!box) return;
@@ -127,7 +163,7 @@ export function createExaltWiring({ $, cleanupFlyout, arrayTemplate, currentFloo
     if (now.missing) count.prepend(icon('i-warn'));
     count.title = now.missing ? 'The Build needs every part placed and a point in each stage: it refuses the project until they are'
       : 'Every part it needs is placed, and each stage has a point';
-    if (edit) cleanupFlyout(box);
+    if (edit) { layoutControls(box, now); cleanupFlyout(box); }
     text(box, 'div', 'Needed', 'exaltsect');
     const parts = text(box, 'div', '', 'exaltlist');
     parts.setAttribute('role', 'list');
@@ -150,6 +186,10 @@ export function createExaltWiring({ $, cleanupFlyout, arrayTemplate, currentFloo
     swatch(row, p.colour);
     text(row, 'span', p.label, 'exaltname');
     text(row, 'span', p.state, `tickval${p.ok || p.optional ? '' : ' warn'}`);
+    if (edit && p.state === 'deleted') {
+      button(row, 'Restore', 'Back as the map has it', () =>
+        editLevel(p.actors.map(a => [now.stream, a, { deleted: false }]), p.label + ' restored'));
+    }
     const act = edit ? partAction(now, p) : null;
     if (act) {
       const b = text(row, 'button', act.label);
@@ -160,13 +200,10 @@ export function createExaltWiring({ $, cleanupFlyout, arrayTemplate, currentFloo
     if (p.id === 'landing' && p.ok && now.zone) { row.classList.add('pick'); row.onclick = () => pickZone(now.zone.id); }
     else if (keys.length && p.ok) { row.classList.add('pick'); row.onclick = () => pickSpawns(keys, keys[0]); }
   }
-  // what a part's button does: Place one not placed, Add an array, Restore one the project deletes; none for one placed
+  // Place a missing part or add an array. A deleted original also has Restore in its row.
   function partAction(now, p) {
     if (p.id === 'arrays') return { label: 'Add', title: 'A new radar array: click the tile it is to stand on (the Add panel\'s Radar array)', run: () => startSpawnPlacing('radar') };
     if (p.ok) return null;
-    if (p.state === 'deleted') {
-      return { label: 'Restore', title: 'Back as the map has it', run: () => editLevel(p.actors.map(a => [now.stream, a, { deleted: false }]), `${p.label} restored`) };
-    }
     if (p.id === 'landing') {
       return { label: 'Place', title: 'Ticks the mission on the landing zone of the map\'s landing 1 (else the first normal or inside zone) and opens the Landing zones view, where the zone is moved or another ticked', run: () => placeLevelLanding(now.stream) };
     }
@@ -261,7 +298,9 @@ export function createExaltWiring({ $, cleanupFlyout, arrayTemplate, currentFloo
       const from = spawnAt(e), away = e.layer === 'donor' && !entryPlaces(o, moveOf(stream, o.actor));
       const { template, floor } = away ? donorTemplate(o, from, data?.tileGrid) : { template: { ...o, location: from }, floor: groundAt(from[0], from[1], from[2] + 64) };
       const place0 = addPlace(template, at, null, null), to = addPlace(template, at, groundAt(place0[0], place0[1], at[2] + 64), floor);
-      after = placedLevel(stream, o.actor, { delta: [0, 1, 2].map(i => to[i] - from[i]) });
+      const reset = new Map(before);
+      reset.delete(k);
+      after = placedLevel(stream, o.actor, { delta: [0, 1, 2].map(i => to[i] - from[i]) }, reset);
     }
     if (placing.exalt === 'hold') gizmo.record({ label: 'Place hold area', redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
     else gizmo.record({ label: 'Place operative start', redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
@@ -296,6 +335,8 @@ export function createExaltWiring({ $, cleanupFlyout, arrayTemplate, currentFloo
    * stands where its own map has it): a donor's hold area, array, operative's point or reinforcement point whose group
    * the project does not move, and the evac while no zone stands for its landing. */
   function exaltHidden(e) {
+    if (e?.layer === 'stream' && spawnDeleted(e) && exaltStreams(data).has(e.stream))
+      return !exaltOn() || !showDeleted || !deletable(e.record);
     if (e?.layer !== 'donor' || !EXALT_KINDS.includes(e.donor) || !EXALT_PART_KINDS.includes(e.record.kind)) return false;
     if (e.record.kind === 'evac') return !zoneState().zones.some(z => zoneLevels(z).includes(e.stream));
     const members = e.record.group ? streamObjects(e.stream).filter(o => o.group === e.record.group) : [e.record];

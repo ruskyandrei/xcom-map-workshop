@@ -1,0 +1,21 @@
+{
+  "stream": "Test_CNH",
+  "level": {
+    "kind": "mission",
+    "landings": [{"actors": [{"path": "TheWorld.PersistentLevel.Landing"}]}],
+    "missionObjects": [
+      {"actor": "TheWorld.PersistentLevel.Hold", "kind": "capturePoint", "actorClass": "XComCapturePointVolume", "group": "capture:Hold", "role": "volume", "box": {"min": [0,0,0], "max": [384,576,256]}, "location": [192,288,128]},
+      {"actor": "TheWorld.PersistentLevel.Relay", "kind": "capturePoint", "group": "capture:Hold", "role": "captured", "location": [96,96,0]},
+      {"actor": "TheWorld.PersistentLevel.Camera", "kind": "point", "group": "capture:Hold", "role": "camera", "location": [96,96,64]},
+      {"actor": "TheWorld.PersistentLevel.Start", "kind": "operative", "location": [0,0,0]},
+      {"actor": "TheWorld.PersistentLevel.Radar", "kind": "radar", "location": [192,0,0]},
+      {"actor": "TheWorld.PersistentLevel.Wave", "kind": "dropIn", "location": [0,192,0]},
+      {"actor": "TheWorld.PersistentLevel.Evac", "kind": "dropIn", "group": "evac", "role": "marker", "location": [0,96,0]},
+      {"actor": "TheWorld.PersistentLevel.Landing", "kind": "dropIn", "location": [0,384,0]},
+      {"actor": "TheWorld.PersistentLevel.Pod", "kind": "pod", "location": [384,0,0]}
+    ]
+  },
+  "deleted": ["Hold", "Start", "Radar", "Wave"],
+  "reset": ["Relay", "Camera"],
+  "kept": ["Evac", "Landing", "Pod"]
+}

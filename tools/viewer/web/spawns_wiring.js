@@ -54,7 +54,7 @@ import { addFacingPointer, addPlace, addTemplate, baseEditWords, donorTemplate, 
          spawnMoveWords, spawnNamed, spawnOverride, spawnRecords, titleOf, volumePasteDelta, volumePlace } from './spawns_view.js';
 import { addedArray, addedPoint, addedRecord, arrayNumbers, heldMove, isCapturePoint, movedAdded, sizedByBox, streamEntry,
          streamOverride } from './stream_records.js';
-import { pointStages, setDestinations } from './exalt_list.js';
+import { pointStages, setDestinations, unplacedHolds } from './exalt_list.js';
 import { follow, landingUsed } from './spawns.js';
 import { forget, recall, remember } from './storage.js';
 import { plural, short, text } from './dom_words.js';
@@ -66,7 +66,7 @@ import { createViewGizmo } from './view_gizmo.js';
 import { createExaltModels } from './exalt_models.js';
 import { stepsOf } from './snap_steps.js';
 
-export function createSpawnsWiring({ $, boxEdgeAt, buildRoot, camera, controls, copyPicks, exaltHidden, exaltPlace, exaltSection, flashHint, floorStays, gizmo,
+export function createSpawnsWiring({ $, boxEdgeAt, buildRoot, camera, controls, copyPicks, cutaway, exaltHidden, exaltPlace, exaltSection, flashHint, floorStays, gizmo,
                                     groundAt, groundHeight, headerMission, headerMissions, lightButton, markersDrawn,
                                     mirrorPicks, movedMatrix, numberField, pick, picksClip, picksPanel, pickZone, pointColours,
                                     projectsAvailable, rayAt, renderer, restingHint, select, setEffectsShown,
@@ -273,16 +273,24 @@ export function createSpawnsWiring({ $, boxEdgeAt, buildRoot, camera, controls, 
     for (const root of roots.values()) {
       const s = root.userData.source;
       if (!isStream(s)) continue;
-      const m = moves.get(missionKey(s.stream ?? s.sourcePackage, s.actor));
+      const key = missionKey(s.stream ?? s.sourcePackage, s.actor);
+      root.userData.unplacedHold = hiddenHolds.has(key);
+      const m = moves.get(key);
       if (!m && !root.userData.streamMoved) continue;
       root.matrix.copy(m ? movedMatrix(s, m.location, m.rotation) : new THREE.Matrix4().fromArray(s.matrix));
       root.matrixWorldNeedsUpdate = true;
       root.userData.streamMoved = Boolean(m);
     }
   }
+  let hiddenHolds = new Set();
   function setMissionMoves(next) {
     setMissionMovesValue(next); setMissionDragView(null);
-    placeStreamRoots(); refreshSpawnMarkers(); placeMissionGizmo();
+    const hidden = unplacedHolds(data?.streams, next);
+    const changed = hidden.size !== hiddenHolds.size || [...hidden].some(k => !hiddenHolds.has(k));
+    hiddenHolds = hidden;
+    placeStreamRoots();
+    if (changed) cutaway();
+    refreshSpawnMarkers(); placeMissionGizmo();
   }
   // The edits with a base spawn point's changed (spawns_view.js editSpawn: delta, turn, spawn values).
   function editedSpawns(actor, change, from = missionMoves) {
@@ -562,7 +570,9 @@ export function createSpawnsWiring({ $, boxEdgeAt, buildRoot, camera, controls, 
     const before = new Map(missionMoves);
     if (levelArray(e)) gizmo.record({ label: 'Delete array', redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
     else gizmo.record({ label: 'Delete spawn point', redo: () => setMissionMoves(after), undo: () => setMissionMoves(before) });
-    flashHint(e.layer === 'added' ? 'The added array taken away' : levelArray(e) ? 'Deleted · the Build takes it out of the variant\'s copy of the level; Ctrl+Z brings it back'
+    flashHint(e.layer === 'added' ? 'Added ' + (levelPoint(e) ? 'reinforcement point' : 'array') + ' removed'
+      : levelPart(e) && e.layer === 'donor' ? 'Off the map · Ctrl+Z to undo'
+      : levelPart(e) ? 'Deleted · Use Show deleted in EXALT to restore it, or Ctrl+Z to undo'
       : e.layer === 'copy' ? 'Copy taken away' : spawnNamed(e.record) ? 'Deleted · something names it, so the Build keeps it and warns' : 'Deleted · the Build takes it out of the level\'s list');
     return true;
   }
@@ -744,15 +754,15 @@ export function createSpawnsWiring({ $, boxEdgeAt, buildRoot, camera, controls, 
     // (a halo's geometry is three.js's one for every sprite: only its material is the marker's own)
     for (const child of [...spawnLayer.children]) { child.traverse(o => (o.isSprite ? o.material.dispose() : o.geometry?.dispose())); spawnLayer.remove(child); }
     setSpawnEntriesNow(spawnsAvailable() ? [...spawnRecords(data, streamSet, spawnDonor(), patchOff), ...copyEntries()] : []);
-    // (the EXALT view shows an EXALT level's parts alone, a deleted array pale among them; the Spawns view the rest,
+    // (the EXALT view shows an EXALT level's parts alone, deleted markers by its own switch; the Spawns view the rest,
     // and the normal view's switch both views' markers, a deleted base point only with the flyout's Deleted points
     // switch on)
     const exalt = exaltStreams(data);
     // (an added EXALT mission's parts are drawn once placed: exaltHidden, the EXALT stages plan D2)
     const shown = (spawnsOn && spawnsMode === 'exalt' ? shownEntries(spawnEntriesNow, { deleted: true }).filter(e => exaltPart(e, exalt))
-      : shownEntries(spawnEntriesNow, spawnFilters, spawnDeleted).filter(e => !spawnsOn || !exaltPart(e, exalt))).filter(e => !exaltHidden(e));
+      : shownEntries(spawnEntriesNow, spawnFilters, spawnDeleted).filter(e => !spawnsOn || !exaltPart(e, exalt))).filter(e => !hiddenHolds.has(e.key) && !exaltHidden(e));
     shownNow = shown;
-    modelsNow = spawnEntriesNow.filter(e => modelled(e) && exaltPart(e, exalt) && !exaltHidden(e) && !spawnDeleted(e));
+    modelsNow = spawnEntriesNow.filter(e => modelled(e) && exaltPart(e, exalt) && !hiddenHolds.has(e.key) && !exaltHidden(e) && !spawnDeleted(e));
     // (another mission's, or a family hidden, or the other view's: let go; an EXALT part's model stays picked in the
     // normal view)
     const keep = spawnPicks.filter(k => shown.some(e => e.key === k) || (normalView() && modelsNow.some(e => e.key === k)));

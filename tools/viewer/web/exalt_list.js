@@ -11,6 +11,8 @@
 //   points the game's own levels usually give such a stage; a stage with none needs one.
 // Pure: exalt_wiring.js draws it and wires its buttons (exalt_list_test.mjs).
 import { STAGE_USUAL, stageColour, stageOrder, stagePlain, stageType, stageUnits, stageWhen, stageWords } from './missions.js';
+import { spawnKey } from './spawns_view.js';
+import { deletable, sizedByBox, streamEntry } from './stream_records.js';
 import { short } from './dom_words.js';
 
 // arrays a covert extraction needs (stream_edits.ARRAYS_NEEDED): one Build plays under both Long War (three switched on)
@@ -95,6 +97,38 @@ export function exaltList({ level, kind, added = false, placed = () => false, de
   const missing = parts.filter(p => !p.ok && !p.optional).length + stages.filter(s => !s.ok).length;
   return { parts, stages, missing };
 }
+// Clear one mission layout. A kept level needs explicit deletes, a donor simply loses placements.
+// A hold's volume owns its group. Only the volume gets a delete, so Place can bring the group back
+// together and the Build's existing required-part check guards the unfinished layout.
+export function clearedExalt({ stream, level, added }, moves) {
+  const after = new Map(moves), objects = level.missionObjects ?? [];
+  const landing = new Set((level.landings ?? []).flatMap(l => (l.actors ?? []).map(a => a.path)));
+  const groups = new Set(holdAreas(level).map(o => o.group).filter(Boolean));
+  for (const [key, m] of moves) if (m.stream === stream && m.added) after.delete(key);
+  for (const o of objects) {
+    if (o.group === 'evac' || landing.has(o.actor)) continue;
+    const key = spawnKey(stream, o.actor);
+    if (deletable(o) || sizedByBox(o) || o.kind === 'operative') {
+      if (added) after.delete(key);
+      else if (!after.get(key)?.deleted) after.set(key, streamEntry(stream, o, null, { deleted: true }));
+    } else if (groups.has(o.group)) after.delete(key);
+  }
+  return after.size === moves.size && [...after].every(([k, v]) => moves.get(k) === v) ? moves : after;
+}
+
+// A kept hold's capture point is also a streamed mesh. Hide it along with the volume and camera.
+export function unplacedHolds(streams, moves) {
+  const hidden = new Set();
+  for (const [stream, level] of Object.entries(streams ?? {})) {
+    for (const o of holdAreas(level)) {
+      if (!moves.get(spawnKey(stream, o.actor))?.deleted) continue;
+      hidden.add(spawnKey(stream, o.actor));
+      if (o.group) for (const m of level.missionObjects) if (m.group === o.group) hidden.add(spawnKey(stream, m.actor));
+    }
+  }
+  return hidden;
+}
+
 // a hold area's own size in tiles across: "7 by 6 tiles"
 function tilesWords(o) {
   const b = o.box, t = k => Math.round((b.max[k] - b.min[k]) / 96 * 10) / 10;

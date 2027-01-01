@@ -404,6 +404,10 @@ OPERATIONS = {
                              ('ref', 'ref', 'a name for the new copy'), ('stage', 'object', 'drop-in {system, set} from features'),
                              ('array', 'number', 'radar array number from features')],
                             required=('target', 'tile'), one_of=[('stage', 'array')]),
+    'exalt-clear': Operation('8', 'Clear hold areas, operative starts, radars and reinforcements on one selected EXALT '
+                             'level. Keep its landing, evac and cleanup. Place required parts again in this change list.',
+                             [('level', 'text', 'level name with layout kept or added in mapmaker features <key> exalt --json')],
+                             required=('level',)),
     'exalt-cleanup': Operation('8', 'Set the EXALT dressing policy and actor exceptions.',
                                [('mode', 'text', 'game or keep'), ('actors', 'object', 'full actor paths to keep, remove or null to reset')]),
     'patch-level': Operation('8', 'Change switches on one Long War patch level. Other switches stay as saved.',

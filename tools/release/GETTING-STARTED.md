@@ -511,6 +511,12 @@ records are out of rotation.
     its Install.cmd puts into any other install the classic way;
   - supported mission objects moved as a group
   - edits to Long War patch levels in **Patches** (Shift+P), including hidden cover and ladders.
+- To start over on one mission, select it in the header and open **Views > EXALT** (Shift+T).
+  **Clear EXALT** removes hold areas, the operative's start, radar arrays and reinforcement points,
+  including copies. The landing, evac and scenery settings stay. **Ctrl+Z** undoes the whole clear.
+  Use **Place**, **Add** and **+** to rebuild the layout before building. On an original mission,
+  **Restore** brings back a hold or start. Tick **Show deleted** to pick and restore original arrays
+  and reinforcement points.
 - **Mission scenery** can be inspected. Use **Spawns** or **EXALT** to move supported mission objects.
 
 ## Known limits

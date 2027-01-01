@@ -31,7 +31,7 @@ import { deletedPart } from './project_open.js';
 import { isOriginalPlane, memberKey, PATCH_ID, pruneGroups, sizeOrNull, sortState, targetKey, tidyArea, tidyLandingZone, tidyPatches, validArea, validBuilding, validLandingZone,
          validPicture, validPrefabMark, validStage, stateKey } from './project.js';
 import { areaKey } from './patch_rules.js';
-import { NEW_VOLUME, SPAWN_COPY_KINDS, copyEntryOf, levelOf, spawnEntryOf, spawnKey } from './spawns_view.js';
+import { NEW_VOLUME, SPAWN_COPY_KINDS, copyEntryOf, exaltStreams, levelOf, spawnEntryOf, spawnKey } from './spawns_view.js';
 import { addedArrayEntryOf, addedPointEntryOf, arrayNumbers, streamEntryOf } from './stream_records.js';
 import { plural, short } from './dom_words.js';
 import { addProjectNote } from './scene_start.js';
@@ -169,7 +169,7 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
       if (!actors.has(key)) actors.set(key, []);
       actors.get(key).push(r);
     }
-    const streamMoves = new Map(), stated = [], areas = new Map();
+    const streamMoves = new Map(), stated = [], areas = new Map(), exalt = exaltStreams(data);
     for (const record of state.overrides) {
       // A base script cue can share a name with an exported helper. Only the Build applies its move.
       if (record.cue !== undefined) { carried.overrides.push(record); continue; }
@@ -177,7 +177,7 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
         // a mission object moved in its stream (Part E), a hold area sized or valued, an array numbered or deleted (the
         // EXALT missions plan, Parts C and F: stream_records.js): one of this export's, else carried unchanged
         const stream = record.target.package, o = streamObjects(stream).find(x => x.actor === record.target.actor);
-        const entry = o ? streamEntryOf(stream, o, record, arrayNumbers(levelOf(data, stream)?.waveSets)) : null;
+        const entry = o ? streamEntryOf(stream, o, record, arrayNumbers(levelOf(data, stream)?.waveSets), exalt.has(stream)) : null;
         if (entry) { streamMoves.set(missionKey(stream, o.actor), entry); continue; }
         // a part of a Long War patch level (the patch levels plan, Part D): a rework area placed, sized or deleted, into
         // patchAreas; a piece or ladder moved or deleted, its roots' own edit below; anything else carried unchanged

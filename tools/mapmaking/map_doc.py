@@ -592,11 +592,11 @@ class Doc:
 
     # ---- the document's own fields -----------------------------------------------------------------------------------
     def feature(self, op, **fields):
-        """Apply one diagonal, exalt, exalt-copy, exalt-cleanup, patch-level, patch-part, durability or damage operation.
+        """Apply one diagonal, exalt, exalt-copy, exalt-clear, exalt-cleanup, patch-level, patch-part, durability or damage operation.
         Use the fields in mapmaker patch apply --help. Find pieces with mapmaker inspect <key> and mission targets
         with mapmaker features <key> --json. For durability, value is 'default', 'indestructible' or an integer HP.
         Tile choices are explicit. World values use Snap off. Returns the change descriptions."""
-        if op not in ('diagonal', 'exalt', 'exalt-copy', 'exalt-cleanup', 'patch-level', 'patch-part', 'durability', 'damage'):
+        if op not in ('diagonal', 'exalt', 'exalt-copy', 'exalt-clear', 'exalt-cleanup', 'patch-level', 'patch-part', 'durability', 'damage'):
             raise ValueError('Unknown feature operation %r' % op)
         return self._apply_change(dict(fields, op=op))
 

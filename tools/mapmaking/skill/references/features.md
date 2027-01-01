@@ -49,7 +49,19 @@ Use `mapmaker features <key> exalt --json` for level names, their parts, origina
 wave sets and array numbers. Set the mission and tick its level on one normal landing zone with
 zone or zone-set. Place the operative, both hold volumes for data recovery, the required arrays for
 extraction and at least one destination in each wave set. Submit all required placements together
-so the compiler can check the minimum. The following are fragments for a data recovery.
+so the compiler can check the minimum.
+
+To start over on one mission, find its level under `data.exalt` with `layout` set to `kept` or
+`added`. A null layout means the project does not serve that mission. Start the change list with
+`{"op":"exalt-clear","level":"URB_PoliceStation_CNH"}`, substituting the selected level. A generator
+can use `ctx.doc.feature('exalt-clear', level=level)`. This clears the hold areas and their groups,
+operative starts, radar arrays and reinforcement points on that level, including copies. The landing,
+evac, dressing choices and other levels stay. Follow with the required placements in the same list.
+The compiler rejects a layout missing required parts. Check `parts[].edit` and `copies` with
+`mapmaker features <key> exalt --json` again. Cleared originals on a kept level have `deleted`
+set to true. Unplaced donor parts have no edit.
+
+The following are fragments for a data recovery.
 
 ```json
 [
