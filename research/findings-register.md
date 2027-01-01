@@ -13170,6 +13170,21 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
 
 ## Toolchain
 
+### F-1090 · Earlier Quick Build settings can reproduce older New map sources
+
+**Open** (1 January 2027, [EXP-276](experiments/EXP-276-release-rechecks.md)).
+For KB-224 and F-1054, the same version 2 recipe can yield a different
+source after changes to perimeter rebuild volumes and compression. Omitting
+the boundary pass in a temporary starter build restored one original digest
+with compact compression and six with standard compression. Current generation
+still fails on the two mismatches tested. Keep the exact digest check.
+
+The same offline checks reproduced the old review save failure (KB-237),
+empty spawn warnings (KB-232), ambiguous labels (KB-230), zero-falloff
+preview discrepancy (KB-231) and a scaled component error in generated
+bounds (KB-64). The Quick lighting sampler accepts exclusions but falls
+back to donor lighting without a sample (KB-41). None is closed.
+
 ### F-1070 · A floor warning can identify the wrong source copy
 
 **Open** (29 December 2026, KB-230). A lit Destroyer Crash and a subsequent
