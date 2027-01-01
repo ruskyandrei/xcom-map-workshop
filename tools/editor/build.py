@@ -2479,9 +2479,12 @@ class Build:
             return {}
         lights = m.get('lights') or {}
         live = sorted(e['name'] for e in lights.get('edits') or [] if e.get('breakable') and e.get('name'))
+        shadows = {e['name']: e['shadows'] for e in lights.get('edits') or []
+                   if e.get('breakable') and e.get('name') and e.get('shadows')}
         return dict(policy=lights.get('policy'), registered=len(lights.get('registered') or {}),
                     unregistered=len(lights.get('unregistered') or []),
                     **({'live': live} if live else {}),
+                     **({'liveShadows': shadows} if shadows else {}),
                     createdImports=sorted({str(i) for e in lights.get('edits') or [] for i in e.get('created') or []}))
 
     def edit_unbaked(self, unchanged=False):

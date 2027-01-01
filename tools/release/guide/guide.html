@@ -1416,7 +1416,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     Leave the items on at the start. Buildings, lens flares and protected mission objects are skipped.</li>
   <li><b>Linked lights shine live.</b> Use Build with lighting when converting an existing map light to remove
     its old light from the walls and ground. A quick build can leave its old lighting behind.
-    These live lights cast no baked shadows. Reduce the radius if the light reaches through a wall.</li>
+    Both quick and full builds trace shadows for switchable lamps. The editor previews their light
+    without these shadows. Check them in game. The shadows use the walls and props in place at build
+    time and stay fixed if a wall breaks during play.</li>
   <li><b>Copy a prop with its effects and sounds</b> to keep its original destruction links. Keep each set
     together in its own group when making several copies. Copying an original prop with its own switchable
     headlight brings an editable light. The copy and its light stay grouped so they move together.</li>

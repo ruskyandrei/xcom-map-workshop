@@ -391,7 +391,8 @@ def add_point(g, p, location, light, guids, version=1):
 
 def add_toggleable(g, p, kind, location, rotation, light, guids, version=1):
     """A breakable group's live lamp. The switchable actor and its own default component use the same
-    layout as the placed kind (Bar's SUV and Furies' alarm lights). A new lamp has no baked shadow maps.
+    layout as the placed kind (Bar's SUV and Furies' alarm lights). live_lights binds the shadow maps
+    after all edits are in place.
     Inherit the toggleable archetype's static and BSP channels and live lighting policy."""
     rec = copy.deepcopy(recipe(version, kind))
     actor, component = rec['actor'], rec['component']

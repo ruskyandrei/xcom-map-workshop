@@ -754,14 +754,26 @@ The same module's prefab import already checks a proposal reference.
 
 ## Rendering
 
+### F-1089 · Switchable lights use shadow factors
+
+**Verified** in [EXP-275](experiments/EXP-275-switchable-shadows.md), 1 January 2027.
+The native default for `bIsShadowFactorTexture` is true. The directional
+distance fields save false. The [shared reader](../tools/upk/lighting_records.py)
+keeps the two types distinct when copying a receiver. The
+[local shadow pass](../tools/bake/live_shadows.py) samples visibility of
+the finite light source and encodes the result after averaging each mip.
+In two matched Bar views the road behind a panel reached the lamp-off
+ambient level while the exposed pavement kept its light. Each lamp
+still went out independently when its linked prop broke.
+
 ### F-1085 · A live lamp needs a binding on its receivers
 
 **Verified** in [EXP-271](experiments/EXP-271-group-switches.md), 1 January 2027.
 Eight enabled point and spot actors left a Bar street dark. Each lit the street
-once the receivers listed its `LightGuid` on a shadow map. The Workshop now
-[binds the live lights](../tools/bake/live_lights.py) with one neutral mask.
-Its light reaches the pavement and vehicles until the prop breaks. The mask
-provides no occlusion, so a wide radius can reach through walls.
+once the receivers listed its `LightGuid` on a shadow map. The initial
+[live light bindings](../tools/bake/live_lights.py) shared a white mask.
+The light reached the pavement and vehicles until the prop broke.
+F-1089 replaces that mask with traced visibility to stop light through walls.
 
 ### F-1084 · Switchable point lights are classified as static
 

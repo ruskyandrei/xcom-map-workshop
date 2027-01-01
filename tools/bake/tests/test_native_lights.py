@@ -38,6 +38,24 @@ RIVER, NO_RIVER = labpaths.install_map('LSmallScout_River')
 PL = native_lights.PL
 
 
+# ---------------------------------------------------------------- synthetic: shadow factors
+
+class LocalShadows(unittest.TestCase):
+    def test_switchable_mips_average_linear_visibility_before_gamma(self):
+        import live_shadows
+        # The 1, 2, 3 and 4 lit texels in these four groups of four reduce as on Bar and Furies.
+        top = np.array([[1, 0, 1, 1], [0, 0, 0, 0], [1, 0, 1, 1], [1, 1, 1, 1]], float)
+        levels = list(live_shadows.mips(top))
+        self.assertEqual(levels[1], (2, 2, bytes([135, 186, 223, 255])))
+        self.assertEqual(levels[-1], (1, 1, bytes([int(255 * (10 / 16) ** (1 / 2.2))])))
+
+    def test_switchable_padding_keeps_edge_values(self):
+        import live_shadows
+        image = live_shadows.padded((8, 4), [1, 6], [1, 1], [0., 1.])
+        np.testing.assert_array_equal(image[:, :4], 0.)
+        np.testing.assert_array_equal(image[:, 4:], 1.)
+
+
 # ---------------------------------------------------------------- synthetic: the property writer
 
 class FakeGrower:
@@ -519,10 +537,13 @@ class BarLights(unittest.TestCase):
 
     def test_breakable_lamps_reach_the_road_and_a_copy_in_quick_and_baked_builds(self):
         import shadowmaps
-        lamps = [dict(name=kind, **{'from': source}, location=[-1500, -780, 155], rotation=[-16384, 0, 0],
-                      light=dict(brightness=6, radius=320), guidSeed='live|' + kind, breakable=True)
+        lamps = [dict(name=kind, **{'from': source}, location=[-1344, -768, 180], rotation=[-8192, 0, 0],
+                      light=dict(brightness=6, radius=520), guidSeed='live|' + kind, breakable=True)
                  for kind, source in [('point', 'PointLight_0'), ('spot', 'SpotLight_53')]]
-        copies = [dict(actor='XComDestructibleActor_13', location=[-1500, -948, 0], rotation=[0, 0, 0])]
+        # A narrow opaque panel east of the two lamps. It only exists in the edited scene.
+        copies = [dict(actor='XComDestructibleActor_13', location=[-1488, -816, 0], rotation=[0, 0, 0]),
+                  dict(actor='XComDestructibleActor_180', location=[-1228, -723, -33], rotation=[0, 16384, 0])]
+        outputs = []
         for bake in (False, True):
             with self.subTest(bake=bake), tempfile.TemporaryDirectory() as d:
                 lights = dict(adds=lamps)
@@ -540,23 +561,37 @@ class BarLights(unittest.TestCase):
                 barrel = q.own(q.by_name[copy['copy']], 'StaticMeshComponent')
                 guids = {e['guids']['LightGuid'] for e in manifest['lights']['edits']}
                 self.assertEqual(len(guids), 2)
-                masks = set()
+                for edit in manifest['lights']['edits']:
+                    self.assertGreaterEqual(edit['shadows']['receivers'], 2)
+                images = {}
                 for ci in (road, barrel):
                     maps = {m['guid']: m for m in shadowmaps.shadow_maps(q, ci) if m['guid'] in guids}
                     self.assertEqual(set(maps), guids)
                     for sm in maps.values():
-                        self.assertEqual(sm['scale'], [0, 0])
-                        self.assertEqual(sm['bias'], [0.5, 0.5])
-                        masks.add(sm['texture'])
+                        self.assertTrue(sm['factor'])
+                        self.assertTrue(all(v > 0 for v in sm['scale']))
+                        self.assertTrue(q.own(sm['texture'], 'NeverStream'))
+                        top, fields = shadowmaps.texture_top(q, sm['texture'])
+                        self.assertEqual((fields['format'], fields['cache']), ('PF_G8', None))
+                        self.assertEqual([sm['bias'][j] * top.shape[1-j] for j in range(2)], [1., 1.])
+                        for mip in fields['mips']:
+                            self.assertEqual(mip['offset'], mip['payloadOffset'])
+                        if ci == road:
+                            self.check_panel(q, road, sm, top)
+                            images[sm['guid']] = top.tobytes()
                 self.assertFalse(guids.intersection(m['guid'] for m in shadowmaps.shadow_maps(q, away)))
                 self.assertEqual(lists(q, [road]), lists(self.p, [road]))
-                (mask,) = masks
-                self.assertTrue(q.own(mask, 'NeverStream'))
-                top, fields = shadowmaps.texture_top(q, mask)
-                self.assertEqual((top.shape, fields['format'], fields['cache']), ((4, 4), 'PF_G8', None))
-                for mip in fields['mips']:
-                    self.assertEqual(mip['offset'], mip['payloadOffset'])
-                    self.assertEqual(q.data[mip['offset']:mip['offset'] + mip['bytes']], b'\xff' * mip['bytes'])
+                outputs.append(images)
+        self.assertEqual(outputs[0], outputs[1])
+
+    def check_panel(self, q, road, sm, image):
+        import shadowmaps
+        geo = shadowmaps.sub_samples(q, road, sm, image.shape[::-1], 1, normals_only=True)
+        pixel = image[geo['py'], geo['px']]
+        def at(y):
+            return int(pixel[np.argmin(np.linalg.norm(geo['world'][:, :2] - [-1128, y], axis=1))])
+        self.assertEqual([at(-912), at(-768), at(-624)], [255, 0, 255])
+        self.assertTrue(0 < at(-864) < 255)  # finite light source, soft penumbra
 
     @unittest.skipUnless(TEMPLE and TEMPLE.exists(), NO_TEMPLE)
     def test_breakable_lamps_preserve_inline_vertex_lightmap_offsets(self):
@@ -571,8 +606,12 @@ class BarLights(unittest.TestCase):
             q = st.q
             ci = q.by_name[PL + 'XComLevelActor_0.StaticMeshComponent_17']
             self.assertEqual(native_lights.lightmap_kind(q, ci), 'vertex')
-            guid = manifest['lights']['edits'][0]['guids']['LightGuid']
-            self.assertIn(guid, [m['guid'] for m in shadowmaps.shadow_maps(q, ci)])
+            # The door volume has no lightmap UVs. Neither add a fictitious white map nor
+            # displace the existing vertex samples to bind a texture it cannot read.
+            edit = manifest['lights']['edits'][0]
+            self.assertIn(q.name(ci), edit['shadows']['withoutUVs'])
+            self.assertNotIn(edit['guids']['LightGuid'], [m['guid'] for m in shadowmaps.shadow_maps(q, ci)])
+            self.assertEqual(lighting.component_record(q, ci), lighting.component_record(Package(TEMPLE), ci))
             native_copy.check_vertex_lightmaps(q, {ci: ci})
 
     def test_delete_change_and_copy_in_the_map(self):

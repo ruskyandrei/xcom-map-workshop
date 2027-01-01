@@ -64,7 +64,7 @@ def sun_shadow(p, component, guid, level=0):
             return None
         return dict(texture=texture, uvScale=[round(v, 7) for v in struct.unpack('<2f', p.own(ref, 'CoordinateScale'))],
                     uvBias=[round(v, 7) for v in struct.unpack('<2f', p.own(ref, 'CoordinateBias'))],
-                    factor=bool(p.own(ref, 'bIsShadowFactorTexture', False)))
+                    factor=lighting_records.is_shadow_factor(p, ref))
     return None
 
 

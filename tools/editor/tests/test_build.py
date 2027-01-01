@@ -549,8 +549,10 @@ class FixtureReads(unittest.TestCase):
             b.lit, b.variant = lit, 'V'
             edits = [dict(op='add', name='SpotLight_copy3', breakable=True), dict(op='add', name='SpotLight_copy1'),
                      dict(op='delete', name='PointLight_5'), dict(op='add', name='PointLight_5', breakable=True)]
+            edits[0]['shadows'] = dict(receivers=14, withoutUVs=['DoorVolume'])
             (lit / 'V.fixture.json').write_bytes(json.dumps(dict(lights=dict(edits=edits))).encode())
             self.assertEqual(b.light_record()['live'], ['PointLight_5', 'SpotLight_copy3'])
+            self.assertEqual(b.light_record()['liveShadows'], {'SpotLight_copy3': edits[0]['shadows']})
 
     def test_optional_and_required_reads_recover_after_missing_or_bad_json(self):
         with tempfile.TemporaryDirectory() as home:

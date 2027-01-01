@@ -28,6 +28,14 @@ class OnTheInstall(unittest.TestCase):
     def test_the_dominant_light(self):
         self.assertRegex(self.guid or '', r'^[0-9a-f]{32}$')
 
+    def test_spot_shadow_factor_defaults_to_true_on_a_receiver_shared_with_the_moon(self):
+        level = 'TheWorld.PersistentLevel.'
+        ci = self.p.by_name[level + 'XComLevelActor_238.StaticMeshComponent_414']
+        lamp = self.p.by_name[level + 'SpotLightToggleable_2']
+        guid = self.p.own(self.p.own(lamp, 'LightComponent'), 'LightGuid').hex()
+        self.assertTrue(baked_light.sun_shadow(self.p, ci, guid)['factor'])
+        self.assertFalse(baked_light.sun_shadow(self.p, ci, self.guid)['factor'])
+
     def test_lightmaps_and_sun_shadows(self):
         found = shadows = irrelevant = 0
         unlit = []

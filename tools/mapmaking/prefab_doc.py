@@ -406,6 +406,7 @@ class Prefab:
     def group(self, actors=(), together=False, buildings=(), groups=(), locked=None):
         """Group two or more members and return the group id. With together=True, linked props share damage.
         One breakable prop can switch off the group's lights, emitters and ambient sounds on destruction.
+        Quick and full builds trace shadows for switchable lamps at their placed positions.
         They must start on. Use direct members. Each nested group keeps its own setting."""
         members = [{'added': a} for a in actors] + [{'building': b} for b in buildings] + [{'group': g} for g in groups]
         if len(members) < 2:

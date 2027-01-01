@@ -786,7 +786,7 @@ def clone_assembly(g, p, members, own_lighting=False, extra_guids=None, fresh=()
                 if vis is not None:
                     struct.pack_into('<i', data, vis, -1)
             if (cls == 'ShadowMap2D' and shadow_guid and p.exports[old - 1]['outer'] in fresh
-                    and not p.own(old, 'bIsShadowFactorTexture', False)):
+                    and not lighting.is_shadow_factor(p, old)):
                 data = set_struct(walker, g, data, start, 'LightGuid', 'Guid', '<16s', [shadow_guid])
                 remapped.append((p.name(old), 'LightGuid: this map\'s dominant light'))
             texture = p.own(old, 'Texture', 0) if cls == 'ShadowMap2D' else 0

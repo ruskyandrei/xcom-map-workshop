@@ -506,6 +506,7 @@ class Placing(unittest.TestCase):
         code, help_, _ = sf.run_main('api', 'group')
         self.assertEqual(code, 0)
         self.assertEqual(help_['summary'].count('switch off'), 2)
+        self.assertEqual(help_['summary'].count('trace shadows'), 2)
 
     def test_lights_effects_and_groups(self):
         d = self.doc

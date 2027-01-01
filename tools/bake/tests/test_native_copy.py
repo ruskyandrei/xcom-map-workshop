@@ -2036,6 +2036,28 @@ class MadeShadowMaps(unittest.TestCase):
     gets the made mesh, for a donor outdoors; none for an inside wall, which lists the moon irrelevant; none where the
     map names no dominant light."""
 
+    def test_foreign_copy_keeps_the_spot_shadow_factor_separate_from_the_moon(self):
+        p = lighting.Package(BAR)
+        actor = p.by_name[PL + 'XComLevelActor_238']
+        ci = p.by_name[PL + 'XComLevelActor_238.StaticMeshComponent_414']
+        spot = p.own(p.own(p.by_name[PL + 'SpotLightToggleable_2'], 'LightComponent'), 'LightGuid')
+        moon = native_copy.dominant_guid(p)
+        maps = {s['guid']: s for s in shadowmaps.shadow_maps(p, ci)}
+        self.assertIsNone(p.own(maps[spot.hex()]['export'], 'bIsShadowFactorTexture'))
+        self.assertTrue(maps[spot.hex()]['factor'])
+        self.assertFalse(maps[moon.hex()]['factor'])
+        dest = bytes(range(16))
+        self.assertEqual(native_copy.made_shadow_maps(p, [ci], fresh=[ci], guid=dest), {maps[moon.hex()]['export']})
+        g = package_grow.Grower(str(BAR))
+        copy, = native_copy.clone_assembly(g, p, [(actor, *native_copy.placed_pose(p, actor))],
+                                           fresh=[ci], shadow_guid=dest)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'SpotAndMoon.upk'
+            g.write(str(path))
+            q = lighting.Package(path)
+            got = shadowmaps.shadow_maps(q, copy['mapping'][ci])
+            self.assertCountEqual([(s['guid'], s['factor']) for s in got], [(spot.hex(), True), (dest.hex(), False)])
+
     def test_the_moons_map_of_the_component_that_gets_the_made_mesh(self):
         import frac_walls
         p = lighting.Package(BAR)

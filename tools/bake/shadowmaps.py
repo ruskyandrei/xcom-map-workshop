@@ -84,7 +84,7 @@ def shadow_maps(p, ci):
         out.append(dict(export=ref, path=p.name(ref), texture=p.own(ref, 'Texture'),
                         scale=list(struct.unpack('<2f', p.own(ref, 'CoordinateScale'))),
                         bias=list(struct.unpack('<2f', p.own(ref, 'CoordinateBias'))),
-                        guid=guid_hex(p.own(ref, 'LightGuid')), factor=bool(p.own(ref, 'bIsShadowFactorTexture', False))))
+                        guid=guid_hex(p.own(ref, 'LightGuid')), factor=lighting.is_shadow_factor(p, ref)))
     return out
 
 

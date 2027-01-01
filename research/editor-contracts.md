@@ -102,6 +102,12 @@ together in the editor and saved in the project (`groups`, section 4).
   marked `breakable` in the light edit becomes a live light. An original static lamp leaves the
   bake. The lamp needs a full bake to remove its old illumination. An inactive or protected member
   is skipped with `group-effect-skipped`. A single prop plus effects needs no damage group number.
+- **Switchable shadows.** Quick and full builds trace visibility from the finished level to
+  each new switchable lamp, including copied stock lamps. Each mesh with a usable lightmap UV
+  layout receives a shadow texture. The lamp still supplies the live colour, range and cone.
+  The build stage's `lights.liveShadows` maps each lamp's short name to the receiver count
+  and a `withoutUVs` list. Shadow geometry stays fixed through a battle. The editor's live
+  preview of local lights omits their shadow textures.
 - **Copy scope.** `effectCopyGroups` lists the direct copy labels of each group with props and
   companions. [Staging](../tools/bake/transplant.py) keeps switch source identities while cutting
   references to the donor level. [The writer](../tools/bake/break_links.py) uses those identities,

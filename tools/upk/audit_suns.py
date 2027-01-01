@@ -190,7 +190,7 @@ def piece_shadow_maps(p, guids):
         for ref in refs:
             light = guid(p.own(ref, 'LightGuid'))
             c = counts[light]
-            factor = bool(p.own(ref, 'bIsShadowFactorTexture', False))
+            factor = lighting.is_shadow_factor(p, ref)
             c['shadowFactors' if factor else 'distanceFields'] += 1
             if p.effective(i, 'StaticMesh', 0) <= 0:
                 c['onComponentsWithoutMesh'] += 1

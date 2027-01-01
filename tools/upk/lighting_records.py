@@ -30,6 +30,15 @@ def refs(r, p):
     return native_fields.object_refs(r, p)['refs']
 
 
+def is_shadow_factor(p, ref):
+    """ShadowMap2D defaults to visibility factors. Distance fields explicitly save false.
+
+    URB_Bar's toggleable spotlight and moon share receivers and both use G8 textures.
+    ShadowmapFlags on the texture cannot distinguish them.
+    """
+    return bool(p.own(ref, 'bIsShadowFactorTexture', True))
+
+
 def bulk_meta(r):
     b = native_fields.bulk_record(r)
     if b['count'] < 0 or b['bytes'] < 0:

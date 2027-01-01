@@ -1028,6 +1028,8 @@ def record(state, result, policy, registration=None, copies=None, names=None):
             item.update(owner=op.get('owner'), ownerEntity=op.get('ownerEntity'), lightmapRegistration=False)
         if op['role'] == 'toggleable':
             item.update(breakable=True, lightmapRegistration=False)
+            if op['name'] in result.get('liveShadows', {}):
+                item['shadows'] = result['liveShadows'][op['name']]
         if 'flags' in rec:
             item.update(flags=rec['flags'], saved=rec['saved'])
         edits.append(item)

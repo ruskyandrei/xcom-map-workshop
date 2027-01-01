@@ -34,7 +34,7 @@ class ReleaseTests(unittest.TestCase):
                        'bake/playable_border.py', 'bake/border_volumes.py',
                        'mapmaking/blank_maps.py', 'mapmaking/identity_settings.py',
                        'bake/native_copy.py', 'bake/relight.py', 'upk/package_grow.py', 'viewer/version.py',
-                       'bake/break_actions.py', 'bake/break_links.py', 'bake/live_lights.py',
+                       'bake/break_actions.py', 'bake/break_links.py', 'bake/live_lights.py', 'bake/live_shadows.py',
                        # the modules named for what they do (review finding 53): the config lines, the lighting
                        # records, the lightmap writer and textures
                        'viewer/mapsini.py', 'upk/lighting_records.py', 'bake/lightmap_writer.py', 'bake/lightmap_textures.py',

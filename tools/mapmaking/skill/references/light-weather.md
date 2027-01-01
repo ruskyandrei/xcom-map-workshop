@@ -129,8 +129,13 @@ fresh battle with fog of war on. The editor preview cannot show the squad's actu
   initially. Lens flares, buildings and protected mission objects are skipped. Nested groups have
   their own setting. Check `mapmaker compile <key> --json` for `groups[].breakEffects` and
   `group-effect-skipped`. Use `mapmaker build <key>` with lighting when linking an existing
-  static lamp so its old light leaves the ground. A live lamp has no baked shadows. Check for
-  light across walls and keep its reach as small as the scene allows.
+  static lamp so its old light leaves the ground. Quick and full builds trace shadows for
+  switchable lamps from the geometry at build time. The editor previews these lamps without
+  their shadows. In game, compare the floor behind a wall with an exposed patch at the same
+  distance. Destroy the linked prop and check that the exposed patch goes dark as well.
+  Breaking a wall during play cannot recalculate the lamp's shadow. In the build's
+  `manifest.json`, look in the stages for `lights.liveShadows`. Each lamp lists its receiver
+  count and any pieces without usable lightmap coordinates in `withoutUVs`.
 - **Copy a stock set together.** Use `mapmaker scene near <map> <actor> --radius 320` to find
   the emitter or sound to include. Keep the donor actor identities and relative positions or put
   each set in a separate group. Build can restore a stock link even when Break together is off.
