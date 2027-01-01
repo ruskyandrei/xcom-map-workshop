@@ -46,14 +46,17 @@ def cut_links(p, plan):
 
 def scan_donor(job):
     """One donor's placed pieces: dict(package, role, sha256, size, mtime, pieces [dict(actor, key, recipe, name,
-    actorClass, size, hidden, partner, closure, refused, cuts)]) or dict(package, error). `job`: (name, role, path,
-    the folder of the script packages it is read with (default: its own), the folder of Enemy Within's where it is of
-    Enemy Unknown's cook (a closure that saves what those classes lack is refused: transplant.undeclared))."""
+    actorClass, size, hidden, partner, destroyedLook?, closure, refused, cuts)]) or dict(package, error).
+    `job`: (name, role, path, the folder of the script packages it is read with (default: its own), the folder of
+    Enemy Within's where it is of Enemy Unknown's cook (a closure that saves what those classes lack is refused:
+    transplant.undeclared))."""
     name, role, path = job[:3]
     path = Path(path)
     try:
+        import prop_looks
         import schema as schema_module
         import transplant
+        from export import UNREADABLE
 
         def schema_of(folder):
             if folder not in _SCHEMAS:
@@ -95,6 +98,13 @@ def scan_donor(job):
                 what, roots = describe(p, actor), [actor]
             if what is None:
                 continue
+            # Each actor can override its archetype's events. Keep the result with this copy, outside the
+            # recipe and its shared closure, so an assembly describes its pivot and a favourite keeps its key.
+            if cls in prop_looks.STATE_CLASSES:
+                try:
+                    what['destroyedLook'] = prop_looks.destroyed_look(prop_looks.states(p, actor))
+                except UNREADABLE:
+                    what['destroyedLook'] = 'unknown'
             key = what['key']
             if key not in closures:
                 try:

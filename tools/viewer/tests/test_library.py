@@ -81,6 +81,32 @@ class DonorTests(unittest.TestCase):
 
 
 class IndexTests(unittest.TestCase):
+    def test_destroyed_look_follows_the_source_without_changing_the_recipe_key(self):
+        a = piece('A_1', cls='XComDestructibleActor', size=300, destroyedLook='mesh')
+        b = piece('B_1', cls='XComDestructibleActor', size=100, destroyedLook='gone')
+        one = dict(donor('Imp_One', [a]), imported=True)
+        two = dict(donor('Imp_Two', [b]), imported=True)
+        index = library.build_index([one])
+        self.assertEqual(index['destroyedLooks'], 1)
+        self.assertEqual(index['entries'][0]['destroyedLook'], 'mesh')
+        library.merge_donor(index, two)
+        self.assertEqual(index['entries'], library.build_index([one, two])['entries'])
+        entry, = index['entries']
+        self.assertEqual((entry['source']['actor'], entry['destroyedLook'], entry['key']), ('B_1', 'gone', a['key']))
+        library.drop_donor(index, 'Imp_Two', {'imp_one': one, 'imp_two': two})
+        self.assertEqual((entry['source']['actor'], entry['destroyedLook']), ('A_1', 'mesh'))
+
+    def test_a_library_scanned_before_destroyed_looks_stays_usable_until_refreshed(self):
+        index = library.build_index([donor('URB_One', [piece('A_1', cls='XComDestructibleActor')])])
+        index.pop('destroyedLooks')
+        index['entries'][0].pop('destroyedLook')
+        with tempfile.TemporaryDirectory() as cache:
+            library.write_index(cache, index)
+            loaded = library.load_index(cache)
+            self.assertEqual(loaded, index)
+            library.merge_donor(loaded, donor('Imp_Two', [piece('B_1')]))
+            self.assertNotIn('destroyedLooks', loaded)
+
     def test_a_recipe_two_maps_place_is_one_entry_from_the_map_that_brings_least(self):
         index = library.build_index([
             donor('URB_Two', [piece('XComLevelActor_7', size=900), piece('XComLevelActor_8', size=900)]),
@@ -528,6 +554,10 @@ class GameTests(unittest.TestCase):
                          [('URB_Bar', 'base'), ('URB_PoliceStation', 'base')])
         self.assertEqual(index['failed'], [])
         self.assertEqual(library.load_index(self.cache), index)
+        props = [e for e in index['entries'] if e['actorClass'] == 'XComDestructibleActor']
+        self.assertEqual([e for e in index['entries'] if 'destroyedLook' in e], props)
+        self.assertTrue({'mesh', 'gone'} <= {e['destroyedLook'] for e in props} <= {'mesh', 'gone', 'unknown'})
+        self.assertIn('mesh', {e['destroyedLook'] for e in props if e['family'] == 'car'})
         pieces = [e for e in index['entries'] if e['family'] not in library.EFFECT_FAMILIES]
         self.assertEqual(sum(e['placed']['count'] for e in pieces), sum(d['pieces'] for d in index['donors']))
         self.assertEqual(len({e['key'] for e in index['entries']}), len(index['entries']))

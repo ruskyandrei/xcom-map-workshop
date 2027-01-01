@@ -3,7 +3,8 @@
 // of each, listed only where the list has some.
 // Run: node tools/viewer/tests/piece_categories_test.mjs
 import assert from 'node:assert/strict';
-import { effectKind, inKind, pieceKind, setKindOptions } from '../web/piece_categories.js';
+import { readFileSync } from 'node:fs';
+import { destroyedLook, effectKind, inKind, matchesActor, outcomeLabel, pieceKind, setActorOptions, setKindOptions } from '../web/piece_categories.js';
 
 globalThis.Option = class { constructor(text, value) { this.text = text; this.value = value; } };
 const select = () => ({ value: 'all', options: [], replaceChildren(...options) { this.options = options; } });
@@ -12,6 +13,39 @@ const select = () => ({ value: 'all', options: [], replaceChildren(...options) {
 assert.equal(pieceKind('XComDestructibleActor', 'destructible'), 'Destructible');
 assert.equal(pieceKind('XComDestructibleActor', 'car'), 'Car');
 assert.equal(pieceKind('Emitter', 'effect'), 'Other');
+
+// The two sources of outcomes: map exports (same cases as test_destruction.py) and All maps.
+const actorClass = 'XComDestructibleActor';
+for (const [states, expected] of JSON.parse(readFileSync(new URL('destroyed_look_cases.json', import.meta.url)))) {
+  assert.equal(destroyedLook({ actorClass, destruction: { states } }), expected);
+  assert.equal(destroyedLook({ actorClass, destroyedLook: expected }), expected);
+}
+assert.equal(destroyedLook({ actorClass }), 'unknown');
+assert.equal(destroyedLook({ actorClass: 'XComFracLevelActor' }), null);
+assert.equal(outcomeLabel('mesh'), 'Leaves wreckage');
+assert.equal(outcomeLabel('gone'), 'Disappears');
+const sidewalk = { actorClass: 'StaticMeshActor' }, other = { actorClass: 'XComLevelActor' };
+const wreck = { actorClass, destroyedLook: 'mesh' }, vanishes = { actorClass, destroyedLook: 'gone' };
+const props = [sidewalk, other, wreck, vanishes, { actorClass, destroyedLook: 'unknown' }, { light: true }, { missing: true }];
+const matching = (a, d) => props.filter(e => matchesActor(e, a, d));
+assert.deepEqual(matching('all', 'all'), props);
+assert.deepEqual(matching('StaticMeshActor', 'all'), [sidewalk]);
+assert.deepEqual(matching('XComLevelActor', 'all'), [other]);
+assert.deepEqual(matching(actorClass, 'mesh'), [wreck]);
+assert.deepEqual(matching('all', 'gone'), [vanishes]);
+assert.deepEqual(matching('all', 'unknown'), [props[4]]);
+assert.deepEqual(matching('StaticMeshActor', 'gone'), []);
+const controls = { actor: select(), destroyed: select() };
+setActorOptions(controls, props);
+assert.equal(controls.actor.options.length, 4);
+controls.actor.value = actorClass;
+controls.destroyed.value = 'mesh';
+setActorOptions(controls, [wreck]);
+assert.deepEqual([controls.actor.value, controls.destroyed.value], [actorClass, 'mesh']);
+setActorOptions(controls, [sidewalk]);
+assert.deepEqual([controls.actor.value, controls.destroyed.value, controls.destroyed.hidden], ['all', 'all', true]);
+setActorOptions(controls, []);
+assert.ok(controls.actor.hidden);
 
 // effects and sounds
 const steam = { effect: 'effect', kind: effectKind('effect', 'Smoke and steam') };

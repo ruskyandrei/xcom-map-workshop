@@ -167,7 +167,7 @@ test('drawing failure detaches the preview and restores the original renderer st
     render: (_, c) => { camera = c; throw new Error('drawing'); },
   };
   const el = new EventTarget();
-  const browser = createPieceBrowser({ els: { list: el, filter: el, kind: el, where: el, sort: el }, renderer });
+  const browser = createPieceBrowser({ els: { list: el, filter: el, kind: el, where: el, actor: el, destroyed: el, sort: el }, renderer });
   const group = new THREE.Group(), box = new THREE.Box3(new THREE.Vector3(), new THREE.Vector3(1, 1, 1));
   assert.throws(() => browser.paintPicture(group, box, { width: 256, height: 128 }), /drawing/);
   assert.equal(group.parent, null);

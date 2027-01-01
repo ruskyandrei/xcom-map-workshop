@@ -78,8 +78,10 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
    Check [mission requirements](references/missions.md) before adding a UFO, bomb or EXALT mission.
    When moving a set piece in a retained mission, inspect its [script cues](references/missions.md#base-script-cues)
    with `mapmaker cues <key> --json`. Keep the original triggers. Move each linked cue by the same offset.
-3. **Find the pieces** you will place: `mapmaker library <words>` finds them by name; `mapmaker sources resolve
-   <key> <piece>...` shows what a name gives (the map and actor it is copied from) and its measured box, which is
+3. **Find the pieces** you will place with `mapmaker library <words>`. Distinguish identical meshes by
+   `--actor-class XComLevelActor` or find props with `--after-destruction wreckage`. See the
+   [piece checks](references/pieces.md#what-a-piece-does-in-battle).
+   `mapmaker sources resolve <key> <piece>...` shows what a name gives (the map and actor it is copied from) and its measured box, which is
    worth reading before you lay a piece out (`--prefer <map>` as a generator's `prefer`). A generator resolves a
    name by itself, so this is for looking, not a step it needs. `mapmaker looks wall <words>` (or `slab`, `ground`)
    finds the looks of made walls, floors and ground. `mapmaker looks material brick --tiles` searches every

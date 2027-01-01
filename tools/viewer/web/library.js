@@ -14,9 +14,9 @@
 // imported is listed by a scan of it alone, whose progress the panel follows as a whole scan's.
 // (The look picker, which was a mode of this list, is a panel of its own: look_picker.js.)
 
-import { pieceKind, inKind, setKindOptions, effectKind, SOFT } from './piece_categories.js';
+import { destroyedLook, matchesActor, outcomeLabel, pieceKind, inKind, setActorOptions, setKindOptions, effectKind, SOFT } from './piece_categories.js';
 import { LARGE_THUMB, pieceRow } from './pieces.js';
-import { filterSummary, pieceLabel } from './library_controls.js';
+import { actorLine, filterSummary, outcomeLine, pieceLabel } from './library_controls.js';
 import { drawEffectIcon } from './effects_view.js';
 import { particleSoundLine } from './effects_rules.js';
 import { call, hex16, sendPng } from './api.js';
@@ -30,11 +30,11 @@ import { short } from './dom_words.js';
 export { SOFT };
 const SOFT_TAGS = { hidden: ['Hidden', 'Hidden in its own map: a helper, not something to see.'],
                     assembly: ['Linked', 'Linked to other pieces in its own map (a car\'s body and its glass, a prop and what it turns into).'] };
-const ROW = 61;         // a row's height, CSS pixels (style.css .libitem.lib)
+const ROW = 80;         // a row's height in CSS pixels, including its border
 const THUMB = 48;
 // In the large panel (its maximise button) a card's size, CSS pixels (style.css #library.large .libitem.lib), and its
 // picture's (pieces.js LARGE_THUMB)
-const CARD = { width: 188, height: 246 };
+const CARD = { width: 188, height: 270 };
 const RECENT = 30;
 const VIEW = 'workshop.libraryView';
 const SORTS = {
@@ -66,7 +66,7 @@ export const thumbKeys = entry => { const small = pictureKey(entry); return { sm
 /** The pictures' sizes, CSS pixels: the list's and the large panel's. */
 export const THUMB_SIZES = { small: THUMB, large: LARGE_THUMB };
 /**
- * els: box (the scope's part of the panel), scan (the scan offer), filter, kind, home, sort, placeable, elsewhere,
+ * els: box (the scope's part of the panel), scan (the scan offer), filter, kind, home, actor, destroyed, sort, placeable, elsewhere,
  * favourites (checkboxes), list, foot.
  * mapName(): the open map's package; pixelRatio(); template(source): a promise of what draws the piece
  * (library_templates.js libraryTemplate); paint(template, canvas): draw it into a row's canvas, called while a frame is
@@ -107,6 +107,8 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
   const anyMap = () => new Option('From any map', 'all');
   els.home.replaceChildren(anyMap());
   const spacer = el('div', { className: 'libspace' }), windowed = el('div', { className: 'libwindow' });
+  windowed.style.setProperty('--lib-row', `${ROW}px`);
+  windowed.style.setProperty('--lib-card', `${CARD.height}px`);
   spacer.append(windowed); els.list.append(spacer);
   // a row under the list while a picture's piece is read from its map (the first read of a map is slow): the busy
   // mark (map buildings plan, 4a), put up after a third of a second; the list stays usable meanwhile
@@ -136,6 +138,7 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
     if (!index) {
       els.home.replaceChildren(anyMap());
       setKindOptions(els.kind, recipes);
+      setActorOptions(els, recipes);
       return;
     }
     const name = mapName().toLowerCase();
@@ -157,9 +160,10 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
         continue;
       }
       const kind = pieceKind(e.actorClass, e.family), floor = Boolean(e.floorMaps?.length);
-      const entry = { ...e, kind, floor, id: `lib-${e.key}`, library: true, extent: Math.hypot(...e.size), here: e.placed.in.includes(here),
+      const look = destroyedLook(e);
+      const entry = { ...e, kind, floor, destroyedLook: look, id: `lib-${e.key}`, library: true, extent: Math.hypot(...e.size), here: e.placed.in.includes(here),
         pkg: e.mesh.split('.')[0],
-        text: [e.name, pieceLabel(e.name), e.mesh, kind, floor ? 'floor' : '', e.actorClass, e.recipe.archetype, e.source.package,
+        text: [e.name, pieceLabel(e.name), e.mesh, kind, floor ? 'floor' : '', e.actorClass, outcomeLabel(look), e.recipe.archetype, e.source.package,
                ...e.recipe.parts.flatMap(p => p.materials), e.source.imported ? `imported ${mapLabel(e.source.package)}` : ''].join(' ').toLowerCase() };
       entries.push(entry); byKey.set(e.key, entry);
     }
@@ -169,6 +173,7 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
     }
     const keepValue = (select, options, value) => { select.replaceChildren(...options); if ([...select.options].some(o => o.value === value)) select.value = value; };
     setKindOptions(els.kind, [...entries, ...recipes]);
+    setActorOptions(els, entries);
     keepValue(els.home, [anyMap(), ...[...homes].map(([n, count]) => [donorName(n), n, count])
       .sort((a, b) => a[0].localeCompare(b[0])).map(([pkg, n, count]) => new Option(`${pkg} (${count.toLocaleString()})`, String(n)))], els.home.value);
   }
@@ -271,10 +276,12 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
       if (entry.source.imported) tags.append(importedTag(entry));
       if (tag) tags.append(el('span', { className: 'tag', textContent: tag[0], title: tag[1] }));
       else if (!entry.placeable && !soft) tags.append(el('span', { className: 'tag later', textContent: 'Later', title: entry.reason }));
-      item.append(thumb, el('span', {}, el('strong', { textContent: pieceLabel(entry.name) }),
+      item.append(thumb, el('span', {}, el('strong', { textContent: pieceLabel(entry.name) }), actorLine(entry),
         el('small', { textContent: `${w} × ${d} × ${h} · ${entry.kind}` }),
-        el('small', { textContent: where })), tags);
-      item.title = [`${entry.name} · ${entry.mesh} · ${entry.size.join(' × ')}`, ...new Set(entry.recipe.parts.flatMap(p => p.materials)).values()].map((t, i) => (i ? `Material: ${t}` : t))
+        outcomeLine(entry, where)), tags);
+      item.title = [`${entry.name} · ${entry.mesh} · ${entry.size.join(' × ')}`,
+        [entry.actorClass, outcomeLabel(entry.destroyedLook)].filter(Boolean).join(' · '),
+        ...[...new Set(entry.recipe.parts.flatMap(p => p.materials))].map(t => `Material: ${t}`)]
         .concat(`Placed ${plural(entry.placed.count, 'time')} in ${plural(maps, 'map')} (${entry.placed.in.slice(0, 8).map(donorName).join(', ')}${maps > 8 ? ', …' : ''}); brought from ${fromName(entry)}`,
                 ...(entry.assembly ? [`${entry.assembly.members} pieces placed as one`] : []),
                 entry.placeable || soft ? `Adds up to ${kb(entry.closure.bytes)} to the map (less where the map has its meshes and textures already)`
@@ -308,10 +315,11 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
     const what = sound ? [entry.seconds ? `${entry.seconds.toFixed(entry.seconds < 10 ? 1 : 0)} s` : null, entry.sharedCue ? 'shared cue' : null]
       : flare ? [entry.colour ? `colour ${entry.colour.slice(0, 3).map(v => Number(Number(v).toFixed(2))).join(', ')}` : null]
       : [...heard.map(s => short(s.cue)), entry.emitters?.length ? entry.emitters.join(', ') : null, entry.lit ? 'lit' : null];
-    item.append(thumb, el('span', {}, el('strong', { textContent: entry.name }),
+    item.append(thumb, el('span', {}, el('strong', { textContent: entry.name }), actorLine(entry),
       el('small', { textContent: flare ? `Lens flare · ${entry.pkg}` : `${label}: ${entry.group} · ${entry.pkg}` }),
       el('small', { textContent: [...what.filter(Boolean), where].join(' · ') })), tags);
     item.title = [sound ? (entry.waves?.length ? entry.waves.map(w => `Wave: ${w}`).join('\n') : 'No wave') : flare ? `Flare template: ${entry.flare}` : `Particle system: ${entry.system}`,
+      entry.actorClass,
       ...(sound && entry.sharedCue ? [`Its cue is a game asset others play too: ${entry.cue}`] : []),
       ...heard.map(particleSoundLine),
       ...(entry.scripted ? ['Its map\'s script names it: a copy is an ordinary one, which no script switches'] : []),
@@ -333,10 +341,12 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
   function filtered() {
     const words = els.filter.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const kind = els.kind.value, home = els.home.value === 'all' ? null : Number(els.home.value);
-    const list = entries.filter(e => inKind(e, kind) && (home == null || (kind === 'floors' ? e.floorMaps : e.placed.in).includes(home))
+    const actor = els.actor.value, destroyed = els.destroyed.value;
+    const list = entries.filter(e => inKind(e, kind) && matchesActor(e, actor, destroyed)
+      && (home == null || (kind === 'floors' ? e.floorMaps : e.placed.in).includes(home))
       && (!els.placeable.checked || e.placeable) && (!els.elsewhere.checked || !e.here)
       && (!els.favourites.checked || favourite(e.key)) && words.every(w => e.text.includes(w)));
-    if (home == null && !els.favourites.checked) {
+    if (home == null && !els.favourites.checked && actor === 'all' && destroyed === 'all') {
       list.push(...recipes.filter(e => inKind(e, kind) && words.every(w => e.text.includes(w))));
     }
     if (els.sort.value === 'recent') {
@@ -345,7 +355,7 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
     } else list.sort(SORTS[els.sort.value]);
     // favourites this install's library lacks, by their kept names, last
     if (els.favourites.checked && state) for (const f of state.favourites)
-      if (kind === 'all' && home == null && !byKey.has(f.key) && words.every(w => f.name.toLowerCase().includes(w)))
+      if (kind === 'all' && actor === 'all' && destroyed === 'all' && home == null && !byKey.has(f.key) && words.every(w => f.name.toLowerCase().includes(w)))
         list.push({ key: f.key, id: `lib-${f.key}`, name: f.name, missing: true, placeable: false });
     return list;
   }
@@ -361,7 +371,8 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
     const counts = [pieces && (pieces === entries.length ? plural(entries.length, 'piece') : `${pieces.toLocaleString()} of ${plural(entries.length, 'piece')}`),
       recipes && plural(recipes, 'recipe')].filter(Boolean).join(' · ');
     const maps = index && plural(index.donors.length, 'map');
-    const stale = status?.stale ? 'Map files changed. Refresh to update results.'
+    const stale = index && !index.destroyedLooks ? 'Refresh to see what remains after destruction.'
+      : status?.stale ? 'Map files changed. Refresh to update results.'
       : index && !index.floorKinds ? 'Refresh to include floors.' : '';
     els.foot.replaceChildren(el('span', { textContent: [maps, stale].filter(Boolean).join(' · ') || counts, title: counts }));
     matches.title = counts;
@@ -504,7 +515,7 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
     if (els.filter.value) { els.filter.value = ''; render(); } else els.filter.blur();
     e.preventDefault();
   });
-  for (const control of [els.kind, els.home, els.sort, els.placeable, els.elsewhere, els.favourites])
+  for (const control of [els.kind, els.home, els.actor, els.destroyed, els.sort, els.placeable, els.elsewhere, els.favourites])
     control.addEventListener('change', () => { els.list.scrollTop = 0; render(); });
   // (the rows slide under a pointer at rest, which tells the one it was on nothing)
   els.list.addEventListener('scroll', () => { letHoverGo(); if (!els.box.hidden) draw(); });
@@ -519,6 +530,7 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
       if (!recipes) {
         recipes = recipesForScene();
         setKindOptions(els.kind, recipes);
+        setActorOptions(els, recipes);
       }
       render();
       if (!index && !loading) load(); else if (status) offer();

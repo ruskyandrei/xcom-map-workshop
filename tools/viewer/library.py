@@ -26,11 +26,11 @@ kept in `shared` by the readers of many: share()), with the install's cooked fol
                                              [--only MAP ... [--merge]]
   python tools/viewer/viewer.py library piece <donor map> <actor> [--cache <cache>] [--game <install>] [--imported <library>]
 
-The index (version 1):
+The library index:
 
-  { version, exporterVersion, scannedAt, seconds, floorKinds,
+  { version, exporterVersion, scannedAt, seconds, floorKinds, destroyedLooks,
     donors:  [ {package, role: base | stream, sha256, size, mtime, pieces} ],
-    entries: [ {key, name, family, kind, actorClass, mesh, recipe, size: [x, y, z], hidden,
+    entries: [ {key, name, family, kind, actorClass, destroyedLook?, mesh, recipe, size: [x, y, z], hidden,
                 source: {kind: 'map', package, level: 'base', actor},
                 placed: {maps, count, in: [donor numbers]}, floorMaps?: [donor numbers],
                 placeable, reason, cuts: [classes], closure: {objects, bytes} | null} ] }
@@ -42,6 +42,9 @@ The index (version 1):
   before an imported one, so a piece the game places never depends on an imported map. An entry whose source is an
   imported map says so (`source.imported`), and so does a donor (`imported`). What the entry says of the piece that
   can differ between copies (its size, whether it is hidden, an effect's fields) is its exemplar's.
+- With `destroyedLooks` the index gives the main XComDestructibleActor's `destroyedLook` from that source.
+  A replacement mesh is `mesh`, disappearance is `gone` and an unresolved look is `unknown`. Older indexes
+  can lack this detail until refreshed. It does not affect recipe keys.
 - An imported map scanned after the index was made is merged into it alone (merge_donor), and one removed is taken
   out alone (drop_donor): each imported donor's scan is kept beside the index (library/imported/<map>.json), so its
   counts can be taken out and another imported map's copy made the source again without scanning anything.

@@ -11,7 +11,7 @@ own maps answer both, if you read them first.
   pieces go together, at what spacing and height, turned how, with which lights and effects beside them. Fog pods,
   bodies, parked cars, street lamps, office rooms, stairs, roofs, fences and edges were all got right this way and
   wrong by guessing.
-  - `mapmaker library <pattern> [kind]` searches every placeable piece and the maps that use it.
+  - `mapmaker library <pattern> --kind Scenery` searches placeable scenery. Omit `--kind Scenery` for all kinds.
   - `mapmaker scene find <map> <pattern>` lists where a map places pieces of a kind: place, turn, box, class, flags
     and which building floors list them. `mapmaker scene near <map> <piece>` lists what stands around one piece
     (the lights, effects and props that come with it).
@@ -82,6 +82,16 @@ So:
 
 A piece's look says nothing certain about its collision, cover or whether it breaks. Read it.
 
+- **Check the actor class before copying a mesh.** Both `StaticMeshActor` and `XComLevelActor` can appear as
+  Scenery. Use `mapmaker library sidewalk --actor-class XComLevelActor` for an exact class match across maps
+  or `mapmaker scene pieces <map> sidewalk --actor-class StaticMeshActor --each` for individual sources.
+  Copy the chosen `<map>:<actor>` to keep that variant. For a library assembly the class describes its primary actor.
+- **Check what remains after destruction.** Both commands accept `--after-destruction` for `XComDestructibleActor`.
+  Try `mapmaker library --after-destruction wreckage` for a replacement mesh or
+  `mapmaker scene pieces <map> --after-destruction gone` for props that disappear. Use `unknown` for unresolved
+  looks. An older workspace library can be updated with `mapmaker prepare --refresh-library`.
+  With `--json`, read `actorClass` on library entries and `cls` on scene groups. Both give `destroyedLook`
+  (`mesh`, `gone` or `unknown`) for these props. The look alone cannot establish collision, cover or flying debris.
 - **Check each actor before copying it for cover.** The same mesh can have collision on in one place and off in
   another. For an existing copy, `mapmaker inspect <key> --target <target> --json` gives its source in
   `record.from`. Prepare that map and compare `mapmaker scene pieces <map> <mesh> --each`. In the JSON, read

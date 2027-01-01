@@ -152,8 +152,9 @@ def build_index(results, seconds=None):
                         **({'floorMaps': floor_maps} if floor_maps else {}),
                         **_sourced(family, package, piece, reason, blocked, rank[0])))
     out.sort(key=lambda e: (e['name'].lower(), e['key']))
+    # Old indexes stay usable for existing projects. Set the marker only when scanning all the listed donors.
     return dict(version=INDEX_VERSION, exporterVersion=EXPORT_VERSION, scannedAt=now(), seconds=seconds, floorKinds=1,
-                donors=listed, failed=failed, entries=out)
+                destroyedLooks=1, donors=listed, failed=failed, entries=out)
 
 
 def _listed(r):
@@ -177,11 +178,13 @@ def _described(piece, family, is_effect):
         return dict(key=piece['key'], name=piece['name'], family=piece['kind'], kind=piece['group'],
                     actorClass=piece['actorClass'], recipe=piece['recipe'], **{k: piece.get(k) for k in EFFECT_FIELDS})
     whole = piece.get('assembly')
+    prop = piece['actorClass'] == 'XComDestructibleActor'
     return dict(key=piece['key'], name=piece['name'], family=family,
                 kind={'car': 'Car', 'van': 'Van', 'door': 'Door'}[family] if whole
                 else KINDS.get(piece['actorClass'], 'Other'), **({'assembly': whole} if whole else {}),
                 actorClass=piece['actorClass'], mesh=piece['recipe']['parts'][0]['mesh'], recipe=piece['recipe'],
-                size=piece['size'], hidden=piece['hidden'])
+                size=piece['size'], hidden=piece['hidden'],
+                **({'destroyedLook': piece.get('destroyedLook', 'unknown')} if prop else {}))
 
 
 def _sourced(family, package, piece, reason, blocked, imported):

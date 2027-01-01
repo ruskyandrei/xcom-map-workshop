@@ -864,7 +864,10 @@ def check_rail_lists(browser, url, open_viewer):
     page.wait_for_function('viewer.library.ready()', timeout=120000)
     page.wait_for_function('document.querySelectorAll("#libAllList canvas[data-drawn]").length >= 4', timeout=60000)
     assert page.evaluate('document.querySelector("#libAllList canvas").width') == round(168 * ratio)
-    page.evaluate('() => { const l = document.getElementById("libAllList"); l.scrollTop = 246 * 30; l.dispatchEvent(new Event("scroll")); }')
+    page.locator('#libAllList').evaluate("""list => {
+      list.scrollTop = parseFloat(getComputedStyle(list.querySelector('.libwindow')).getPropertyValue('--lib-card')) * 30;
+      list.dispatchEvent(new Event('scroll'));
+    }""")
     page.wait_for_timeout(300)
     shown = page.evaluate('''() => { const l = document.getElementById("libAllList").getBoundingClientRect();
       return [...document.querySelectorAll("#libAllList .libitem")].filter(i => { const r = i.getBoundingClientRect(); return r.bottom > l.top && r.top < l.bottom; }).length; }''')

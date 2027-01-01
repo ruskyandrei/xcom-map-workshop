@@ -218,10 +218,10 @@ canvas { display: block; width: 100%; height: 100%; }
 .libscan p { margin: 0 0 9px; }
 .libscan .loadbar { width: 100%; margin: 0; }
 .libspace { position: relative; overflow: hidden; }
-.libitem.lib { height: 61px; box-sizing: border-box; }
+.libitem.lib { height: var(--lib-row, 61px); box-sizing: border-box; }
 /* The Add panel made large (its maximise button, the look picker's way: look picker plan L1): over most of the view
    beside the rail, the filters in one line, each tab's pieces as cards in a grid, their pictures large (pieces.js
-   LARGE_THUMB, 168; a card 188 by 246 in All maps' rows: library.js CARD) */
+   LARGE_THUMB, 168; All maps' rows use library.js CARD) */
 #library.large { right: 12px; width: auto; height: calc(100% - 80px); max-height: none; z-index: 4; }
 #library.large .libscope { max-width: 420px; }
 #library.large .libfilter { max-width: 560px; }
@@ -231,7 +231,7 @@ canvas { display: block; width: 100%; height: 100%; }
 #library.large #libList, #library.large #prefabList, #library.large #modelList, .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(188px, 1fr)); align-content: start; gap: 8px; padding: 8px; }
 #library.large .libwindow { display: grid; padding: 0 8px; column-gap: 8px; }
 #library.large .libitem, .card { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 6px; height: auto; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--field); }
-#library.large .libitem.lib { height: 238px; margin-top: 8px; }
+#library.large .libitem.lib { height: calc(var(--lib-card, 246px) - 8px); margin-top: 8px; }
 #library.large .libitem.on, .card.on { box-shadow: 0 0 0 1px var(--accent); border-color: var(--accent); }
 #library.large .libitem canvas, #library.large .libitem .thumbSlot, .card > img, .card > .newart { width: 100%; height: auto; max-width: 168px; aspect-ratio: 1; align-self: center; background: #0d1318; }
 #library.large .libitem > span:nth-child(2) { min-height: 0; }
@@ -1954,8 +1954,7 @@ body:not(.assetmode,.tactical) #viewport:not(.browsing,.inspecting) #dragHint {
 }
 @media (prefers-reduced-motion: reduce) { .rail .flyout { transition: none; } }
 
-/* Placement scopes. Keep search above and actions below the scrollable result area.
-   All maps keeps its virtual strides of 61 px and 246 px including the card gutter. */
+/* Placement scopes. Keep search above and actions below the scrollable result area. */
 #library { width: 344px; padding: 0; }
 #library .libhead { border-bottom: 1px solid var(--line); padding: 9px 12px; gap: 8px; }
 #library .libhead h3 { color: inherit; text-transform: none; letter-spacing: 0; font-size: 16px; }
@@ -1968,6 +1967,9 @@ body:not(.assetmode,.tactical) #viewport:not(.browsing,.inspecting) #dragHint {
 #library .liblist { border: 0; }
 #library .libitem strong { font-weight: 600; font-size: 13px; }
 #library .libitem small { font-size: 12px; }
+#library .libitem .actorclass { color: #bad2dd; }
+#library .libitem:not(.off) .outcome { color: var(--accent-text); }
+#library :is(#libList,#libAllList) .libitem :is(strong,small) { line-height: 15px; }
 #library .libitem.off small, #library .libitem.missing strong { color: var(--warn); }
 #library:not(.large) .libitem:not(.off) { align-items: center; border-color: transparent; }
 #library:not(.large) .libitem .tags { margin: 0; align-self: center; display: grid; grid-auto-flow: column; grid-template-rows: auto auto; }
@@ -2034,8 +2036,11 @@ body:has(.builder-size .warn) #library { max-height: calc(100% - 103px); }
 #library .libcount strong { color: var(--muted); text-transform: uppercase; font-size: 11px; letter-spacing: .6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #libMatches { flex: none; }
 #library .activefilters { display: flex; gap: 4px; min-width: 0; }
-#library .activefilters button { padding: 3px 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+#library .activefilters button { display: flex; gap: 4px; padding: 3px 6px; min-width: 0; white-space: nowrap;
   background: var(--accent-bg); color: var(--accent-text); border: 1px solid var(--border); border-radius: 5px; cursor: pointer; }
+#library .activefilters button span { overflow: hidden; text-overflow: ellipsis; }
+#library:not(.large) .activefilters:has(button:nth-child(3)) { display: grid; flex: 1; grid-template-columns: repeat(2,minmax(0,1fr)); max-height: 52px; overflow: auto; }
+#library :is(#libMap,#libAll) .libfilters .headname { white-space: nowrap; }
 #library .libfilters, #library .librarydetails { margin-inline: 12px; }
 #library .libtools { margin: 4px 0 0; display: grid; grid-template-columns: repeat(auto-fit,minmax(115px,1fr)); }
 #library .libtools select { min-width: 0; }
@@ -2067,6 +2072,7 @@ body:has(.builder-size .warn) #library { max-height: calc(100% - 103px); }
   #library .libscopebox { overflow: auto; }
   #library .liblist { min-height: 72px; }
   #library .libfoot { position: sticky; bottom: 0; z-index: 1; background: var(--panel); }
+  #library:not(.large) :is(#libMap,#libAll) .libfoot { position: static; }
 }
 
 /* Shared Open destinations, selected item and file commands. */
@@ -2126,7 +2132,12 @@ body:has(.builder-size .warn) .builder-problems { bottom: 110px; }
 #library.large :is(#modelList,#prefabList,#libList), .opendialog .opencards { grid-auto-rows: max-content; }
 #library.large .libscopebox { overflow: visible; }
 #library .libfilter > input:focus-visible, .opendialog .mapfind > input:focus-visible { outline: none; }
-#library .libtools #libAllHome { grid-row: 2; }
+#library:not(.large) :is(#libMap,#libAll) .libfilters { max-height: max(27vh, 128px); }
+#library:not(.large) :is(#libMap,#libAll) .libtools { grid-template-columns: 1.2fr 1fr; }
+#library:not(.large) .libtools #libAllHome { grid-row: 3; }
+#library:not(.large) .libtools #libAllSort { grid-area: 1 / 2; }
+#library.large .libtools:has(#libActor, #libAllActor) { max-width: none; grid-template-columns: 1.15fr 1.1fr 1.55fr 1.05fr 1fr; }
+#library.large .libtools #libAllHome { grid-column: auto; }
 #library .fold > summary, .opendialog .fold > summary { color: inherit; text-transform: none; letter-spacing: 0; font-size: 13px; min-height: 36px; }
 #library .fold > summary .foldval, .opendialog .fold > summary .foldval { color: var(--muted); font-size: 12px; }
 #openAssetActs:has(.warn, .prefabrename), #openPrefabActs:has(.warn,.exportnote) { flex-basis: auto; }

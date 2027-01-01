@@ -25,6 +25,34 @@ export function pieceKind(actorClass, family) {
   return CLASS_KIND[actorClass] ?? 'Other';
 }
 
+// Use the actor the entry will copy. A damage-stage swap or a particle effect says nothing
+// about a wreck. Same rule as prop_looks.destroyed_look, including older exports and indices.
+export function destroyedLook(source) {
+  if (source.actorClass !== 'XComDestructibleActor') return null;
+  const look = source.destroyedLook ?? source.destruction?.states?.destroyed?.look;
+  return look === 'mesh' || look === 'gone' ? look : 'unknown';
+}
+
+const OUTCOMES = { mesh: 'Leaves wreckage', gone: 'Disappears', unknown: 'Unknown' };
+export const outcomeLabel = look => look === 'unknown' ? 'Unknown when destroyed' : OUTCOMES[look] ?? '';
+
+export function setActorOptions({ actor, destroyed }, entries) {
+  const types = [...new Set(entries.map(e => e.actorClass).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const update = (select, label, options, show) => {
+    const value = select.value;
+    select.replaceChildren(new Option(label, 'all'), ...options);
+    select.value = show && options.some(o => o.value === value) ? value : 'all';
+    select.hidden = !show;
+  };
+  update(actor, 'All actor types', types.map(type => new Option(type, type)), types.length > 0);
+  update(destroyed, 'When destroyed', Object.entries(OUTCOMES).map(([k, label]) => new Option(label, k)),
+    types.includes('XComDestructibleActor'));
+}
+
+export function matchesActor(entry, actor, destroyed) {
+  return (actor === 'all' || entry.actorClass === actor) && (destroyed === 'all' || entry.destroyedLook === destroyed);
+}
+
 export function inKind(entry, kind) {
   if (kind === 'all') return true;
   if (kind === 'floors') return Boolean(entry.floor);

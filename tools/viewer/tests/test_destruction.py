@@ -1,5 +1,6 @@
 """What the game's damage does to a piece (export 17, scene_metadata.destruction): its toughness and health; and a
 prop's looks in its damaged and destroyed states (export 52, prop_looks.py)."""
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -147,6 +148,13 @@ LOOKS = EventsPackage([
 
 
 class PropLooksTests(unittest.TestCase):
+    def test_only_the_destroyed_look_says_whether_a_prop_leaves_wreckage(self):
+        for actor, expected in ((13, 'mesh'), (14, 'gone'), (15, 'gone')):
+            self.assertEqual(prop_looks.destroyed_look(prop_looks.states(LOOKS, actor)), expected)
+        cases = Path(__file__).with_name('destroyed_look_cases.json')
+        for states, expected in json.loads(cases.read_bytes()):
+            self.assertEqual(prop_looks.destroyed_look(states), expected, states)
+
     def test_a_swap_with_its_blast_burn_and_remote_event_read_from_the_archetype(self):
         states = prop_looks.states(LOOKS, 13)
         self.assertEqual(set(states), {'damaged', 'destroyed'})

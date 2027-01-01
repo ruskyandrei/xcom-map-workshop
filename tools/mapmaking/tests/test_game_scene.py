@@ -119,7 +119,7 @@ class OpenScene(fx.Computer):
             client.follow.side_effect = follow
             with patch.object(game_scene.workspace, 'current', return_value=ws), \
                     patch.object(game_scene.workspace_server, 'session', return_value=nullcontext(client)):
-                game_scene.run_prepare(SimpleNamespace(blank=None, map=[sf.MAP], no_library=skip))
+                game_scene.run_prepare(SimpleNamespace(blank=None, map=[sf.MAP], no_library=skip, refresh_library=False))
             self.assertEqual(client.follow.call_count, int(not skip))
             client.post.assert_not_called()
 
@@ -441,6 +441,51 @@ class Commands(fx.Computer):
         self.assertEqual((answer['data']['entries'], answer['data']['kinds']), ([], ['Car', 'Destructible', 'Effect', 'Scenery']))
         self.assertIn('Destructible', answer['summary'])
         self.assertEqual(answer['next'], 'mapmaker library crate --kind <one of these>')
+
+    def test_library_distinguishes_identical_meshes_by_class_and_destroyed_look(self):
+        base = sf.entry('static', 'Walk', sf.MAP, 'Walk_1', 3, kind='Scenery', mesh='Walk', actorClass='StaticMeshActor')
+        prop = sf.entry('wreck', 'Box', sf.MAP, 'Box_1', 3, destroyedLook='mesh')
+        library = self.stand.library
+        library.entries = [base, dict(base, key='level', actorClass='XComLevelActor'), prop,
+                           dict(prop, key='hide', destroyedLook='gone'), dict(prop, key='unclear', destroyedLook='unknown')]
+        index = dict(library.index(), destroyedLooks=1)
+        self.stand.editor.routes[('GET', '/library.json')] = lambda body: dict(status=library.status, index=index)
+
+        def query(*args):
+            with self.stand.serving():
+                code, answer, _ = sf.run_main('library', *args, '--workspace', self.ws.root)
+            self.assertEqual(code, 0, answer)
+            self.assertFalse(answer['findings'])
+            return answer['data']['entries'], answer['summary']
+
+        rows, summary = query('Walk', '--kind', 'Scenery')
+        self.assertEqual([r['actorClass'] for r in rows], ['StaticMeshActor', 'XComLevelActor'])
+        self.assertTrue(all(r['actorClass'] in summary and 'destroyedLook' not in r for r in rows))
+        self.assertEqual(query('Walk', '--actor-class', 'xcomlevelactor')[0], [rows[1]])
+        self.assertEqual(query('--actor-class', 'levelactor')[0], [])
+        for word, look, label in [('wreckage', 'mesh', 'leaves wreckage'), ('gone', 'gone', 'disappears'),
+                                  ('unknown', 'unknown', 'destroyed look unknown')]:
+            rows, summary = query('--after-destruction', word)
+            self.assertEqual([r['destroyedLook'] for r in rows], [look])
+            self.assertIn(label, summary)
+        self.assertEqual(query('--after-destruction', 'unknown', '--actor-class', 'StaticMeshActor')[0], [])
+
+    def test_library_old_index_is_unknown_until_an_explicit_refresh(self):
+        with self.stand.serving():
+            code, answer, _ = sf.run_main('library', 'crate', '--after-destruction', 'unknown', '--workspace', self.ws.root)
+            self.assertEqual(code, 0, answer)
+            self.assertEqual([r['destroyedLook'] for r in answer['data']['entries']], ['unknown'] * 3)
+            self.assertIn('mapmaker prepare --refresh-library', answer['findings'][0]['message'])
+            self.assertFalse(self.stand.asked('POST'))
+            self.stand.editor.routes[('POST', '/library/scan')] = lambda body: (202, dict(state='running'))
+            self.stand.editor.routes[('GET', '/library/scan.json')] = lambda body: dict(state='done')
+            code, answer, _ = sf.run_main('prepare', '--refresh-library', '--workspace', self.ws.root)
+            self.assertEqual(code, 0, answer)
+            self.assertEqual(len(self.stand.asked('POST', '/library/scan')), 1)
+            self.stand.library.status['scan'] = dict(state='running', merge='Import')
+            code, answer, _ = sf.run_main('prepare', '--refresh-library', '--workspace', self.ws.root)
+            self.assertEqual((code, answer['next']), (3, 'mapmaker prepare --refresh-library'))
+            self.assertEqual(len(self.stand.asked('POST', '/library/scan')), 1)
 
     def test_scene_buildings(self):
         code, answer, _ = sf.run_main('scene', 'buildings', sf.MAP, '--workspace', self.ws.root)

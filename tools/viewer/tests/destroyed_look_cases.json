@@ -1,0 +1,10 @@
+[
+  [null, "unknown"],
+  [{}, "unknown"],
+  [{"damaged": {"look": "mesh"}}, "unknown"],
+  [{"destroyed": {"look": null, "blast": true}}, "unknown"],
+  [{"destroyed": {"look": "material"}}, "unknown"],
+  [{"destroyed": {"look": "mesh", "mesh": null, "meshName": "Kit.Wreck"}}, "mesh"],
+  [{"damaged": {"look": "mesh"}, "destroyed": {"look": "gone"}}, "gone"],
+  [{"destroyed": {"look": "mesh", "mesh": 42}}, "mesh"]
+]

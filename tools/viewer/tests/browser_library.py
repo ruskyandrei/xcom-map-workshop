@@ -4,6 +4,41 @@ import re
 from browser_common import RUN, choose, open_viewer, skip, type_project_name, value, library_filters
 
 
+def check_actor_filters(page, prefix):
+    """The Bar and All maps both have destructible props of each kind. Check rows, cards and an empty intersection."""
+    actor = page.locator(f'#{prefix}Actor')
+    destroyed = page.locator(f'#{prefix}Destroyed')
+    rows = page.locator(f'#{prefix}List .libitem')
+    actor.select_option('XComDestructibleActor')
+    for look, label in [('mesh', 'Leaves wreckage'), ('gone', 'Disappears')]:
+        destroyed.select_option(look)
+        assert rows.count() > 0
+        assert set(rows.locator('.actorclass').all_text_contents()) == {'XComDestructibleActor'}
+        assert set(rows.locator('.outcome').all_text_contents()) == {label}
+        assert rows.count() == rows.locator('.outcome').count()
+        page.locator('#libraryLarge').click()
+        assert rows.first.locator('.outcome').inner_text() == label
+        page.locator('#libraryLarge').click()
+    actor.select_option('StaticMeshActor')
+    assert rows.count() == 0
+    if prefix == 'libAll':
+        page.locator('#libAll .activefilters button', has_text='Disappears').click()
+        assert destroyed.input_value() == 'all'
+        assert set(rows.locator('.actorclass').all_text_contents()) == {'StaticMeshActor'}
+    destroyed.select_option('all')
+    actor.select_option('all')
+
+
+def scroll_to_entry(page, index):
+    page.locator('#libAllList').evaluate("(list, i) => list.scrollTop = i * list.querySelector('.libitem').offsetHeight", index)
+
+
+def build_steps(page):
+    if not page.locator('#buildStages').evaluate('d => d.open'):
+        page.locator('#buildStages summary').click()
+    return page.locator('#buildSteps').inner_text()
+
+
 def check_library(page, is_bar):
     """The piece list (P): one entry per distinct piece with a drawn thumbnail; filters and sorting; choosing an entry
     places a copy where the view is clicked (Shift+click keeps placing), as one undo step each."""
@@ -43,6 +78,8 @@ def check_library(page, is_bar):
     })""")
     # A kind shows its own entries only; its option carries their number.
     library_filters(page)
+    if is_bar:
+        check_actor_filters(page, 'lib')
     option = page.locator('#libKind option').nth(1)
     kind, label = option.get_attribute('value'), option.inner_text()
     page.locator('#libKind').select_option(kind)
@@ -159,6 +196,7 @@ def check_library_all(browser, url):
     # (the made pieces of This map's kinds, the same in All maps: Invisible's cover block, floor and, since the invisible
     # ladders plan's L3, ladder; the lights)
     library_filters(page, 'libAll')
+    check_actor_filters(page, 'libAll')
     for kind in ('Invisible', 'lights'):
         page.locator('#libAllKind').select_option(kind)
         want = page.evaluate("kind => viewer.pieces.entries().filter(e => kind === 'lights' ? e.light : e.kind === kind).map(e => e.name).sort()", kind)
@@ -181,14 +219,14 @@ def check_library_all(browser, url):
     soft = "['hidden', 'assembly', 'family', 'check']"
     later = page.evaluate("viewer.library.shown().findIndex(e => e.library && !e.effect && !e.placeable && !%s.includes(e.blocked))" % soft)
     if later >= 0:
-        page.evaluate("i => { document.getElementById('libAllList').scrollTop = i * 61; }", later)
+        scroll_to_entry(page, later)
         page.wait_for_selector('#libAllList .libitem.off .tag.later')
         # a piece that can't be placed yet says why, and is not placed
         page.locator('#libAllList .libitem.off').first.click()
         assert "can't be placed yet" in page.locator('#dragHint').inner_text() and page.evaluate('viewer.placing()') is None
     untried = page.evaluate("viewer.library.shown().findIndex(e => e.library && !e.effect && !e.placeable && %s.includes(e.blocked))" % soft)
     if untried >= 0:
-        page.evaluate("i => { document.getElementById('libAllList').scrollTop = i * 61; }", untried)
+        scroll_to_entry(page, untried)
         row = page.locator(f'#libAllList .libitem:not(.off)[data-key="{page.evaluate("i => viewer.library.shown()[i].key", untried)}"]')
         row.wait_for()
         assert not page.locator('#libAllList .tag', has_text='Untried').count()
@@ -299,7 +337,7 @@ def check_library_all(browser, url):
     page.locator('#buildModal').wait_for(state='visible')
     page.wait_for_function("!document.getElementById('buildTitle').textContent.startsWith('Building')", timeout=300000)
     assert page.locator('#buildTitle').inner_text().startswith(f'Built Library smoke {RUN}'), page.locator('#buildModal').inner_text()
-    steps = page.locator('#buildSteps').inner_text()
+    steps = build_steps(page)
     assert 'Bring the pieces from other maps' in steps and '1 piece from URB_PoliceStation' in steps, steps
     build = page.evaluate("id => fetch(`/projects/${id}/build.json`).then(r => r.json())", project)
     assert build['state'] == 'built' and build['package']['quick'], build      # (a baked one: test_transplant FreshLight)
@@ -504,7 +542,7 @@ def check_library_effects(browser, url):
     page.locator('#buildModal').wait_for(state='visible')
     page.wait_for_function("!document.getElementById('buildTitle').textContent.startsWith('Building')", timeout=300000)
     assert page.locator('#buildTitle').inner_text().startswith(f'Built Library effects smoke {RUN}'), page.locator('#buildModal').inner_text()
-    steps = page.locator('#buildSteps').inner_text()
+    steps = build_steps(page)
     assert 'Bring the pieces from other maps' in steps and '2 effects and sounds from' in steps, steps
     build = page.evaluate("id => fetch(`/projects/${id}/build.json`).then(r => r.json())", project)
     assert build['state'] == 'built' and build['package']['foreignEffects'] == 2, build['package']
@@ -538,7 +576,7 @@ def check_library_assembly(browser, url):
         page.locator('#libAllFilter').fill(entry['name'])
         at = page.evaluate('k => viewer.library.shown().findIndex(e => e.key === k)', key)
         assert at >= 0, entry['name']
-        page.evaluate("i => { document.getElementById('libAllList').scrollTop = i * 61; }", at)
+        scroll_to_entry(page, at)
         row = page.locator(f'#libAllList .libitem[data-key="{key}"]')
         row.wait_for()
         if parts > 1: assert f'{parts} pieces placed as one' in row.get_attribute('title')
@@ -602,6 +640,7 @@ def check_library_flares(browser, url):
     page.wait_for_function('viewer.library.ready()', timeout=60000)
     if not page.evaluate("viewer.library.entries().some(e => e.effect === 'flare')"):
         return skip('library-flares', 'the library lists no lens flare (scan it again: viewer.py library scan)', page, whole=True)
+    library_filters(page, 'libAll')
     page.locator('#libAllPlaceable').uncheck()
     page.locator('#libAllKind').select_option('flares')
     shown = page.evaluate("viewer.library.shown().map(e => ({ effect: e.effect, kind: e.kind, blocked: e.blocked, name: e.name }))")
@@ -650,7 +689,7 @@ def check_library_flares(browser, url):
     choose(page, 'libScope', 'prefabs')
     page.wait_for_selector('#prefabList .libitem')
     item = page.locator('#prefabList .libitem', has_text=f'Smoke flares {RUN}')
-    assert '2 lens flares' in item.inner_text(), item.inner_text()
+    assert '2 lens flares' in item.get_attribute('title'), item.get_attribute('title')
     fxs = page.evaluate('viewer.effectRoots.size')
     item.click()
     page.wait_for_function('viewer.placing()?.fromList', timeout=180000)
@@ -679,7 +718,7 @@ def check_library_flares(browser, url):
     page.locator('#buildModal').wait_for(state='visible')
     page.wait_for_function("!document.getElementById('buildTitle').textContent.startsWith('Building')", timeout=600000)
     assert page.locator('#buildTitle').inner_text().startswith(f'Built Library flares smoke {RUN}'), page.locator('#buildModal').inner_text()
-    steps = page.locator('#buildSteps').inner_text()
+    steps = build_steps(page)
     assert f"1 lens flare from {entry['source']['package']}" in steps, steps
     build = page.evaluate("id => fetch(`/projects/${id}/build.json`).then(r => r.json())", project)
     donor, = build['package']['donors']

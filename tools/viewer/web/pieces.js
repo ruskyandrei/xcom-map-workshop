@@ -5,9 +5,9 @@
 // In the prefab builder the same list is This prefab: the pieces the prefab holds now, each as it stands (S19).
 import * as THREE from 'three';
 import { builderMode, data } from './editor_state.js';
-import { filterSummary, pieceLabel } from './library_controls.js';
+import { actorLine, filterSummary, outcomeLine, pieceLabel } from './library_controls.js';
 import { withoutLocalLights } from './lighting.js';
-import { pieceKind, inKind, setKindOptions } from './piece_categories.js';
+import { destroyedLook, matchesActor, outcomeLabel, pieceKind, inKind, setActorOptions, setKindOptions } from './piece_categories.js';
 import { short } from './dom_words.js';
 import { stateOfRoot } from './piece_records.js';
 import { defaultDurability } from './durability.js';
@@ -177,24 +177,25 @@ export function collectPieces({ roots, data, groups, frameOf, boundsOf, live = n
     // Frame the whole crown but report the same source dimensions as All maps.
     const size = (sources.some(s => s.tree) ? boundsOf(sources, frame, false) : box).getSize(new THREE.Vector3());
     const mesh = data.meshes[pivot.mesh].name, kind = pieceKind(pivot.actorClass, pieceFamily(pivot));
+    const look = destroyedLook(pivot);
     // A prefab's parts go by the prefab's name; anything else by its biggest mesh.
     const prefab = sources.length > 1 && outer(pivot.archetype) && sources.every(s => outer(s.archetype) === outer(pivot.archetype))
       ? short(outer(pivot.archetype)) : null;
     const materials = sources.flatMap(s => s.materials.map(m => short(data.materials[m]?.name ?? '')));
     byKey.set(key, {
       key, id: `piece-${byKey.size}`, name: prefab ?? short(mesh), mesh, pkg: mesh.split('.')[0], kind, role: pivot.sceneryRole ?? 'interior',
-      sources, pivotIndex: sources.indexOf(pivot), count: 1, materials,
+      sources, pivotIndex: sources.indexOf(pivot), actorClass: pivot.actorClass, destroyedLook: look, count: 1, materials,
       ...(live ? { states: parts.map(r => stateOfRoot(r.userData)), inPrefab: true } : {}),
       // Viewer basis in the actor's frame: x is game X, y is up, z is game Y.
       frame, box, size: [size.x, size.z, size.y], extent: size.length(),
       text: [prefab ?? short(mesh), pieceLabel(prefab ?? short(mesh)), ...sources.map(s => data.meshes[s.mesh].name), ...sources.map(s => s.archetype).filter(a => a !== 'None'),
-             pivot.actorClass, kind, ...materials].join(' ').toLowerCase(),
+             pivot.actorClass, outcomeLabel(look), kind, ...materials].join(' ').toLowerCase(),
     });
   }
   return [...byKey.values()];
 }
 
-// One row of a list: its thumbnail (drawn here by `draw`, else by the list's painter later), the entry's name, two lines
+// One row of a list: its thumbnail (drawn here by `draw`, else by the list's painter later), the entry's name, details
 // under it (`detail`: words, or a small's properties) and its tags (each a tag's properties).
 function listRow(entry, pixelRatio, choose, { draw = null, sub, detail, tags, title, size = THUMB }) {
   const button = document.createElement('button');
@@ -217,8 +218,9 @@ function listRow(entry, pixelRatio, choose, { draw = null, sub, detail, tags, ti
   };
   const label = document.createElement('span');
   label.append(Object.assign(document.createElement('strong'), { textContent: entry.mesh ? pieceLabel(entry.name) : entry.name }),
-    ...(!entry.mesh ? [Object.assign(document.createElement('small'), { textContent: sub })] : []),
+    entry.actorClass ? actorLine(entry) : Object.assign(document.createElement('small'), { textContent: sub }),
     Object.assign(document.createElement('small'), typeof detail === 'object' ? detail : { textContent: detail }));
+  if (entry.destroyedLook) label.append(outcomeLine(entry));
   const box = Object.assign(document.createElement('span'), { className: 'tags' });
   box.append(...tags.map(tag => Object.assign(document.createElement('span'), { className: 'tag', ...tag })));
   button.title = title;
@@ -269,7 +271,8 @@ export function pieceRow(entry, pixelRatio, choose, size = THUMB) {
     // in the map to count
     tags: [entry.cover || entry.ladder ? { textContent: 'Invisible', title: 'Hidden in the game' }
                        : { textContent: `×${entry.count}`, title: `${entry.count} in this ${entry.inPrefab ? 'prefab' : 'map'}` }],
-    title: entry.title ?? [entry.name, entry.mesh, `${entry.kind} · ${entry.pkg}`, entry.size.join(' × '), ...[...new Set(entry.materials)].map(m => `Material: ${m}`)].join('\n'),
+    title: entry.title ?? [entry.name, entry.mesh, entry.actorClass, outcomeLabel(entry.destroyedLook), `${entry.kind} · ${entry.pkg}`,
+      entry.size.join(' × '), ...[...new Set(entry.materials)].map(m => `Material: ${m}`)].filter(Boolean).join('\n'),
   });
 }
 
@@ -294,6 +297,7 @@ export function createPieceBrowser({ els, renderer, preview, onChoose, prepare =
     for (const k of [...rows.keys()]) if (now.get(k) !== was.get(k)) rows.delete(k);
     entries = list;
     setKindOptions(els.kind, entries);
+    setActorOptions(els, entries);
     const roles = [...new Set(entries.filter(e => !e.light && !e.zone && !e.spawnAdd).map(e => e.role))], where = els.where.value;
     els.where.replaceChildren(new Option('Anywhere', 'all'), ...roles.map(r => new Option(ROLES[r] ?? r, r)));
     if (roles.includes(where)) els.where.value = where;
@@ -310,8 +314,8 @@ export function createPieceBrowser({ els, renderer, preview, onChoose, prepare =
   function render() {
     if (!entries) return;
     const words = els.filter.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const kind = els.kind.value;
-    shown = entries.filter(e => inKind(e, kind)
+    const kind = els.kind.value, actor = els.actor.value, destroyed = els.destroyed.value;
+    shown = entries.filter(e => inKind(e, kind) && matchesActor(e, actor, destroyed)
       && (els.where.value === 'all' || e.light || e.zone || e.spawnAdd || e.role === els.where.value) && words.every(w => e.text.includes(w)));
     shown.sort(SORTS[els.sort.value]);
     els.list.replaceChildren(...shown.map(row));
@@ -450,7 +454,10 @@ export function createPieceBrowser({ els, renderer, preview, onChoose, prepare =
     if (els.filter.value) { els.filter.value = ''; render(); } else els.filter.blur();
     e.preventDefault();
   });
-  for (const el of [els.kind, els.where, els.sort]) el.addEventListener('change', render);
+  for (const el of [els.kind, els.where, els.actor, els.destroyed, els.sort]) el.addEventListener('change', () => {
+    els.list.scrollTop = 0;
+    render();
+  });
 
   return {
     get open() { return !els.panel.hidden; },

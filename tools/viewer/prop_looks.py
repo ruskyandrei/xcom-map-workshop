@@ -145,6 +145,13 @@ def states(p, actor):
     return out
 
 
+def destroyed_look(states):
+    """What a prop leaves when destroyed, from the package or export. A mesh swap counts even where the
+    exporter cannot draw the named mesh. A damaged mesh, material change or effect alone is inconclusive."""
+    look = ((states or {}).get('destroyed') or {}).get('look')
+    return look if look in ('mesh', 'gone') else 'unknown'
+
+
 def swapped_materials(materials, swaps):
     """A component's material per slot (`materials`, references) with a material swap's `swaps` made on it."""
     out = list(materials)

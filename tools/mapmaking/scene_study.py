@@ -146,12 +146,13 @@ def in_box(scene, at, box):
     return within(i, box[0], box[2]) and within(j, box[1], box[3]) and (len(box) < 6 or within(level, box[4], box[5]))
 
 
-def chosen(scene, words=None, kind=None, box=None, kinds=KINDS):
+def chosen(scene, words=None, kind=None, box=None, kinds=KINDS, *, actor_class=None, after_destruction=None):
     """The things of a map whose name, actor or class holds every word, whose kind words hold `kind`, in `box`."""
     out = []
     for t in things(scene, kinds):
         if words and not matches(words, '%s %s %s' % (t['name'], t['actor'], t['cls'] or '')): continue
         if kind and not matches(kind, t['words']): continue
+        if not game_scene.matches_actor(t['record'], actor_class, after_destruction): continue
         if box and not in_box(scene, t['at'], box): continue
         out.append(t)
     return out
@@ -182,13 +183,13 @@ def check_box(box):
 # ---- scene pieces ----------------------------------------------------------------------------------------------------
 
 def piece_groups(scene, found):
-    """The things found, one row for each kind, name and class: how many, their size, turns, levels and where."""
+    """Group by kind, name, class and destroyed look. Identical meshes can break in different ways."""
     groups = collections.defaultdict(list)
     for t in found:
-        groups[(t['kind'], t['name'], t['cls'])].append(t)
+        groups[(t['kind'], t['name'], t['cls'], game_scene.destroyed_look(t['record']))].append(t)
     w, h = scene.dimensions[:2]
     rows = []
-    for (kind, name, cls), members in groups.items():
+    for (kind, name, cls, look), members in groups.items():
         tiles = [tile_of(scene, t['at']) for t in members]
         first = next((t['record'] for t in members if unscaled(t['record'])), members[0]['record'])
         row = dict(kind=kind, name=name, cls=cls, count=len(members), turns=common([t['yaw'] for t in members]),
@@ -197,7 +198,7 @@ def piece_groups(scene, found):
                    outside=sum(1 for tt in tiles if not (0 <= tt[0] <= w and 0 <= tt[1] <= h)),
                    placings=[dict(actor=t['actor'], tile=tt, at=[round(v, 1) for v in t['at']], yaw=t['yaw'],
                                   scale=t['record'].get('scale'), floors=t['record'].get('floors') or [], **placing_flags(t))
-                             for t, tt in zip(members, tiles)])
+                             for t, tt in zip(members, tiles)], **game_scene.look_fields(look))
         if kind == 'piece':
             placings = row['placings']
             row.update(size=size_of(scene, first), roles=roles_on(first), collides=(first.get('pieceFlags') or {}).get('collides'),
@@ -226,10 +227,11 @@ def group_line(row):
         flags = 'flags vary, see --each' if row['flagsVary'] else flag_words(row['placings'][0])
     else:
         flags = row.get('role') or ''
-    return '%-6s %-36s %4d  %-24s %-14s turns %-14s level %-10s %s%s%s' % (
-        row['kind'], row['name'][:36], row['count'], (row['cls'] or '')[:24], 'x'.join(str(v) for v in size) if size else '',
+    return '%-6s %-36s %4d  %-24s %-14s turns %-14s level %-10s %s%s%s%s' % (
+        row['kind'], row['name'][:36], row['count'], row['cls'] or '', 'x'.join(str(v) for v in size) if size else '',
         said(row['turns'][:2]), said(row['levels'][:2]), where_words(row),
-        '  [%s]' % flags.strip() if flags.strip() else '', '  %d outside the grid' % row['outside'] if row['outside'] else '')
+        '  [%s]' % flags.strip() if flags.strip() else '', '  %d outside the grid' % row['outside'] if row['outside'] else '',
+        game_scene.look_label(row.get('destroyedLook')))
 
 
 def each_line(scene, t):
@@ -237,9 +239,10 @@ def each_line(scene, t):
     size = size_of(scene, t['record']) if t['kind'] == 'piece' else None
     floors = ', '.join('%s:%s' % (f.get('building'), f.get('floor')) for f in t['record'].get('floors') or [])
     flags = placing_flags(t)
-    return '%-6s %-34s (%6.2f, %6.2f) level %5.2f  turn %3d  %-22s %-12s %s%s%s' % (
-        t['kind'], t['name'][:34], i, j, level, t['yaw'], (t['cls'] or '')[:22], 'x'.join(str(v) for v in size) if size else '',
-        t['actor'], '  floors %s' % floors if floors else '', '  [%s]' % flag_words(flags) if flags else '')
+    return '%-6s %-34s (%6.2f, %6.2f) level %5.2f  turn %3d  %-22s %-12s %s%s%s%s' % (
+        t['kind'], t['name'][:34], i, j, level, t['yaw'], t['cls'] or '', 'x'.join(str(v) for v in size) if size else '',
+        t['actor'], '  floors %s' % floors if floors else '', '  [%s]' % flag_words(flags) if flags else '',
+        game_scene.look_label(game_scene.destroyed_look(t['record'])))
 
 
 def run_pieces(args):
@@ -258,10 +261,12 @@ def run_pieces(args):
                               % (scene.map, args.kind, ', '.join(kinds)))
             result.next = 'mapmaker scene pieces %s --kind <one of these>' % scene.map
             return result
-    found = chosen(scene, words, args.kind, box)
+    found = chosen(scene, words, args.kind, box, actor_class=args.actor_class, after_destruction=args.after_destruction)
     rows = piece_groups(scene, found)
     result.data.update(map=scene.map, grid=dict(origin=scene.origin, dimensions=scene.dimensions), found=len(found), groups=rows)
     what = ' '.join(filter(None, [words and 'holding "%s"' % words, args.kind and 'of kind "%s"' % args.kind,
+                                  args.actor_class and 'of class %s' % args.actor_class,
+                                  args.after_destruction and 'matching --after-destruction %s' % args.after_destruction,
                                   box and 'in tiles %s' % ' '.join('%g' % v for v in box)]))
     if not found:
         result.summary = '%s places nothing %s.' % (scene.map, what or 'that can be studied')
@@ -1002,8 +1007,8 @@ def play_lines(play):
 
 def add_commands(commands):
     p = commands.leaf('pieces', run_pieces, 'What a map places: each kind of piece, light, effect and sound, how many, where',
-                      group='scene', description='List what a prepared map places, one row for each kind (mesh, effect, sound, '
-                      'light, decal): how many, its class, its size at no turn (x by y by z), the turns and levels it stands '
+                      group='scene', description='List what a prepared map places, grouping by kind, name, actor class and '
+                      'destroyed look. Each row gives the count, size at no turn (x by y by z), the turns and levels it stands '
                       'at, the tiles it spans and the roles it plays (cover, walking, sight, floor). --each lists every '
                       'placing instead, with its tile, level, turn, building floor and source flags. Check each actor '
                       'when flags vary. A placing with Gives cover on and collision off shows No cover '
@@ -1012,6 +1017,7 @@ def add_commands(commands):
                       'when the level actor list can be read.')
     p.add_argument('map', help='a prepared map')
     p.add_argument('words', nargs='*', help='only things whose name, actor or class holds every word (any case)')
+    game_scene.add_actor_filters(p)
     p.add_argument('--kind', help='only things one of whose kind words holds this (any case, part of a word). Each thing\'s '
                    'words come from the map\'s export: its kind (piece, light, effect, sound, flare, decal), its class '
                    '(XComDestructibleActor, PointLight, ...), a piece\'s family and scenery role (backdrop, interior, ...), what '

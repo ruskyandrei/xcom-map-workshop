@@ -112,6 +112,29 @@ class Pieces(Study):
         # a kind in any case, part of a word
         self.assertEqual([g['name'] for g in self.ok('pieces', sf.MAP, '--kind', 'BACKD')['data']['groups']], ['LampPost'])
 
+    def test_each_class_and_destroyed_look_of_a_shared_mesh(self):
+        data = sf.study_scene()
+        crates = [o for o in data['objects'] if o['mesh'] == '1']
+        crates[0]['destruction'] = dict(states=dict(destroyed=dict(look='mesh', mesh='7')))
+        crates[1]['destruction'] = dict(states=dict(destroyed=dict(look='gone')))
+        crates[2]['destruction'] = dict(states=dict(damaged=dict(look='mesh', mesh='7'), destroyed=dict(look='material')))
+        crates[4]['hidden'] = False  # same mesh on a level actor
+        sf.write_scene(self.ws.cache, data)
+        rows = self.ok('pieces', sf.MAP, 'crate')['data']['groups']
+        self.assertEqual({r.get('destroyedLook'): r['count'] for r in rows}, {'mesh': 1, 'gone': 1, 'unknown': 2, None: 1})
+        levels = self.ok('pieces', sf.MAP, 'crate', '--actor-class', 'xcomlevelactor')['data']['groups']
+        self.assertEqual([r['cls'] for r in levels], ['XComLevelActor'])
+        self.assertNotIn('destroyedLook', levels[0])
+        for query, actor, label in [('wreckage', 'XComDestructibleActor_10', 'leaves wreckage'),
+                                    ('gone', 'XComDestructibleActor_11', 'disappears')]:
+            args = ('pieces', sf.MAP, 'crate', '--actor-class', 'XComDestructibleActor', '--after-destruction', query)
+            result = self.ok(*args, '--each')
+            self.assertEqual(result['data']['found'], 1)
+            self.assertEqual(result['data']['groups'][0]['placings'][0]['actor'], actor)
+            self.assertIn(label, result['summary'])
+            self.assertIn(label, self.ok(*args)['summary'])
+        self.assertEqual(self.ok('pieces', sf.MAP, 'crate', '--after-destruction', 'unknown')['data']['found'], 2)
+
     def test_no_cover_on_one_placing_of_a_mesh_with_collision_off(self):
         data = sf.study_scene()
         crates = [o['pieceFlags'] for o in data['objects'] if o['mesh'] == '1' and not o.get('hidden')]

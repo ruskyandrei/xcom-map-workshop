@@ -1464,7 +1464,7 @@ function toggleButton(button, onChange) {
 }
 setPieces(createPieceBrowser({
   els: { panel: $('library'), list: $('libList'), filter: $('libFilter'), kind: $('libKind'), where: $('libWhere'),
-         sort: $('libSort'), foot: $('libFoot') },
+         actor: $('libActor'), destroyed: $('libDestroyed'), sort: $('libSort'), foot: $('libFoot') },
   renderer, prepare: previewMaterials, preview: entry => previewGroup(entryParts(entry), null, entry.frame), onChoose: chooseEntry,
 }));
 // What Cache everything's pictures loaded, let go between its batches (precache_pictures.js createTableRelease); the
@@ -1489,7 +1489,8 @@ function paintLibraryObject(object, box, thumb) {
 }
 setLibrary(createLibraryBrowser({
   els: { box: $('libAll'), scan: $('libScan'), filter: $('libAllFilter'), kind: $('libAllKind'), home: $('libAllHome'),
-         sort: $('libAllSort'), placeable: $('libAllPlaceable'), elsewhere: $('libAllElsewhere'),
+         actor: $('libAllActor'), destroyed: $('libAllDestroyed'), sort: $('libAllSort'),
+         placeable: $('libAllPlaceable'), elsewhere: $('libAllElsewhere'),
          favourites: $('libAllFavourites'), list: $('libAllList'), foot: $('libAllFoot') },
   mapName: () => data?.name ?? '', pixelRatio: () => renderer.getPixelRatio(), template: libraryTemplate,
   paint: (t, thumb) => paintLibraryPiece(t, thumb),

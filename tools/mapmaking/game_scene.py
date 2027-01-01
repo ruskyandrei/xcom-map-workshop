@@ -17,8 +17,9 @@ import math
 import paths
 paths.use('viewer', 'editor')
 
-from command_results import FAILED, UNAVAILABLE, Result, Stop, progress
+from command_results import CONFLICT, FAILED, UNAVAILABLE, Result, Stop, progress
 from editor_client import EditorError
+import prop_looks
 import workspace
 import workspace_server
 
@@ -185,13 +186,17 @@ def ensure_export(client, map_id, wait=EXPORT_SECONDS):
     return listed(client, map_id)
 
 
-def ensure_library(client, wait=SCAN_SECONDS):
-    """The piece library read when there is none, or the install changed since it was read. Gives its summary."""
+def ensure_library(client, wait=SCAN_SECONDS, *, refresh=False):
+    """Read the piece library if missing, out of date, or explicitly requested. Give its summary."""
     status = client.get('/library.json')['status']
-    if status.get('ready') and not status.get('stale') and status['scan'].get('state') != 'running':
+    running = status['scan'].get('state') == 'running'
+    if refresh and running and status['scan'].get('merge'):
+        raise Stop(CONFLICT, 'An imported map is being added to the library. Wait for it to finish before a full scan.',
+                   next='mapmaker prepare --refresh-library')
+    if not refresh and status.get('ready') and not status.get('stale') and not running:
         return status['summary']
-    progress('reading the pieces of every map of the install (some minutes, once)')
-    if status['scan'].get('state') != 'running':
+    progress('reading the pieces of every map of the install (some minutes)')
+    if not running:
         client.post('/library/scan')
 
     def done(answer):
@@ -239,13 +244,50 @@ def kinds_of(index):
             sorted({e.get('family') for e in entries if e.get('family')}, key=str.lower))
 
 
-def search(index, words, kind=None, placeable=True):
-    """The library's entries whose name, mesh, particle system or sound holds every word of `words`, of a kind or
-    family holding `kind` (of_kind); only those that can be placed unless `placeable` is False."""
+AFTER_DESTRUCTION = dict(wreckage='mesh', gone='gone', unknown='unknown')
+LOOK_LABEL = dict(mesh='leaves wreckage', gone='disappears', unknown='destroyed look unknown')
+
+
+def add_actor_filters(parser):
+    parser.add_argument('--actor-class', metavar='CLASS', help='match the exact actor class (any case), e.g. '
+                        'StaticMeshActor or XComLevelActor. For an assembly this describes the primary actor')
+    parser.add_argument('--after-destruction', choices=AFTER_DESTRUCTION,
+                        help='only XComDestructibleActor props that leave a replacement mesh (wreckage), disappear '
+                        '(gone) or have no confirmed outcome (unknown). This describes the appearance only. '
+                        'Check collision and cover separately')
+
+
+def destroyed_look(record):
+    """The primary actor's indexed look or a prepared map actor's exported state. Older data can lack both."""
+    if record.get('actorClass') != 'XComDestructibleActor':
+        return None
+    if 'destroyedLook' in record:
+        return record['destroyedLook'] if record['destroyedLook'] in LOOK_LABEL else 'unknown'
+    return prop_looks.destroyed_look((record.get('destruction') or {}).get('states'))
+
+
+def look_fields(look):
+    return {'destroyedLook': look} if look else {}
+
+
+def look_label(look):
+    return '  [%s]' % LOOK_LABEL[look] if look else ''
+
+
+def matches_actor(record, actor_class, after_destruction):
+    if actor_class and (record.get('actorClass') or '').casefold() != actor_class.casefold():
+        return False
+    return not after_destruction or destroyed_look(record) == AFTER_DESTRUCTION[after_destruction]
+
+
+def search(index, words, kind=None, placeable=True, *, actor_class=None, after_destruction=None):
+    """The library's entries matching the name, mesh, particle system or sound words and optional kind, actor class
+    and destruction filters. Only those that can be placed unless `placeable` is False."""
     out = []
     for e in index['entries']:
         if placeable and not e.get('placeable'): continue
         if kind and not of_kind(kind, e): continue
+        if not matches_actor(e, actor_class, after_destruction): continue
         if matches(words, '%s %s' % (e['name'], e.get('mesh') or e.get('system') or e.get('cue') or '')):
             out.append(e)
     return sorted(out, key=lambda e: (e['name'].lower(), -e['placed']['count']))
@@ -253,8 +295,9 @@ def search(index, words, kind=None, placeable=True):
 
 def entry_line(e):
     size, source = e.get('size'), e['source']
-    return '%-14s %-40s %-16s %s:%s  placed %d in %d map(s)%s%s' % (
+    return '%-14s %-40s %-16s %s%s  %s:%s  placed %d in %d map(s)%s%s' % (
         (e.get('kind') or '')[:14], e['name'][:40], ('%.0fx%.0fx%.0f' % tuple(size)) if size else '',
+        e.get('actorClass') or '', look_label(destroyed_look(e)),
         source['package'], source['actor'], e['placed']['count'], e['placed']['maps'],
         '' if e.get('placeable') else '  NOT PLACEABLE: %s' % str(e.get('reason'))[:60],
         '  (assembly of %d)' % e['assembly']['members'] if e.get('assembly') else '')
@@ -330,7 +373,7 @@ def run_prepare(args):
             result.note('prepared', '%s (%s): %d by %d tiles, %d levels, %d pieces' % (
                 entry['id'], entry.get('label') or '', *scene.dimensions, len(scene.objs)), entry['id'])
         if not args.no_library:
-            summary = ensure_library(client)
+            summary = ensure_library(client, refresh=args.refresh_library)
             result.note('library', 'the piece library: %d kinds of piece from %d maps' % (summary['entries'], summary['donors']))
     result.summary = 'Ready.'
     return result
@@ -346,12 +389,17 @@ def run_library(args):
         result.data.update(entries=[], kinds=kinds, families=families)
         result.summary = ('No piece of the library is of a kind holding %r. --kind matches, in any case and as part of a '
                           'word, a piece\'s kind: %s; or its family: %s.' % (args.kind, ', '.join(kinds), ', '.join(families)))
-        result.next = 'mapmaker library %s --kind <one of these>' % ' '.join(args.words)
+        result.next = ' '.join(['mapmaker library', *args.words, '--kind <one of these>'])
         return result
-    found = search(index, ' '.join(args.words), args.kind, placeable=not args.all)
+    found = search(index, ' '.join(args.words), args.kind, placeable=not args.all,
+                   actor_class=args.actor_class, after_destruction=args.after_destruction)
     result.data['entries'] = [dict(key=e['key'], name=e['name'], kind=e.get('kind'), size=e.get('size'), source=e['source'],
                                    placeable=e.get('placeable'), placed=e['placed']['count'], maps=e['placed']['maps'],
-                                   assembly=bool(e.get('assembly'))) for e in found[:args.limit]]
+                                   assembly=bool(e.get('assembly')), actorClass=e.get('actorClass'),
+                                   **look_fields(destroyed_look(e))) for e in found[:args.limit]]
+    if not index.get('destroyedLooks') and (args.after_destruction or any('destroyedLook' in e for e in result.data['entries'])):
+        result.note('older-library', 'This library predates destroyed looks. Run mapmaker prepare --refresh-library '
+                    'to include them. Until then, missing outcomes count as unknown.')
     lines = [entry_line(e) for e in found[:args.limit]]
     if len(found) > args.limit: lines.append('... and %d more (add a word, or --limit)' % (len(found) - args.limit))
     result.summary = '\n'.join(lines) if lines else 'No piece matches.'
@@ -420,11 +468,16 @@ def add_commands(commands):
                       'Check the warnings if Import could not verify which objects are active.')
     p.add_argument('map', nargs='*', help='map ids as mapmaker maps lists them (the base map, and maps to study or copy from)')
     p.add_argument('--blank', metavar='KEY', help='restore the local New map package and export from this project recipe')
-    p.add_argument('--no-library', action='store_true', help='leave the piece library as it is')
-    p = commands.leaf('library', run_library, 'Search the pieces of every map of the game by name and kind',
+    scan = p.add_mutually_exclusive_group()
+    scan.add_argument('--no-library', action='store_true', help='leave the piece library as it is')
+    scan.add_argument('--refresh-library', action='store_true', help='read every map again to update the workspace '
+                      'piece index, including destroyed looks on older libraries. This can take several minutes')
+    p = commands.leaf('library', run_library, 'Search all maps by piece name, kind, actor class or destroyed look',
                       description='Search the library of pieces across the game\'s maps. Each line gives the kind, the name, the '
-                      'size in game units (x by y by z), a source to copy from (map:actor) and how often the game places it.')
-    p.add_argument('words', nargs='+', help='words the name, mesh, particle system or sound must all hold (any case)')
+                      'size in game units (x by y by z), actor class, destroyed look where applicable, a source to copy '
+                      'from (map:actor) and how often the game places it.')
+    p.add_argument('words', nargs='*', help='words the name, mesh, particle system or sound must all hold (any case)')
+    add_actor_filters(p)
     p.add_argument('--kind', help='only pieces whose kind or family holds this word (any case, part of a word). The kinds '
                    'are the library\'s own, as each line\'s first column shows them: by the piece\'s class (Scenery, '
                    'Destructible, Fracturing, Collectible, ...), an assembly\'s (Car, Van, Door), an effect\'s or sound\'s '
