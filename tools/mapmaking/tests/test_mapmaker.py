@@ -1,5 +1,6 @@
 """The command itself (mapmaker.py, command_results.py): its parser, its answer in words and as JSON, and the
 number it ends with for each outcome. On a scratch computer; no game install is read."""
+import argparse
 import io
 import json
 import os
@@ -166,7 +167,7 @@ class CommandLine(fx.Computer):
 
         def leaves(parser, prefix=()):
             for action in parser._actions:
-                if hasattr(action, 'choices') and isinstance(action.choices, dict):
+                if isinstance(action, argparse._SubParsersAction):
                     for name, sub in action.choices.items():
                         yield from leaves(sub, prefix + (name,))
                     return
@@ -178,6 +179,8 @@ class CommandLine(fx.Computer):
         for name, sub in found.items():
             self.assertTrue(sub.description, name)
             self.assertIn('--json', sub.format_help(), name)
+        for name in (('library',), ('scene', 'pieces')):
+            self.assertIn('--after-destruction', found[name].format_help(), name)
 
     @unittest.skipUnless(sys.platform == 'win32', 'the launcher is a Windows command file')
     def test_the_launcher_runs_from_another_folder_with_its_status(self):
