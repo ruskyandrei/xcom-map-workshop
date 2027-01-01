@@ -4727,7 +4727,7 @@ def write_and_verify(st):
     if st.state_copies or st.state_record:
         import prop_state
         for rec in st.state_copies + ((st.state_record or {}).get('pieces') or []):
-            prop_state.check(q, rec)
+            prop_state.check(q, rec, live_receivers.get(rec['component'], ()))
     # no van's building still in the level lists a piece taken out of it (S22)
     if st.hidden:
         verify_van_lists(q, {h['name'] for h in st.hidden}, st.van_edited)

@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -42,6 +43,22 @@ def build(folder):
     st = native_copy.BuildState(BAR, Path(folder), 'URB_Bar_Broken', [native_copy.copy_record(COPY)],
                                 piece_states=STATES)
     return native_copy.build(st), lighting.Package(Path(folder) / 'URB_Bar_Broken.upk')
+
+
+class SwapShadows(unittest.TestCase):
+    def test_the_ordered_swap_and_only_this_components_live_maps_are_required(self):
+        record = dict(state='destroyed', component=9, actor=8, label='vehicle', light='own lightmap kept', emptied=[])
+
+        def lod(*refs):
+            return dict(shadowMaps=dict(refs=list(refs)))
+
+        records = dict(lods=[lod(11, 12, 21, 22)], swaps=[lod(10), lod(11, 12)])
+        with patch.object(prop_looks, 'swap_records', return_value=records):
+            prop_state.check(None, record, [21, 22])
+            for refs in ((11, 21, 22), (12, 11, 21, 22), (11, 12, 22, 21), (11, 12, 21, 22, 23)):
+                records['lods'] = [lod(*refs)]
+                with self.subTest(refs=refs), self.assertRaisesRegex(ValueError, 'shadow maps'):
+                    prop_state.check(None, record, [21, 22])
 
 
 @unittest.skipUnless(BAR and BAR.exists(), NO_BAR)
@@ -153,6 +170,26 @@ class InTheMap(unittest.TestCase):
         self.assertEqual(q.name(q.effective(prop_looks.component(q, original), 'StaticMesh', 0)), 'Trashcan_B.Meshes.Trashcan_B')
         (section,) = [s for s in self.manifest['nativeCopies']['copies'] if s['actor'] == 'XComDestructibleActor_1']
         self.assertEqual(section['state'], 'destroyed')
+
+    def test_damaged_copy_keeps_swap_shadows_then_receives_the_live_lamp(self):
+        import shadowmaps
+        copied = dict(COPY, actor=WINDOW, state='damaged', label='window_copy1')
+        lamp = dict(name='livePoint', **{'from': 'PointLight_0'}, location=[100, 200, 90], rotation=[0, 0, 0],
+                    light=dict(brightness=6, radius=300), guidSeed='live|window', breakable=True)
+        with tempfile.TemporaryDirectory() as folder:
+            st = native_copy.BuildState(BAR, Path(folder), 'BarWindow', [native_copy.copy_record(copied)],
+                                        lights=dict(adds=[lamp]))
+            manifest = native_copy.build(st)
+            record, = st.state_copies
+            self.assertTrue(record['readBack'])
+            ci = record['component']
+            guid = manifest['lights']['edits'][0]['guids']['LightGuid']
+            live, = [r['export'] for r in shadowmaps.shadow_maps(st.q, ci) if r['guid'] == guid]
+            records = prop_looks.swap_records(st.q, ci)
+            self.assertEqual(records['lods'][0]['shadowMaps']['refs'], records['swaps'][0]['shadowMaps']['refs'] + [live])
+            for unexpected in ([], [live + 1], [live, live]):
+                with self.assertRaisesRegex(ValueError, 'shadow maps'):
+                    prop_state.check(st.q, record, unexpected)
 
     def test_the_relight_casts_the_old_mesh_before_the_edit(self):
         q = self.q

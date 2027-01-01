@@ -228,10 +228,10 @@ def states_in_place(g, p, pieces, gone=(), tiles=True, volumes=True):
     return dict(pieces=records, tiles=tile_record), made
 
 
-def check(q, rec):
+def check(q, rec, live_shadows=()):
     """A state's record (apply) read back from the written map `q` with a fresh reader: the component draws the
     state's mesh, the emptied lists are empty on the actor, collision is off where it was turned off, and the first LOD
-    holds the swap record's lighting where it was taken. Raises ValueError where not."""
+    holds the swap record's shadows followed by exactly the verified switchable light maps for that component."""
     actor, comp = rec['actor'], rec['component']
     if rec.get('look') == 'glass out':
         import made_blasts
@@ -253,6 +253,6 @@ def check(q, rec):
         records = prop_looks.swap_records(q, comp)
         lods = (records or {}).get('lods') or []
         slot = STATES.index(rec['state'])
-        if not records or not lods or lods[0]['shadowMaps']['refs'] != records['swaps'][slot]['shadowMaps']['refs']:
-            raise ValueError(f"{rec['label']}'s state: its first LOD reads back without its swap record's shadow maps")
+        if not lods or lods[0]['shadowMaps']['refs'] != records['swaps'][slot]['shadowMaps']['refs'] + list(live_shadows):
+            raise ValueError(f"{rec['label']}'s state: its first LOD has unexpected shadow maps for the swap and live lights")
     rec['readBack'] = True
