@@ -429,20 +429,20 @@ line, and its finding in the [findings register](research/findings-register.md) 
   flag it needs, has not been read.
 - **Finding.** [F-316](research/findings-register.md).
 
-### KB-64: A made piece on a sized donor whose mesh is set off from its actor is drawn beside where it is built
+### KB-64 · A mirrored donor component can leave a generated piece facing the wrong way
 
-- **What happens.** A wall, floor, ground shape or made shape made on a donor actor that is itself sized, and whose
-  mesh component is set off from the actor, stands in the editor at the offset times the actor's size, and in the
-  built map at the plain offset: the two differ by the offset times the size less one. The compiler's box for it keeps
-  the component's own size, which the Build sets to one. Nearly every donor has a mesh that is not set off, and then
-  nothing differs.
-- **Since.** Made pieces at scale 1 whatever their donor's (November 2026). Read from the code; not played.
-- **Workaround.** Make the piece on a donor that is not sized, or whose mesh is not set off from its actor.
-- **Cause.** The page's `unscaled()` keeps the actor-scaled component offset and `compiler_tables.world_box` the
-  component's `Scale3D`; the Build's `frac_walls.piece_matrix` with `unscale` keeps neither. A prefab's measured
-  bounds follow the Build.
+- **What happens.** A generated piece using a donor with negative scale on
+  the mesh component can still differ between its preview and its build.
+  The offset and size mismatch for ordinary scaled donors has been fixed.
+- **Since.** The introduction of unit-scale generated geometry in November
+  2026. The remaining case is a transform limitation, unconfirmed in battle.
+- **Workaround.** Choose a donor with positive component scales. Check a
+  Quick Build before relying on a mirrored component.
+- **Cause.** The exported component matrix can encode a reflection or
+  rotated negative axes without retaining the original per-axis signs.
+  The writer reads the component's rotation and scales separately.
 - **Finding.** [F-1090](research/findings-register.md#toolchain),
-  [synthetic ground block comparison](research/experiments/EXP-276-release-rechecks.md).
+  [placement comparison](research/experiments/EXP-276-release-rechecks.md).
 
 ### KB-66: A copied backdrop piece with Blocks walking on can be walked through
 

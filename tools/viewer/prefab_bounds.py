@@ -19,7 +19,7 @@ if str(Path(__file__).resolve().parents[1]) not in sys.path:
     sys.path.append(str(Path(__file__).resolve().parents[1]))     # tools/paths.py (review finding 54)
 import paths  # noqa: E402
 paths.use('bake', 'editor')      # (a made piece's own box: tools/bake/made_shell.py, the compiler's for the others)
-from export_math import transform, view_matrix  # noqa: E402
+from export_math import made_component, transform, view_matrix  # noqa: E402
 from projects import ProjectError  # noqa: E402
 
 # MAX_TILES: the largest map the editor makes (mission_edits.py STAGE_GRID_MAX: 256 tiles a side since 16 November
@@ -94,21 +94,8 @@ def extent(points, placement):
 
 
 def component_place(o):
-    """Where a donor's mesh component stands in its actor, at scale 1 (a library record's object `o`): its place and
-    turn (the export's componentTransform; from its drawn matrix and its actor's pose and scale for a record without
-    one), its scale left out, as the Build makes a made piece (frac_walls.piece_matrix, unscale). A 4 x 4 game matrix."""
-    cm = o.get('componentTransform')
-    if cm is None:
-        # (export_math.view_matrix undone: the viewer's column-major matrix, its y and z swapped, as game rows)
-        order, flat = (0, 2, 1, 3), o['matrix']
-        drawn = [[flat[order[c] * 4 + order[r]] for c in range(4)] for r in range(4)]
-        cm = (np.linalg.inv(np.array(transform(o['location'], o['rotation'], o.get('scale') or [1, 1, 1]))) @ np.array(drawn)).tolist()
-    m = np.array(cm, float)
-    for j in range(3):
-        length = np.linalg.norm(m[:3, j])
-        if length > 1e-12:
-            m[:3, j] /= length
-    return m
+    """A generated piece's local placement as a 4 × 4 game matrix, shared with the compiler."""
+    return np.array(made_component(o), float)
 
 
 MADE = ('fracWall', 'fracSlab', 'ground', 'shell', 'model')     # the kinds made from numbers (frac_walls.MADE and PLAIN)

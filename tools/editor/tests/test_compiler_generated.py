@@ -251,6 +251,37 @@ class GeneratedTests(unittest.TestCase):
         (box,) = [c['box'] for c in native['copies']]
         self.assertEqual(box, [0.0, 192.0, 0.0, 96.0, 0.0, 64.0])
 
+    def test_generated_pose_matches_writer_and_prefab(self):
+        from types import SimpleNamespace
+        from export_math import multiply, transform, view_matrix
+        import frac_walls
+        import prefab_bounds
+        block = dict(kind='ground', version=1, ground=dict(shape='block', x0=0, x1=192, y0=0, y1=96, height=64))
+        cases = HERE.parents[1] / 'viewer' / 'tests' / 'generated_pose_cases.json'
+        for row in json.loads(cases.read_bytes()):
+            s = scene()
+            donor = s['objects'][0]
+            donor.update(scale=row['actor'], rotation=[0, 4096, 0], location=[87, 55, 42])
+            turn, rotation = [0, row['turn'], 0], [0, row['yaw'], 0]
+            cm = transform(row['offset'], turn, row['component'])
+            donor['matrix'] = view_matrix(multiply(transform(donor['location'], donor['rotation'], row['actor']), cm))
+            values = {1: dict(DrawScale3D=row['actor']), 2: dict(Translation=row['offset'], Rotation=turn, Scale3D=row['component'])}
+            pkg = SimpleNamespace(exports=[{}, dict(outer=1)], effective=lambda i, k, d: values[i].get(k, d))
+            writer = frac_walls.piece_matrix(pkg, 2, row['at'], rotation, 'ground')
+            rec = dict(made(block, name='XComLevelActor_1', at=row['at']), rotation=rotation)
+            for old in (False, True):
+                with self.subTest(case=row['name'], matrix_only=old):
+                    if old:
+                        donor.pop('componentTransform')
+                    else:
+                        donor['componentTransform'] = cm
+                    spec, report = compile_project(document((), [rec], schemaVersion=2), s)
+                    self.assertFalse(refused(report))
+                    copy, = compiler.native_split(spec)[1]['copies']
+                    self.assertEqual([round(x, 5) for x in copy['box']], row['box'])
+                    prefab = transform(row['at'], rotation, [1, 1, 1]) @ prefab_bounds.component_place(donor)
+                    self.assertLess(abs(writer - prefab).max(), 1e-8)
+
     def test_a_ground_shape_copies_a_plain_piece_in_its_own_box(self):
         # (M6) a block, a ramp and a patch on XComLevelActor_1's copies: their boxes their own (a patch under the ground
         # it lies on), their height free; noted; a ramp over 10 degrees noted sloped, one over 45 warned; on a fracturing

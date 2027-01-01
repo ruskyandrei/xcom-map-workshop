@@ -67,6 +67,24 @@ export const sizedMatrix = (source, actor, sizeBy = source.sizeBy ?? null) => ac
 /** The render matrix that puts a source piece's actor at a game pose and a size (as sizedMatrix). */
 export const movedMatrix = (source, location, rotation, sizeBy = source.sizeBy ?? null) => sizedMatrix(source, actorMatrix(location, rotation), sizeBy);
 
+/** Donor placement for a made piece (export_math.made_component). Remove actor scale
+ *  before composing the local offset and turn. Normalising the finished matrix would
+ *  retain the stretched offset and possibly shear the mesh. */
+export function madeMatrix(source, placed) {
+  // A copied made piece's root already carries the corrected placement.
+  if (source.layer === 'added' && source.added?.generated) return placed;
+  const scale = sizeMatrix(source.scale);
+  const component = source.componentTransform
+    ? conjugate(new THREE.Matrix4().set(...source.componentTransform.flat()))
+    : scale.clone().invert().multiply(actorMatrix(source.location, source.rotation).invert())
+      .multiply(new THREE.Matrix4().fromArray(source.matrix));
+  const lengths = new THREE.Vector3().setFromMatrixScale(component);
+  // In this case the writer leaves both transforms, including the scaled translation, intact.
+  if (lengths.toArray().every((v, i) => Math.abs(v * scale.elements[5 * i] - 1) < 1e-4)) return placed;
+  component.scale(new THREE.Vector3(1 / (lengths.x || 1), 1 / (lengths.y || 1), 1 / (lengths.z || 1)));
+  return unsizedActor(source, placed, null).multiply(component);
+}
+
 /** Game location and rotator (degrees) of a pose in the viewer's basis. */
 function gamePose(matrix) {
   const g = conjugate(matrix).elements;   // column-major

@@ -652,6 +652,28 @@ class Building(fx.Computer):
         self.assertIn(warning, [f['code'] for f in answer['findings'] if f['level'] == 'warning'], answer)
         self.assertEqual(json.loads(self.project_bytes())['stage']['grid'], grid)
 
+    def test_compile_reports_generated_pose_without_donor_scale(self):
+        from export_math import transform
+        path = game_scene_path(self.ws)
+        scene = map_runs.read_json(path)
+        donor = sf.placed('XComLevelActor_601', '10', 'XComLevelActor', [100, 2600, 0], layer='base', sourcePackage=sf.MAP,
+                          scale=[2, 3, 4], componentTransform=transform([7, 11, 13], [0, 0, 0], [3, 2, 1.5]))
+        scene['objects'].append(donor)
+        map_runs.write_json(path, dict(scene, lights=[], lightMetadata=dict(version=1, areaMatcher=1), diagnostics=[]))
+        block = dict(id='00000000-0000-4000-8000-000000000001', actor=donor['actor'] + '_copy1',
+                     generated=dict(kind='ground', version=1, ground=dict(shape='block', x0=0, x1=192, y0=0, y1=96, height=64)),
+                     components=[donor['component']], location=[0, 2600, 0.5], rotation=[0, 0, 0],
+                     **{'from': dict(package=sf.MAP, level='base', actor=donor['actor'])})
+        self.stand.projects.store.save(self.id, dict(self.base, added=[block]), self.base['revision'])
+        before = self.project_bytes()
+        with self.stand.serving():
+            code, answer, _ = sf.run_main('compile', 'yard', '--workspace', self.ws.root)
+        self.assertEqual(code, 0, answer)
+        report = map_runs.read_json(self.folder.run().path('compile-report.json'))
+        entry, = [e for e in report['entities'] if e.get('entity') == block['actor']]
+        self.assertEqual(entry['newBox'], [7, 199, 2611, 2707, 13.5, 77.5])
+        self.assertEqual(self.project_bytes(), before)
+
     def test_compile_names_the_block_that_has_only_a_drawn_wall(self):
         path = game_scene_path(self.ws)
         scene = map_runs.read_json(path)

@@ -34,7 +34,7 @@ import { activeMapId, allRoots, boxesShown, builder, builderMode, buildingMeta, 
 import { onHub } from './edit_hub.js';
 import { recordName } from './effects_rules.js';
 import { makeEffectMarker } from './effects_view.js';
-import { actorMatrix, placedPose } from './gizmo.js';
+import { actorMatrix, madeMatrix, placedPose } from './gizmo.js';
 import { makeMarker, paintMarker, valuesOf } from './lights_view.js';
 import { directLampOwner } from './light_rules.js';
 import { fromOf, isStream, MADE_KINDS, optionsOf, stateOfRoot } from './piece_records.js';
@@ -433,7 +433,7 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
       // (a placed model's source is its own, its box until its mesh is drawn: drawn from its mesh once loaded too)
       const made = state?.generated && (!data.meshes[source.mesh]?.made || data.meshes[source.mesh]?.model)
         ? madeShape(source, state.generated, null, state.surfacePaint) : null;
-      const drawn = made?.mesh && loaded(geometryCache, made.mesh) ? made : null, matrix = drawn ? unscaled(placed) : placed;
+      const drawn = made?.mesh && loaded(geometryCache, made.mesh) ? made : null, matrix = drawn ? madeMatrix(source, placed) : placed;
       if (source.isEffect) {
         const holder = new THREE.Group(), marker = makeEffectMarker(source);
         holder.add(marker); holder.matrix.multiplyMatrices(frame, matrix); holder.matrixAutoUpdate = false;

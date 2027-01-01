@@ -111,7 +111,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'viewer'))
-from export_math import multiply, transform  # noqa: E402
+from export_math import made_component, multiply, transform  # noqa: E402
 import cover_helpers  # noqa: E402
 import ladders  # noqa: E402
 import mapsini  # noqa: E402
@@ -2038,9 +2038,12 @@ class Compiler:
         if model:
             # (a model stands in its own geometry's box at its placement's scale, never its donor's: model_edits.box)
             along = self.model_edits.box(made)
-        # (a piece made from numbers is made at scale 1, whatever its donor's: the Build sets its copy's scale to 1,
-        # frac_walls.unscale)
-        drawn = [dict(p, scale=[1.0, 1.0, 1.0]) for p in parts] if made else parts
+        # Keep the donor's component offset and turn, removing both scales as the writer does.
+        # Joined walls reuse these components when the compiler recalculates their bounds.
+        drawn = parts
+        if made and (plain_made or made['kind'] in MADE_KINDS):
+            drawn = [dict(p, scale=[1, 1, 1], componentTransform=made_component(p)
+                          if p.get('componentTransform') or p.get('matrix') else IDENTITY) for p in parts]
         # (a copy sized or mirrored: its multiplier over its donor's scale, section 19; a made piece takes none)
         size = None if made else size_of(rec)
         new = self.boxes(drawn, loc, rot, along, size)

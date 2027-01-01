@@ -13,6 +13,7 @@
 // the Buildings view's boxes and the groups' lock. Its own state is the ghosts' meshes; what other areas read or set
 // (the Build menu's tool, the drawing under way) is editor_state.js's.
 import * as THREE from 'three';
+import { madeMatrix } from './gizmo.js';
 import { data, hintTimer, library, pieces, roots, setBuildTool, setWallDrawing, snapMode,
          wallDrawing } from './editor_state.js';
 import { drawnGroundAt, groundBox as groundShapeBox, groundWords as groundShapeWords, slopeWords } from './ground.js';
@@ -144,7 +145,7 @@ export function createMadeDrawing({ $, addVolumes, askLineCollision, busyStart, 
     if (drawn.ground) {
       const ghost = wallGhosts[0], b = groundShapeBox(drawn.ground);
       ghost.visible = true;
-      ghost.matrix.copy(movedMatrix(template, drawn.location, drawn.rotation))
+      ghost.matrix.copy(madeMatrix(template, movedMatrix(template, drawn.location, drawn.rotation)))
         .multiply(new THREE.Matrix4().makeTranslation((b[0] + b[1]) / 2, (b[4] + b[5]) / 2, (b[2] + b[3]) / 2))
         .multiply(new THREE.Matrix4().makeScale(b[1] - b[0], Math.max(4, b[5] - b[4]), b[3] - b[2]));
       ghost.matrixWorldNeedsUpdate = true;
@@ -160,7 +161,7 @@ export function createMadeDrawing({ $, addVolumes, askLineCollision, busyStart, 
       if (!w) return;
       const lw = { ...w.wall, ...lookWall(wallDrawing?.look) }, spec = wallSpec(lw), top = wallTop(lw);
       const a = spec.endInset, b = w.wall.x1 - spec.endInset;
-      ghost.matrix.copy(movedMatrix(template, w.location, w.rotation))
+      ghost.matrix.copy(madeMatrix(template, movedMatrix(template, w.location, w.rotation)))
         .multiply(new THREE.Matrix4().makeTranslation((a + b) / 2, (top + spec.bottom) / 2, 0))
         .multiply(new THREE.Matrix4().makeScale(b - a, top - spec.bottom, 2 * spec.half));
       ghost.matrixWorldNeedsUpdate = true;
@@ -170,7 +171,7 @@ export function createMadeDrawing({ $, addVolumes, askLineCollision, busyStart, 
   function showSlabGhost(template, drawn, k) {
     const ghost = wallGhosts[k], look = slabLookOf(drawn.slab), mid = (look.top + look.bottom) / 2;
     ghost.visible = true;
-    ghost.matrix.copy(movedMatrix(template, drawn.location, drawn.rotation))
+    ghost.matrix.copy(madeMatrix(template, movedMatrix(template, drawn.location, drawn.rotation)))
       .multiply(new THREE.Matrix4().makeTranslation(drawn.slab.x1 / 2, mid, drawn.slab.y1 / 2))
       .multiply(new THREE.Matrix4().makeScale(drawn.slab.x1, Math.max(4, look.top - look.bottom), drawn.slab.y1));
     ghost.matrixWorldNeedsUpdate = true;

@@ -86,6 +86,11 @@ p.save()                                               # into the workspace's li
   invisible floors, buildings with floor boxes, and groups.
 - **Save it through the workspace's test server.** The server checks the document whole and answers with its
   measured bounds; a document of an older schema is refused (the generator writes the current one).
+- **Check a drawn piece at its edges.** The saved location is the actor pivot. A donor's mesh can start
+  away from that pivot. After pasting, run `mapmaker compile <key> --json` and find the actor's
+  `newBox` under `entities` in the saved compile report. Its limits are X min and max, Y min and max,
+  then Z min and max. Compare the edges with the intended opening or surface before moving the pivot.
+  For a mirrored mesh component, verify the result in a Quick Build.
 - **Look at it in the prefab builder:** `mapmaker shots prefab <prefab>`. Hide pieces by name to look under a roof
   before the building has floors, and hide cover blocks for pictures of the look. The builder's Game look goes near
   black once a prefab has lights of its own: take its pictures in the Neutral look.

@@ -14,7 +14,7 @@
 //   original's box of its meshes' vertices (vertexBox) carried to a new pose (movedBox), and a piece's world box
 //   for game rules (sourceBounds in view axes, boxOf in game axes);
 // - an added piece made from its template (addedObject: its own id, newId; a made piece's mesh and materials from its
-//   numbers, madeShape and madeShapeOf, standing at scale 1, unscaled);
+//   numbers, madeShape and madeShapeOf, standing at scale 1, madeMatrix);
 // - the template a record's piece is copied from (templateFor: the map's own original, else another map's piece read)
 //   and the exported pose of the original whose pose rule a piece keeps under tile snap (recipeOf).
 // An actor's pose at a render matrix, and the matrix of a pose (actorPose, movedMatrix), are plain exports at the top,
@@ -35,7 +35,7 @@ import { COVER_KIND } from './cover.js';
 import { LADDER_KIND, LADDER_VERSION } from './ladder_path.js';
 import { builderMode, data, faceTemplates, foreignTemplates, geometryCache, loadErrorCount, roots, selected, setLiveCache,
          setLoadErrorCount, zoneAnswers } from './editor_state.js';
-import { actorMatrix, movedMatrix, placedPose, sizeMatrix, unsizedActor } from './gizmo.js';
+import { actorMatrix, madeMatrix, movedMatrix, placedPose, sizeMatrix, unsizedActor } from './gizmo.js';
 import { madeGroundShape } from './ground.js';
 import { freeShape, isFree, zoneKey } from './made_free.js';
 import { madeShellShape } from './made_shells.js';
@@ -43,7 +43,7 @@ import { createPaintMaterials } from './paint_materials.js';
 import { faceLooks } from './wall_faces.js';
 import { withBasicFog, withLocalLights } from './lighting.js';
 import { isPlain } from './made_requests.js';
-import { cloneBlasts, fromOf, isStream, sourceKey } from './piece_records.js';
+import { cloneBlasts, fromOf, isStream, MADE_KINDS, sourceKey } from './piece_records.js';
 import { pieceGrid } from './pieces.js';
 import { memberLook, offered } from './prop_breaking.js';
 import { warmShapes } from './project_open.js';
@@ -835,9 +835,7 @@ gl_Position.z = gl_Position.w * 0.999999;`);
     if (generated?.kind === 'model') return modelShape(template, generated);
     return generated?.kind === 'fracWall' ? madeWallShape(template, generated.wall, generated.blasts, data.meshes) : {};
   }
-  // An added piece: a copy of one source component, as its own actor (output name, entity id, prefab and partner).
-  // A made piece stands at scale 1 whatever its donor's (custom geometry plan, M4b: the Build sets its DrawScale and
-  // DrawScale3D to 1; a ground donor placed at 4 gives a look like any other): its matrix without the donor's scale.
+  // A copied lamp carries only its position and rotation.
   function unscaled(matrix) {
     const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
     matrix.decompose(p, q, s);
@@ -847,7 +845,7 @@ gl_Position.z = gl_Position.w * 0.999999;`);
   // own size from then on (a made piece has none).
   function addedObject(template, placed, { actor, entity, prefab, partner, location, rotation, tinted, flags = null, generated = null, blasts = null, breaksFurther = false,
                                           hidesWithFloor = false, state = null, sizeBy = null, durability = null, surfacePaint = null }) {
-    if (generated && ['fracWall', 'fracSlab', 'ground', 'shell', 'model'].includes(generated.kind)) placed = unscaled(placed);
+    if (MADE_KINDS.has(generated?.kind)) placed = madeMatrix(template, placed);
     const shape = madeShape(template, generated, location && rotation ? { location, rotation } : null, surfacePaint);
     return { ...template, ...shape, id: newId(), actor, layer: 'added', hidden: false, environment: false, hiddenBy: null, provenance: null,
       // its piece flags as made (piece flags plan): a paste's are its original's request, a project's its record's; the

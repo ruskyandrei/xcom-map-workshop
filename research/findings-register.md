@@ -13186,6 +13186,11 @@ preview discrepancy (KB-231) and a scaled component error in generated
 bounds (KB-64). The Quick lighting sampler accepts exclusions but falls
 back to donor lighting without a sample (KB-41). These were open at the time of the recheck.
 
+The scaled-offset case now matches the writer across the compiler, map and
+prefab views. A Temple Ship Quick Build confirmed the intended block width
+of 192 on a component scaled to 0.1 along X. The remaining KB-64 limitation
+concerns missing component scale signs in the export.
+
 ### F-1070 · A floor warning can identify the wrong source copy
 
 **Fixed** (29 December 2026, KB-230). A lit Destroyer Crash and a subsequent
