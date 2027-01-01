@@ -466,6 +466,27 @@ class Command(fx.Computer):
         self.assertEqual('stop', json.loads(stdout.getvalue())['data']['result']['status'])
         read.return_value.tile.assert_called_with((3, 4, 0), False)
 
+    def test_tactical_summary_ignores_floor_flags_in_chunk_padding(self):
+        from tactical_grid import Grid
+        ws = self.workspace()
+        run = SimpleNamespace(upk=ws.root / 'Terrain.upk', label=lambda result: None,
+                              manifest=dict(variant='Yard', buildId='A', files={}), finish=lambda result: result)
+        # As on Temple Ship, the final two-level chunk extends one level above the grid.
+        tiles = fx.tiles([(1, 1, 2)], dims=(3, 3, 3), flags={(1, 1, 3): fx.STOP})
+        m = SimpleNamespace(dims=tiles.dims, corner=tiles.corner, static=tiles.flags, floor=tiles.floors,
+                            cover={}, coverloc={})
+        stdout = io.StringIO()
+        with patch.object(bc.project_checks, 'BuiltRun', return_value=contextlib.nullcontext(run)), \
+                patch('package.Package'), patch('tile_links.Map', return_value=m), contextlib.redirect_stdout(stdout):
+            code = mapmaker.main(['tactical', 'summary', 'yard', '--workspace', str(ws.root), '--json'])
+        self.assertEqual(0, code, stdout.getvalue())
+        summary = json.loads(stdout.getvalue())['data']['result']
+        self.assertEqual((1, [0, 0, 1], [2]), (summary['floors'], summary['levels'], summary['floorLevels']))
+        self.assertEqual('outside-grid', Grid(m).status((1, 1, 3)))
+        m.static[0, 1, 2] = fx.STOP
+        with self.assertRaisesRegex(ValueError, 'Missing floor record'):
+            Grid(m)
+
     def test_tactical_pair_both_directions(self):
         ws = self.workspace()
         run = SimpleNamespace(upk=ws.root / 'Terrain.upk', label=lambda result: None,

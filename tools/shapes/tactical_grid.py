@@ -52,7 +52,9 @@ class Grid(BuildTiles):
         if any(not tile_sight.inside(self.dims, t) or
                not all(math.isfinite(v) for v in (*m.floor[t]['loc'], *m.floor[t]['normal'])) for t in self.standing):
             raise ValueError('Malformed floor record in the package.')
-        if any(f & tile_links.FLOOR and t not in self.standing for t, f in self.flags.items()):
+        # Edge chunks can carry floor flags in padding above the last level (Temple Ship).
+        if any(f & tile_links.FLOOR and t not in self.standing and tile_sight.inside(self.dims, t)
+               for t, f in self.flags.items()):
             raise ValueError('Missing floor record in the package.')
         self.links = {t: list(link_rows(self.floors[t]['links'], self.standing)) for t in self.standing}
         forward = {t: [l['to'] for l in row] for t, row in self.links.items()}
