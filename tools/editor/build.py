@@ -2303,6 +2303,18 @@ class Build:
                 for w in (fixture.get('nativeCopies') or {}).get('generatedWalls', []) if w.get('brickChunks')]
         return {'wallDebris': rows} if rows else {}
 
+    def quick_light_record(self):
+        """Count sampled and inherited lightmaps separately for unbaked generated geometry."""
+        if not self.quick or not (self.lit / (self.variant + '.fixture.json')).is_file():
+            return {}
+        rows = (self.fixture().get('nativeCopies') or {}).get('generatedWalls') or []
+        made = [w for w in rows if w.get('kind') in ('fracWall', 'fracSlab', 'ground', 'shell', 'model')]
+        if not made:
+            return {}
+        fallback = [w['label'] for w in made if not w.get('light')]
+        return dict(quickLighting=dict(sampled=len(made) - len(fallback), inherited=len(fallback),
+                                       examples=fallback[:10]))
+
     def building_record(self):
         """What the writer's record says of the buildings made from nothing and of the map's own edited in place (the
         fixture manifest's nativeCopies `buildings` and `buildingEdits`): each one's volumes and how many pieces each
@@ -2518,7 +2530,7 @@ class Build:
                    **({'lightingUnchanged': True} if unchanged else {}),
                    **({'coverBlocks': len(self.covers)} if self.covers else {}),
                    **({'hiddenLadders': len(self.ladder_paths)} if self.ladder_paths else {}), **self.building_record(),
-                   **self.flag_record(), **self.diagonal_record(), **self.size_record(),
+                   **self.flag_record(), **self.diagonal_record(), **self.size_record(), **self.quick_light_record(),
                    **({'lights': dict(self.lights, **self.light_record())} if self.lights else {}))
 
     def seed(self, cooked_dir):

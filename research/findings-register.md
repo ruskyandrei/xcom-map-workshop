@@ -5033,11 +5033,15 @@ same night, [frac-neighbours.md](native/frac-neighbours.md) section 2.3; the fix
   shadow maps in 1.4 s instead of 45.7 s summed. Whether A drew the leftover is not settled (both pictures look right
   at night); B draws the piece's own map, the only one it lists.
 
-### F-267: In a Build without baking, a made piece's one even light comes from the piece nearest its box, deleted ones too, and may leave out the sun
+### F-267: Quick lighting uses one sample and may leave out the sun
 **Open** (29 November 2026: a quick Build by 0.8.1 of a project on LAbductor_FarmOutskirts that deletes 887 of the
 map's pieces, the landed UFO among them, and lays a made ground patch of 118 by 60 tiles in VP_Asphalt_Blend; a
 picture from the game against the editor's of the same place, read offline from the Build's work folder and the
 game's packages).
+- **Recheck, 1 January 2027.** [EXP-278](experiments/EXP-278-quick-light-sources.md)
+  confirmed that removed pieces no longer supply the nearest sample.
+  The fallback and the Quick Build's flat lighting remain. The observations
+  below describe the original fault.
 - **Seen.** In the game the patch is an even olive green, mean sRGB (46, 54, 30) on four parts of the picture, with no
   sun shadow on it; in the editor's Game look the same ground is sunlit brown, (71, 66, 36), the trees' shadows on it.
 - **What the Build did.** `native-copy.log`: the patch's lightmap is "one even light, from XComFracLevelActor_28", and

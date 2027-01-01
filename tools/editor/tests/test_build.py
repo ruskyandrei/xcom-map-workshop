@@ -542,6 +542,19 @@ class LightCounts(unittest.TestCase):
 
 
 class FixtureReads(unittest.TestCase):
+    def test_quick_lighting_reports_the_no_sample_fallback_only_for_made_pieces(self):
+        with tempfile.TemporaryDirectory() as home:
+            lit = Path(home)
+            b = build.Build(build.BuildInputs(lit / 'test.json', lit, lit, lit, None, quick=True))
+            b.lit, b.variant = lit, 'V'
+            self.assertEqual(b.quick_light_record(), {})
+            rows = [dict(kind='ground', label='Patch', light=None), dict(kind='relit', label='Other'),
+                    dict(kind='fracWall', label='Wall', light=dict(kind='even'))]
+            (lit / 'V.fixture.json').write_bytes(json.dumps(dict(nativeCopies=dict(generatedWalls=rows))).encode())
+            self.assertEqual(b.quick_light_record()['quickLighting'], dict(sampled=1, inherited=1, examples=['Patch']))
+            b.quick = False
+            self.assertEqual(b.quick_light_record(), {})
+
     def test_only_the_actual_live_lamps_are_reported_for_the_build_preview(self):
         with tempfile.TemporaryDirectory() as home:
             lit = Path(home)

@@ -425,7 +425,7 @@ def _even_lightmap(p, light):
     return out + struct.pack('<2f', 0.0, 0.0) + struct.pack('<2f', *light['bias'])
 
 
-def _swap_record(g, p, walker, comp_old, comp_new, wreck, light, dominant, matrix):
+def _swap_record(g, p, walker, comp_old, comp_new, wreck, light, dominant, matrix, skip_light=()):
     """The component's destroyed mesh-swap record (slot 1) naming the wreck's mesh, lit as `light` says."""
     import frac_walls
     import native_copy
@@ -444,7 +444,7 @@ def _swap_record(g, p, walker, comp_old, comp_new, wreck, light, dominant, matri
     lightmap, maps = struct.pack('<i', 0), []
     if light == 'even':
         world = frac_walls.world_box(wreck['box'], matrix)
-        even = frac_walls.even_light(p, world)
+        even = frac_walls.even_light(p, world, skip=skip_light)
         if even:
             lightmap = _even_lightmap(p, even)
             out.update(lightmap='even', piece=even['piece'], texel=list(even['texel']))
@@ -460,7 +460,7 @@ def _swap_record(g, p, walker, comp_old, comp_new, wreck, light, dominant, matri
     return out
 
 
-def make(g, p, walker, item, comp_old, comp_new, made, dominant=None, matrix=None):
+def make(g, p, walker, item, comp_old, comp_new, made, dominant=None, matrix=None, skip_light=()):
     """The breaking model's copy (the module's notes) written on `item`'s clone: retyped, its toughness, events and
     actions, its destroyed record where it leaves a wreck. `made` {mesh name: export}. Returns the Build's record."""
     import native_lights
@@ -533,7 +533,8 @@ def make(g, p, walker, item, comp_old, comp_new, made, dominant=None, matrix=Non
     if wreck:
         rec['wreck'] = {k: wreck[k] for k in ('name', 'asset', 'export', 'box', 'collides', 'slots', 'offset',
                                               'solids', 'triangles', 'vertices', 'placedBy') if k in wreck}
-        rec['record'] = _swap_record(g, p, walker, comp_old, comp_new, wreck, b.get('light', WRECK_LIGHT), dominant, matrix)
+        rec['record'] = _swap_record(g, p, walker, comp_old, comp_new, wreck, b.get('light', WRECK_LIGHT), dominant, matrix,
+                                     skip_light=skip_light)
     return rec
 
 

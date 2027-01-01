@@ -1694,7 +1694,7 @@ def _assemble_shells(built):
 
 
 def add_walls(g, p, items, grid, bake=True, assets=None, cache=None, report=None, paint_inputs=None,
-              paint256=False):
+              paint256=False, skip_light=()):
     """The generated copies `items` ([dict(original: the donor actor's export, info: clone_assembly's dict for the
     copy, generated, location, rotation, label)]) made in the map being grown: returns a record for each (dict(kind,
     copy, mesh, bodySetup, fragments, columns, vertices, triangles, box, light)). `bake`: the Build bakes the lighting
@@ -1911,7 +1911,7 @@ def add_walls(g, p, items, grid, bake=True, assets=None, cache=None, report=None
                           clone=True)
         else:
             with bt.measure('shapeLightmaps'):
-                light = even_light(p, wall_box)
+                light = even_light(p, wall_box, skip=skip_light)
             if dominant and light:
                 sm = piece_shadow(p, light['piece'], dominant['guid'], light)
         if dominant:
@@ -1930,7 +1930,8 @@ def add_walls(g, p, items, grid, bake=True, assets=None, cache=None, report=None
         if is_model and item['generated']['build'].get('breaks'):
             # (a model that breaks: its copy made a prop with its events, model_breaks.py)
             import model_breaks
-            item['breaks'] = model_breaks.make(g, p, walker, item, comp_old, comp_new, made, dominant, matrix)
+            item['breaks'] = model_breaks.make(g, p, walker, item, comp_old, comp_new, made, dominant, matrix,
+                                               skip_light=skip_light)
         if faces:
             # (its Materials: its donor's, then each face look's donor's, slot by slot: wall_faces.materials_list)
             import native_copy

@@ -2020,6 +2020,14 @@ def stream_tile_edits(g, p, stream_tiles):
     return record, volumes
 
 
+def hidden_actor(p, name):
+    """Resolve the same level actor for early lighting exclusions and later removal."""
+    actor = p.by_name.get(PL + name)
+    if actor is None or p.exports[actor - 1]['outer'] != p.by_name['TheWorld.PersistentLevel']:
+        raise ValueError(f"no piece {name} in the map's level to hide")
+    return actor
+
+
 def hide_pieces(g, p, hides, volumes=True):
     """The pieces `hides` ({name, box}: actors of the map's level, as an editor delete or move hides them) taken out
     of the map as the level designer's delete takes them: each one's slot in the Level's actor list becomes None, so
@@ -2039,9 +2047,7 @@ def hide_pieces(g, p, hides, volumes=True):
     rebuild = volumes       # (the list below takes the name)
     gone, out, volumes = set(), [], []
     for h in hides:
-        i = p.by_name.get(PL + h['name'])
-        if i is None or p.exports[i - 1]['outer'] != level:
-            raise ValueError(f"no piece {h['name']} in the map's level to hide")
+        i = hidden_actor(p, h['name'])
         gone.add(i)
         box = [float(v) for v in h['box']] if h.get('box') else piece_box(p, i, *placed_pose(p, i))
         touches = touches_tiles(p, i)
@@ -4093,10 +4099,12 @@ def fracturing_copies(st):
     generated_records = []
     if generated:
         import frac_walls
+        # The old actors are still listed while the generated meshes are made.
+        skip_light = frozenset(hidden_actor(p, h['name']) for h in st.hides) if not bake else frozenset()
         with bt.measure('generatedMeshes'):
             generated_records = frac_walls.add_walls(g, p, generated, level_grid(p), bake=bake, assets=st.pins(),
                                                      cache=st.asset_cache, report=st.model_report,
-                                                     paint_inputs=st.paint_inputs, paint256=st.paint256)
+                                                     paint_inputs=st.paint_inputs, paint256=st.paint256, skip_light=skip_light)
         for r in generated_records:
             light = r.get('light') or {}
             lit = ('%d x %d texels of its own' % tuple(light['rect']) if light.get('kind') == 'rect'

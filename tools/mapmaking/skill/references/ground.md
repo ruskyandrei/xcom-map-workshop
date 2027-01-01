@@ -43,8 +43,8 @@ the game shows.
   map shows bare ground or nothing.
 - **Judge a ground look in the game, not the editor.** A dark rough look came out flat and smooth. Scorch planes and
   skid marks draw pale blue in the editor and right in the game. A quick build lights made ground with one flat light
-  taken from the nearest lit piece (even a deleted one, which turned a large patch olive green); judge colour only on
-  a baked build.
+  taken from a nearby piece that stays in place. With no suitable sample it keeps the donor's
+  lighting. Use a baked build to judge colour and shadows.
 - **A deck is a thin plate.** A made floor or ground patch counts as floor for the compile's checks (a landing, a
   pod place, a ladder's foot) only while it is flat, no more than 40 units thick. A quay or platform made as one block 200
   deep reads as a solid thing with no floor on it: the compile warns `landing-floor` and loses the spawn places

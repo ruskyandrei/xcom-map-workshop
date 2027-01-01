@@ -272,21 +272,21 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Finding.** [F-247](research/findings-register.md). The [LWR 3.00.01 recheck](research/experiments/EXP-237-exalt-save-recheck.md)
   reached turn three with saving off. Neither reveal delay triggered an AI reset or a save.
 
-### KB-41: In a quick Build, made ground and walls take one flat light from the nearest piece, deleted ones too, and no sun
+### KB-41 · Quick lighting on drawn pieces can still look flat
 
-- **What happens.** Built without Bake the lighting, a made ground patch (or a made wall or floor) shows in the game
-  in one flat light, with no sunlight and no sun shadows on it, where the editor shows it lit by the sun and the sky.
-  The light is that of whatever lit piece stands nearest the middle of its box, even one the project deletes: a large
-  patch laid over LAbductor_FarmOutskirts, with the landed UFO deleted, took its light from a railing inside that UFO,
-  lit by the UFO's green lights, and the whole patch came out olive green.
-- **Since.** 0.6.0 (the even light of a made wall in a Build without baking, custom geometry plan M2).
-- **Workaround.** Build with Bake the lighting ticked: each made piece then gets a lightmap and a sun shadow map of
-  its own, which the relight fills.
-- **Cause.** `frac_walls.even_light` takes one texel of the lightmap of the lit piece nearest the box's centre,
-  skipping none of the pieces the project deletes (the Build hides them, so they are still in the map), and
-  `piece_shadow` gives the made piece that piece's sun shadow map; a piece with none (anything inside the UFO) leaves
-  the sun listed irrelevant, so the sun does not light the made piece at all.
-- **Finding.** [F-267](research/findings-register.md).
+- **What happens.** Ground, walls and floors can have an even tint with
+  little sunlight or shadow detail. Quick Builds now skip deleted and
+  moved originals when sampling. A surviving piece can still be lit
+  differently from the new surface.
+- **Since.** Drawn geometry in 0.6.0.
+- **Workaround.** Bake the lighting before judging colours and shadows.
+  In the Quick Build manifest, `quickLighting.inherited` in the light
+  stage counts generated pieces with no nearby sample.
+- **Cause.** One texel supplies the surface. If no eligible lightmap
+  lies within 1,500 units the copy retains the donor's lighting, even
+  when the donor has been removed.
+- **Finding.** [F-267](research/findings-register.md#rendering),
+  [Farm comparison](research/experiments/EXP-278-quick-light-sources.md).
 
 ### KB-46: Copies of some pieces each carry a whole lightmap sheet, and the built map grows by megabytes a copy
 

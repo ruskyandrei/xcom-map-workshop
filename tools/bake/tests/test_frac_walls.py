@@ -425,6 +425,28 @@ class Built(SharedPart, unittest.TestCase):
                 self.assertEqual(q.data[flag], 1)
                 self.assertEqual(struct.unpack_from('<2I', q.data, flag + 1), (4, len(pos)))
 
+    def test_quick_light_skips_removed_sources_before_the_level_list_changes(self):
+        import native_copy
+        with self.part() as part:
+            first = self.made(part)[0]['light']['piece']
+        source = first.split('.')[-2]
+        actor = native_copy.hidden_actor(self.p, source)
+        with tempfile.TemporaryDirectory() as root:
+            # An original moved away is hidden in exactly the same way as a delete.
+            state = native_copy.BuildState(BAR, Path(root), 'LightExclusion', [dict(COPIES[1])],
+                                           hides=[dict(name=source)])
+            out = native_copy.build(state)
+            wall, = out['nativeCopies']['generatedWalls']
+            self.assertEqual(wall['light']['kind'], 'even')
+            self.assertNotEqual(wall['light']['piece'].split('.')[-2], source)
+            self.assertEqual(out['nativeCopies']['hidden'][0]['export'], actor)
+        # Empty neighbourhoods keep the donor. No selection can leak from a cached search.
+        box = [-960, -384, -200, -184, 0, 208]
+        light = frac_walls.even_light(self.p, box)
+        self.assertIsNotNone(light)
+        self.assertIsNone(frac_walls.even_light(self.p, box, skip=native_copy.level_actors(self.p)))
+        self.assertEqual(frac_walls.even_light(self.p, box)['piece'], light['piece'])
+
     def test_a_build_without_baking_gives_each_wall_one_even_light_from_a_piece_near_it(self):
         # (M2, D9) every vertex at one texel (a coordinate scale of 0) of a lit piece of the map near the wall
         with self.part() as part:

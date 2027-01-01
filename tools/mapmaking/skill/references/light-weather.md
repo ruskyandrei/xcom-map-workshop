@@ -101,8 +101,10 @@ fresh battle with fog of war on. The editor preview cannot show the squad's actu
   The workspace bake stays in the workspace. After a transfer the user can bake the project
   in their editor to update its Game look.
 - **A quick build is lit from where its pieces came from.** Use it for geometry, cutaways, cover, movement and sight,
-  not for colour. Made walls, floors and ground in a quick build take one flat light from the nearest lit piece (even
-  a deleted one), with no sun; only a baked build (Build with Bake the lighting) lights them, and shows rooms lit.
+  not for colour. Drawn walls, floors and ground take one flat sample from the nearest eligible
+  piece still in place. When no sample is available, they keep their donor's lighting, even
+  if that donor was removed. In the manifest kept by `mapmaker build <key> --quick`, check
+  the light stage's `quickLighting.inherited` count and examples. Bake to judge colour and shadows.
 - **Use the Neutral look to judge the fit of textures,** and the Game look for mood. Night maps are too dark to judge
   a shape in the Game look: take the same pictures in Neutral.
 - **Label pictures from an unbaked build as unbaked** in reports.
