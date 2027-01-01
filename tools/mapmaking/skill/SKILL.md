@@ -336,6 +336,9 @@ stall = ctx.doc.model('market-stall', ctx.doc.x(8), ctx.doc.y(5), ctx.doc.z(0), 
 
 ## Working on a map the user already has
 
+For a report about a distributed map, [identify the exported build](references/published-projects.md#identifying-an-exported-map)
+with `mapmaker pack-info <path> --map <name> --json` before comparing it with the current project.
+
 A project the user has opened, edited or made is theirs. Never run a generator over it: `mapmaker generate` refuses
 a fetched or published key, and one with a transfer under way, before the generator runs. The worked example
 `examples/depot-gate` in the workspace does all of this on a project the user made: read it first.

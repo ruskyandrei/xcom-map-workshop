@@ -1166,6 +1166,29 @@ rules are in [the editor contracts](../../research/editor-contracts.md).
       map-image packages; a map that replaces its base map would show the base map's anyway), its landing zones and
       what LWR is told of it (`MapInfo`). CRLF, no byte order mark. Players may edit it. A line the game could not
       read (`pack_lines.check_lines`) leaves its project out of the pack, with why.
+    - **Map versions in bug reports.** Each exported map gets one set of diagnostic `+MapInfo` rows in
+      `XComLWRMapPacks.ini`, even when several missions use that file. For example, a map built at revision 103
+      and later included in the seventh export of a pack could have these rows.
+
+      ```ini
+      +MapInfo=(Map="NorthQuay", Key="WorkshopPackName", Value="Northern Docks")
+      +MapInfo=(Map="NorthQuay", Key="WorkshopPackVersion", Value="7")
+      +MapInfo=(Map="NorthQuay", Key="WorkshopMapRevision", Value="103")
+      +MapInfo=(Map="NorthQuay", Key="WorkshopBuildVersion", Value="1.0.1")
+      ```
+
+      The first two values come from the pack record at export. A legacy title that cannot be used safely in
+      the INI uses the pack folder name. The other two come from the packed build's `project.revision` and
+      `editorVersion` in its manifest. Missing build details are omitted. Re-exporting updates the pack version
+      while keeping each map's build details until that map is rebuilt. `pack.json` mirrors the lines in
+      `ini.lines` and each map's `packLines`. The separate `mapInfo` list remains for gameplay settings.
+
+      LWR can read these strings through its existing map info reader. Match the physical file stem
+      (`Maps.Name`) and the source folder of the active map record. Avoid fallback to a replaced map,
+      and leave absent or ambiguous fields unknown. The installed values can change during a campaign.
+      Reporting the original versions also requires LWR to save them at mission start and retain them on load.
+      With LWR 3.01.00, `Mutate LWRMapTest Info NorthQuay` lists the values and their source in the game log.
+      For an offline check use `mapmaker pack-info <zip> --map NorthQuay --json`.
     - **The pack's number**, drawn once from those no saved pack has and kept, is not shown and nothing in the game
       reads it: the shared landing intro's file name is made from it, and `pack.json`'s `oldCard`
       (`LWRMapPack_<nnnn>.upk`) is how `Install.cmd` tells this pack's copy made by 0.6.0 to 0.7.2.

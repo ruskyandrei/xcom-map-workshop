@@ -456,6 +456,13 @@ Filtering keeps hidden selections. Choose **Build**, **Install** or **Export pac
 Install and export skip projects without a build and those still building. **Set all…** changes only maps
 that support both **Additional** and **Replace**.
 
+**Checking a map pack version.** Export pack records the pack name and version together with the
+project revision and Workshop version used to build each map. Run
+`mapmaker pack-info "<pack.zip>" --map <name>` with the map file name from the mission log.
+You can also give the installed folder containing `XComLWRMapPacks.ini`. Older exports may show
+unknown values. Check the pack's README for its version. The installed pack may have changed since
+a mission began.
+
 ## Playing it
 
 Close XCOM first. Then:

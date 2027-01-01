@@ -1598,6 +1598,12 @@ The map maker ([tools/mapmaking](../tools/mapmaking), the `mapmaker` command) is
 page and its compiler, as an agent's scripts were before it. What it relies on is listed here so a change to one of
 them is seen as a change to it.
 
+- **Map pack diagnostics.** `mapmaker pack-info <path> --json` reads the exported or installed
+  [pack INI](../tools/viewer/README.md) offline. Each distinct `Maps.Name` has one row in `data.maps`.
+  `map` is the file stem. `packName`, `packVersion`, `mapRevision` and `buildVersion` are strings from
+  `WorkshopPackName`, `WorkshopPackVersion`, `WorkshopMapRevision` and `WorkshopBuildVersion` respectively,
+  or null when absent. Conflicting values for one file and key are an error. The pack fields describe
+  the export. The build fields describe the manifest of each map that went into it.
 - **A server it started is stopped by its own word.** `serve --stop-token <token>` (refused on the main editor's
   port) makes the server take `POST /server/stop {token}` from its own origin: it answers `{stopping: true}` and
   shuts down. Without the argument the route is a 404; a wrong token is a 403. A workspace's server record

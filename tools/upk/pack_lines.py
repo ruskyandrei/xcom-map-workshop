@@ -23,6 +23,8 @@ with why, before it is written.
   map_line / picture_line / zone_line / info_line   a Record's fields -> the line's fields, every one, typed
   map_text(fields)                      a map line's fields -> its text (the lab's first-mission pack)
   info_text(map, key, value)            a MapInfo line's text
+  workshop_lines(...)                   the pack and build details for one map
+  workshop_info(held)                   those details by map file from read_ini
   check_lines(lines)                    the lines typed -> (dict(Maps, Pictures, LZArray, MapInfo), notes); LineError
                                         for a line the game can't read
   ini_text(groups, title, notes)        -> the pack's XComLWRMapPacks.ini, as bytes
@@ -63,6 +65,10 @@ INFO_FIELDS = (('Map', 'str', ''), ('Key', 'str', ''), ('Value', 'str', ''))
 # the map info LWR 3.00.00 beta 17 and later read (its DefaultMaps.ini, [XComMutator.LWRMapInfo]): key -> the values
 # it knows
 INFO_VALUES = {'AlienDensity': ('Light', 'Moderate', 'Heavy', 'Swarming'), 'HoldTheLine': ('No', 'Yes')}
+# Diagnostic keys are set by pack export, independent of the project's editable mission settings.
+WORKSHOP_FIELDS = {'WorkshopPackName': 'packName', 'WorkshopPackVersion': 'packVersion',
+                   'WorkshopMapRevision': 'mapRevision', 'WorkshopBuildVersion': 'buildVersion'}
+_WORKSHOP_KEYS = {key.lower(): field for key, field in WORKSHOP_FIELDS.items()}
 # the highest StreamingMaps slot a line may give: the game's own lines use a handful, and the game makes an element
 # for each slot up to the highest given (review finding 44: StreamingMaps[100000])
 MAX_STREAM_SLOT = 99
@@ -103,7 +109,7 @@ def _value(text, at):
 def _struct(text, at):
     """( key=value, key[n]=value, ... ) at text[at] -> (dict, the position after it); key[n] gives {n: value}."""
     at += 1
-    out = {}
+    out, indexed = {}, set()
     while True:
         while at < len(text) and text[at] in ' \t,': at += 1
         if at >= len(text): raise LineError('a bracket is not closed')
@@ -111,8 +117,14 @@ def _struct(text, at):
         m = _KEY.match(text, at)
         if not m: raise LineError(f'cannot read at: {text[at:at + 30]}')
         value, at = _value(text, m.end())
-        if m.group(2) is None: out[m.group(1)] = value
-        else: out.setdefault(m.group(1), {})[int(m.group(2))] = value
+        key, slot = m.groups()
+        if key in out and (slot is not None) != (key in indexed):
+            raise LineError(f'{key} cannot be both a single value and an indexed field')
+        if slot is None:
+            out[key] = value
+        else:
+            indexed.add(key)
+            out.setdefault(key, {})[int(slot)] = value
 
 
 def _canonical(fields, known):
@@ -275,6 +287,47 @@ def info_text(map_name, key, value):
     return 'MapInfo=(Map="%s", Key="%s", Value="%s")' % (map_name, key, value)
 
 
+def workshop_lines(map_name, pack_name, pack_version, revision, build_version):
+    """One set of diagnostics for the physical file. Omit missing or invalid legacy build details.
+    Quoted INI strings have no escape syntax in this reader."""
+    values = dict(packName=pack_name, packVersion=pack_version)
+    if type(revision) is int and revision >= 0:
+        values['mapRevision'] = revision
+    if isinstance(build_version, str) and re.fullmatch(r'[0-9]+(?:\.[0-9]+)+(?:[-+][a-zA-Z0-9.+-]+)?', build_version):
+        values['buildVersion'] = build_version
+    return [info_text(map_name, key, values[field]) for key, field in WORKSHOP_FIELDS.items() if field in values]
+
+
+def is_workshop_info(record):
+    """A reserved diagnostic entry must never be inherited from a previous export."""
+    return record.kind == 'MapInfo' and str(record.fields.get('Key', '')).strip().lower() in _WORKSHOP_KEYS
+
+
+def workshop_info(held):
+    """Read diagnostics for each distinct Maps.Name, including files from older packs with no details.
+    Never infer a version from the display name, intro number or another map's metadata."""
+    maps = {}
+    for record in held['maps']:
+        name = record.get('Name')
+        if not isinstance(name, str) or not name.strip():
+            raise LineError('A map record is missing its file name.')
+        maps.setdefault(name.strip().lower(), {'map': name.strip(), **dict.fromkeys(WORKSHOP_FIELDS.values())})
+    for entry in held['info']:
+        if not all(isinstance(entry.get(k, ''), str) for k in KEYS['MapInfo']):
+            raise LineError('MapInfo requires text for Map, Key and Value.')
+        row = maps.get(entry.get('Map', '').strip().lower())
+        field = _WORKSHOP_KEYS.get(entry.get('Key', '').strip().lower())
+        if row is None or not field:
+            continue
+        value = entry.get('Value', '').strip()
+        if not value:
+            continue
+        if row[field] is not None and row[field] != value:
+            raise LineError(f'Conflicting {entry["Key"]} values for {row["map"]}.')
+        row[field] = value
+    return list(maps.values())
+
+
 def unknown_keys(record):
     """The keys of a Record that LWR's line of its kind has no field for."""
     return [k for k in record.fields if k not in KEYS[record.kind]]
@@ -398,6 +451,8 @@ def info_warnings(held):
     out = []
     for i in held.get('MapInfo') or []:
         i = info_line(i)
+        if i['Key'].strip().lower() in _WORKSHOP_KEYS:
+            continue
         known = INFO_VALUES.get(i['Key'])
         if known is None: out.append(f'map info of {i["Map"]}: LWR has no key {i["Key"]}')
         elif i['Value'] not in known:

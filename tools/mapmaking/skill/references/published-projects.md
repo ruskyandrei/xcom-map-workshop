@@ -4,6 +4,18 @@ Read this before changing a map that was published to the user's editor, a map t
 their library. The rule under all of it: what the user saved is theirs, a change is a small patch on what they have,
 and nothing is written to their editor without their word.
 
+## Identifying an exported map
+
+Run `mapmaker pack-info <path> --json` on a map pack ZIP, the folder holding
+`XComLWRMapPacks.ini`, or the INI itself. This reads the INI without extracting or installing files.
+For one map, use `mapmaker pack-info <path> --map <name> --json` with its file name from the mission log.
+The filter ignores case and accepts the optional `.upk` extension.
+
+Each row in `data.maps` gives the file stem (`map`), `packName`, `packVersion`, the project revision used
+for the build (`mapRevision`) and the Workshop version that built it (`buildVersion`). A missing value is
+`null`. Keep it unknown. An installed pack may have changed since a save was made. Compare the original
+export with the installed folder when investigating a report.
+
 ## Project folders
 
 `mapmaker projects --editor <url>` lists the real folders, including empty ones. Check each project's ID, relative

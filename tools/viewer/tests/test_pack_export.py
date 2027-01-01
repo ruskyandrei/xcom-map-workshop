@@ -22,11 +22,12 @@ import installs  # noqa: E402  (it puts tools/bake on the path)
 import deploy_fixture as dep  # noqa: E402
 import gamemaps  # noqa: E402
 import manager  # noqa: E402
+import pack_lines  # noqa: E402
 from projects import ProjectError  # noqa: E402
 from viewer_fixtures import ID, VARIANT, ManagerInstalls, PlayInstalls, compressible_package, pack_ini, record  # noqa: E402
 from viewer_fixtures import SECOND_ID as OTHER_ID, SECOND_VARIANT as OTHER  # noqa: E402
 
-TEXT = ('.txt', '.json', '.cmd', '.ps1')
+TEXT = ('.txt', '.json', '.ini', '.cmd', '.ps1')
 
 
 class PackExport(unittest.TestCase):
@@ -41,6 +42,38 @@ class PackExport(unittest.TestCase):
 
     def entries(self, zip_path):
         with zipfile.ZipFile(zip_path) as z: return {n: z.read(n) for n in z.namelist()}
+
+    def test_diagnostics_identify_each_build_and_the_pack_that_actually_ships_it(self):
+        self.more_missions(self.lwr)
+        self.package(map_info=dict(alienDensity='Moderate'))
+        self.second()
+        # The saved project has moved on since this build. A stale diagnostic cannot override a new export.
+        self.store.save(ID, self.store.load(ID), 1)
+        path, m = self.manifest(VARIANT)
+        m['editorVersion'] = '0.9.3'
+        m['config']['mapInfo'].append(pack_lines.info_text(VARIANT, 'workshoppackversion', '42'))
+        path.write_text(json.dumps(m), encoding='utf-8')
+        request = dict(projects=[ID, OTHER_ID], mode='additional', modes={ID: 'replace'},
+                       name='Harbour (Night)', author='Example', projectFiles=True)
+        result = manager.pack(self.store, self.builds, self.player(), request)
+        with zipfile.ZipFile(result['zip']) as z:
+            described = json.loads(z.read('pack.json'))
+            ini = pack_ini(z, described)
+        self.assertEqual(ini['problems'], [])
+        self.assertEqual(len(ini['Maps']), 6)  # three missions per physical file
+        self.assertEqual(ini['lines'], described['ini']['lines'])
+        self.assertEqual(ini['lines'], [l for part in described['maps'] for l in part['packLines']])
+        self.assertEqual(described['projects'][0]['revision'], 2)
+        self.assertEqual(described['maps'][0]['mapInfo'], [pack_lines.info_text(VARIANT, 'AlienDensity', 'Moderate')])
+        self.assertEqual(pack_lines.info_warnings(ini), [])
+        self.assertEqual(ini['MapInfo'], [dict(Map=VARIANT, Key='AlienDensity', Value='Moderate')] + [
+            dict(Map=variant, Key=key, Value=value)
+            for variant, version in ((VARIANT, '0.9.3'), (OTHER, '0.4.0'))
+            for key, value in [('WorkshopPackName', 'Harbour (Night)'), ('WorkshopPackVersion', '1'),
+                               ('WorkshopMapRevision', '1'), ('WorkshopBuildVersion', version)]])
+        for part in described['maps']:
+            self.assertFalse(any('MapInfo=' in line for line in part['records']))
+        self.assertEqual(self.manifest(VARIANT)[1], m)
 
     def test_a_project_left_out_leaves_nothing_in_the_pack(self):
         self.package()

@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import sys
 import threading
 import unittest
@@ -835,7 +836,8 @@ class Manager(ManagerInstalls, unittest.TestCase):
         self.assertEqual(held['Pictures'], [])                           # the made-up install has no map pictures
         first = described['maps'][0]['packLines']
         self.assertEqual(described['ini']['lines'], first + described['maps'][1]['packLines'])
-        self.assertEqual([pack_lines.parse_record(l).kind for l in first], ['Maps'] * 3 + ['LZArray'])
+        self.assertEqual([pack_lines.parse_record(l).kind for l in first],
+                         ['Maps'] * 3 + ['LZArray'] + ['MapInfo'] * 3)  # no builder version on this legacy manifest
         # two maps replacing one: the later line wins
         self.assertTrue(any('have the display name' in n and 'one ShipType' in n for n in r['notes']), r['notes'])
         self.assertIn('LONG WAR REBALANCE 3.00.00 beta 18', readme)
@@ -906,7 +908,7 @@ class Manager(ManagerInstalls, unittest.TestCase):
                         held = pack_ini(z, described)
                         readme = z.read('README.txt').decode('latin-1')
                     self.assertEqual(described['maps'][0]['landingZones'][1:], lines)
-                    self.assertEqual(described['maps'][0]['packLines'][-len(lines):], lines)
+                    self.assertEqual([line for line in described['maps'][0]['packLines'] if line.startswith('LZArray=')], lines)
                     self.assertEqual([z_['MapName'] for z_ in held['LZArray']], [VARIANT] * len(lines))
                     for line in lines:
                         self.assertIn(line.encode(), held['data'])
@@ -1342,28 +1344,27 @@ class Manager(ManagerInstalls, unittest.TestCase):
             readme = z.read('README.txt').decode('latin-1')
             inside = z.read('CookedPCConsole/LWRMapPacks/Told/README.txt').decode('latin-1')
         self.assertIn('(beside it); LWR is told: abductions up to Moderate, no Hold the Line', inside)
-        self.assertEqual(held['MapInfo'], [dict(Map=VARIANT, Key='AlienDensity', Value='Moderate'),
-                                           dict(Map=VARIANT, Key='HoldTheLine', Value='No')])
+        self.assertEqual(held['MapInfo'][:2], [dict(Map=VARIANT, Key='AlienDensity', Value='Moderate'),
+                                               dict(Map=VARIANT, Key='HoldTheLine', Value='No')])
         self.assertEqual(pack_lines.info_warnings(held), [])
         lines = [f'MapInfo=(Map="{VARIANT}", Key="AlienDensity", Value="Moderate")', f'MapInfo=(Map="{VARIANT}", Key="HoldTheLine", Value="No")']
         self.assertEqual(described['maps'][0]['mapInfo'], lines)
-        self.assertEqual(described['ini']['lines'][-2:], lines)
-        self.assertEqual(described['maps'][0]['packLines'][-2:], lines)
+        for written in (described['ini']['lines'], described['maps'][0]['packLines']):
+            self.assertEqual([l for l in written if l.startswith('MapInfo=')][:2], lines)
         self.assertIn(f'  {VARIANT}: abductions up to Moderate (a larger one is moved to another map), no Hold the Line', readme)
         self.assertIn('the MapInfo lines of the pack\'s ini', readme)
         self.assertEqual(r['notes'], [])
         done = manager.install(self.store, self.builds, player, dict(projects=[ID], mode='additional'))['results'][0]
         self.assertTrue(any('is not written by this install' in w for w in done['warnings']), done['warnings'])
-        # a build without it: no MapInfo line, and no such word
+        # A build without gameplay settings still carries this export's diagnostic keys.
         self.package(revision=2)
         r = manager.pack(self.store, self.builds, player, dict(projects=[ID], mode='additional', pack='Told'))
         with zipfile.ZipFile(r['zip']) as z:
             described = json.loads(z.read('pack.json'))
             held = pack_ini(z, described)
-            data = held['data']
             self.assertNotIn('told of the maps', z.read('README.txt').decode('latin-1'))
-        self.assertEqual(held['MapInfo'], [])
-        self.assertNotIn(b'MapInfo', data)
+        self.assertEqual([(row['Key'], row['Value']) for row in held['MapInfo']],
+                         [('WorkshopPackName', 'Told'), ('WorkshopPackVersion', '2'), ('WorkshopMapRevision', '2')])
         self.assertNotIn('mapInfo', described['maps'][0])
 
     def test_a_packs_scripts_and_the_editor_write_a_projects_drop_in_exclusion_alike(self):
@@ -1639,6 +1640,15 @@ class Manager(ManagerInstalls, unittest.TestCase):
             self.assertEqual((status, [(x['folder'], x['version'], x['source']) for x in saved['packs']]), (200, [(r['folder'], 1, 'record')]))
             status, again = call('POST', '/manager/pack', dict(projects=[ID], mode='additional', pack=r['folder']))
             self.assertEqual((status, again['version'], again['card']), (200, 2, r['card']))
+            # Inspect the actual ZIP via the installed agent entry point. No workspace or game is needed.
+            cli = HERE.parents[1] / 'mapmaking' / 'mapmaker.py'
+            for exported in (r, again):
+                reply = subprocess.run([sys.executable, '-B', str(cli), 'pack-info', exported['zip'], '--json'],
+                                       capture_output=True, encoding='utf-8', timeout=30)
+                self.assertEqual(reply.returncode, 0, reply.stdout + reply.stderr)
+                self.assertEqual(json.loads(reply.stdout)['data']['maps'], [
+                    dict(map=VARIANT, packName='Bar remix', packVersion=str(exported['version']),
+                         mapRevision='1', buildVersion=None)])
             self.assertEqual(call('POST', '/manager/packs.json', dict())[0], 405)
             self.assertEqual(call('DELETE', f'/manager/packs/{r["folder"]}', origin='http://evil.example')[0], 403)
             self.assertEqual(call('DELETE', '/manager/packs/Nothing')[0], 404)

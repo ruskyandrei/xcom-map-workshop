@@ -804,7 +804,8 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
             zone_lines = [l.decode('latin-1') for l in zones if pack_lines.parse_record(l) is not None]
             picture_lines = [f'Pictures=(Map="{variant}", Picture="{library}.{base}")'] if library else []
             # what Long War Rebalance is told of the map (the manifest's config.mapInfo: LWR 3.00.00 beta 17's map info)
-            info_lines = [l for l in (m.get('config') or {}).get('mapInfo') or [] if pack_lines.parse_record(l) is not None]
+            info_lines = [line for line in (m.get('config') or {}).get('mapInfo') or []
+                          if (entry := pack_lines.parse_record(line)) and not pack_lines.is_workshop_info(entry)]
             # the pack's lines typed now: one the game can't read leaves this project out, with why (review finding 44)
             pack_lines.check_lines(mine + picture_lines + zone_lines + info_lines)
             part = dict(id=project_id, name=name, variant=variant, base=base, mode=its, quick=bool(m.get('quick')),
@@ -812,7 +813,8 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
                         or bool(m.get('mapIdentity') and any(x.get('bomb') for x in plan['missions'])),
                         **{k: m[k] for k in ('mapIdentity', 'loadoutArea', 'packageOptions') if k in m},
                         pairedSources=paired, intros=_intros_of(m), introActions=_intro_actions(m), introEnds=_intro_ends(m),
-                        revision=(m.get('project') or {}).get('revision'), buildId=m.get('buildId'), folder=folder,
+                        revision=(m.get('project') or {}).get('revision'), buildVersion=m.get('editorVersion'),
+                        buildId=m.get('buildId'), folder=folder,
                         files=sorted(src.name for src, _, _ in package_files),
                         records=[l.decode('latin-1') for l in plan['block']], switch=switch, keep=keep,
                         packLines=mine + picture_lines + zone_lines + info_lines, ownPicture=own,
@@ -850,6 +852,12 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
     pack_name = '%s v%d%s' % (name, record['version'], ' by %s' % record['author'] if record.get('author') else '')
     # one copy of each landing intro for all the maps, in place of each build's own (F-142); the lines then stream it
     intro_files = _shared_intros(parts, files, work, record, cooked)
+    # Only the folder INI carries diagnostics. Keep gameplay settings, classic records and shared intros intact.
+    # Saved packs can come from old ZIPs whose titles predate the name restrictions.
+    title = name if name and _safe(name) == name else pack_folder
+    for part in parts:
+        part['packLines'].extend(pack_lines.workshop_lines(part['variant'], title, record['version'],
+                                                           part['revision'], part['buildVersion']))
     try: ini_data, ini_lines = _ini(parts, pack_name)
     except ValueError as error: raise ProjectError(409, f'Not made: the pack\'s {pack_lines.INI_FILE} could not be written ({error}).')
     # nothing in the folder the game would merge into its config but the pack's ini (a build holds map packages only)

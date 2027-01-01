@@ -166,6 +166,26 @@ class Check(unittest.TestCase):
 
 
 class Ini(unittest.TestCase):
+    def test_workshop_build_details_are_optional_and_never_parsed_as_new_lines(self):
+        for revision, version in ((None, None), (False, 'unknown'), (-1, {'old': 1}),
+                                  ('4"', '1.0.0"\r\n+Maps=(Name="Other")')):
+            with self.subTest(revision=revision, version=version):
+                lines = pack_lines.workshop_lines('EXP_Market', 'Markets', 9, revision, version)
+                data = ini_text([('Market', [MARKET, INFO] + lines)], 'Markets v9')
+                self.assertEqual(pack_lines.workshop_info(read_ini(data)), [
+                    dict(map='EXP_Market', packName='Markets', packVersion='9', mapRevision=None, buildVersion=None)])
+                self.assertEqual(len(lines), 2)
+
+    def test_diagnostics_follow_the_file_and_do_not_hide_unrecognised_gameplay_keys(self):
+        lines = [MARKET, FARM, INFO, pack_lines.info_text('exp_market', 'workshopmaprevision', '12'),
+                 pack_lines.info_text('EXP_Farm', 'WorkshopMapRevision', '0'),
+                 pack_lines.info_text('EXP_Farm', 'WorkshopWeather', 'Snow')]
+        data = ini_text([('Maps', lines)], 'Maps')
+        rows = pack_lines.workshop_info(read_ini(data))
+        self.assertEqual([(r['map'], r['mapRevision']) for r in rows], [('EXP_Market', '12'), ('EXP_Farm', '0')])
+        self.assertEqual(pack_lines.info_warnings(check_lines(lines)[0]),
+                         ['map info of EXP_Farm: LWR has no key WorkshopWeather'])
+
     def test_the_ini_byte_for_byte(self):
         data = ini_text([('EXP_Market: Night market', [ZONE, INFO, MARKET]), ('EXP_Farm: Farm', [ZONE_FULL, PICTURE, FARM])],
                         'Example v2 by Someone', ['Made with the XCOM Map Workshop'])

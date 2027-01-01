@@ -12,6 +12,7 @@ against the workspace's own stores.
     mapmaker fetch-map <map> --sha256 <digest> --editor [<url>]
                                                       a map the user imported into the editor copied, whole, into the
                                                       workspace's imported maps
+    mapmaker pack-info <path> [--map <name>]          read the map builds recorded in a pack, offline
 
 Every request these send to the user's editor is a read (GET): its prefab list, a prefab, its preview, whether a page
 keeps unsaved changes of it, an imported map's list of files and each of those files by its hash. What they write is the workspace's own: a fetched prefab goes into the workspace's prefab
@@ -37,16 +38,20 @@ file or the workspace's imported map that a step can prepare it from.
 """
 import collections
 import json
+from pathlib import Path
 import re
 import shutil
 import uuid
+import zipfile
+import zlib
 
 import paths
-paths.use('viewer', 'editor')
+paths.use('viewer', 'editor', 'upk')
 import atomic_files  # noqa: E402
 import catalogue  # noqa: E402
 import maplist  # noqa: E402
 import map_sources  # noqa: E402
+import pack_lines  # noqa: E402
 import prefabs as prefab_store  # noqa: E402
 from projects import ID, ProjectError, file_stem, hide  # noqa: E402
 import settings as editor_settings  # noqa: E402
@@ -746,7 +751,63 @@ def _prepare_next(ws, name):
                                       'then ' if running else '', name)
 
 
+def _pack_ini(path):
+    """Read only the pack's INI, with the same size limit as the editor's map import."""
+    limit = 4 << 20
+    if path.is_dir():
+        path = path / pack_lines.INI_FILE
+    if path.suffix.lower() == '.zip':
+        with zipfile.ZipFile(path) as archive:
+            hits = [item for item in archive.infolist() if not item.is_dir() and
+                    Path(item.filename.replace('\\', '/')).name.casefold() == pack_lines.INI_FILE.casefold()]
+            if len(hits) != 1:
+                raise Stop(FAILED, f'Found {len(hits)} copies of {pack_lines.INI_FILE} in the ZIP.',
+                           'Choose a single map pack or point to its INI file.', code='pack-ini-count')
+            with archive.open(hits[0]) as stream:
+                data = stream.read(limit + 1)
+    else:
+        with path.open('rb') as stream:
+            data = stream.read(limit + 1)
+    if len(data) > limit:
+        raise Stop(FAILED, 'The map pack INI exceeds 4 MiB.', 'Check the selected file.', code='pack-ini-size')
+    return data
+
+
+@answering('pack-info')
+def run_pack_info(args, result):
+    result.target = str(args.path)
+    try:
+        held = pack_lines.read_ini(_pack_ini(args.path))
+        if held['problems']:
+            raise pack_lines.LineError(' '.join(held['problems']))
+        rows = pack_lines.workshop_info(held)
+        if not rows:
+            raise pack_lines.LineError('No +Maps line gives a map file name.')
+    except (OSError, ValueError, RuntimeError, EOFError, zipfile.BadZipFile, zlib.error) as error:
+        raise Stop(UNAVAILABLE if isinstance(error, FileNotFoundError) else FAILED, f'Cannot read the map pack. {error}',
+                   f'Check the export or point to its {pack_lines.INI_FILE}.', code='pack-unreadable') from None
+    if args.map is not None:
+        name = re.sub(r'\.upk$', '', args.map, flags=re.I)
+        rows = [row for row in rows if row['map'].casefold() == name.casefold()]
+        if not rows:
+            raise Stop(USAGE, f'No map file named {args.map!r} in this pack.',
+                       'Omit --map to list the file names.', code='pack-map-missing')
+    result.data['maps'] = rows
+    count = '1 matching map' if len(rows) == 1 else f'{len(rows)} matching maps'
+    result.summary = f'The pack INI lists {count}. A save may have used a different build.'
+    for row in rows:
+        result.note('pack-map', 'Pack %s, version %s, map revision %s, built with Workshop %s' %
+                    tuple(row[k] or 'unknown' for k in ('packName', 'packVersion', 'mapRevision', 'buildVersion')), row['map'])
+
+
 def add_commands(commands):
+    p = commands.leaf('pack-info', run_pack_info, 'Read the pack version and build of each map from a map pack',
+                      description='Read XComLWRMapPacks.ini without extracting files or starting an editor or game.\n'
+                      'With --json, data.maps lists each map file, pack name and version, built project revision\n'
+                      'and Workshop build version. Missing values in older exports are null. These describe the\n'
+                      'supplied pack. A save may have used a different build.')
+    p.add_argument('path', type=Path, help='exported map pack ZIP, folder containing XComLWRMapPacks.ini or the INI itself')
+    p.add_argument('--map', metavar='<name>', help='filter by map file name, ignoring case and an optional .upk extension')
     p = commands.leaf('fetch', run_prefab_fetch, 'Copy a prefab of the user\'s editor\'s library into the workspace\'s (from '
                       'the user\'s editor to this workspace)', group='prefab', description=(
                           'Copy one prefab of the user\'s editor\'s library into this workspace\'s own library: the editor to '
