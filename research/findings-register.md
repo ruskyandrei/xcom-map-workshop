@@ -603,6 +603,16 @@ Statuses:
 
 ## Map making
 
+### F-1088 · Review pictures can require a newer schema than the fetched baseline
+
+**Open** (KB-237, 1 January 2027, during
+[EXP-272](experiments/EXP-272-scout-threshold.md)). Upgrading the workspace
+copy from schema 22 to 26 left the fetched baseline at 22 as intended.
+[Visual review](../tools/mapmaking/visual_review.py) submits that snapshot
+as a new project before opening it. The server refused the old schema.
+With `--no-pictures` the comparison succeeded against both the original
+baseline and the upgraded snapshot.
+
 ### F-1081 · High ground shortens direct grenade aim and the edge can catch a drop
 
 **Verified** in LWR 3.00.02, [EXP-267](experiments/EXP-267-grenade-elevation.md),
@@ -5217,6 +5227,17 @@ What was read afterwards:
   so now.
 
 ## Tiles, cover and placement
+
+### F-1087 · A broken Scout door can leave a gap in the floor
+
+**Verified** (KB-236, 1 January 2027,
+[EXP-272](experiments/EXP-272-scout-threshold.md)). The wreck of the
+Small Scout's south door on Forest Railway kept the intact prop's
+`bPathColliding` off. The game skipped the visible sill and found no
+floor on that level. Turning on Floor for the destroyed actor alone
+restored all three stops and both directions of travel in a fresh
+battle's saved links. Check the intermediate stops across a breach.
+An available route to the far side can run around the ship.
 
 ### F-1082 · A full shield in the battle grid can disappear on a flat riverbed
 

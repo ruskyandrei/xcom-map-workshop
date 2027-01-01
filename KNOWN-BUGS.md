@@ -9,6 +9,31 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-237 · Map review can fail on an older project after upgrading the copy
+
+- **What happens.** `mapmaker review` reports an outdated page while
+  preparing comparison pictures, even after a successful workspace upgrade.
+- **Since.** Seen in Workshop 1.0.1 with a schema 22 baseline on 1 January 2027.
+- **Workaround.** Use `--no-pictures` to compare the edits and compiler
+  reports, or choose the upgraded snapshot with `--against`.
+- **Cause.** The review tries to save a temporary copy of the old baseline
+  before the page can migrate it.
+- **Finding.** [F-1088](research/findings-register.md#map-making).
+
+### KB-236 · The broken door by the Forest Railway Scout's power source is impassable
+
+- **What happens.** On Forest Railway Crash the visible gap facing the
+  river has no ground route into the Scout.
+- **Since.** Confirmed in a reported LWR 3.01.00 battle and in the
+  revision 18 build. The first affected pack is unknown.
+- **Workaround.** Go around the broken southeast corner. For a new build,
+  enable Floor on the destroyed `XComDestructibleActor_100` in the crash
+  project. The correction has been tested on a separate copy.
+- **Cause.** The floor trace skips the broken sill and the terrain
+  beneath it is a level too low.
+- **Finding.** [F-1087](research/findings-register.md#tiles-cover-and-placement),
+  [EXP-272](research/experiments/EXP-272-scout-threshold.md).
+
 ### KB-232 · A hollow backdrop can make every spawn look blocked
 
 - **What happens.** Adding scenery around a map can produce warnings that

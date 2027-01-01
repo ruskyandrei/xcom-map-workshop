@@ -307,6 +307,13 @@ and check the diff for conflicts. Keep the variant's intended mission and review
   - On a landed map make it **overrides on the map's own pieces** (`state: 'destroyed'`, or deleted), its building
     and floor lists untouched, and copy the rest from the crash map at the same places about the ship (turned with
     the hull, whole tiles and levels).
+  - **Check the sill of each breach.** A destroyed door can show a flat threshold but keep Floor off from its
+    intact state. If there is no ground directly under it, soldiers may have to go around. On a fresh build use
+    `mapmaker tactical tile <key> 35 5 1 --explain --json` at the crossing, substituting your tile. If it reports
+    `no-floor` and the wreck has a walkable top, turn on Floor for that piece in the crash copy and rebuild.
+    Try `mapmaker tactical route <key> --from 35 4 1 --via 35 5 1 --to 35 6 1 --basis predicted --json`
+    in both directions across each lane. Require two ordinary steps through the gap. A route around the hull
+    or a jump onto the roof can reach the far side while the opening remains unusable.
   - Leave the crash map's ground skirts out (`SSGroundSkirtA` to `D`): each is a quarter of an earth mound some 1400
     across, and their boxes covered every pod and Meld place round the ship.
   - Scorch planes and flat rubble take walking and cover off: a scorch plane's box otherwise closed 64 tiles
