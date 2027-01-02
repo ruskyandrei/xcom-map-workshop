@@ -71,6 +71,14 @@ Pick a folder or use **Browse…**, then select **Use this install**. Expand **C
 
 Each of these has its own section in the user guide, most with pictures.
 
+**New in 1.1.2**
+
+- Adding EXALT missions to **Friends in Low Places** now keeps the blue EVAC outline
+  under Zhang's waypoint. Other maps also keep the grounded Skyranger parts and effects
+  their original missions use.
+- **Map authors** should rebuild affected variants, then use **Export pack** again.
+  **Players** need the updated pack. Updating Workshop alone leaves installed maps unchanged.
+
 **New in 1.1.1**
 
 - **Export pack** records the pack name and version, the project revision used for each map and

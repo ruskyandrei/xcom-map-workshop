@@ -12,7 +12,7 @@ this ledger records the tools and documents.
 
 | Month | Days |
 | --- | --- |
-| [January 2027](changelog/2027-01.md) | 1 January. Linked lights and effects, switchable lamp shadows, floor and ceiling alignment, piece filters, Clear EXALT, build checks and map pack version reporting. Releases 1.1.0 and 1.1.1. |
+| [January 2027](changelog/2027-01.md) | 1 to 2 January. Linked lights and effects, switchable lamp shadows, floor and ceiling alignment, piece filters, Clear EXALT, build checks, map pack version reporting and the Friends in Low Places EVAC outline. Releases 1.1.0 to 1.1.2. |
 | [December 2026](changelog/2026-12.md) | 1 to 31 December. Size and Mirror, EXALT missions, the Skyranger, imports, Long War patches, agent support, faster builds, Find, New map, Tactical Preview, paired Council missions, durability, Drop to surface, custom models, ground paint, asset packs, material previews, roof placement and mission triggers. Releases 0.9.0 to 1.0.1. |
 | [November 2026](changelog/2026-11.md) | 5 to 30 November: from the first blank-map experiment to releases 0.6.0 to 0.8.3 |
 
