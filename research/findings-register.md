@@ -603,6 +603,34 @@ Statuses:
 
 ## Map making
 
+### F-1091 · The Low Friends landing contains a frame the story mission needs to keep
+
+**Open** (KB-238, 2 January 2027). A battle on a replacement map with both
+added EXALT missions showed the floating waypoint without the road outline.
+Escorting Zhang there still worked. The battle log confirms the replacement
+loaded with the original `DLC1_1_LowFriends_Stream` and `patch_lowfriends`.
+
+- On `DLC1_1_LowFriends`, the soldier points and dropship volume carry
+  `deleteme`. The frame `XComLevelActor_105` has tag `None`. In the built
+  variant it carries `deleteme` at the same location with the same mesh,
+  `FX_VH_Skyranger.Drop_Zone`.
+- The story stream runs `SeqAct_RemoveActor_0` on `Loaded and Visible`,
+  hiding actors with that tag. It supplies no replacement frame.
+  `ReportToEvac_Begin` shows a separate icon and arrow. `TriggerVolume_12`
+  fires `SeqEvent_Touch_2`, which checks the touching actor against `VIP2`
+  before setting `SavedVIP`. Neither path depends on the frame.
+- Offline control with the [AddedExalt fixture](../tools/editor/tests/test_stream_edits.py)
+  and the original Low Friends landing data, project schema 26, with no
+  scenery edits to that landing. Keeping the base mission alone produced
+  no retag. Adding Data Recovery changed only the frame to `deleteme`.
+  In [landing_tags](../tools/editor/stream_edits.py), F-383's exception for
+  a group that already has a removal tag assumes every member shares it.
+  A correction needs to restrict removal of the frame to the added missions.
+- The landing mutator also reported missing objects at start and reload.
+  It found the six soldier points and player start but no frame or volume.
+  That warning alone does not identify what hid the frame. A corrected
+  build has yet to be checked in battle.
+
 ### F-1088 · Review pictures can require a newer schema than the fetched baseline
 
 **Fixed** (KB-237, 1 January 2027, during

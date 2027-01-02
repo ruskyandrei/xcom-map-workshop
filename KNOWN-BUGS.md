@@ -9,6 +9,18 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-238 · Friends in Low Places can lose its EVAC outline
+
+- **What happens.** A variant with added EXALT missions can show the waypoint
+  over the road without the outline on the ground. Zhang can still evacuate.
+- **Since.** Seen in a December 2026 build and reproduced in the compiler on
+  2 January 2027. The first affected release is unknown.
+- **Workaround.** Move Zhang to the road under the objective marker. For a
+  new build, leaving out the added EXALT missions avoids this tag change.
+- **Cause.** Workshop copies the squad starts' removal tag to the outline.
+  The story mission then hides the outline when it loads.
+- **Finding.** [F-1091](research/findings-register.md#map-making).
+
 ### KB-229 · Overwatch can briefly lose sight of the squad on Red Cut Quarry
 
 - **What happens.** Before a reaction shot the overhead view can dive toward
