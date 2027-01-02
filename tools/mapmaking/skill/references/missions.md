@@ -126,6 +126,15 @@ choice in LWR use Additional with a distinct name. Check the record in
   no base mission uses that level, even when its donor objects are available. Prepare the map again
   after an editor upgrade and rebuild older variants before exporting a pack. Unplaced donor parts leave
   the variant's copy (`mission-exalt-unplaced`). Hold areas go by whole tiles.
+- **Check both landing sites after adding EXALT.** Run `mapmaker compile <key> --json`.
+  The `mission-donor-landing` note in the run's `compile-report.json` lists the tags
+  that the added mission removes. On Friends in Low Places, expect
+  `deleteme_MapWorkshopLanding` for the original EVAC frame. Rebuild and
+  re-export older packs to pick up the fix. In battle, check for the blue
+  perimeter under Zhang's waypoint and for just the mission's own landing in
+  EXALT. The waypoint and the rescue trigger can work even when the perimeter
+  is missing. On maps that keep a grounded Skyranger, check the ship and its
+  effects in the original mission too.
 - **Check the floor and the route separately.** The EXALT view highlights the estimated standing
   tiles of a hold area, including flat copies, slabs and invisible floors. Decorations without
   collision give no support. Use `mapmaker compile <key> --json` and resolve `mission-capture`.

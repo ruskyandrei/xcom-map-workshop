@@ -722,6 +722,33 @@ class Building(fx.Computer):
         self.assertTrue({'landing-zone', 'flags-walking-risk'} <= warnings, answer['findings'])
         self.assertEqual(code, 0, answer['findings'])
 
+    def test_compile_keeps_the_evac_frame_out_of_the_story_removal(self):
+        path = game_scene_path(self.ws)
+        scene = map_runs.read_json(path)
+        level = 'URB_PoliceStation_CNH'
+        frame = dict(role='frame', path=sf.P+'XComLevelActor_105', tag='None', actorClass='XComLevelActor',
+                     location=[0, 3000, 0], rotation=[0, 0, 0], savesRotation=True)
+        start = dict(frame, role='soldier1', path=sf.P+'XComSpawnPoint_1', tag='deleteme', actorClass='XComSpawnPoint')
+        landing = dict(prefab='PrefabInstance_0', group='deleteme', actors=[frame, start])
+        donor = dict(stream=level, landings=[dict(actors=[dict(frame, path=sf.P+'XComLevelActor_5')])],
+                     missionObjects=[dict(actor=sf.P+'XComLevelActor_5', kind='landing', location=frame['location'])])
+        scene.update(lights=[], lightMetadata=dict(version=1, areaMatcher=1), diagnostics=[], landings=[landing],
+                     missions=[dict(type='Special', label='Story', group='story', streams=[])],
+                     donors=dict(CaptureAndHold=donor))
+        map_runs.write_json(path, scene)
+        zone = dict(id='start-1', location=[0, 3200, 40], direction='east', mission=[level], lwr=False)
+        doc = dict(self.base, landingZones=[zone], missions=[dict(record=0), dict(kind='CaptureAndHold')])
+        doc.pop('cleared', None)
+        self.stand.projects.store.save(self.id, doc, self.base['revision'])
+        before = self.project_bytes()
+        with self.stand.serving():
+            code, answer, _ = sf.run_main('compile', 'yard', '--workspace', self.ws.root)
+        self.assertEqual(code, 0, answer)
+        report = map_runs.read_json(self.folder.run().path('compile-report.json'))
+        note, = [n for n in report['notes'] if n['code'] == 'mission-donor-landing']
+        self.assertEqual((note['actors'], note['tags']), (1, ['deleteme_MapWorkshopLanding']))
+        self.assertEqual(self.project_bytes(), before)
+
     def test_compile_checks_the_saved_hold_against_a_decoration_and_a_real_floor(self):
         path = game_scene_path(self.ws)
         scene = map_runs.read_json(path)

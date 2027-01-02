@@ -652,6 +652,45 @@ class AddedExalt(unittest.TestCase, MissionScenes):
                             **{'from': police('XComSpawnPoint_Alien_3')}, location=self.at(25 + n, 25, 40.0), rotation=[0, 0, 0],
                             stage=dict(system='XComWaveSystem_0', set=n)) for n in (1, 2)]
 
+    def test_low_friends_keeps_the_evac_frame_when_the_story_removes_the_starts(self):
+        # The frame alone survives the stock stream's removal. The added level needs it gone too.
+        landing = self.s['landings'][0]
+        landing['group'] = 'deleteme'
+        for actor in landing['actors']:
+            actor['tag'] = 'None' if actor['role'] == 'frame' else 'deleteme'
+        frame = PL + MAP_NAMES[0]
+        doc = self.doc([self.zone], overrides=self.placed, added=self.points)
+        for schema in (1, 26):
+            with self.subTest(schema=schema):
+                spec, report = compile_project(dict(doc, schemaVersion=schema), self.s)
+                self.assertTrue(report['ok'], report['errors'])
+                native = native_split(stream_only(spec))[1]
+                tag = 'deleteme_MapWorkshopLanding'
+                self.assertEqual(native['retag']['tags'], {frame: tag})
+                self.assertEqual(native['streamRemoves'], {'URB_PoliceStation_CNH': [tag]})
+                policy = 'keep' if schema == 1 else 'cleanup'
+                self.assertEqual(native['retag'][policy]['skip'], sorted(PL + n for n in MAP_NAMES))
+
+    def test_a_grounded_ship_can_have_different_removal_tags_from_the_soldiers(self):
+        landing = self.s['landings'][0]
+        ship, dust = PL + 'XComLevelActor_99', PL + 'Emitter_8'
+        landing['skyranger'] = dict(prefab='PrefabInstance_16', actors=[
+            dict(role='mesh', path=ship, tag='XComLevelActor', location=self.at(5, 33), rotation=[0, 0, 0]),
+            dict(role='dust', path=dust, tag='Emitter', location=self.at(5, 33), rotation=[0, 0, 0])])
+        for group in ('deleteme', 'EXT_deleteme'):
+            with self.subTest(group=group):
+                landing['group'] = group
+                for actor in landing['actors']:
+                    actor['tag'] = group.upper()
+                landing['skyranger']['actors'][0]['tag'] = group
+                spec, report = compile_project(self.doc([self.zone], overrides=self.placed, added=self.points), self.s)
+                self.assertTrue(report['ok'], report['errors'])
+                native = native_split(stream_only(spec))[1]
+                tag = group + '_MapWorkshopLanding'
+                self.assertEqual(native['retag']['tags'], {dust: tag})
+                expected = [tag] if group == 'deleteme' else [group, tag]
+                self.assertEqual(native['streamRemoves'], {'URB_PoliceStation_CNH': expected})
+
     def test_pier_rescue_keeps_the_skyranger_that_the_added_level_removes(self):
         doc = self.doc([self.zone], overrides=self.placed, added=self.points)
         level = council_project(self.s, doc, 'URB_PierA_Asian', council_pairs.RESCUE)

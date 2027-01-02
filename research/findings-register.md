@@ -605,13 +605,14 @@ Statuses:
 
 ### F-1091 · The Low Friends landing contains a frame the story mission needs to keep
 
-**Open** (KB-238, 2 January 2027). A battle on a replacement map with both
+**Verified** (KB-238, 2 January 2027,
+[EXP-279](experiments/EXP-279-landing-removal-tags.md)). A battle on a replacement map with both
 added EXALT missions showed the floating waypoint without the road outline.
 Escorting Zhang there still worked. The battle log confirms the replacement
 loaded with the original `DLC1_1_LowFriends_Stream` and `patch_lowfriends`.
 
 - On `DLC1_1_LowFriends`, the soldier points and dropship volume carry
-  `deleteme`. The frame `XComLevelActor_105` has tag `None`. In the built
+  `deleteme`. The frame `XComLevelActor_105` has tag `None`. In the affected
   variant it carries `deleteme` at the same location with the same mesh,
   `FX_VH_Skyranger.Drop_Zone`.
 - The story stream runs `SeqAct_RemoveActor_0` on `Loaded and Visible`,
@@ -624,12 +625,15 @@ loaded with the original `DLC1_1_LowFriends_Stream` and `patch_lowfriends`.
   scenery edits to that landing. Keeping the base mission alone produced
   no retag. Adding Data Recovery changed only the frame to `deleteme`.
   In [landing_tags](../tools/editor/stream_edits.py), F-383's exception for
-  a group that already has a removal tag assumes every member shares it.
-  A correction needs to restrict removal of the frame to the added missions.
+  a group that already has a removal tag assumed every member shared it.
+- The compiler now gives parts that differ from the group's removal tag a
+  separate tag for the added levels to remove. The road frame appeared in
+  the story battle and stayed out of Data Recovery. The same rule protects
+  parts of grounded Skyrangers on five other layouts when retained.
 - The landing mutator also reported missing objects at start and reload.
   It found the six soldier points and player start but no frame or volume.
-  That warning alone does not identify what hid the frame. A corrected
-  build has yet to be checked in battle.
+  With the fix it found the frame too. The original story still removes
+  the dropship volume, so that warning can persist with a working outline.
 
 ### F-1088 · Review pictures can require a newer schema than the fetched baseline
 

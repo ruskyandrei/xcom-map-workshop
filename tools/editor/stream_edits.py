@@ -99,8 +99,8 @@ def landing_tag(group):
     they save none, and the game keys them by their class's name): the group and LANDING_TAG after it, so the game
     still keys the landings apart and in the same order as before, among themselves and beside a landing a mission
     level brings (F-96: its groups are the points' tags sorted as text; a tag's end added changes no comparison of two
-    tags of which neither begins the other); the group itself for a landing the map tags
-    with one of GAME_REMOVES (deleteme, EXT_deleteme), which the game's mission levels remove already."""
+    tags of which neither begins the other). Keep a GAME_REMOVES group on the parts that already
+    carry it. landing_tags handles the other parts of a mixed landing separately."""
     group = str(group) if group else 'XComSpawnPoint'
     own = next((t for t in GAME_REMOVES if t.lower() == group.lower()), None)
     return own or '%s_%s' % (group, LANDING_TAG)
@@ -690,7 +690,13 @@ class StreamEdits:
                 old = (a.get('tag') or '').lower()
                 if path in gone or (old == 'deleteme' and not truck):
                     continue
-                removed.add(tag if old == tag.lower() else self.retag.setdefault(path, tag))
+                if old == tag.lower():
+                    removed.add(tag)
+                else:
+                    # Low Friends keeps its EVAC frame when the story removes the soldier points.
+                    # Never extend a stock removal tag to another part of the landing or its ship.
+                    target = tag + '_' + LANDING_TAG if tag in GAME_REMOVES else tag
+                    removed.add(self.retag.setdefault(path, target))
 
         for landing in own:
             tag = landing_tag(landing.get('group'))
